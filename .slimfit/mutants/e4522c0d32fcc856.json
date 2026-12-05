@@ -1,0 +1,22 @@
+{
+  "tree": "fd69cda1669647b7e47aee574122c0d106a2d0ab+1092cc0ca4c708f6",
+  "picker": "codex:01a245a7-6c7d-70c2-9107-e6adddd8fb09:default",
+  "author": "claude-code:aa46f28c-424b-589b-b35f-0045fcc66415:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox/src/lib.rs:418:5: replace submitter_or_user -> String with \"xyzzy\".into()",
+        "why": "The new review tests check the batch and its feedback without checking the recorded submitter, so a constant could slip through.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox/src/review.rs:33:35: replace + with - in wait",
+        "why": "The timeout test checks the refusal and late feedback without measuring elapsed time, so it can pass with an already expired deadline.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 221
+}
