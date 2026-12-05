@@ -1,7 +1,7 @@
 //! What the core decides, at its public functions: each expected value
 //! worked by hand.
 
-use lightbox_core::{Change, change, dimensions, is_image, project};
+use lightbox_core::{Answer, Change, Fault, Refusal, change, dimensions, is_image, project};
 
 #[test]
 fn an_origin_s_project_drops_scheme_user_port_and_dot_git() {
@@ -81,4 +81,39 @@ fn a_header_cut_short_or_of_another_format_has_no_size() {
     assert_eq!(dimensions(b"\xff\xd8\xff\xe0\x00\x10"), None);
     assert_eq!(dimensions(b"<svg/>"), None);
     assert_eq!(dimensions(b""), None);
+}
+
+#[test]
+fn an_answer_exits_0_a_refusal_by_its_first_fault_and_the_runtime_s_1() {
+    let serving = Answer::Serving {
+        serving: String::from("http://127.0.0.1:7878"),
+    };
+    assert_eq!(serving.exit_code().get(), 0);
+    // A usage refusal exits 2; one of what was given, 1.
+    assert_eq!(
+        Answer::usage(String::from("no command")).exit_code().get(),
+        2
+    );
+    assert_eq!(Answer::no_server().exit_code().get(), 2);
+    assert_eq!(
+        Answer::refused(vec![Fault::no_images()]).exit_code().get(),
+        1
+    );
+    // The first fault decides.
+    let usage = Fault::new(
+        Refusal::Usage,
+        String::from("no command"),
+        String::from("run lightbox --help"),
+    );
+    let first_usage = vec![usage.clone(), Fault::no_images()];
+    assert_eq!(Answer::refused(first_usage).exit_code().get(), 2);
+    let first_images = vec![Fault::no_images(), usage];
+    assert_eq!(Answer::refused(first_images).exit_code().get(), 1);
+    // A refusal naming no fault still exits as one.
+    assert_eq!(Answer::refused(Vec::new()).exit_code().get(), 1);
+    // The runtime's refusal exits with the runtime's code, 1.
+    let runtime = Answer::from(agent_cli_runtime::Refusal::BadListen {
+        listen: String::from("nowhere"),
+    });
+    assert_eq!(runtime.exit_code().get(), 1);
 }
