@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "A served `add` must hash and store on the server, but only the client sees the files and their repo.",
+  "source": "docs/adr/0003-ingest-reads-on-the-client.md:17",
+  "why": "the ADR's status line, or the reason for a decision: no behaviour promised"
+}

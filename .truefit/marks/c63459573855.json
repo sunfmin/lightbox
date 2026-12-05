@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "Two ways feedback reaches agents, and only these:",
+  "source": "docs/adr/0001-lightbox-design.md:16",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

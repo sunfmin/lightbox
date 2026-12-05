@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "UI: an always-on `lightbox serve` on `127.0.0.1:$DEV_PORT_BASE+95` only (no tailnet/public listen, no login). Grouped project → batch → directory; by default only images new or changed in the batch; each image has a history view; one page for every project on the machine.",
+  "source": "docs/adr/0001-lightbox-design.md:14",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

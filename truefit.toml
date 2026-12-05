@@ -6,3 +6,51 @@
 sources = ["docs/adr/*.md"]
 # nextest prints `<binary> <test>`; truefit matches a name after `::`.
 tests = "cargo nextest list --workspace --message-format oneline | sed 's/ /::/'"
+
+[[promise]]
+name = "same-content-stored-once"
+says = "images content-addressed by sha256 in `~/.local/share/lightbox/blobs/` (same content stored once). Every version is kept"
+source = "docs/adr/0001-lightbox-design.md:9"
+check = ["test doctor_shows_the_bytes_the_blobs_take, re_adding_unchanged_files_makes_no_version_and_a_changed_one_makes_version_2"]
+
+[[promise]]
+name = "one-history-per-origin"
+says = "Identity of an image: project = the git origin URL normalized (e.g. `github.com/sunfmin/todo`), so every worktree of a repo (factorium workers' included) shares one history; plus the path relative to the repo root."
+source = "docs/adr/0001-lightbox-design.md:10"
+check = ["test two_worktrees_of_one_origin_share_an_image_s_history, an_origin_s_project_drops_scheme_user_port_and_dot_git"]
+
+[[promise]]
+name = "new-version-only-when-content-differs"
+says = "Versions: a new version only when the content hash differs from the image's latest version; otherwise the batch just records that it saw it."
+source = "docs/adr/0001-lightbox-design.md:12"
+check = ["test a_new_version_only_when_the_content_differs_from_the_latest, re_adding_unchanged_files_makes_no_version_and_a_changed_one_makes_version_2"]
+
+[[promise]]
+name = "ui-on-loopback-only"
+says = "UI: an always-on `lightbox serve` on `127.0.0.1:$DEV_PORT_BASE+95` only (no tailnet/public listen, no login)."
+source = "docs/adr/0001-lightbox-design.md:14"
+kept = "the browse UI is not built yet (lightbox has only add and doctor); its test comes with it"
+kept_until = "2027-03-05"
+
+[[promise]]
+name = "feedback-only-two-ways"
+says = "Two ways feedback reaches agents, and only these:"
+source = "docs/adr/0001-lightbox-design.md:16"
+kept = "neither way (review, feedback) is built yet; its test comes with them"
+kept_until = "2027-03-05"
+
+[[promise]]
+name = "one-issue-per-review"
+says = "Non-blocking: each review the person submits on the browse page becomes ONE factorium issue on the checkout whose origin matches the project (`factorium checkout list`), its body only pointing at `lightbox feedback <review-id>`; the feedback lives in the db, not copied into the issue."
+source = "docs/adr/0001-lightbox-design.md:18"
+kept = "reviews and their delivery as issues are not built yet; delivery may retry, so it needs sim and model when built"
+kept_until = "2027-03-05"
+
+[[promise]]
+name = "no-row-without-its-blob"
+says = "a row never points at a missing blob, while a blob no row points at (a write that failed after it) is allowed until a gc exists."
+source = "docs/adr/0003-ingest-reads-on-the-client.md:12"
+check = ["test dry_run_answers_the_write_and_writes_no_row_and_no_blob"]
+concurrent = true
+why = "one add writes each blob (a dot name renamed) before the transaction holding its rows commits, both in the one handle call, under the store's write lock; a crash between leaves only an orphan blob, which the promise allows. Nothing deletes a blob until a gc exists, the one step that could race it; the gc needs sim and model"
+why_until = "2027-06-05"

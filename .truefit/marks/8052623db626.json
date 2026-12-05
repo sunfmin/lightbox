@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "Store: one SQLite db at the agent-cli default `$XDG_DATA_HOME/lightbox/lightbox.db` (`~/.local/share`), images content-addressed by sha256 in `~/.local/share/lightbox/blobs/` (same content stored once). Every version is kept; `doctor` reports the space used.",
+  "source": "docs/adr/0001-lightbox-design.md:9",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}
