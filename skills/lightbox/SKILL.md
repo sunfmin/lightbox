@@ -1,6 +1,6 @@
 ---
 name: lightbox
-description: Use when a task needs `lightbox`. Say here what it is for, and when an agent should reach for it.
+description: Use when a task renders screenshots for a person to review: `lightbox add` records them, every version of each, by repo and path.
 ---
 
 # lightbox
