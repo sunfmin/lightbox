@@ -24,7 +24,7 @@ pub fn wait(
         Answer::Waiting(waiting) => waiting,
         other => return other,
     };
-    let url = format!("{pages}/batches/{}", waiting.batch);
+    let url = lightbox_core::agent::page(pages, Some(waiting.batch));
     let orca = crate::show(&url);
     let said = serde_json::json!({
         "waiting": waiting.waiting, "batch": waiting.batch, "url": url, "orca": orca,

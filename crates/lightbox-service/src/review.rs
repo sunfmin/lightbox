@@ -55,7 +55,7 @@ pub fn submit(process: &Process, review: Review) -> Result<Answer, Refusal> {
     if !faults.is_empty() {
         return Ok(Answer::refused(faults));
     }
-    let id = kept(&transaction, &review)?;
+    let id = written(&transaction, review.batch, &review.summary, Some(now()))?;
     let mut comments = Vec::new();
     for (judged, version) in review.images.iter().zip(versions) {
         if let Some(verdict) = judged.verdict {
@@ -90,30 +90,26 @@ pub fn submit(process: &Process, review: Review) -> Result<Answer, Refusal> {
     }))
 }
 
-/// The row of `review`, written in `transaction`: the review of its batch
-/// a `lightbox review` opened, if still unsubmitted, submitted now; else a
-/// new one. Where it goes is `deliver`'s, from its batch.
-fn kept(transaction: &Transaction<'_>, review: &Review) -> Result<i64, Refusal> {
-    let opened: Option<i64> = transaction
+/// The review of `batch`, written in `transaction`: its row a `lightbox
+/// review` opened, if still unsubmitted, else a new one; submitted at
+/// `submitted_at`, or, with none, opened for an agent to wait on. Its id.
+/// Where it goes is `deliver`'s, from its batch.
+fn written(
+    transaction: &Transaction<'_>,
+    batch: Option<i64>,
+    summary: &str,
+    submitted_at: Option<i64>,
+) -> Result<i64, Refusal> {
+    transaction
         .query_row(
-            "UPDATE reviews SET summary = ?2, submitted_at = ?3 WHERE id = (SELECT id
-             FROM reviews WHERE batch = ?1 AND submitted_at IS NULL) RETURNING id",
-            params![review.batch, review.summary, now()],
+            "INSERT INTO reviews (id, batch, summary, submitted_at, delivery)
+             VALUES ((SELECT id FROM reviews WHERE batch = ?1 AND submitted_at IS NULL),
+                     ?1, ?2, ?3, 'pending')
+             ON CONFLICT (id) DO UPDATE SET summary = ?2, submitted_at = ?3 RETURNING id",
+            params![batch, summary, submitted_at],
             |row| row.get(0),
         )
-        .optional()
-        .map_err(failed)?;
-    if let Some(id) = opened {
-        return Ok(id);
-    }
-    transaction
-        .execute(
-            "INSERT INTO reviews (batch, summary, submitted_at, delivery)
-             VALUES (?1, ?2, ?3, 'pending')",
-            params![review.batch, review.summary, now()],
-        )
-        .map_err(failed)?;
-    Ok(transaction.last_insert_rowid())
+        .map_err(failed)
 }
 
 /// `review`'s first call, `batch` just added: marks it awaited, so no
@@ -125,13 +121,7 @@ pub fn open_awaited(process: &Process, batch: i64) -> Result<Answer, Refusal> {
     transaction
         .execute("UPDATE batches SET awaited = 1 WHERE id = ?1", [batch])
         .map_err(failed)?;
-    transaction
-        .execute(
-            "INSERT INTO reviews (batch, summary, delivery) VALUES (?1, '', 'pending')",
-            [batch],
-        )
-        .map_err(failed)?;
-    let waiting = transaction.last_insert_rowid();
+    let waiting = written(&transaction, Some(batch), "", None)?;
     transaction.commit().map_err(failed)?;
     Ok(Answer::Waiting(Waiting { waiting, batch }))
 }

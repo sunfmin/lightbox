@@ -427,14 +427,7 @@ fn pages(server: Option<&str>) -> Result<String, Answer> {
         return Ok(server.trim_end_matches('/').to_owned());
     }
     #[cfg(feature = "local")]
-    {
-        let port = default_port()?;
-        let url = lightbox_core::agent::url(port);
-        if !service::agent::answers(port) {
-            return Err(Answer::not_serving(&url));
-        }
-        Ok(url)
-    }
+    return serving().map(lightbox_core::agent::url);
     #[cfg(not(feature = "local"))]
     Err(Answer::no_server())
 }
@@ -456,6 +449,17 @@ fn serve(process: service::Process, listen: Option<String>, port: Option<u16>) -
         Ok(()) => Printed::Done(0),
         Err(refused) => Printed::Answer(refused),
     }
+}
+
+/// The port `serve` answers on at the default port, refused when nothing
+/// does.
+#[cfg(feature = "local")]
+fn serving() -> Result<u16, Answer> {
+    let port = default_port()?;
+    if !service::agent::answers(port) {
+        return Err(Answer::not_serving(&lightbox_core::agent::url(port)));
+    }
+    Ok(port)
 }
 
 /// The port `serve` takes with no `--port`: `DEV_PORT_BASE` plus 95.
@@ -497,11 +501,8 @@ fn install(process: &service::Process) -> Result<Answer, Answer> {
 #[cfg(feature = "serve")]
 fn open(batch: Option<i64>) -> Result<Answer, Answer> {
     use lightbox_core::agent;
-    let port = default_port()?;
-    if !service::agent::answers(port) {
-        return Err(Answer::not_serving(&agent::url(port)));
-    }
-    let url = agent::page(port, batch);
+    let port = serving()?;
+    let url = agent::page(&agent::url(port), batch);
     let orca = show(&url);
     let ssh = (!orca).then(|| agent::tunnel(port));
     Ok(Answer::Opened { url, orca, ssh })

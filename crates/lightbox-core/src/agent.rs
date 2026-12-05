@@ -60,11 +60,12 @@ pub fn url(port: u16) -> String {
     format!("http://127.0.0.1:{port}")
 }
 
-/// The page `open` shows on `port`: batch `batch`'s, else every project's.
-pub fn page(port: u16, batch: Option<i64>) -> String {
+/// The page `open` and `review` show of the pages at `base`
+/// (`http://<address>`): batch `batch`'s, else every project's.
+pub fn page(base: &str, batch: Option<i64>) -> String {
     match batch {
-        Some(batch) => format!("{}/batches/{batch}", url(port)),
-        None => format!("{}/", url(port)),
+        Some(batch) => format!("{base}/batches/{batch}"),
+        None => format!("{base}/"),
     }
 }
 
