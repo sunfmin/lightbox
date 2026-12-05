@@ -17,9 +17,6 @@ pub fn batch(paths: &[PathBuf], submitter: String) -> Result<Batch, Answer> {
     for path in paths {
         collect(path, true, &mut files, &mut faults);
     }
-    if faults.is_empty() && files.is_empty() {
-        faults.push(Fault::no_images());
-    }
     // Each image's worktree, asked of git once per directory.
     let mut roots: BTreeMap<PathBuf, Option<PathBuf>> = BTreeMap::new();
     let mut found: BTreeMap<PathBuf, Vec<PathBuf>> = BTreeMap::new();
@@ -34,18 +31,15 @@ pub fn batch(paths: &[PathBuf], submitter: String) -> Result<Batch, Answer> {
             None => faults.push(Fault::not_in_repo(&shown(file))),
         }
     }
-    let mut origins = BTreeMap::new();
+    // The origin of the one worktree a batch can be of.
+    let mut origin = None;
     for (root, files) in &found {
-        match git::origin(root) {
-            Some(origin) => {
-                origins.insert(root.clone(), origin);
-            }
-            None => {
-                let faulty = files
-                    .iter()
-                    .map(|file| Fault::no_origin(&shown(file), &shown(root)));
-                faults.extend(faulty);
-            }
+        origin = git::origin(root);
+        if origin.is_none() {
+            let faulty = files
+                .iter()
+                .map(|file| Fault::no_origin(&shown(file), &shown(root)));
+            faults.extend(faulty);
         }
     }
     if found.len() > 1 {
@@ -73,7 +67,7 @@ pub fn batch(paths: &[PathBuf], submitter: String) -> Result<Batch, Answer> {
     images.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(Batch {
         worktree: shown(&root),
-        origin: origins.remove(&root).unwrap_or_default(),
+        origin: origin.unwrap_or_default(),
         branch: git::branch(&root),
         commit: git::commit(&root),
         submitter,

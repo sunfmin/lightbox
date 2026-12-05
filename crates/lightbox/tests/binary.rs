@@ -244,7 +244,6 @@ fn two_worktrees_of_one_origin_share_an_image_s_history() {
     let origin = format!("git@example.test:lightbox-tests/{name}.git");
     let project = format!("example.test/lightbox-tests/{name}");
     let main = repo(&scratch, "main", Some(&origin));
-    git(&scratch, &main, &["remote", "set-url", "origin", &origin]);
     let other = scratch.0.join("other");
     let other_path = other.to_str().unwrap();
     git(

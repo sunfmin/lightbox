@@ -87,11 +87,15 @@ fn be16(bytes: &[u8], at: usize) -> Option<u32> {
     Some(u32::from_be_bytes([0, 0, *rest.first()?, *rest.get(1)?]))
 }
 
+/// The four bytes of `bytes` at `at`.
+fn four(bytes: &[u8], at: usize) -> Option<[u8; 4]> {
+    let rest = bytes.get(at..)?;
+    Some([*rest.first()?, *rest.get(1)?, *rest.get(2)?, *rest.get(3)?])
+}
+
 /// The four bytes of `bytes` at `at`, big-endian.
 fn be32(bytes: &[u8], at: usize) -> Option<u32> {
-    let rest = bytes.get(at..)?;
-    let [a, b, c, d] = [*rest.first()?, *rest.get(1)?, *rest.get(2)?, *rest.get(3)?];
-    Some(u32::from_be_bytes([a, b, c, d]))
+    Some(u32::from_be_bytes(four(bytes, at)?))
 }
 
 /// The two bytes of `bytes` at `at`, little-endian.
@@ -109,7 +113,5 @@ fn le24(bytes: &[u8], at: usize) -> Option<u32> {
 
 /// The four bytes of `bytes` at `at`, little-endian.
 fn le32(bytes: &[u8], at: usize) -> Option<u32> {
-    let rest = bytes.get(at..)?;
-    let [a, b, c, d] = [*rest.first()?, *rest.get(1)?, *rest.get(2)?, *rest.get(3)?];
-    Some(u32::from_le_bytes([a, b, c, d]))
+    Some(u32::from_le_bytes(four(bytes, at)?))
 }

@@ -183,14 +183,28 @@ fn add(process: &Process, batch: Batch, dry_run: bool) -> Result<Answer, Refusal
             height: image.height,
         });
     }
-    let answer = Answer::Added(Added {
-        batch: id,
-        project: project.clone(),
-        images: seen.clone(),
-    });
-    if dry_run {
-        return Ok(answer);
+    if !dry_run {
+        persist(&transaction, &blobs, id, &project, &batch, &read, &seen)?;
+        transaction.commit().map_err(failed)?;
     }
+    Ok(Answer::Added(Added {
+        batch: id,
+        project,
+        images: seen,
+    }))
+}
+
+/// Writes batch `id` of `project`: its row, each new version's blob, then
+/// each image's rows, in `transaction`, which the caller commits.
+fn persist(
+    transaction: &rusqlite::Transaction<'_>,
+    blobs: &Path,
+    id: i64,
+    project: &str,
+    batch: &Batch,
+    read: &[Read<'_>],
+    seen: &[Seen],
+) -> Result<(), Refusal> {
     let created_at = std::time::UNIX_EPOCH.elapsed().map_or(0, |elapsed| {
         i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX)
     });
@@ -214,9 +228,9 @@ fn add(process: &Process, batch: Batch, dry_run: bool) -> Result<Answer, Refusal
             ],
         )
         .map_err(failed)?;
-    for (image, seen) in read.iter().zip(&seen) {
+    for (image, seen) in read.iter().zip(seen) {
         if seen.outcome != lightbox_core::Change::Unchanged {
-            stored(&blobs, &image.sha256, image.bytes)?;
+            stored(blobs, &image.sha256, image.bytes)?;
         }
         transaction
             .execute(
@@ -248,8 +262,7 @@ fn add(process: &Process, batch: Batch, dry_run: bool) -> Result<Answer, Refusal
             )
             .map_err(failed)?;
     }
-    transaction.commit().map_err(failed)?;
-    Ok(answer)
+    Ok(())
 }
 
 /// Writes `bytes` as the blob `sha256` in `dir`, unless it is there:
