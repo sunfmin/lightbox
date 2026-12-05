@@ -132,8 +132,8 @@ pub struct Shown {
     pub image: i64,
     pub path: String,
     pub outcome: Change,
-    pub version: Version,
-    pub baseline: Option<Version>,
+    #[serde(flatten)]
+    pub compared: Compared,
 }
 
 /// One version of an image.

@@ -17,7 +17,9 @@ const STYLE: &str = include_str!("web/page.css");
 /// overlay of the pixels that differ.
 const SCRIPT: &str = include_str!("web/page.js");
 
-/// What one path shows.
+/// What one path shows: as JSON, the view itself.
+#[derive(serde::Serialize)]
+#[serde(untagged)]
 enum View {
     Projects(Projects),
     Batches(Batches),
@@ -69,7 +71,11 @@ fn answered(process: &Process, method: &tiny_http::Method, url: &str) -> Answere
     };
     let all = query.split('&').any(|pair| pair == "all=1");
     match read(process, path, all) {
-        Ok(Some(view)) if api => (200, "application/json", json(&view)),
+        Ok(Some(view)) if api => (
+            200,
+            "application/json",
+            serde_json::to_vec(&view).unwrap_or_default(),
+        ),
         Ok(Some(view)) => (200, "text/html; charset=utf-8", html(&view).into_bytes()),
         Ok(None) => text(404, "nothing is at this path"),
         Err(refusal) => refused(refusal),
@@ -114,18 +120,6 @@ fn refused(refusal: Refusal) -> Answered {
     let refused = Refused::from(refusal);
     let body = serde_json::to_vec(&refused).unwrap_or_default();
     (500, "application/json", body)
-}
-
-/// `view` as JSON.
-fn json(view: &View) -> Vec<u8> {
-    let json = match view {
-        View::Projects(view) => serde_json::to_vec(view),
-        View::Batches(view) => serde_json::to_vec(view),
-        View::Batch(view) => serde_json::to_vec(view),
-        View::History(view) => serde_json::to_vec(view),
-        View::Comparison(view) => serde_json::to_vec(view),
-    };
-    json.unwrap_or_default()
 }
 
 /// `view` as a page.
@@ -241,7 +235,7 @@ fn batch(out: &mut String, view: &BatchPage) -> String {
 
 /// One image of a batch: its thumbnail, linked to its comparison.
 fn card(out: &mut String, shown: &Shown) {
-    let version = &shown.version;
+    let version = &shown.compared.version;
     let _ = write!(
         out,
         "<figure><a href=/images/{image}/versions/{seq}><img loading=lazy src=/blobs/{sha} alt=\"\"></a>\

@@ -1,4 +1,4 @@
-//! What the browse pages read of the store: projects, their batches, a
+//! What the b            |row| Ok((project_at(row)?, row.get(2)?)),project_at,se pages read of the store: projects, their batches, a
 //! batch's images, an image's history, a version beside its baseline, and
 //! a blob. Each answers none when what it was asked for is not there.
 
@@ -38,10 +38,7 @@ pub fn projects(process: &Process) -> Result<Projects, Refusal> {
     let rows = statement
         .query_map([], |row| {
             Ok(ProjectRow {
-                project: Project {
-                    id: row.get(0)?,
-                    project: row.get(1)?,
-                },
+                project: project_at(row)?,
                 images: row.get(2)?,
                 batches: row.get(3)?,
                 latest: row.get(4)?,
@@ -98,15 +95,14 @@ pub fn batch(process: &Process, id: i64, all: bool) -> Result<Option<BatchPage>,
             folded += 1;
             continue;
         }
-        let Some(Compared { version, baseline }) = compared(connection, image, seq)? else {
+        let Some(compared) = compared(connection, image, seq)? else {
             continue;
         };
         let shown = Shown {
             image,
-            outcome,
-            version,
-            baseline,
             path,
+            outcome,
+            compared,
         };
         let directory = directory(&shown.path).to_owned();
         directories.entry(directory).or_default().push(shown);
@@ -201,6 +197,14 @@ fn project(connection: &Connection, id: i64) -> Result<Option<Project>, Refusal>
         )
         .optional()
         .map_err(failed)
+}
+
+/// The project a row holds first: its id, then its origin.
+fn project_at(row: &Row<'_>) -> rusqlite::Result<Project> {
+    Ok(Project {
+        id: row.get(0)?,
+        project: row.get(1)?,
+    })
 }
 
 /// Image `id`'s project and path, none when there is none.

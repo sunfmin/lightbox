@@ -11,7 +11,7 @@ default = ["local"]
 local = ["dep:lightbox-service"]
 # `lightbox serve`: serves the `handle` in this process over HTTP, and the
 # browse pages.
-serve = ["local", "agent-cli-runtime/serve", "dep:tiny_http"]
+serve = ["local", "agent-cli-runtime/serve", "dep:serde", "dep:tiny_http"]
 # The transport: each command carried over HTTP to the server `--server`
 # names. Alone, `--no-default-features --features remote`, it is the client
 # build, which has no `handle` and no store.
@@ -25,6 +25,8 @@ lightbox-core = { path = "../lightbox-core" }
 lightbox-service = { path = "../lightbox-service", optional = true }
 # The pages' own server, beside the commands': the runtime's, at its version.
 tiny_http = { version = "0.12", optional = true }
+# A page's view, as JSON.
+serde = { workspace = true, optional = true }
 
 # The runtime's refusals, transports and `job` command: never its store, which
 # only `lightbox-service` takes, so the client build has none.

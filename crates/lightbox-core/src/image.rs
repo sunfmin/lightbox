@@ -16,20 +16,36 @@ pub fn is_image(name: &str) -> bool {
 /// The width and height an image's header says, a PNG's, a JPEG's, a
 /// WebP's or a GIF's; none for anything else, or a header cut short.
 pub fn dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
-    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+    match format(bytes)? {
         // The first chunk is IHDR: its width and height, big-endian.
-        return Some((be32(bytes, 16)?, be32(bytes, 20)?));
+        Format::Png => Some((be32(bytes, 16)?, be32(bytes, 20)?)),
+        Format::Gif => Some((le16(bytes, 6)?, le16(bytes, 8)?)),
+        Format::Jpeg => jpeg(bytes.get(2..)?),
+        Format::Webp => webp(bytes),
     }
-    if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
-        return Some((le16(bytes, 6)?, le16(bytes, 8)?));
+}
+
+/// The formats lightbox reads.
+enum Format {
+    Png,
+    Gif,
+    Jpeg,
+    Webp,
+}
+
+/// The format an image's header says; none for anything else.
+fn format(bytes: &[u8]) -> Option<Format> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some(Format::Png)
+    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        Some(Format::Gif)
+    } else if bytes.starts_with(b"\xff\xd8") {
+        Some(Format::Jpeg)
+    } else if bytes.starts_with(b"RIFF") && bytes.get(8..12)? == b"WEBP" {
+        Some(Format::Webp)
+    } else {
+        None
     }
-    if bytes.starts_with(b"\xff\xd8") {
-        return jpeg(bytes.get(2..)?);
-    }
-    if bytes.starts_with(b"RIFF") && bytes.get(8..12)? == b"WEBP" {
-        return webp(bytes);
-    }
-    None
 }
 
 /// A WebP's size, by its first chunk: lossy (`VP8 `), lossless (`VP8L`)
@@ -119,15 +135,10 @@ fn le32(bytes: &[u8], at: usize) -> Option<u32> {
 /// The media type an image's header says, as a server sends it: a PNG's, a
 /// JPEG's, a WebP's or a GIF's; none for anything else.
 pub fn media_type(bytes: &[u8]) -> Option<&'static str> {
-    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        Some("image/png")
-    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
-        Some("image/gif")
-    } else if bytes.starts_with(b"\xff\xd8") {
-        Some("image/jpeg")
-    } else if bytes.starts_with(b"RIFF") && bytes.get(8..12)? == b"WEBP" {
-        Some("image/webp")
-    } else {
-        None
-    }
+    Some(match format(bytes)? {
+        Format::Png => "image/png",
+        Format::Gif => "image/gif",
+        Format::Jpeg => "image/jpeg",
+        Format::Webp => "image/webp",
+    })
 }
