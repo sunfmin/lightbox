@@ -9,6 +9,7 @@
 use std::collections::BTreeMap;
 use std::io::Write;
 
+pub mod agent;
 pub mod browse;
 use std::path::{Path, PathBuf};
 
@@ -42,28 +43,40 @@ pub fn handle(process: &Process, request: Request) -> Answer {
     }
 }
 
+/// The store's file: `--db`, else as the runtime finds it.
+pub fn store(process: &Process) -> Result<PathBuf, Refusal> {
+    Store::path(BINARY, process.db.as_deref())
+}
+
 /// The directory of the blobs: `blobs/` beside the store's file.
 fn blobs(process: &Process) -> Result<PathBuf, Refusal> {
-    let path = Store::path(BINARY, process.db.as_deref())?;
+    let path = store(process)?;
     let dir = path.parent().unwrap_or(Path::new("."));
     Ok(dir.join("blobs"))
 }
 
 /// `doctor`: opens the store, migrating it, and counts the rows of each
-/// table and the blobs' bytes; what stops it is a finding.
+/// table and the blobs' bytes; what stops it is a finding. It reads the
+/// LaunchAgent too, and whether `serve` answers where it listens.
 fn doctor(process: &Process) -> Answer {
-    match report(process) {
-        Ok(store) => Answer::Doctor {
-            findings: Vec::new(),
-            store: Some(store),
-        },
-        Err(refusal) => Answer::Doctor {
-            findings: vec![Finding {
+    let base = std::env::var("DEV_PORT_BASE").ok();
+    let agent = agent::report(lightbox_core::port(base.as_deref()));
+    let mut findings = Vec::new();
+    let store = match report(process) {
+        Ok(store) => Some(store),
+        Err(refusal) => {
+            findings.push(Finding {
                 finding: refusal.message(),
                 fix: refusal.fix(),
-            }],
-            store: None,
-        },
+            });
+            None
+        }
+    };
+    findings.extend(agent.findings());
+    Answer::Doctor {
+        findings,
+        store,
+        agent: Box::new(agent),
     }
 }
 
