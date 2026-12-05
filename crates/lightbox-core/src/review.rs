@@ -258,13 +258,15 @@ pub struct Unread {
     pub summary: String,
 }
 
-/// `submit`'s answer: the review's id, and each comment's.
+/// `submit`'s answer: the review's id, each comment's, and where the
+/// review went.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct Submitted {
     pub review: i64,
     pub comments: Vec<i64>,
+    pub delivery: crate::Delivery,
 }
 
 /// `done`'s answer: the comment, its state, and the agent's note.

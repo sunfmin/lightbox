@@ -159,7 +159,11 @@ enum Command {
     ///
     /// It reads the review from the file `<review>`, or from stdin with `-`, one JSON object of the kind `lightbox.review`, version 1: `{"kind": "lightbox.review", "version": 1, "batch": <id> | null, "summary": "…", "images": [{"image": <id>, "version": <n>, "verdict": "pass" | "needs_change" | null, "comments": [{"geometry": <geometry>, "text": "…"}]}]}`. `batch` is the batch reviewed, null for versions reviewed on their own; each image's id and version number are those the browse pages show; a geometry is as `lightbox feedback` answers it. A version marked pass becomes its image's baseline.
     ///
-    /// It answers `{"review": <id>, "comments": [<id>, …]}`, each comment unread until `lightbox feedback` prints it. It refuses, naming each, a batch or version the store does not hold (`not_found`), and a review that judges a version twice, judges one with neither verdict nor comment, has a comment with no text or off its image's pixels, or holds no version and no summary (`bad_review`); it writes nothing then. It reads the file on the caller's machine and writes the store of the machine `handle` runs on.
+    /// It answers `{"review": <id>, "comments": [<id>, …], "delivery": <delivery>}`, each comment unread until `lightbox feedback` prints it.
+    ///
+    /// Once the review is in the store it is delivered, on the machine `handle` runs on: its project, the origin of the first version it judges, is matched against the origin of each checkout `factorium checkout list` answers (`git remote get-url origin` in its `path`), both normalized as `lightbox add` normalizes one, and the first that matches gets one issue, `factorium issue add <checkout> <title> --body-file -`, whose body only says to run `lightbox feedback <review>` and then `lightbox done` for each comment; the feedback stays in the store. `<delivery>` is `{"state": "delivered", "issue": "<checkout>#<n>"}`; or `{"state": "undelivered", "reason": "…"}` when no checkout matches, or factorium is missing or fails, which the batch and comparison pages show beside the review. A review of a batch a `lightbox review` waits on goes to it, never to an issue: `{"state": "delivered", "issue": null}`.
+    ///
+    /// It refuses, naming each, a batch or version the store does not hold (`not_found`), and a review that judges a version twice, judges one with neither verdict nor comment, has a comment with no text or off its image's pixels, or holds no version and no summary (`bad_review`); it writes nothing then. It reads the file on the caller's machine and writes the store of the machine `handle` runs on.
     #[command(next_help_heading = "Run by the browse pages", verbatim_doc_comment)]
     Submit {
         /// The review's file, or `-` for stdin.
@@ -174,9 +178,9 @@ enum Command {
     ///
     /// - `/`: every project on the machine, the latest batch first.
     /// - `/projects/<id>`: its batches, the latest first.
-    /// - `/batches/<id>`: its images by directory, only those new or changed in it; the unchanged are folded, shown with `?all=1`. The page takes a review of the batch: a verdict per image, pass or needs change, and one summary.
+    /// - `/batches/<id>`: its images by directory, only those new or changed in it; the unchanged are folded, shown with `?all=1`. The page takes a review of the batch: a verdict per image, pass or needs change, and one summary; and lists the reviews of it, each with where it was delivered or why not.
     /// - `/images/<id>`: every version of an image, the latest first, each with its baseline.
-    /// - `/images/<id>/versions/<n>`: version `n` beside its baseline, side by side and overlaid with the pixels that differ marked. The baseline is the latest version marked pass before it; with none, the previous version; the first version has none. Beside it, every comment on it and on the versions before it, each with its state and the agent's note; and a review of it: a click on the image comments on a point, a drag on a region, with its verdict and the review's summary, submitted by `lightbox submit`.
+    /// - `/images/<id>/versions/<n>`: version `n` beside its baseline, side by side and overlaid with the pixels that differ marked. The baseline is the latest version marked pass before it; with none, the previous version; the first version has none. Beside it, every comment on it and on the versions before it, each with its state and the agent's note; the reviews of them, each with where it was delivered or why not; and a review of it: a click on the image comments on a point, a drag on a region, with its verdict and the review's summary, submitted by `lightbox submit`.
     /// - `/blobs/<sha256>`: a version's bytes.
     ///
     /// Anything else is a command: each `POST` of a command's `Request` to its path is answered with its `Answer`, and `lightbox help api` lists the paths.

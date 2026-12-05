@@ -1,5 +1,5 @@
-//! What the store does with reviews: `submit` keeps one the person made,
-//! `feedback` prints the unread comments and marks them read, and `done`
+//! What the store does with reviews: `submit` keeps one the person made
+//! and delivers it, `feedback` prints the unread comments and marks them read, and `done`
 //! marks one done with the agent's note.
 
 use agent_cli_runtime::Refusal;
@@ -12,6 +12,7 @@ use rusqlite::TransactionBehavior::Immediate;
 use rusqlite::{OptionalExtension, Transaction, params};
 
 use crate::browse::open;
+use crate::delivery::deliver;
 use crate::{Process, failed, now};
 
 /// `submit`: `review` checked whole, then its row, its verdicts and its
@@ -79,21 +80,24 @@ pub fn submit(process: &Process, review: Review) -> Result<Answer, Refusal> {
         }
     }
     transaction.commit().map_err(failed)?;
+    // Delivered once it is in the store, outside its lock: the issue is
+    // filed by another process.
+    let delivery = deliver(process, id)?;
     Ok(Answer::Submitted(Submitted {
         review: id,
         comments,
+        delivery,
     }))
 }
 
 /// The row of `review`, written in `transaction`: the review of its batch
-/// an agent waits for, if one is open, submitted now; else a new one,
-/// `awaited` as well when an agent waited for another of its batch, since
-/// no review of such a batch is delivered as an issue.
+/// a `lightbox review` opened, if one is still open, submitted now; else a
+/// new one. Where it goes is `deliver`'s, from its batch.
 fn kept(transaction: &Transaction<'_>, review: &Review) -> Result<i64, Refusal> {
     let open: Option<i64> = transaction
         .query_row(
-            "SELECT id FROM reviews WHERE batch = ?1 AND delivery = 'awaited'
-             AND submitted_at IS NULL ORDER BY id LIMIT 1",
+            "SELECT id FROM reviews WHERE batch = ?1 AND submitted_at IS NULL
+             ORDER BY id LIMIT 1",
             [review.batch],
             |row| row.get(0),
         )
@@ -111,22 +115,24 @@ fn kept(transaction: &Transaction<'_>, review: &Review) -> Result<i64, Refusal> 
     transaction
         .execute(
             "INSERT INTO reviews (batch, summary, submitted_at, delivery)
-             VALUES (?1, ?2, ?3, CASE WHEN EXISTS (
-                 SELECT 1 FROM reviews WHERE batch = ?1 AND delivery = 'awaited'
-             ) THEN 'awaited' ELSE 'pending' END)",
+             VALUES (?1, ?2, ?3, 'pending')",
             params![review.batch, review.summary, now()],
         )
         .map_err(failed)?;
     Ok(transaction.last_insert_rowid())
 }
 
-/// Opens, in `transaction`, the review of `batch` an agent waits for: not
-/// yet submitted, and never delivered as an issue. Its id.
+/// Opens, in `transaction`, the review of `batch` an agent waits for, not
+/// yet submitted, and marks the batch awaited, so no review of it is
+/// delivered as an issue. Its id.
 pub(crate) fn open_awaited(transaction: &Transaction<'_>, batch: i64) -> Result<i64, Refusal> {
+    transaction
+        .execute("UPDATE batches SET awaited = 1 WHERE id = ?1", [batch])
+        .map_err(failed)?;
     transaction
         .execute(
             "INSERT INTO reviews (batch, summary, submitted_at, delivery)
-             VALUES (?1, '', NULL, 'awaited')",
+             VALUES (?1, '', NULL, 'pending')",
             [batch],
         )
         .map_err(failed)?;

@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Change, Geometry, State, Verdict};
+use crate::{Change, Delivery, Geometry, State, Verdict};
 
 /// The port `lightbox serve` listens on with no `--port`: `DEV_PORT_BASE`
 /// (`base`) plus 95; none without a base, or past the last port.
@@ -125,6 +125,8 @@ pub struct BatchPage {
     pub directories: Vec<Directory>,
     /// How many unchanged images are folded away; 0 with `all`.
     pub folded: u32,
+    /// The reviews of it, the first first.
+    pub reviews: Vec<ReviewRow>,
 }
 
 /// One directory of a batch's page, its images by path.
@@ -188,6 +190,9 @@ pub struct Comparison {
     /// Every comment on this version and those before it, the first
     /// first, each with its state and the agent's note.
     pub comments: Vec<Comment>,
+    /// The reviews that judged or commented on this version or one before
+    /// it, the first first.
+    pub reviews: Vec<ReviewRow>,
 }
 
 /// A comment on a version, as the comparison page shows it.
@@ -202,4 +207,14 @@ pub struct Comment {
     pub state: State,
     /// What the agent said when it marked it done.
     pub note: Option<String>,
+}
+
+/// A review as the pages list it: its summary, and where it went.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReviewRow {
+    pub id: i64,
+    pub summary: String,
+    /// When it was submitted, in seconds since the epoch.
+    pub submitted_at: i64,
+    pub delivery: Delivery,
 }
