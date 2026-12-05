@@ -1656,3 +1656,29 @@ fn review_in_process_is_refused_until_serve_answers_then_waits_out_its_timeout()
     let named = format!("review {} was", waiting["waiting"]);
     assert!(error.contains(&named), "{answer}");
 }
+
+/// Every `lightbox <command>` the skill names, in a code span, is a command
+/// `lightbox --help` lists: the skill only sends the agent to the manual.
+/// Only the all-in-one build lists `install` and `open`, so only it checks.
+#[cfg(feature = "serve")]
+#[test]
+fn every_command_the_skill_names_is_in_help() {
+    let skill = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/lightbox/SKILL.md");
+    let skill = std::fs::read_to_string(skill).expect("the skill");
+    let output = Command::new(BINARY).arg("--help").output().unwrap();
+    let help = String::from_utf8(output.stdout).expect("help is UTF-8");
+    let named: Vec<&str> = skill
+        .split('`')
+        .skip(1)
+        .step_by(2)
+        .filter_map(|span| span.strip_prefix("lightbox "))
+        .filter_map(|rest| rest.split_whitespace().next())
+        .filter(|word| !word.starts_with(['-', '<', '[']))
+        .collect();
+    assert!(named.contains(&"add"), "the skill names {named:?}");
+    let missing: Vec<&&str> = named
+        .iter()
+        .filter(|command| !help.contains(&format!("- `lightbox {command}`:")))
+        .collect();
+    assert!(missing.is_empty(), "not in `lightbox --help`: {missing:?}");
+}
