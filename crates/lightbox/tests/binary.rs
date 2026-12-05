@@ -616,7 +616,19 @@ impl Served {
 
 #[cfg(feature = "serve")]
 impl Drop for Served {
+    /// Sent SIGTERM, it drains and exits as it would under launchd, so
+    /// what it ran is recorded (an instrumented build writes its profile
+    /// at exit); killed only if it has not gone within its drain.
     fn drop(&mut self) {
+        let pid = self.child.id().to_string();
+        let _ = Command::new("kill").args(["-TERM", &pid]).status();
+        let start = std::time::Instant::now();
+        while start.elapsed() < std::time::Duration::from_secs(25) {
+            if !matches!(self.child.try_wait(), Ok(None)) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
@@ -846,8 +858,9 @@ fn submit_refuses_a_review_of_no_version_or_one_it_cannot_take_naming_each() {
 /// Stand-ins for the CLIs `install`, `open` and `doctor` run, in
 /// `scratch/bin`, each recording its arguments as a line of
 /// `scratch/calls`: `launchctl`, whose `print` succeeds while a bootstrap
-/// is not booted out, and whose bootstrap fails while `scratch/refuse` is
-/// there; and `orca`.
+/// is not booted out, and once more after its bootout (launchd takes a
+/// while to let an agent go), and whose bootstrap fails while
+/// `scratch/refuse` is there; and `orca`.
 #[cfg(feature = "serve")]
 struct StandIns {
     home: PathBuf,
@@ -868,8 +881,10 @@ impl StandIns {
             r#"#!/bin/sh
 echo "launchctl $*" >> {dir}/calls
 case "$1" in
-    print) test -f {dir}/loaded ;;
-    bootout) rm -f {dir}/loaded ;;
+    print)
+        if test -f {dir}/leaving; then rm {dir}/leaving; exit 0; fi
+        test -f {dir}/loaded ;;
+    bootout) mv {dir}/loaded {dir}/leaving 2>/dev/null ;;
     bootstrap)
         if test -f {dir}/refuse; then
             echo "Bootstrap failed: 5: Input/output error" >&2
@@ -1341,12 +1356,13 @@ fn install_writes_the_plist_and_reloads_the_agent_and_off_removes_it() {
     assert_eq!(read, expected);
     assert!(log.parent().unwrap().is_dir(), "its log's directory");
 
-    // Run again, it boots the loaded agent out, waits, and loads it anew.
+    // Run again, it boots the loaded agent out, waits until launchd has let
+    // it go, and loads it anew.
     let (answer, code) = run(stand_ins.binary(&scratch, &["install"], base));
     assert_eq!((&answer["installed"], code), (&true.into(), 0));
     let calls = stand_ins.take();
     let print = format!("launchctl print {service}");
-    let expected = [bootout.clone(), print, bootstrap];
+    let expected = [bootout.clone(), print.clone(), print, bootstrap];
     assert_eq!(calls, expected);
 
     if std::env::var_os(SERVER).is_none() {
