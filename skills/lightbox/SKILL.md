@@ -1,8 +1,24 @@
 ---
 name: lightbox
-description: Use when a task renders screenshots for a person to review, or acts on their review: `lightbox add` records them, every version of each, by repo and path; `lightbox review` waits until the person reviews them and prints what they said; `lightbox feedback` and `lightbox done` read and close what the person said.
+description: Use when a task renders screenshots for a person to review, or acts on their review: `lightbox add` records them, every version of each, by repo and path, and the person's feedback comes back later as a factorium issue; `lightbox review` waits until the person reviews them and prints what they said; `lightbox feedback` and `lightbox done` read and close what the person said.
 ---
 
 # lightbox
 
-Run `lightbox --help` first: it is the manual, and its only copy. Run `lightbox <command> --help` before a command's first run, and `lightbox doctor` first on a new host.
+Run `lightbox --help` first: it is the manual, and its only copy. Run `lightbox <command> --help` before a command's first run, and `lightbox doctor` first on a new host. lightbox never takes a screenshot: your render test does, and lightbox takes the image files it wrote.
+
+## After you render screenshots
+
+Run `lightbox add <out dir>` from inside the repo's worktree, and go on with your task: it does not wait for the person. They review the batch in their browser when they choose, and each review they submit becomes one factorium issue on this repo's checkout, whose body says to run `lightbox feedback <review>`. That issue, not your task, is where the feedback is acted on.
+
+## When you must wait for the person
+
+When your task cannot go on without the person's judgement, run `lightbox review <out dir>` in place of `add`: it opens the batch's page for them, waits until they submit, and prints the feedback. Past `--timeout` it exits with a code of its own and the review stays open; `lightbox feedback <review>` prints it once they submit.
+
+## Acting on feedback
+
+`lightbox feedback [<review>]` prints each unread comment once, and marks it read, so act on what it printed rather than run it again. Each comment names the image's path and version, where on it in the image's pixels, and what the person said, beside the image's verdict and the review's summary. Deal with each comment, then run `lightbox done <id> --note "<what you did>"` for it. The person reads each note beside its comment on the image's next version: render again and `lightbox add` the new screenshots.
+
+## The person's commands
+
+`lightbox install` keeps the browse pages served on this machine, and `lightbox open` shows them (`--batch <id>` one batch's), in Orca when it is there. Both are the person's: when `lightbox review` or `lightbox open` refuses `not_serving`, tell the person to run `lightbox install` rather than install it unasked.

@@ -22,7 +22,7 @@ What it is built to do besides:
 - `lightbox feedback [<review>]` prints the comments no agent has read yet, and marks them read; `lightbox done <id> --note <text>` marks one done, and the person sees its state and the note on the image's next version.
 - `lightbox install` keeps `serve` running as the LaunchAgent `orca-studio.lightbox` (`--off` removes it), and `lightbox open` shows its pages in Orca, else answers their address.
 
-An agent that works with the tool is sent to its help by [the skill](skills/lightbox/SKILL.md).
+An agent that works with the tool learns from [the skill](skills/lightbox/SKILL.md) when to `add` and go on, when to `review` and wait, and how to act on feedback and mark it `done`; the skill sends it to the help for the rest.
 
 ## Develop
 
