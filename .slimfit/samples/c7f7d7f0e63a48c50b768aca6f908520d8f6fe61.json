@@ -1,0 +1,29 @@
+{
+  "tip": "c7f7d7f0e63a48c50b768aca6f908520d8f6fe61",
+  "from": "92ce26f8f8d8c3034720ac224d691729ac4e4790",
+  "pool": 162,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox/src/submit.rs:176:9: replace git::commit -> Option<String> with Some(\"xyzzy\".into())",
+        "outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-core/src/lib.rs:221:29: replace match guard sha == sha256 with true in change",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-core/src/lib.rs:33:41: replace * with +",
+        "outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox/src/submit.rs:116:52: replace > with >= in read",
+        "outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-core/src/image.rs:104:5: replace le16 -> Option<u32> with Some(1)",
+        "outcome": "killed"
+      }
+    ]
+  }
+}

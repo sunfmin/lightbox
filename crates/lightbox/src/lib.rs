@@ -80,6 +80,8 @@ enum Command {
     ///
     /// It reads the machine `handle` runs on. It answers `{"findings": [{"finding": "…", "fix": "…"}]}`, an empty list when all is well, and exits 0 either way.
     ///
+    /// It answers the LaunchAgent that runs `serve` (`lightbox install`) too, `"agent": {"plist": "<path>", "installed": <bool>, "loaded": <bool>, "url": "http://127.0.0.1:<port>" | null, "answers": <bool>}`: whether its plist is there, launchd has it loaded in `user/<UID>`, and `serve` answers its health check at `DEV_PORT_BASE` plus 95. One installed and not loaded, or loaded and not answering, is a finding; one not installed is not, the person's choice.
+    ///
     /// With them it answers what the store holds, `"store": {"tables": {"<table>": <rows>, …}, "blobs": <n>, "blob_bytes": <n>}`: the rows of each table, and the images' blobs beside the store, each content once, and the bytes they take. It opens the store, migrating it, and reads it: a store it cannot is a finding, and `"store"` is null.
     #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
     Doctor,
@@ -166,6 +168,32 @@ enum Command {
         #[arg(long, verbatim_doc_comment)]
         listen: Option<String>,
     },
+    /// Installs the LaunchAgent that keeps `lightbox serve` running, and loads it; with `--off`, unloads it and removes it.
+    ///
+    /// It reads and writes the machine it runs on, never a server's. It writes `~/Library/LaunchAgents/orca-studio.lightbox.plist`, the agent `orca-studio.lightbox`: loaded only in the Background session, started at load and again whenever it ends, it runs this binary, by its absolute path, as `serve --port <DEV_PORT_BASE plus 95> --db <the store this run finds>`, logging to `~/Library/Logs/lightbox/serve.log`. It boots the agent out of `user/<UID>` and waits for it to go, then bootstraps it there. Run again, it writes the plist anew and reloads it.
+    ///
+    /// It answers `{"label": "orca-studio.lightbox", "plist": "<path>", "installed": true, "url": "http://127.0.0.1:<port>"}`; `lightbox doctor` then says whether `serve` answers there. With `--off`, `"installed": false` and `"url": null`: the agent is booted out and its plist removed, so no boot loader starts it again; the plist is there only while the person wants it.
+    ///
+    /// It refuses with no port base in `DEV_PORT_BASE` (`no_port`), and when the plist cannot be written or launchctl refuses it (`install_failed`), naming launchctl's message.
+    #[cfg(feature = "serve")]
+    #[command(next_help_heading = "Run by the operator", verbatim_doc_comment)]
+    Install {
+        /// Unload the agent and remove its plist instead.
+        #[arg(long, verbatim_doc_comment)]
+        off: bool,
+    },
+    /// Opens the browse pages in Orca, else answers their address.
+    ///
+    /// It reads the machine it runs on: `serve` at `DEV_PORT_BASE` plus 95, as `lightbox install` runs it. It refuses when nothing answers there (`not_serving`), the fix `lightbox install`, and with no port base (`no_port`).
+    ///
+    /// With `orca` on the `PATH`, it runs `orca tab create --url <page>` and answers `{"url": "<page>", "orca": true, "ssh": null}`. Without it, or when it fails, it answers `{"url": "<page>", "orca": false, "ssh": "ssh -L <port>:127.0.0.1:<port> <this host>"}`: the page to open, and the line that brings it to another machine's browser. The page is every project's, `http://127.0.0.1:<port>/`, or with `--batch` that batch's, `/batches/<id>`.
+    #[cfg(feature = "serve")]
+    #[command(next_help_heading = "Run by the operator", verbatim_doc_comment)]
+    Open {
+        /// The batch whose page to open, as `lightbox add` answered it.
+        #[arg(long, verbatim_doc_comment)]
+        batch: Option<i64>,
+    },
     /// Shows one topic of this manual, or all of it.
     ///
     /// `lightbox help all` shows the whole manual. With no topic it answers what `lightbox --help` does.
@@ -207,7 +235,7 @@ fn api() -> agent_cli_runtime::serve::Api {
         .value_parser(clap::value_parser!(FileArg))
         .help("Each image of the batch, one part each, in the order of the Request's images");
     let command = Cli::command().mut_subcommand("add", |add| add.arg(image));
-    agent_cli_runtime::serve::Api::new(&command, &["help", "serve"])
+    agent_cli_runtime::serve::Api::new(&command, &["help", "serve", "install", "open"])
         .files_up_to(lightbox_core::IMAGE_LIMIT)
 }
 
@@ -323,6 +351,12 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
         }
         #[cfg(feature = "serve")]
         Command::Serve { port, listen } => return serve(process.clone(), listen, port),
+        #[cfg(feature = "serve")]
+        Command::Install { off: true } => return Printed::Answer(service::agent::uninstall()),
+        #[cfg(feature = "serve")]
+        Command::Install { off: false } => return Printed::Answer(either(install(&process))),
+        #[cfg(feature = "serve")]
+        Command::Open { batch } => return Printed::Answer(either(open(batch))),
     };
     Printed::Answer(transport(request))
 }
@@ -336,6 +370,64 @@ fn serve(process: service::Process, listen: Option<String>, port: Option<u16>) -
         Ok(()) => Printed::Done(0),
         Err(refused) => Printed::Answer(refused),
     }
+}
+
+/// The port `serve` takes with no `--port`: `DEV_PORT_BASE` plus 95.
+#[cfg(feature = "serve")]
+fn default_port() -> Result<u16, Answer> {
+    let base = std::env::var("DEV_PORT_BASE").ok();
+    lightbox_core::port(base.as_deref()).ok_or_else(|| Answer::no_port(base.as_deref()))
+}
+
+/// `lightbox install`: the LaunchAgent that runs this binary's `serve` at
+/// the default port, with `process`'s store.
+#[cfg(feature = "serve")]
+fn install(process: &service::Process) -> Result<Answer, Answer> {
+    let port = default_port()?;
+    // The path this binary was run by, not its target: a Homebrew link
+    // outlives the version it points at.
+    let program = std::env::current_exe()
+        .map_err(|error| Answer::install_failed("finding this binary", &error.to_string()))?;
+    // The store this run finds, named: launchd hands `serve` none of this
+    // shell's environment.
+    let db = service::store(process)?;
+    let db = std::path::absolute(&db).unwrap_or(db);
+    let args = vec![
+        String::from("serve"),
+        String::from("--port"),
+        port.to_string(),
+        String::from("--db"),
+        db.to_string_lossy().into_owned(),
+    ];
+    Ok(service::agent::install(
+        &program,
+        &args,
+        lightbox_core::agent::url(port),
+    ))
+}
+
+/// `lightbox open`: the page of `batch`, else every project's, in Orca when
+/// it is on the `PATH`, else its address.
+#[cfg(feature = "serve")]
+fn open(batch: Option<i64>) -> Result<Answer, Answer> {
+    use lightbox_core::agent;
+    let port = default_port()?;
+    if !service::agent::answers(port) {
+        return Err(Answer::not_serving(&agent::url(port)));
+    }
+    let url = agent::page(port, batch);
+    let orca = std::process::Command::new("orca")
+        .args(["tab", "create", "--url", &url])
+        .output()
+        .is_ok_and(|output| output.status.success());
+    let ssh = (!orca).then(|| agent::tunnel(port));
+    Ok(Answer::Opened { url, orca, ssh })
+}
+
+/// A command's answer, or the refusal that stopped it.
+#[cfg(feature = "serve")]
+fn either(answered: Result<Answer, Answer>) -> Answer {
+    answered.unwrap_or_else(|refused| refused)
 }
 
 /// The answer to arguments clap refused.
