@@ -1,0 +1,84 @@
+//! What the core decides, at its public functions: each expected value
+//! worked by hand.
+
+use lightbox_core::{Change, change, dimensions, is_image, project};
+
+#[test]
+fn an_origin_s_project_drops_scheme_user_port_and_dot_git() {
+    let one = Some(String::from("github.com/sunfmin/todo"));
+    for origin in [
+        "git@github.com:sunfmin/todo.git",
+        "https://github.com/sunfmin/todo",
+        "https://github.com/sunfmin/todo.git",
+        "https://user:token@GitHub.com/sunfmin/todo/",
+        "ssh://git@github.com:22/sunfmin/todo.git",
+        "git://github.com/sunfmin/todo.git\n",
+    ] {
+        assert_eq!(project(origin), one, "{origin}");
+    }
+    assert_eq!(
+        project("/srv/git/todo.git"),
+        Some(String::from("/srv/git/todo"))
+    );
+    assert_eq!(
+        project("file:///srv/git/todo"),
+        Some(String::from("/srv/git/todo"))
+    );
+    assert_eq!(project("  "), None);
+}
+
+#[test]
+fn a_new_version_only_when_the_content_differs_from_the_latest() {
+    assert_eq!(change(None, "aa"), Some((Change::New, 1)));
+    assert_eq!(change(Some((3, "aa")), "aa"), Some((Change::Unchanged, 3)));
+    assert_eq!(change(Some((3, "aa")), "bb"), Some((Change::Changed, 4)));
+    assert_eq!(change(Some((i64::MAX, "aa")), "bb"), None);
+}
+
+#[test]
+fn an_image_is_known_by_its_extension_in_any_case() {
+    for name in ["a.png", "b.JPG", "c.jpeg", "d.webp", "e.Gif", "dir.d/f.png"] {
+        assert!(is_image(name), "{name}");
+    }
+    for name in ["a.txt", "png", "a.png.bak", "a.svg"] {
+        assert!(!is_image(name), "{name}");
+    }
+}
+
+#[test]
+fn each_format_s_header_gives_its_width_and_height() {
+    let png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR\0\0\x01\x2c\0\0\0\xc8\x08\x06\0\0\0";
+    assert_eq!(dimensions(png), Some((300, 200)));
+    let gif = b"GIF89a\x2c\x01\xc8\x00\x00\x00";
+    assert_eq!(dimensions(gif), Some((300, 200)));
+    // An APP0 segment of 16 bytes, then a baseline frame header: height
+    // 200, width 300.
+    let mut jpeg = b"\xff\xd8\xff\xe0\x00\x10".to_vec();
+    jpeg.extend([0; 14]);
+    jpeg.extend(b"\xff\xc0\x00\x11\x08\x00\xc8\x01\x2c\x03");
+    assert_eq!(dimensions(&jpeg), Some((300, 200)));
+    let riff = |chunk: &[u8], body: &[u8]| {
+        let mut bytes = b"RIFF\0\0\0\0WEBP".to_vec();
+        bytes.extend(chunk);
+        bytes.extend(body);
+        bytes
+    };
+    // Lossy: a frame tag of 3 bytes, the start code, then 14 bits each.
+    let lossy = riff(b"VP8 ", b"\0\0\0\0\0\0\0\x9d\x01\x2a\x2c\x01\xc8\x00");
+    assert_eq!(dimensions(&lossy), Some((300, 200)));
+    // Lossless: the signature 0x2f, then width-1 (299) and height-1 (199)
+    // in 14 bits each: 299 | 199 << 14 = 0x0031c12b.
+    let lossless = riff(b"VP8L", b"\0\0\0\0\x2f\x2b\xc1\x31\x00");
+    assert_eq!(dimensions(&lossless), Some((300, 200)));
+    // Extended: flags, then width-1 and height-1 in 24 bits each.
+    let extended = riff(b"VP8X", b"\0\0\0\0\0\0\0\0\x2b\x01\x00\xc7\x00\x00");
+    assert_eq!(dimensions(&extended), Some((300, 200)));
+}
+
+#[test]
+fn a_header_cut_short_or_of_another_format_has_no_size() {
+    assert_eq!(dimensions(b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR\0\0"), None);
+    assert_eq!(dimensions(b"\xff\xd8\xff\xe0\x00\x10"), None);
+    assert_eq!(dimensions(b"<svg/>"), None);
+    assert_eq!(dimensions(b""), None);
+}
