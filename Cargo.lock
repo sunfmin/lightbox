@@ -414,6 +414,7 @@ dependencies = [
  "lightbox-core",
  "lightbox-service",
  "serde_json",
+ "tiny_http",
 ]
 
 [[package]]

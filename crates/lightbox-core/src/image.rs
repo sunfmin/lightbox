@@ -115,3 +115,19 @@ fn le24(bytes: &[u8], at: usize) -> Option<u32> {
 fn le32(bytes: &[u8], at: usize) -> Option<u32> {
     Some(u32::from_le_bytes(four(bytes, at)?))
 }
+
+/// The media type an image's header says, as a server sends it: a PNG's, a
+/// JPEG's, a WebP's or a GIF's; none for anything else.
+pub fn media_type(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        Some("image/gif")
+    } else if bytes.starts_with(b"\xff\xd8") {
+        Some("image/jpeg")
+    } else if bytes.starts_with(b"RIFF") && bytes.get(8..12)? == b"WEBP" {
+        Some("image/webp")
+    } else {
+        None
+    }
+}

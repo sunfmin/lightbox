@@ -1,0 +1,296 @@
+//! What the browse pages read of the store: projects, their batches, a
+//! batch's images, an image's history, a version beside its baseline, and
+//! a blob. Each answers none when what it was asked for is not there.
+
+use std::collections::BTreeMap;
+
+use agent_cli_runtime::Refusal;
+use agent_cli_runtime::db::Store;
+use lightbox_core::view::{
+    BatchPage, BatchRow, Batches, Compared, Comparison, Directory, History, Project, ProjectRow,
+    Projects, Shown, Version, directory,
+};
+use lightbox_core::{BINARY, Change, STEPS, baseline};
+use rusqlite::{Connection, OptionalExtension, Row, params};
+
+use crate::{Process, blobs, failed, io};
+
+/// The store, opened and migrated.
+fn open(process: &Process) -> Result<Store, Refusal> {
+    Store::open(BINARY, process.db.as_deref(), STEPS)
+}
+
+/// Every project, the one with the latest batch first.
+pub fn projects(process: &Process) -> Result<Projects, Refusal> {
+    let mut store = open(process)?;
+    let connection = store.connection();
+    let mut statement = connection
+        .prepare(
+            "SELECT p.id, p.origin, count(DISTINCT i.id), count(DISTINCT bi.batch),
+                    max(b.created_at)
+             FROM projects p
+             LEFT JOIN images i ON i.project = p.id
+             LEFT JOIN batch_images bi ON bi.image = i.id
+             LEFT JOIN batches b ON b.id = bi.batch
+             GROUP BY p.id ORDER BY max(b.created_at) DESC, p.id DESC",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map([], |row| {
+            Ok(ProjectRow {
+                project: Project {
+                    id: row.get(0)?,
+                    project: row.get(1)?,
+                },
+                images: row.get(2)?,
+                batches: row.get(3)?,
+                latest: row.get(4)?,
+            })
+        })
+        .map_err(failed)?;
+    let projects = rows.collect::<Result<_, _>>().map_err(failed)?;
+    Ok(Projects { projects })
+}
+
+/// Project `id`'s batches, the latest first.
+pub fn batches(process: &Process, id: i64) -> Result<Option<Batches>, Refusal> {
+    let mut store = open(process)?;
+    let connection = store.connection();
+    let Some(project) = project(connection, id)? else {
+        return Ok(None);
+    };
+    let batches = batch_rows(connection, "i.project = ?1", id)?;
+    Ok(Some(Batches { project, batches }))
+}
+
+/// Batch `id`'s page: its images by directory, those unchanged in it only
+/// with `all`.
+pub fn batch(process: &Process, id: i64, all: bool) -> Result<Option<BatchPage>, Refusal> {
+    let mut store = open(process)?;
+    let connection = store.connection();
+    let Some(batch) = batch_rows(connection, "b.id = ?1", id)?.pop() else {
+        return Ok(None);
+    };
+    let mut statement = connection
+        .prepare(
+            "SELECT bi.image, i.path, bi.outcome, v.seq, i.project
+             FROM batch_images bi JOIN images i ON i.id = bi.image
+             JOIN versions v ON v.id = bi.version
+             WHERE bi.batch = ?1 ORDER BY i.path",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map([id], |row| {
+            let outcome: String = row.get(2)?;
+            Ok((row.get(0)?, row.get(1)?, outcome, row.get(3)?, row.get(4)?))
+        })
+        .map_err(failed)?;
+    let rows: Vec<(i64, String, String, i64, i64)> =
+        rows.collect::<Result<_, _>>().map_err(failed)?;
+    let mut directories: BTreeMap<String, Vec<Shown>> = BTreeMap::new();
+    let (mut folded, mut project_id) = (0, None);
+    for (image, path, outcome, seq, project) in rows {
+        project_id = Some(project);
+        let outcome = Change::parse(&outcome).ok_or_else(|| Refusal::Store {
+            message: format!("batch {id} saw {path} as `{outcome}`, no outcome lightbox knows"),
+        })?;
+        if outcome == Change::Unchanged && !all {
+            folded += 1;
+            continue;
+        }
+        let Some(Compared { version, baseline }) = compared(connection, image, seq)? else {
+            continue;
+        };
+        let shown = Shown {
+            image,
+            outcome,
+            version,
+            baseline,
+            path,
+        };
+        let directory = directory(&shown.path).to_owned();
+        directories.entry(directory).or_default().push(shown);
+    }
+    let Some(project_id) = project_id else {
+        return Ok(None);
+    };
+    let Some(project) = project(connection, project_id)? else {
+        return Ok(None);
+    };
+    let directories = directories
+        .into_iter()
+        .map(|(directory, images)| Directory { directory, images })
+        .collect();
+    Ok(Some(BatchPage {
+        project,
+        batch,
+        all,
+        directories,
+        folded,
+    }))
+}
+
+/// Image `id`'s history: every version, the latest first.
+pub fn history(process: &Process, id: i64) -> Result<Option<History>, Refusal> {
+    let mut store = open(process)?;
+    let connection = store.connection();
+    let Some((project, path)) = image(connection, id)? else {
+        return Ok(None);
+    };
+    let all = versions(connection, id)?;
+    let mut versions = Vec::new();
+    for version in all.iter().rev() {
+        versions.push(beside(&all, version.clone()));
+    }
+    Ok(Some(History {
+        project,
+        image: id,
+        path,
+        versions,
+    }))
+}
+
+/// Version `seq` of image `id` beside its baseline.
+pub fn comparison(process: &Process, id: i64, seq: i64) -> Result<Option<Comparison>, Refusal> {
+    let mut store = open(process)?;
+    let connection = store.connection();
+    let Some((project, path)) = image(connection, id)? else {
+        return Ok(None);
+    };
+    Ok(compared(connection, id, seq)?.map(|compared| Comparison {
+        project,
+        image: id,
+        path,
+        compared,
+    }))
+}
+
+/// The bytes of the blob `sha256`: only one a version names.
+pub fn blob(process: &Process, sha256: &str) -> Result<Option<Vec<u8>>, Refusal> {
+    let mut store = open(process)?;
+    let known: Option<i64> = store
+        .connection()
+        .query_row(
+            "SELECT 1 FROM versions WHERE sha256 = ?1 LIMIT 1",
+            [sha256],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(failed)?;
+    if known.is_none() {
+        return Ok(None);
+    }
+    let file = blobs(process)?.join(sha256);
+    std::fs::read(&file)
+        .map(Some)
+        .map_err(|error| io(&file, &error))
+}
+
+/// Project `id`, none when there is none.
+fn project(connection: &Connection, id: i64) -> Result<Option<Project>, Refusal> {
+    connection
+        .query_row(
+            "SELECT id, origin FROM projects WHERE id = ?1",
+            [id],
+            |row| {
+                Ok(Project {
+                    id: row.get(0)?,
+                    project: row.get(1)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(failed)
+}
+
+/// Image `id`'s project and path, none when there is none.
+fn image(connection: &Connection, id: i64) -> Result<Option<(Project, String)>, Refusal> {
+    connection
+        .query_row(
+            "SELECT p.id, p.origin, i.path FROM images i JOIN projects p ON p.id = i.project
+             WHERE i.id = ?1",
+            [id],
+            |row| {
+                let project = Project {
+                    id: row.get(0)?,
+                    project: row.get(1)?,
+                };
+                Ok((project, row.get(2)?))
+            },
+        )
+        .optional()
+        .map_err(failed)
+}
+
+/// The batches `filter` (an SQL condition on `b` and `i`, its one
+/// parameter `value`) keeps, the latest first, each with what it did.
+fn batch_rows(connection: &Connection, filter: &str, value: i64) -> Result<Vec<BatchRow>, Refusal> {
+    let mut statement = connection
+        .prepare(&format!(
+            "SELECT b.id, b.worktree, b.branch, b.commit_sha, b.created_at, b.submitter,
+                    sum(bi.outcome = 'new'), sum(bi.outcome = 'changed'),
+                    sum(bi.outcome = 'unchanged')
+             FROM batches b JOIN batch_images bi ON bi.batch = b.id
+             JOIN images i ON i.id = bi.image
+             WHERE {filter} GROUP BY b.id ORDER BY b.id DESC"
+        ))
+        .map_err(failed)?;
+    let rows = statement
+        .query_map(params![value], |row| {
+            Ok(BatchRow {
+                id: row.get(0)?,
+                worktree: row.get(1)?,
+                branch: row.get(2)?,
+                commit: row.get(3)?,
+                created_at: row.get(4)?,
+                submitter: row.get(5)?,
+                new: row.get(6)?,
+                changed: row.get(7)?,
+                unchanged: row.get(8)?,
+            })
+        })
+        .map_err(failed)?;
+    rows.collect::<Result<_, _>>().map_err(failed)
+}
+
+/// Image `id`'s versions, the first first, each with the batch that made it.
+fn versions(connection: &Connection, id: i64) -> Result<Vec<Version>, Refusal> {
+    let mut statement = connection
+        .prepare(
+            "SELECT v.seq, v.sha256, v.width, v.height, b.id, b.created_at
+             FROM versions v JOIN batch_images bi ON bi.version = v.id
+             JOIN batches b ON b.id = bi.batch
+             WHERE v.image = ?1 AND bi.outcome != 'unchanged' ORDER BY v.seq",
+        )
+        .map_err(failed)?;
+    let rows = statement.query_map([id], version).map_err(failed)?;
+    rows.collect::<Result<_, _>>().map_err(failed)
+}
+
+/// A row of `versions`, read.
+fn version(row: &Row<'_>) -> rusqlite::Result<Version> {
+    Ok(Version {
+        seq: row.get(0)?,
+        sha256: row.get(1)?,
+        width: row.get(2)?,
+        height: row.get(3)?,
+        batch: row.get(4)?,
+        created_at: row.get(5)?,
+    })
+}
+
+/// Version `seq` of image `id` beside its baseline, none when it has no
+/// such version.
+fn compared(connection: &Connection, id: i64, seq: i64) -> Result<Option<Compared>, Refusal> {
+    let all = versions(connection, id)?;
+    let version = all.iter().find(|version| version.seq == seq).cloned();
+    Ok(version.map(|version| beside(&all, version)))
+}
+
+/// `version` beside its baseline among `all`. No version is marked pass
+/// until reviews are kept, so the baseline is the previous version.
+fn beside(all: &[Version], version: Version) -> Compared {
+    let seq = baseline(version.seq, &[]);
+    let baseline = all.iter().find(|other| Some(other.seq) == seq).cloned();
+    Compared { version, baseline }
+}

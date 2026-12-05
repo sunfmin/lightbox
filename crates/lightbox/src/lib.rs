@@ -25,7 +25,11 @@ use lightbox_core::{Answer, Refusal, Request};
 #[cfg(feature = "local")]
 use lightbox_service as service;
 
+#[cfg(feature = "serve")]
+mod serve;
 mod submit;
+#[cfg(feature = "serve")]
+mod web;
 
 #[cfg(not(any(feature = "local", feature = "remote")))]
 compile_error!("no transport: build with the feature `local` or `remote`");
@@ -104,16 +108,29 @@ enum Command {
         #[command(flatten)]
         dry_run: agent_help::DryRun,
     },
-    /// Serves every command over HTTP until it is killed.
+    /// Serves the browse pages and every command over HTTP, on loopback only, until it is killed.
     ///
-    /// It prints `{"serving": "http://<address>"}` once it listens, then answers each `POST` of a command's `Request` to its path with its `Answer`: `lightbox help api` lists the paths.
-    /// It listens only on loopback.
+    /// It listens on 127.0.0.1 at `--port`, else at the port base `DEV_PORT_BASE` names plus 95, and refuses with neither (`no_port`); `--listen` names the whole address instead, and one that is not loopback is refused (`not_loopback`). It prints `{"serving": "http://<address>"}` once it listens.
+    ///
+    /// A `GET` of any path but `/healthz` and `/readyz` is a page for a person's browser, and the same path under `/api` answers its view as JSON:
+    ///
+    /// - `/`: every project on the machine, the latest batch first.
+    /// - `/projects/<id>`: its batches, the latest first.
+    /// - `/batches/<id>`: its images by directory, only those new or changed in it; the unchanged are folded, shown with `?all=1`.
+    /// - `/images/<id>`: every version of an image, the latest first, each with its baseline.
+    /// - `/images/<id>/versions/<n>`: version `n` beside its baseline, side by side and overlaid with the pixels that differ marked. The baseline is the latest version marked pass before it; with none, the previous version; the first version has none.
+    /// - `/blobs/<sha256>`: a version's bytes.
+    ///
+    /// Anything else is a command: each `POST` of a command's `Request` to its path is answered with its `Answer`, and `lightbox help api` lists the paths.
     #[cfg(feature = "serve")]
     #[command(next_help_heading = "Run by the operator", verbatim_doc_comment)]
     Serve {
-        /// The loopback address and port to listen on; port 0 takes a free one.
-        #[arg(long, default_value = "127.0.0.1:7878", verbatim_doc_comment)]
-        listen: String,
+        /// The port on 127.0.0.1 to listen on; 0 takes a free one. Else `DEV_PORT_BASE` plus 95.
+        #[arg(long, conflicts_with = "listen", verbatim_doc_comment)]
+        port: Option<u16>,
+        /// The whole address to listen on, which must be loopback, such as `127.0.0.1:0`, in place of `--port`.
+        #[arg(long, verbatim_doc_comment)]
+        listen: Option<String>,
     },
     /// Shows one topic of this manual, or all of it.
     ///
@@ -263,24 +280,20 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
             }
         }
         #[cfg(feature = "serve")]
-        Command::Serve { listen } => return serve(process.clone(), &listen),
+        Command::Serve { port, listen } => return serve(process.clone(), listen, port),
     };
     Printed::Answer(transport(request))
 }
 
-/// `lightbox serve`: listens on `listen`, prints where, and answers each
-/// request with the `handle` of this process until it is killed.
+/// `lightbox serve`: listens where `listen` or `port` say, and serves the
+/// pages and the `handle` of this process until it is sent SIGTERM.
 #[cfg(feature = "serve")]
-fn serve(process: service::Process, listen: &str) -> Printed {
-    let server = match agent_cli_runtime::serve::Server::bind(listen) {
-        Ok(server) => server,
-        Err(refusal) => return Printed::Answer(refusal.into()),
-    };
-    let serving = format!("http://{}", server.address());
-    let first = Answer::Serving { serving };
-    let _ = write!(io::stdout().lock(), "{}", json(&first));
-    server.run(&api(), move |request| service::handle(&process, request));
-    Printed::Done(0)
+fn serve(process: service::Process, listen: Option<String>, port: Option<u16>) -> Printed {
+    let served = serve::address(listen, port).and_then(|address| serve::serve(process, address));
+    match served {
+        Ok(()) => Printed::Done(0),
+        Err(refused) => Printed::Answer(refused),
+    }
 }
 
 /// The answer to arguments clap refused.
