@@ -106,3 +106,53 @@ pub fn body(review: i64) -> String {
          Acceptance: every comment `{BINARY} feedback {review}` printed is marked done with its note."
     )
 }
+
+/// The issues of `checkout` factorium's refusal `maybe_duplicate` lists,
+/// by number, from what `factorium issue add` printed on stdout,
+/// `{"error": {"code", "message"}}`; none for any other answer. The
+/// refusal lists them only in its message, each on a line of its own,
+/// `- <checkout>#<n> "<title>", …`, the first lines of its body indented
+/// under it, which are not read.
+pub fn duplicates(stdout: &[u8], checkout: &str) -> Vec<u64> {
+    let answer: serde_json::Value = serde_json::from_slice(stdout).unwrap_or_default();
+    let error = &answer["error"];
+    let mut listed = Vec::new();
+    if error["code"].as_str() != Some("maybe_duplicate") {
+        return listed;
+    }
+    let prefix = format!("- {checkout}#");
+    for line in error["message"].as_str().unwrap_or_default().lines() {
+        let Some(rest) = line.strip_prefix(prefix.as_str()) else {
+            continue;
+        };
+        let digits = match rest.find(|c: char| !c.is_ascii_digit()) {
+            Some(end) => rest.get(..end).unwrap_or_default(),
+            None => rest,
+        };
+        if let Ok(number) = digits.parse::<u64>()
+            && !listed.contains(&number)
+        {
+            listed.push(number);
+        }
+    }
+    listed
+}
+
+/// What `--distinct-from` says of issue `number` for review `review`:
+/// why the review is not it.
+pub fn distinct(number: u64, review: i64) -> String {
+    format!(
+        "{number}: a person's review of renders in lightbox (review {review}), not a worker's finding"
+    )
+}
+
+/// `deliver`'s answer: the review, where it went, and whether this run
+/// changed that; a review already delivered is left as it is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct Redelivered {
+    pub review: i64,
+    pub delivery: Delivery,
+    pub changed: bool,
+}

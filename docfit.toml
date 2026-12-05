@@ -1,4 +1,7 @@
 # This repo's documents, each under its kind (`docfit check --help`).
+# `shots` is the factorium checkout the tests' stand-in tracker names, no tracker.
+not_issue_refs = ["shots"]
+
 [documents]
 "CLAUDE.md" = "agent"
 "README.md" = "readme"

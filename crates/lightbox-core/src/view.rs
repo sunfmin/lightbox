@@ -17,14 +17,17 @@ pub fn port(base: Option<&str>) -> Option<u16> {
 /// where no command's path is.
 pub const SUBMIT: &str = "/api/submit";
 
+/// The path the browse pages deliver a review again at, as `POST`, as
+/// they submit one.
+pub const DELIVER: &str = "/api/deliver";
+
 /// Whether a request whose first bytes are `head` is a browser's, for the
 /// pages: a `GET` or `HEAD` of any path but the load balancer's `/healthz`
-/// and `/readyz`, or the `POST` of a review to [`SUBMIT`]. Anything else is
-/// a command's, for the API.
+/// and `/readyz`, or a `POST` to [`SUBMIT`] or [`DELIVER`]. Anything else
+/// is a command's, for the API.
 pub fn is_page(head: &[u8]) -> bool {
     if let Some(path) = head.strip_prefix(b"POST ") {
-        return path.starts_with(SUBMIT.as_bytes())
-            && matches!(path.get(SUBMIT.len()), None | Some(b' ' | b'?'));
+        return posted(path, SUBMIT) || posted(path, DELIVER);
     }
     let path = match head.strip_prefix(b"GET ") {
         Some(path) => path,
@@ -34,6 +37,11 @@ pub fn is_page(head: &[u8]) -> bool {
         },
     };
     !path.starts_with(b"/healthz") && !path.starts_with(b"/readyz")
+}
+
+/// Whether `path`, a request line's from its path on, is `page`'s.
+fn posted(path: &[u8], page: &str) -> bool {
+    path.starts_with(page.as_bytes()) && matches!(path.get(page.len()), None | Some(b' ' | b'?'))
 }
 
 /// The baseline of version `seq` of an image whose versions `passed` were

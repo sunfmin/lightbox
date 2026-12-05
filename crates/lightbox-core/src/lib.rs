@@ -165,6 +165,9 @@ pub enum Request {
     Feedback { review: Option<i64> },
     /// `lightbox done <id> [--note <text>]`: a comment marked done.
     Done { id: i64, note: Option<String> },
+    /// `lightbox deliver <review>`: a submitted review not yet delivered
+    /// delivered again, a write.
+    Deliver { review: i64 },
     /// `lightbox review <file|dir…>`, its first call: the batch added as
     /// `add` adds it, and a review of it opened that the person has yet to
     /// submit, which an agent waits for.
@@ -230,6 +233,8 @@ pub enum Answer {
     Waiting(Waiting),
     /// `done`'s answer.
     Marked(Marked),
+    /// `deliver`'s answer.
+    Redelivered(delivery::Redelivered),
     /// `install`'s answer: the agent's label and plist, whether it is
     /// installed now, and where `serve` answers once it runs.
     Installed {

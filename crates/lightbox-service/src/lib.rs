@@ -56,6 +56,9 @@ pub fn handle(process: &Process, request: Request) -> Answer {
             review::feedback(process, review).unwrap_or_else(Answer::from)
         }
         Request::Done { id, note } => review::done(process, id, note).unwrap_or_else(Answer::from),
+        Request::Deliver { review } => {
+            delivery::redeliver(process, review).unwrap_or_else(Answer::from)
+        }
     }
 }
 

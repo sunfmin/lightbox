@@ -194,3 +194,27 @@ if (section) {
     }
   });
 }
+
+// An undelivered review delivered again, as `lightbox deliver`'s Request,
+// to the pages' own path.
+for (const button of document.querySelectorAll("button.deliver")) {
+  const said = button.nextElementSibling;
+  button.addEventListener("click", async () => {
+    said.textContent = "Delivering…";
+    try {
+      const response = await fetch("/api/deliver", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ command: "deliver", review: Number(button.dataset.review) }),
+      });
+      const answer = await response.json();
+      if (!response.ok) {
+        said.textContent = answer.error || `refused: ${response.status}`;
+        return;
+      }
+      location.reload();
+    } catch (error) {
+      said.textContent = `not delivered: ${error}`;
+    }
+  });
+}

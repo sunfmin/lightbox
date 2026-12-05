@@ -1,15 +1,18 @@
 //! A submitted review delivered (ADR 0001): `lightbox_core::delivery`
 //! decides where it goes from its project and `factorium checkout list`,
-//! `factorium issue add` files it, and the store keeps where it went. Only
-//! [`run`] starts factorium and git.
+//! `factorium issue add` files it, and the store keeps where it went;
+//! `deliver` delivers one again that was not. Only [`output`] starts
+//! factorium and git.
 
 use std::io::Write;
 use std::process::{Command, Output, Stdio};
 
 use agent_cli_runtime::Refusal;
-use lightbox_core::Delivery;
-use lightbox_core::delivery::{Checkout, Route, body, route, title};
-use rusqlite::{Connection, params};
+use lightbox_core::delivery::{
+    Checkout, Redelivered, Route, body, distinct, duplicates, route, title,
+};
+use lightbox_core::{Answer, Delivery, Fault};
+use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::browse::open;
 use crate::{Process, failed};
@@ -34,7 +37,7 @@ pub fn deliver(process: &Process, review: i64) -> Result<Delivery, Refusal> {
         Route::Undelivered { reason } => Delivery::Undelivered { reason },
         Route::Issue { checkout } => {
             let project = project.unwrap_or_default();
-            filed(&checkout, &title(review, &project), &body(review))
+            filed(&checkout, review, &title(review, &project), &body(review))
         }
     };
     let (state, issue, reason) = delivery.parts();
@@ -93,20 +96,40 @@ fn checkouts() -> Result<Vec<Checkout>, String> {
     Ok(checkouts)
 }
 
-/// The review filed as an issue on `checkout`: delivered as it, or
-/// undelivered with what factorium said.
-fn filed(checkout: &str, title: &str, body: &str) -> Delivery {
-    let args = ["issue", "add", checkout, title, "--body-file", "-"];
-    let number = run("factorium", &args, Some(body)).and_then(|output| {
-        let answer: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap_or_default();
-        answer["number"].as_i64().ok_or_else(|| {
-            let said = String::from_utf8_lossy(&output.stdout);
-            format!(
-                "`factorium issue add {checkout}` answered no number: {}",
-                said.trim()
-            )
-        })
-    });
+/// Review `review` filed as an issue on `checkout`: delivered as it, or
+/// undelivered with what factorium said. Refused `maybe_duplicate`, it is
+/// filed again naming each issue the refusal lists distinct: a person's
+/// review is no worker's finding.
+fn filed(checkout: &str, review: i64, title: &str, body: &str) -> Delivery {
+    let mut args: Vec<String> = ["issue", "add", checkout, title, "--body-file", "-"]
+        .map(String::from)
+        .to_vec();
+    let mut answered = output("factorium", &args, Some(body));
+    if let Ok(refused) = &answered
+        && !refused.status.success()
+    {
+        let listed = duplicates(&refused.stdout, checkout);
+        if !listed.is_empty() {
+            for number in listed {
+                args.push(String::from("--distinct-from"));
+                args.push(distinct(number, review));
+            }
+            answered = output("factorium", &args, Some(body));
+        }
+    }
+    let number = answered
+        .and_then(|output| succeeded(&shown("factorium", &args), output))
+        .and_then(|output| {
+            let answer: serde_json::Value =
+                serde_json::from_slice(&output.stdout).unwrap_or_default();
+            answer["number"].as_i64().ok_or_else(|| {
+                let said = String::from_utf8_lossy(&output.stdout);
+                format!(
+                    "`factorium issue add {checkout}` answered no number: {}",
+                    said.trim()
+                )
+            })
+        });
     match number {
         Ok(number) => Delivery::Delivered {
             issue: Some(format!("{checkout}#{number}")),
@@ -115,25 +138,57 @@ fn filed(checkout: &str, title: &str, body: &str) -> Delivery {
     }
 }
 
+/// `deliver`: review `review`, submitted, delivered again unless it is
+/// delivered already; where it went, and whether that changed.
+pub fn redeliver(process: &Process, review: i64) -> Result<Answer, Refusal> {
+    let was: Option<Delivery> = open(process)?
+        .connection()
+        .query_row(
+            "SELECT delivery, issue, reason FROM reviews
+             WHERE id = ?1 AND submitted_at IS NOT NULL",
+            [review],
+            |row| {
+                Ok(Delivery::of(
+                    &row.get::<_, String>(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                ))
+            },
+        )
+        .optional()
+        .map_err(failed)?
+        .flatten();
+    let Some(was) = was else {
+        let fault = Fault::not_found(&format!("submitted review {review}"));
+        return Ok(Answer::refused(vec![fault]));
+    };
+    let delivery = match was {
+        Delivery::Delivered { .. } => was.clone(),
+        _ => deliver(process, review)?,
+    };
+    Ok(Answer::Redelivered(Redelivered {
+        review,
+        changed: delivery != was,
+        delivery,
+    }))
+}
+
+/// How a run of `program` with `args` is named: the program and its first
+/// two arguments.
+fn shown<S: AsRef<str>>(program: &str, args: &[S]) -> String {
+    let first: Vec<&str> = args.iter().take(2).map(AsRef::as_ref).collect();
+    format!("`{program} {}`", first.join(" "))
+}
+
 /// `program` with `args`, `stdin` written to it: its output when it exits
 /// 0; else why not, with what it said.
 fn run(program: &str, args: &[&str], stdin: Option<&str>) -> Result<Output, String> {
-    let shown = format!("`{program} {}`", args[..args.len().min(2)].join(" "));
-    let mut child = Command::new(program)
-        .args(args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|error| format!("{shown} did not run: {error}"))?;
-    if let Some(mut pipe) = child.stdin.take() {
-        // A program that reads no stdin may have closed it: what it
-        // answers says the rest.
-        let _ = pipe.write_all(stdin.unwrap_or_default().as_bytes());
-    }
-    let output = child
-        .wait_with_output()
-        .map_err(|error| format!("{shown} did not run: {error}"))?;
+    output(program, args, stdin).and_then(|output| succeeded(&shown(program, args), output))
+}
+
+/// `output` of the run `shown` names when it exited 0; else why not, with
+/// what it said.
+fn succeeded(shown: &str, output: Output) -> Result<Output, String> {
     if output.status.success() {
         return Ok(output);
     }
@@ -142,4 +197,28 @@ fn run(program: &str, args: &[&str], stdin: Option<&str>) -> Result<Output, Stri
         said => said.to_owned(),
     };
     Err(format!("{shown} failed ({}): {said}", output.status))
+}
+
+/// `program` with `args`, `stdin` written to it: its output, however it
+/// exited; or why it did not run.
+fn output<S: AsRef<std::ffi::OsStr> + AsRef<str>>(
+    program: &str,
+    args: &[S],
+    stdin: Option<&str>,
+) -> Result<Output, String> {
+    let did_not_run =
+        |error: std::io::Error| format!("{} did not run: {error}", shown(program, args));
+    let mut child = Command::new(program)
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(did_not_run)?;
+    if let Some(mut pipe) = child.stdin.take() {
+        // A program that reads no stdin may have closed it: what it
+        // answers says the rest.
+        let _ = pipe.write_all(stdin.unwrap_or_default().as_bytes());
+    }
+    child.wait_with_output().map_err(did_not_run)
 }
