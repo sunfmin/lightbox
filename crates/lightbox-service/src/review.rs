@@ -5,7 +5,9 @@
 use agent_cli_runtime::Refusal;
 use agent_cli_runtime::db::Store;
 use lightbox_core::review::{faults, inside};
-use lightbox_core::{Answer, Fault, Geometry, Marked, Review, State, Submitted, Unread, Verdict};
+use lightbox_core::{
+    Answer, Fault, Geometry, Marked, Review, State, Submitted, Unread, Verdict, Waiting,
+};
 use rusqlite::TransactionBehavior::Immediate;
 use rusqlite::{OptionalExtension, Transaction, params};
 
@@ -52,14 +54,7 @@ pub fn submit(process: &Process, review: Review) -> Result<Answer, Refusal> {
     if !faults.is_empty() {
         return Ok(Answer::refused(faults));
     }
-    transaction
-        .execute(
-            "INSERT INTO reviews (batch, summary, submitted_at, delivery)
-             VALUES (?1, ?2, ?3, 'pending')",
-            params![review.batch, review.summary, now()],
-        )
-        .map_err(failed)?;
-    let id = transaction.last_insert_rowid();
+    let id = kept(&transaction, &review)?;
     let mut comments = Vec::new();
     for (judged, version) in review.images.iter().zip(versions) {
         if let Some(verdict) = judged.verdict {
@@ -88,6 +83,79 @@ pub fn submit(process: &Process, review: Review) -> Result<Answer, Refusal> {
         review: id,
         comments,
     }))
+}
+
+/// The row of `review`, written in `transaction`: the review of its batch
+/// an agent waits for, if one is open, submitted now; else a new one,
+/// `awaited` as well when an agent waited for another of its batch, since
+/// no review of such a batch is delivered as an issue.
+fn kept(transaction: &Transaction<'_>, review: &Review) -> Result<i64, Refusal> {
+    let open: Option<i64> = transaction
+        .query_row(
+            "SELECT id FROM reviews WHERE batch = ?1 AND delivery = 'awaited'
+             AND submitted_at IS NULL ORDER BY id LIMIT 1",
+            [review.batch],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(failed)?;
+    if let Some(id) = open {
+        transaction
+            .execute(
+                "UPDATE reviews SET summary = ?2, submitted_at = ?3 WHERE id = ?1",
+                params![id, review.summary, now()],
+            )
+            .map_err(failed)?;
+        return Ok(id);
+    }
+    transaction
+        .execute(
+            "INSERT INTO reviews (batch, summary, submitted_at, delivery)
+             VALUES (?1, ?2, ?3, CASE WHEN EXISTS (
+                 SELECT 1 FROM reviews WHERE batch = ?1 AND delivery = 'awaited'
+             ) THEN 'awaited' ELSE 'pending' END)",
+            params![review.batch, review.summary, now()],
+        )
+        .map_err(failed)?;
+    Ok(transaction.last_insert_rowid())
+}
+
+/// Opens, in `transaction`, the review of `batch` an agent waits for: not
+/// yet submitted, and never delivered as an issue. Its id.
+pub(crate) fn open_awaited(transaction: &Transaction<'_>, batch: i64) -> Result<i64, Refusal> {
+    transaction
+        .execute(
+            "INSERT INTO reviews (batch, summary, submitted_at, delivery)
+             VALUES (?1, '', NULL, 'awaited')",
+            [batch],
+        )
+        .map_err(failed)?;
+    Ok(transaction.last_insert_rowid())
+}
+
+/// `review`'s wait: `review` not yet submitted, waiting still; once it is,
+/// its unread comments, as `feedback` prints them and marks them read.
+pub fn awaited(process: &Process, review: i64) -> Result<Answer, Refusal> {
+    let row: Option<(Option<i64>, Option<i64>)> = open(process)?
+        .connection()
+        .query_row(
+            "SELECT submitted_at, batch FROM reviews WHERE id = ?1",
+            [review],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .map_err(failed)?;
+    match row {
+        None => Ok(Answer::refused(vec![Fault::not_found(&format!(
+            "review {review}"
+        ))])),
+        // The store holds an awaited review to a batch.
+        Some((None, Some(batch))) => Ok(Answer::Waiting(Waiting {
+            waiting: review,
+            batch,
+        })),
+        Some(_) => feedback(process, Some(review)),
+    }
 }
 
 /// `feedback`: the unread comments of `review`, or of every review, the

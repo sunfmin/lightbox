@@ -1,6 +1,6 @@
 ---
 name: lightbox
-description: Use when a task renders screenshots for a person to review, or acts on their review: `lightbox add` records them, every version of each, by repo and path; `lightbox feedback` and `lightbox done` read and close what the person said.
+description: Use when a task renders screenshots for a person to review, or acts on their review: `lightbox add` records them, every version of each, by repo and path; `lightbox review` waits until the person reviews them and prints what they said; `lightbox feedback` and `lightbox done` read and close what the person said.
 ---
 
 # lightbox

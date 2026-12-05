@@ -25,6 +25,7 @@ use lightbox_core::{Answer, Refusal, Request};
 #[cfg(feature = "local")]
 use lightbox_service as service;
 
+mod review;
 #[cfg(feature = "serve")]
 mod serve;
 mod submit;
@@ -46,6 +47,8 @@ const VERSION: &str = match option_env!("LIGHTBOX_RELEASE") {
 /// Every command prints one JSON object on stdout. A refused command prints `{"error": "…", "faults": [{"code", "message", "fix"}]}` and exits non-zero; its codes:
 ///
 /// {table:refusal}
+///
+/// A `review` that waited its `--timeout` exits {const:TIMED_OUT}, `timed_out`, in that shape.
 ///
 /// A command the runtime refused exits 1, its codes:
 ///
@@ -109,6 +112,25 @@ enum Command {
         submitter: Option<String>,
         #[command(flatten)]
         dry_run: agent_help::DryRun,
+    },
+    /// Adds the images as one batch, opens its page for the person to review, waits until they submit the review, and prints its feedback: a write.
+    ///
+    /// It adds the paths as `lightbox add` does, and opens a review of that batch, which the person submits on the batch's page. It shows that page as `lightbox open --batch` does, in Orca when `orca` is on the `PATH`: the server's page with `--server`, else `serve`'s at `DEV_PORT_BASE` plus 95, refused when nothing answers there (`not_serving`) or with no port base (`no_port`), before anything is added. Before it waits it writes one JSON line on stderr, `{"waiting": <review>, "batch": <id>, "url": "<page>", "orca": <bool>}`.
+    ///
+    /// Once the person submits, it answers that review's unread comments as `lightbox feedback <review>` does, `{"feedback": […]}`, marks them read, and exits 0. Past `--timeout` it exits {const:TIMED_OUT}, `timed_out`, its error naming the review: the review stays open, and once the person submits it `lightbox feedback <review>` prints it. Such a review, and any other of its batch, is never delivered as an issue.
+    ///
+    /// It refuses what `add` refuses, as `add` does, and a `--timeout` that is not a whole number of seconds, minutes or hours (`usage`).
+    #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
+    Review {
+        /// The image files, and the directories that hold them.
+        #[arg(required = true, verbatim_doc_comment)]
+        paths: Vec<PathBuf>,
+        /// How long to wait for the person, such as `90s`, `30m` or `2h`.
+        #[arg(long, default_value = "30m", verbatim_doc_comment)]
+        timeout: String,
+        /// Who submits the batch, such as the agent or the render test; else the environment variable the manual names here, else the user's name.
+        #[arg(long, env = "LIGHTBOX_SUBMITTER", verbatim_doc_comment)]
+        submitter: Option<String>,
     },
     /// Prints the unread comments of every review, or of one, and marks them read: a write.
     ///
@@ -221,6 +243,7 @@ fn help() -> Help {
     Help::new(Cli::command())
         .table::<Refusal>("refusal")
         .table::<agent_cli_runtime::Refusal>("runtime_refusal")
+        .constant("TIMED_OUT", Refusal::TimedOut.exit_code().get())
 }
 
 /// The HTTP API: every command's path, but those only this binary runs.
@@ -234,7 +257,10 @@ fn api() -> agent_cli_runtime::serve::Api {
         .action(clap::ArgAction::Append)
         .value_parser(clap::value_parser!(FileArg))
         .help("Each image of the batch, one part each, in the order of the Request's images");
-    let command = Cli::command().mut_subcommand("add", |add| add.arg(image));
+    // `review` sends its images as `add` does.
+    let command = Cli::command()
+        .mut_subcommand("add", |add| add.arg(image.clone()))
+        .mut_subcommand("review", |review| review.arg(image));
     agent_cli_runtime::serve::Api::new(&command, &["help", "serve", "install", "open"])
         .files_up_to(lightbox_core::IMAGE_LIMIT)
 }
@@ -333,13 +359,35 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
             paths,
             submitter,
             dry_run: agent_help::DryRun { dry_run },
+        } => match submit::batch(&paths, submitter_or_user(submitter)) {
+            Ok(batch) => Request::Add { batch, dry_run },
+            Err(refused) => return Printed::Answer(refused),
+        },
+        Command::Review {
+            paths,
+            timeout,
+            submitter,
         } => {
-            let submitter = submitter.or_else(|| std::env::var("USER").ok());
-            let submitter = submitter.unwrap_or_else(|| String::from("unknown"));
-            match submit::batch(&paths, submitter) {
-                Ok(batch) => Request::Add { batch, dry_run },
+            let Some(seconds) = lightbox_core::seconds(&timeout) else {
+                let message = format!(
+                    "--timeout {timeout} is not a whole number of seconds, minutes or hours, such as 30m"
+                );
+                return Printed::Answer(Answer::usage(message));
+            };
+            #[cfg(feature = "remote")]
+            let server = cli.global.server.as_deref();
+            #[cfg(not(feature = "remote"))]
+            let server = None;
+            let pages = match pages(server) {
+                Ok(pages) => pages,
                 Err(refused) => return Printed::Answer(refused),
-            }
+            };
+            let batch = match submit::batch(&paths, submitter_or_user(submitter)) {
+                Ok(batch) => batch,
+                Err(refused) => return Printed::Answer(refused),
+            };
+            let answer = review::wait(&transport, batch, &pages, (&timeout, seconds));
+            return Printed::Answer(answer);
         }
         Command::Feedback { review } => Request::Feedback { review },
         Command::Done { id, note } => Request::Done { id, note },
@@ -361,6 +409,40 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
     Printed::Answer(transport(request))
 }
 
+/// Who submits a batch: `--submitter`, else the user's name.
+fn submitter_or_user(submitter: Option<String>) -> String {
+    let submitter = submitter.or_else(|| std::env::var("USER").ok());
+    submitter.unwrap_or_else(|| String::from("unknown"))
+}
+
+/// Where the pages are, `http://<address>`: `server`'s, else those of
+/// `serve` on this machine at the default port, refused when nothing
+/// answers there.
+fn pages(server: Option<&str>) -> Result<String, Answer> {
+    if let Some(server) = server {
+        return Ok(server.trim_end_matches('/').to_owned());
+    }
+    #[cfg(feature = "local")]
+    {
+        let port = default_port()?;
+        let url = lightbox_core::agent::url(port);
+        if !service::agent::answers(port) {
+            return Err(Answer::not_serving(&url));
+        }
+        Ok(url)
+    }
+    #[cfg(not(feature = "local"))]
+    Err(Answer::no_server())
+}
+
+/// Shows `url` in Orca: whether `orca` is on the `PATH` and opened it.
+fn show(url: &str) -> bool {
+    std::process::Command::new("orca")
+        .args(["tab", "create", "--url", url])
+        .output()
+        .is_ok_and(|output| output.status.success())
+}
+
 /// `lightbox serve`: listens where `listen` or `port` say, and serves the
 /// pages and the `handle` of this process until it is sent SIGTERM.
 #[cfg(feature = "serve")]
@@ -373,7 +455,7 @@ fn serve(process: service::Process, listen: Option<String>, port: Option<u16>) -
 }
 
 /// The port `serve` takes with no `--port`: `DEV_PORT_BASE` plus 95.
-#[cfg(feature = "serve")]
+#[cfg(feature = "local")]
 fn default_port() -> Result<u16, Answer> {
     let base = std::env::var("DEV_PORT_BASE").ok();
     lightbox_core::port(base.as_deref()).ok_or_else(|| Answer::no_port(base.as_deref()))
@@ -416,10 +498,7 @@ fn open(batch: Option<i64>) -> Result<Answer, Answer> {
         return Err(Answer::not_serving(&agent::url(port)));
     }
     let url = agent::page(port, batch);
-    let orca = std::process::Command::new("orca")
-        .args(["tab", "create", "--url", &url])
-        .output()
-        .is_ok_and(|output| output.status.success());
+    let orca = show(&url);
     let ssh = (!orca).then(|| agent::tunnel(port));
     Ok(Answer::Opened { url, orca, ssh })
 }

@@ -1249,3 +1249,134 @@ fn open_shows_the_page_in_orca_else_answers_it_and_refuses_when_nothing_serves()
     let orca = calls.iter().filter(|call| call.starts_with("orca"));
     assert_eq!(orca.count(), 0, "orca is not run: {calls:?}");
 }
+
+/// `lightbox review` of `dir`, run by `command` made ready, started: it
+/// says on stderr which review it waits for, and where its page is.
+#[cfg(feature = "serve")]
+fn reviewing(mut command: Command, dir: &Path) -> (std::process::Child, serde_json::Value) {
+    use std::io::BufRead;
+    command
+        .arg(dir)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    let mut child = command.spawn().expect("review starts");
+    let mut line = String::new();
+    std::io::BufReader::new(child.stderr.take().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    match serde_json::from_str(&line) {
+        Ok(waiting) => (child, waiting),
+        Err(_) => {
+            let output = child.wait_with_output().unwrap();
+            panic!("no waiting line: {line:?}, {output:?}")
+        }
+    }
+}
+
+/// The review of `batch` a person submits on `served`'s batch page: a
+/// comment on a point of its one image, `text`.
+#[cfg(feature = "serve")]
+fn submit_on_page(served: &Served, batch: &serde_json::Value, text: &str) -> serde_json::Value {
+    let page = served.json(&format!("/batches/{batch}"));
+    let image = &page["directories"][0]["images"][0]["image"];
+    let body = serde_json::json!({"command": "submit", "review": {
+        "batch": batch, "summary": "one thing",
+        "images": [{"image": image, "version": 1, "verdict": "needs_change", "comments": [
+            {"geometry": {"shape": "point", "x": 1, "y": 2}, "text": text},
+        ]}],
+    }});
+    let (status, _, answer) = served.call("POST", "/api/submit", &body.to_string());
+    let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
+    assert_eq!(status, 200, "{answer}");
+    answer
+}
+
+#[cfg(feature = "serve")]
+#[test]
+fn review_adds_opens_the_batch_page_waits_for_the_submit_and_prints_its_feedback() {
+    let scratch = Scratch::new("review-waits");
+    let name = unique("review-waits");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    write(&dir, "shots/a.png", &png(40, 30, &name));
+    let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
+    let port: u16 = served.url.rsplit(':').next().unwrap().parse().unwrap();
+    let stand_ins = StandIns::new(&scratch, true);
+
+    // On this machine's store, `serve` at DEV_PORT_BASE plus 95.
+    let mut command = stand_ins.binary(&scratch, &["review"], Some(port - 95));
+    command.env_remove(SERVER);
+    let (child, waiting) = reviewing(command, &dir);
+    let batch = &waiting["batch"];
+    let page = format!("http://127.0.0.1:{port}/batches/{batch}");
+    assert_eq!(waiting["url"], page.as_str(), "{waiting}");
+    assert_eq!(stand_ins.take(), [format!("orca tab create --url {page}")]);
+
+    let submitted = submit_on_page(&served, batch, "the corner is clipped");
+    assert_eq!(
+        submitted["review"], waiting["waiting"],
+        "the review it waits for"
+    );
+    let output = child.wait_with_output().unwrap();
+    let answer: serde_json::Value = serde_json::from_slice(&output.stdout).expect("one JSON");
+    assert_eq!(output.status.code(), Some(0), "{answer}");
+    let feedback = answer["feedback"].as_array().expect("feedback's shape");
+    assert_eq!(feedback.len(), 1, "{answer}");
+    assert_eq!(feedback[0]["review"], waiting["waiting"]);
+    assert_eq!(feedback[0]["text"], "the corner is clipped");
+    assert_eq!(feedback[0]["path"], "shots/a.png");
+
+    // Printed is read.
+    let review = waiting["waiting"].to_string();
+    let mut again = binary(&scratch, &["feedback", &review]);
+    again.env_remove(SERVER);
+    assert_eq!(run(again), (serde_json::json!({"feedback": []}), 0));
+}
+
+#[cfg(feature = "serve")]
+#[test]
+fn review_times_out_with_its_own_code_and_the_review_is_read_later_never_delivered() {
+    let scratch = Scratch::new("review-times-out");
+    let name = unique("review-times-out");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    write(&dir, "shots/a.png", &png(40, 30, &name));
+    let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
+    let on_server = |args: &[&str]| {
+        let mut command = binary(&scratch, args);
+        command.arg("--server").arg(&served.url);
+        command
+    };
+    let (answer, code) = run(on_server(&["review", "--timeout", "soon", "x.png"]));
+    assert_eq!((&answer["faults"][0]["code"], code), (&"usage".into(), 2));
+
+    // No orca on its PATH: the page is only said.
+    let stand_ins = StandIns::new(&scratch, false);
+    let mut command = stand_ins.binary(&scratch, &["review", "--timeout", "1s"], None);
+    command.arg("--server").arg(&served.url);
+    let (child, waiting) = reviewing(command, &dir);
+    assert_eq!(waiting["orca"], false, "{waiting}");
+    let output = child.wait_with_output().unwrap();
+    let answer: serde_json::Value = serde_json::from_slice(&output.stdout).expect("one JSON");
+    assert_eq!(output.status.code(), Some(3), "{answer}");
+    assert_eq!(answer["faults"][0]["code"], "timed_out", "{answer}");
+    let review = waiting["waiting"].to_string();
+    let error = answer["error"].as_str().unwrap();
+    assert!(error.contains(&format!("review {review}")), "{answer}");
+
+    // Submitted later, it is read with `feedback`.
+    submit_on_page(&served, &waiting["batch"], "submitted late");
+    let (feedback, code) = run(on_server(&["feedback", &review]));
+    assert_eq!(code, 0, "{feedback}");
+    assert_eq!(
+        feedback["feedback"][0]["text"], "submitted late",
+        "{feedback}"
+    );
+
+    // A review an agent waits for is never delivered as an issue.
+    let (export, code) = run(on_server(&["db", "export"]));
+    assert_eq!(code, 0, "{export}");
+    let reviews = rows(&export, "reviews");
+    let row = reviews.iter().find(|row| row["id"] == waiting["waiting"]);
+    assert_eq!(row.unwrap()["delivery"], "awaited", "{export}");
+}

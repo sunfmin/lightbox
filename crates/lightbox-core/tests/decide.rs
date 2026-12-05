@@ -244,3 +244,41 @@ fn a_review_is_refused_for_each_thing_no_store_can_take() {
         ]
     );
 }
+
+#[test]
+fn a_timeout_is_a_whole_number_of_seconds_minutes_or_hours_never_zero() {
+    use lightbox_core::seconds;
+    assert_eq!(seconds("30m"), Some(1800));
+    assert_eq!(seconds("1s"), Some(1));
+    assert_eq!(seconds("2h"), Some(7200));
+    for refused in [
+        "",
+        "m",
+        "30",
+        "0s",
+        "-1s",
+        "+1s",
+        "1.5m",
+        "1d",
+        " 1s",
+        "99999999999999999999s",
+    ] {
+        assert_eq!(seconds(refused), None, "{refused}");
+    }
+    assert_eq!(seconds(&format!("{}h", u64::MAX / 3600 + 1)), None);
+}
+
+#[test]
+fn a_review_that_times_out_names_itself_and_exits_with_its_own_code() {
+    let answer = Answer::timed_out(12, "30m");
+    let Answer::Refused { error, faults } = &answer else {
+        panic!("{answer:?}");
+    };
+    assert!(
+        error.contains("review 12") && error.contains("30m"),
+        "{error}"
+    );
+    assert_eq!(faults[0].code, Refusal::TimedOut);
+    assert!(faults[0].fix.contains("lightbox feedback 12"), "{faults:?}");
+    assert_eq!(answer.exit_code().get(), 3);
+}

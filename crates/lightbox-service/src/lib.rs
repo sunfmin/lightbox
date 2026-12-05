@@ -22,7 +22,9 @@ use rusqlite::TransactionBehavior::{Deferred, Immediate};
 use sha2::{Digest, Sha256};
 
 // Apart from the imports above, so its place does not hang on the name.
-use lightbox_core::{Added, BINARY, Batch, Fault, Finding, STEPS, Seen, StoreReport, TABLES};
+use lightbox_core::{
+    Added, BINARY, Batch, Fault, Finding, STEPS, Seen, StoreReport, TABLES, Waiting,
+};
 use lightbox_core::{Answer, Request};
 
 /// What the process that runs `handle` was given, on its own machine: where
@@ -40,7 +42,14 @@ pub fn handle(process: &Process, request: Request) -> Answer {
         Request::Doctor => doctor(process),
         Request::DbExport => export(process).unwrap_or_else(Answer::from),
         Request::Add { batch, dry_run } => {
-            add(process, batch, dry_run).unwrap_or_else(Answer::from)
+            let ingest = if dry_run { Ingest::DryRun } else { Ingest::Add };
+            add(process, batch, ingest).unwrap_or_else(Answer::from)
+        }
+        Request::Review { batch } => {
+            add(process, batch, Ingest::Review).unwrap_or_else(Answer::from)
+        }
+        Request::Awaited { review } => {
+            review::awaited(process, review).unwrap_or_else(Answer::from)
         }
         Request::Submit { review } => review::submit(process, review).unwrap_or_else(Answer::from),
         Request::Feedback { review } => {
@@ -142,12 +151,25 @@ struct Read<'a> {
     bytes: &'a [u8],
 }
 
+/// What `add` does with a batch once it has decided it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Ingest {
+    /// Nothing: `add --dry-run` answers what it would write.
+    DryRun,
+    /// Writes it: `add`.
+    Add,
+    /// Writes it, and opens the review of it an agent waits for: `review`.
+    Review,
+}
+
 /// `add`: each image hashed and sized, then one transaction reads each
 /// one's latest version, the core decides what the batch does to it, each
 /// new version's blob is written, and only then the rows that point at it
-/// are committed. With `dry_run` the same reads and the same decisions,
-/// and no blob and no row.
-fn add(process: &Process, batch: Batch, dry_run: bool) -> Result<Answer, Refusal> {
+/// are committed. A dry run makes the same reads and the same decisions,
+/// and writes no blob and no row; a review opens, in the same
+/// transaction, the review of the batch an agent waits for.
+fn add(process: &Process, batch: Batch, ingest: Ingest) -> Result<Answer, Refusal> {
+    let dry_run = ingest == Ingest::DryRun;
     let Some(project) = lightbox_core::project(&batch.origin) else {
         let root = batch.worktree.as_str();
         let fault = Fault::no_origin(root, root);
@@ -205,10 +227,20 @@ fn add(process: &Process, batch: Batch, dry_run: bool) -> Result<Answer, Refusal
             height: image.height,
         });
     }
-    if !dry_run {
-        persist(&transaction, &blobs, id, &project, &batch, &read, &seen)?;
-        transaction.commit().map_err(failed)?;
+    if dry_run {
+        return Ok(Answer::Added(Added {
+            batch: id,
+            project,
+            images: seen,
+        }));
     }
+    persist(&transaction, &blobs, id, &project, &batch, &read, &seen)?;
+    if ingest == Ingest::Review {
+        let waiting = review::open_awaited(&transaction, id)?;
+        transaction.commit().map_err(failed)?;
+        return Ok(Answer::Waiting(Waiting { waiting, batch: id }));
+    }
+    transaction.commit().map_err(failed)?;
     Ok(Answer::Added(Added {
         batch: id,
         project,
