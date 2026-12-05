@@ -6,10 +6,10 @@ use std::fmt::Write;
 
 use agent_cli_runtime::{Refusal, Refused};
 use lightbox_core::view::{
-    BatchPage, BatchRow, Batches, Comment, Compared, Comparison, History, Project, Projects, Shown,
-    Version,
+    BatchPage, BatchRow, Batches, Comment, Compared, Comparison, History, Project, Projects,
+    ReviewRow, Shown, Version,
 };
-use lightbox_core::{Geometry, Verdict};
+use lightbox_core::{Delivery, Geometry, Verdict};
 use lightbox_service::{Process, browse};
 
 /// Every page's style.
@@ -273,9 +273,39 @@ fn batch(out: &mut String, view: &BatchPage) -> String {
          <p class=quiet>A verdict for each image above; comments on an image's own page. <output class=drafted></output></p>",
         id = row.id,
     );
+    submitted(out, &view.reviews);
     panel(out);
     out.push_str("</section>");
     title
+}
+
+/// The reviews submitted, each with where it went: the issue it was
+/// delivered as, or why it was not.
+fn submitted(out: &mut String, reviews: &[ReviewRow]) {
+    if reviews.is_empty() {
+        return;
+    }
+    out.push_str("<h3>Submitted</h3><ol class=reviews>");
+    for review in reviews {
+        let went = match &review.delivery {
+            Delivery::Pending => String::new(),
+            Delivery::Delivered { issue: Some(issue) } => format!("as the issue {}", escape(issue)),
+            Delivery::Delivered { issue: None } => {
+                String::from("to the <code>lightbox review</code> that waited for it")
+            }
+            Delivery::Undelivered { reason } => escape(reason),
+        };
+        let _ = write!(
+            out,
+            "<li><span class=\"badge {state}\">{state}</span> {went} \
+             <span class=quiet>review #{id} · {time}</span><br>{summary}</li>",
+            state = review.delivery.parts().0,
+            id = review.id,
+            time = time(review.submitted_at),
+            summary = escape(&review.summary),
+        );
+    }
+    out.push_str("</ol>");
 }
 
 /// The review's summary and its submit button, which the script wires.
@@ -427,6 +457,7 @@ fn review(out: &mut String, view: &Comparison) {
         }
         out.push_str("</ol>");
     }
+    submitted(out, &view.reviews);
     out.push_str("<h3>This review</h3><ol class=draft></ol><p>Verdict: ");
     choice(out, view.image, version);
     out.push_str("</p>");

@@ -1,5 +1,5 @@
-//! What the store does with reviews: `submit` keeps one the person made,
-//! `feedback` prints the unread comments and marks them read, and `done`
+//! What the store does with reviews: `submit` keeps one the person made
+//! and delivers it, `feedback` prints the unread comments and marks them read, and `done`
 //! marks one done with the agent's note.
 
 use agent_cli_runtime::Refusal;
@@ -10,6 +10,7 @@ use rusqlite::TransactionBehavior::Immediate;
 use rusqlite::{OptionalExtension, Transaction, params};
 
 use crate::browse::open;
+use crate::delivery::deliver;
 use crate::{Process, failed, now};
 
 /// `submit`: `review` checked whole, then its row, its verdicts and its
@@ -84,9 +85,13 @@ pub fn submit(process: &Process, review: Review) -> Result<Answer, Refusal> {
         }
     }
     transaction.commit().map_err(failed)?;
+    // Delivered once it is in the store, outside its lock: the issue is
+    // filed by another process.
+    let delivery = deliver(process, id)?;
     Ok(Answer::Submitted(Submitted {
         review: id,
         comments,
+        delivery,
     }))
 }
 

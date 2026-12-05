@@ -1087,6 +1087,176 @@ fn a_review_submitted_to_the_server_is_read_once_marked_done_and_its_pass_is_the
     assert!(submitted["review"].is_i64(), "{submitted}");
 }
 
+/// A stand-in for the issue tracker's CLI, `factorium`, in `scratch/bin`:
+/// `checkout list` answers `scratch/checkouts.json`; `issue add` records
+/// its arguments as a line of `scratch/issues` and its stdin as
+/// `scratch/body-<line>`, then answers the issue's number, 40 past the
+/// line's, or fails while `scratch/fail` is there. Answers its directory.
+#[cfg(feature = "serve")]
+fn tracker(scratch: &Scratch, checkouts: &serde_json::Value) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let bin = scratch.0.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::write(scratch.0.join("checkouts.json"), checkouts.to_string()).unwrap();
+    let dir = scratch.0.display();
+    let script = format!(
+        r#"#!/bin/sh
+case "$1 $2" in
+    "checkout list") cat {dir}/checkouts.json ;;
+    "issue add")
+        echo "$*" >> {dir}/issues
+        n=$(wc -l < {dir}/issues | tr -d ' ')
+        cat > {dir}/body-$n
+        if test -f {dir}/fail; then
+            echo "the daemon is not running" >&2
+            exit 3
+        fi
+        echo "{{\"number\": $((n + 40))}}" ;;
+    *) exit 2 ;;
+esac
+"#
+    );
+    let path = bin.join("factorium");
+    std::fs::write(&path, script).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    bin
+}
+
+#[cfg(feature = "serve")]
+#[test]
+fn each_review_is_one_issue_on_its_checkout_else_undelivered_with_the_reason() {
+    let scratch = Scratch::new("deliver");
+    let name = unique("deliver");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    let stray = repo(&scratch, "stray", Some(&format!("{origin}-stray")));
+    // The checkouts: one of another repo, then one of the review's, its
+    // origin written as scp does.
+    let other = repo(&scratch, "other", Some(&format!("{origin}-other")));
+    let ours = repo(
+        &scratch,
+        "ours",
+        Some(&format!("git@example.test:lightbox-tests/{name}.git")),
+    );
+    let bin = tracker(
+        &scratch,
+        &serde_json::json!([
+            {"name": "elsewhere", "path": other, "base": "main"},
+            {"name": "shots", "path": ours, "base": "main"},
+        ]),
+    );
+    // Each command on this test's own store, the stand-in on its PATH.
+    let local = |args: &[&str], path: &str| {
+        let mut command = binary(&scratch, args);
+        command.env_remove(SERVER).env("PATH", path);
+        command
+    };
+    let with_tracker = format!("{}:/usr/bin:/bin", bin.display());
+    let mut batches = Vec::new();
+    for repo in [&dir, &stray] {
+        write(repo, "shots/a.png", &png(40, 30, &name));
+        let (answer, code) = run({
+            let mut add = local(&["add"], &with_tracker);
+            add.arg(repo);
+            add
+        });
+        assert_eq!(code, 0, "{answer}");
+        batches.push(answer["batch"].clone());
+    }
+    let served = Served::spawn(local(&["serve", "--port", "0"], &with_tracker)).expect("it serves");
+    let image = |batch: &serde_json::Value| {
+        let page = served.json(&format!("/batches/{batch}"));
+        page["directories"][0]["images"][0]["image"].clone()
+    };
+    let (ours_image, stray_image) = (image(&batches[0]), image(&batches[1]));
+    let post = |batch: &serde_json::Value, image: &serde_json::Value| {
+        let comment = serde_json::json!({
+            "geometry": {"shape": "point", "x": 1, "y": 1}, "text": "the corner is clipped",
+        });
+        let review = serde_json::json!({"batch": batch, "summary": "fix it", "images": [
+            {"image": image, "version": 1, "verdict": "needs_change", "comments": [comment]},
+        ]});
+        let body = serde_json::json!({"command": "submit", "review": review}).to_string();
+        let (status, _, answer) = served.call("POST", "/api/submit", &body);
+        let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
+        assert_eq!(status, 200, "{answer}");
+        answer
+    };
+    let issues = || {
+        let issues = std::fs::read_to_string(scratch.0.join("issues")).unwrap_or_default();
+        issues.lines().map(str::to_owned).collect::<Vec<_>>()
+    };
+
+    // A review of the project a checkout's origin is: one issue there,
+    // its body only the commands that print the feedback and mark it done.
+    let delivered = post(&batches[0], &ours_image);
+    let review = delivered["review"].clone();
+    let expected = serde_json::json!({"state": "delivered", "issue": "shots#41"});
+    assert_eq!(delivered["delivery"], expected, "{delivered}");
+    let title = format!(
+        "Act on lightbox review {review} of example.test/lightbox-tests/{name}'s screenshots"
+    );
+    assert_eq!(issues(), [format!("issue add shots {title} --body-file -")]);
+    let body = std::fs::read_to_string(scratch.0.join("body-1")).unwrap();
+    assert!(
+        body.contains(&format!("`lightbox feedback {review}`")),
+        "{body}"
+    );
+    assert!(body.contains("`lightbox done <id>"), "{body}");
+    assert!(
+        !body.contains("the corner is clipped") && !body.contains("fix it"),
+        "{body}"
+    );
+    let page = served.json(&format!("/batches/{}", batches[0]));
+    assert_eq!(page["reviews"][0]["delivery"], expected, "{page}");
+    let html = served.page(&format!("/batches/{}", batches[0]));
+    assert!(
+        html.contains("delivered</span> as the issue shots#41"),
+        "{html}"
+    );
+
+    // A project no checkout's origin is: no issue, undelivered, the reason
+    // on its pages.
+    let strayed = post(&batches[1], &stray_image);
+    assert_eq!(strayed["delivery"]["state"], "undelivered", "{strayed}");
+    let reason = strayed["delivery"]["reason"].as_str().unwrap();
+    assert!(reason.contains(&format!("{name}-stray")), "{reason}");
+    assert_eq!(issues().len(), 1, "no second issue");
+    let html = served.page(&format!("/images/{stray_image}/versions/1"));
+    assert!(
+        html.contains("undelivered</span>") && html.contains(reason),
+        "{html}"
+    );
+
+    // The tracker failing: undelivered, with what it said.
+    std::fs::write(scratch.0.join("fail"), "").unwrap();
+    let failed = post(&batches[0], &ours_image);
+    assert_eq!(failed["delivery"]["state"], "undelivered", "{failed}");
+    let reason = failed["delivery"]["reason"].as_str().unwrap();
+    assert!(reason.contains("the daemon is not running"), "{reason}");
+    let page = served.json(&format!("/batches/{}", batches[0]));
+    let states: Vec<&serde_json::Value> = page["reviews"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|review| &review["delivery"]["state"])
+        .collect();
+    assert_eq!(states, ["delivered", "undelivered"], "{page}");
+
+    // No tracker on this machine at all: undelivered, saying so.
+    let (missing, code) = submit(
+        local(&["submit", "-"], "/usr/bin:/bin"),
+        &serde_json::json!({
+            "kind": "lightbox.review", "version": 1, "batch": batches[0], "summary": "again",
+            "images": [{"image": ours_image, "version": 1, "verdict": "pass", "comments": []}],
+        }),
+    );
+    assert_eq!(code, 0, "{missing}");
+    assert_eq!(missing["delivery"]["state"], "undelivered", "{missing}");
+    let reason = missing["delivery"]["reason"].as_str().unwrap();
+    assert!(reason.contains("did not run"), "{reason}");
+}
+
 #[cfg(feature = "serve")]
 #[test]
 fn install_writes_the_plist_and_reloads_the_agent_and_off_removes_it() {

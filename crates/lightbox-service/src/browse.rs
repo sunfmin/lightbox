@@ -8,9 +8,9 @@ use agent_cli_runtime::Refusal;
 use agent_cli_runtime::db::Store;
 use lightbox_core::view::{
     BatchPage, BatchRow, Batches, Comment, Compared, Comparison, Directory, History, Project,
-    ProjectRow, Projects, Shown, Version, directory,
+    ProjectRow, Projects, ReviewRow, Shown, Version, directory,
 };
-use lightbox_core::{BINARY, Change, STEPS, State, Verdict, baseline};
+use lightbox_core::{BINARY, Change, Delivery, STEPS, State, Verdict, baseline};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::review::geometry_at;
@@ -118,12 +118,14 @@ pub fn batch(process: &Process, id: i64, all: bool) -> Result<Option<BatchPage>,
         .into_iter()
         .map(|(directory, images)| Directory { directory, images })
         .collect();
+    let reviews = reviews(connection, "r.batch = ?1", [id])?;
     Ok(Some(BatchPage {
         project,
         batch,
         all,
         directories,
         folded,
+        reviews,
     }))
 }
 
@@ -164,6 +166,7 @@ pub fn comparison(process: &Process, id: i64, seq: i64) -> Result<Option<Compari
         path,
         compared,
         comments: comments(connection, id, seq)?,
+        reviews: reviews(connection, ON_IMAGE, params![id, seq])?,
     }))
 }
 
@@ -191,6 +194,45 @@ fn comments(connection: &Connection, id: i64, seq: i64) -> Result<Vec<Comment>, 
                 text: row.get(7)?,
                 state,
                 note: row.get(9)?,
+            })
+        })
+        .map_err(failed)?;
+    rows.collect::<Result<_, _>>().map_err(failed)
+}
+
+/// The reviews of image `?1`'s versions up to `?2`: those that judged or
+/// commented on one.
+const ON_IMAGE: &str =
+    "r.id IN (SELECT vd.review FROM verdicts vd JOIN versions v ON v.id = vd.version
+                  WHERE v.image = ?1 AND v.seq <= ?2
+                  UNION SELECT c.review FROM comments c JOIN versions v ON v.id = c.version
+                  WHERE v.image = ?1 AND v.seq <= ?2)";
+
+/// The reviews `filter` (an SQL condition on `r`, of `values`) keeps, the
+/// first first, each with where it went.
+fn reviews(
+    connection: &Connection,
+    filter: &str,
+    values: impl rusqlite::Params,
+) -> Result<Vec<ReviewRow>, Refusal> {
+    let mut statement = connection
+        .prepare(&format!(
+            "SELECT r.id, r.summary, r.submitted_at, r.delivery, r.issue, r.reason
+             FROM reviews r WHERE {filter} ORDER BY r.id"
+        ))
+        .map_err(failed)?;
+    let rows = statement
+        .query_map(values, |row| {
+            let state: String = row.get(3)?;
+            let delivery = Delivery::of(&state, row.get(4)?, row.get(5)?).ok_or_else(|| {
+                let message = format!("a review's delivery, `{state}`");
+                rusqlite::Error::InvalidColumnType(3, message, rusqlite::types::Type::Text)
+            })?;
+            Ok(ReviewRow {
+                id: row.get(0)?,
+                summary: row.get(1)?,
+                submitted_at: row.get(2)?,
+                delivery,
             })
         })
         .map_err(failed)?;
