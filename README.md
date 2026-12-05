@@ -1,6 +1,6 @@
 # lightbox
 
-`lightbox` is a command-line tool whose first reader is an AI agent. Say here, in a sentence or two, what it does and for whom.
+`lightbox` keeps the screenshots AI agents render, every version of each, for a person to review in their browser and hand feedback back to the agents. Its first reader is an AI agent. Its design is ADR 0001.
 
 ## Install
 
@@ -14,8 +14,8 @@ brew install sunfmin/tap/lightbox
 
 What it is built to do besides:
 
-- It keeps what it records in a database of its own, and `lightbox db export` writes it out.
-- A command reads another's answer: `lightbox add <text> | lightbox get -`.
+- `lightbox add <file|dir…>` records a render's images as one batch, each image known by its repo's origin and its path there, a new version only when its content changed.
+- It keeps what it records in a database of its own, which `lightbox db export` writes out, and each version's bytes once, by their sha256, in `blobs/` beside it.
 - `lightbox serve` serves its commands to clients; its client build, `--no-default-features --features remote`, keeps no store.
 
 An agent that works with the tool is sent to its help by [the skill](skills/lightbox/SKILL.md).

@@ -17,6 +17,6 @@ lightbox shows a person the screenshots AI agents generate, lets them annotate a
   - Blocking: `lightbox review <file|dir…>` adds, opens the review page for that batch, waits until the person submits (with a timeout and its own exit code), prints the feedback JSON.
   - Non-blocking: each review the person submits on the browse page becomes ONE factorium issue on the checkout whose origin matches the project (`factorium checkout list`), its body only pointing at `lightbox feedback <review-id>`; the feedback lives in the db, not copied into the issue. No matching checkout: the review is marked undelivered, visible in the UI.
 - Feedback states: unread → read (`lightbox feedback` prints unread and marks them read) → done (`lightbox done <id> [note]`); the UI shows each comment's state and the agent's note on the next round.
-- Running: `lightbox install` installs the LaunchAgent `orca-studio.lightbox` (LimitLoadToSessionType=Background, bootstrapped into `user/<UID>`, like mac-host's orca-server.sh; mac-studio-setup's boot loader reloads every `orca-studio.*` Background agent after a reboot). `lightbox open` runs `orca tab create --url http://127.0.0.1:<port>` when Orca is there, else prints the URL.
+- Running: as a LaunchAgent, `lightbox install`, and `lightbox open`: ADR 0002.
 
 Prior art for the review UI: Argos (github.com/argos-ci/argos, MIT) — point/region comments, approve/reject, baseline comparison.

@@ -1,0 +1,117 @@
+//! What lightbox reads of an image file: whether its name is an image's,
+//! and its width and height from its header. The formats' headers are
+//! small, so they are read here, where Flux checks them, rather than by a
+//! decoder it cannot (`agent-cli help crates`).
+
+/// Whether a file named `name` is an image lightbox takes, by its
+/// extension, in any case: png, jpg, jpeg, webp, gif.
+pub fn is_image(name: &str) -> bool {
+    let Some((_, extension)) = name.rsplit_once('.') else {
+        return false;
+    };
+    let extension = extension.to_ascii_lowercase();
+    matches!(extension.as_str(), "png" | "jpg" | "jpeg" | "webp" | "gif")
+}
+
+/// The width and height an image's header says, a PNG's, a JPEG's, a
+/// WebP's or a GIF's; none for anything else, or a header cut short.
+pub fn dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        // The first chunk is IHDR: its width and height, big-endian.
+        return Some((be32(bytes, 16)?, be32(bytes, 20)?));
+    }
+    if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        return Some((le16(bytes, 6)?, le16(bytes, 8)?));
+    }
+    if bytes.starts_with(b"\xff\xd8") {
+        return jpeg(bytes.get(2..)?);
+    }
+    if bytes.starts_with(b"RIFF") && bytes.get(8..12)? == b"WEBP" {
+        return webp(bytes);
+    }
+    None
+}
+
+/// A WebP's size, by its first chunk: lossy (`VP8 `), lossless (`VP8L`)
+/// or extended (`VP8X`).
+fn webp(bytes: &[u8]) -> Option<(u32, u32)> {
+    match bytes.get(12..16)? {
+        b"VP8 " => Some((le16(bytes, 26)? & 0x3fff, le16(bytes, 28)? & 0x3fff)),
+        b"VP8L" => {
+            // 14 bits of width less one, then 14 of height less one.
+            let bits = le32(bytes, 21)?;
+            let width = (bits & 0x3fff).checked_add(1)?;
+            let height = ((bits >> 14) & 0x3fff).checked_add(1)?;
+            Some((width, height))
+        }
+        b"VP8X" => Some((
+            le24(bytes, 24)?.checked_add(1)?,
+            le24(bytes, 27)?.checked_add(1)?,
+        )),
+        _ => None,
+    }
+}
+
+/// A JPEG's size, from its first frame header (SOF), `segments` its bytes
+/// after its start marker: each segment a marker, then a length that
+/// counts itself, then the rest.
+fn jpeg(segments: &[u8]) -> Option<(u32, u32)> {
+    let mut rest = segments;
+    loop {
+        let (&mark, after) = rest.split_first()?;
+        if mark != 0xff {
+            return None;
+        }
+        let (&marker, segment) = after.split_first()?;
+        match marker {
+            // A fill byte before a marker.
+            0xff => rest = after,
+            // A marker that stands alone, without a length.
+            0x01 | 0xd0..=0xd8 => rest = segment,
+            // A frame header: its length, its precision, then its height
+            // and its width.
+            0xc0..=0xc3 | 0xc5..=0xc7 | 0xc9..=0xcb | 0xcd..=0xcf => {
+                return Some((be16(segment, 5)?, be16(segment, 3)?));
+            }
+            _ => {
+                let length = be16(segment, 0)?;
+                rest = segment.get(usize::try_from(length).ok()?..)?;
+            }
+        }
+    }
+}
+
+/// The two bytes of `bytes` at `at`, big-endian.
+fn be16(bytes: &[u8], at: usize) -> Option<u32> {
+    let rest = bytes.get(at..)?;
+    Some(u32::from_be_bytes([0, 0, *rest.first()?, *rest.get(1)?]))
+}
+
+/// The four bytes of `bytes` at `at`.
+fn four(bytes: &[u8], at: usize) -> Option<[u8; 4]> {
+    let rest = bytes.get(at..)?;
+    Some([*rest.first()?, *rest.get(1)?, *rest.get(2)?, *rest.get(3)?])
+}
+
+/// The four bytes of `bytes` at `at`, big-endian.
+fn be32(bytes: &[u8], at: usize) -> Option<u32> {
+    Some(u32::from_be_bytes(four(bytes, at)?))
+}
+
+/// The two bytes of `bytes` at `at`, little-endian.
+fn le16(bytes: &[u8], at: usize) -> Option<u32> {
+    let rest = bytes.get(at..)?;
+    Some(u32::from_le_bytes([*rest.first()?, *rest.get(1)?, 0, 0]))
+}
+
+/// The three bytes of `bytes` at `at`, little-endian.
+fn le24(bytes: &[u8], at: usize) -> Option<u32> {
+    let rest = bytes.get(at..)?;
+    let [a, b, c] = [*rest.first()?, *rest.get(1)?, *rest.get(2)?];
+    Some(u32::from_le_bytes([a, b, c, 0]))
+}
+
+/// The four bytes of `bytes` at `at`, little-endian.
+fn le32(bytes: &[u8], at: usize) -> Option<u32> {
+    Some(u32::from_le_bytes(four(bytes, at)?))
+}

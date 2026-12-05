@@ -1,0 +1,178 @@
+//! What `lightbox add` submits, read on the machine it runs on, which may
+//! not be the server's: the image files under the paths it was given, and
+//! from git the worktree they are in, its origin, branch and commit. Only
+//! [`git`] builds git's command lines.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+use agent_cli_runtime::File;
+use lightbox_core::{Answer, Batch, Fault, IMAGE_LIMIT, IMAGE_PART, Image, is_image};
+
+/// The batch of the images under `paths`, submitted by `submitter`; or the
+/// refusal naming every path that cannot be in it.
+pub fn batch(paths: &[PathBuf], submitter: String) -> Result<Batch, Answer> {
+    let mut faults = Vec::new();
+    let mut files = BTreeSet::new();
+    for path in paths {
+        collect(path, true, &mut files, &mut faults);
+    }
+    // Each image's worktree, asked of git once per directory.
+    let mut roots: BTreeMap<PathBuf, Option<PathBuf>> = BTreeMap::new();
+    let mut found: BTreeMap<PathBuf, Vec<PathBuf>> = BTreeMap::new();
+    for file in &files {
+        let dir = file.parent().unwrap_or(Path::new("/")).to_path_buf();
+        let root = roots
+            .entry(dir.clone())
+            .or_insert_with(|| git::root(&dir))
+            .clone();
+        match root {
+            Some(root) => found.entry(root).or_default().push(file.clone()),
+            None => faults.push(Fault::not_in_repo(&shown(file))),
+        }
+    }
+    // The origin of the one worktree a batch can be of.
+    let mut origin = None;
+    for (root, files) in &found {
+        origin = git::origin(root);
+        if origin.is_none() {
+            let faulty = files
+                .iter()
+                .map(|file| Fault::no_origin(&shown(file), &shown(root)));
+            faults.extend(faulty);
+        }
+    }
+    if found.len() > 1 {
+        let roots: Vec<String> = found.keys().map(|root| shown(root)).collect();
+        faults.push(Fault::many_worktrees(&roots));
+    }
+    if !faults.is_empty() {
+        return Err(Answer::refused(faults));
+    }
+    let Some((root, files)) = found.into_iter().next() else {
+        return Err(Answer::refused(vec![Fault::no_images()]));
+    };
+    let mut images = Vec::new();
+    for file in files {
+        let relative = file.strip_prefix(&root).unwrap_or(&file);
+        let parts = relative
+            .components()
+            .map(|part| part.as_os_str().to_string_lossy());
+        let path = parts.collect::<Vec<_>>().join("/");
+        images.push(Image {
+            path,
+            file: read(&file)?,
+        });
+    }
+    images.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(Batch {
+        worktree: shown(&root),
+        origin: origin.unwrap_or_default(),
+        branch: git::branch(&root),
+        commit: git::commit(&root),
+        submitter,
+        images,
+    })
+}
+
+/// Adds the image files at `path` to `files`, each by its whole path:
+/// the file, or every image under the directory but in `.git`. A path
+/// that is not there, or a file named that is not an image, is a fault.
+fn collect(path: &Path, named: bool, files: &mut BTreeSet<PathBuf>, faults: &mut Vec<Fault>) {
+    if path.is_dir() {
+        let Ok(entries) = std::fs::read_dir(path) else {
+            faults.push(Fault::missing(&shown(path)));
+            return;
+        };
+        for entry in entries.flatten() {
+            if entry.file_name() != ".git" {
+                collect(&entry.path(), false, files, faults);
+            }
+        }
+        return;
+    }
+    let name = path.file_name().map(|name| name.to_string_lossy());
+    let image = name.is_some_and(|name| is_image(&name));
+    match (path.canonicalize(), image) {
+        (Ok(file), true) => {
+            files.insert(file);
+        }
+        (Ok(_), false) if named => faults.push(Fault::not_an_image(&shown(path))),
+        (Ok(_), false) => {}
+        (Err(_), _) => faults.push(Fault::missing(&shown(path))),
+    }
+}
+
+/// The image file at `file`, refused when it is past the limit or cannot
+/// be read.
+fn read(file: &Path) -> Result<File, Answer> {
+    let shown = shown(file);
+    let bad = |error: std::io::Error| {
+        Answer::from(agent_cli_runtime::Refusal::BadFile {
+            path: shown.clone(),
+            message: error.to_string(),
+        })
+    };
+    if std::fs::metadata(file).map_err(bad)?.len() > IMAGE_LIMIT {
+        return Err(Answer::from(agent_cli_runtime::Refusal::TooLarge {
+            what: format!("the image {shown}"),
+            limit: IMAGE_LIMIT,
+        }));
+    }
+    let bytes = std::fs::read(file).map_err(bad)?;
+    let name = file
+        .file_name()
+        .map_or_else(|| shown.clone(), |name| name.to_string_lossy().into_owned());
+    Ok(File {
+        part: IMAGE_PART.to_owned(),
+        content_type: agent_cli_runtime::content_type_of(&name).to_owned(),
+        name,
+        bytes,
+    })
+}
+
+/// `path` as a message writes it.
+fn shown(path: &Path) -> String {
+    path.display().to_string()
+}
+
+/// git's command lines, each the answer of one: none when git fails or
+/// answers nothing.
+mod git {
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+
+    /// What `git -C <dir> <args>` printed, trimmed.
+    fn git(dir: &Path, args: &[&str]) -> Option<String> {
+        let output = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(args)
+            .output()
+            .ok()?;
+        let printed = String::from_utf8(output.stdout).ok()?;
+        let printed = printed.trim();
+        (output.status.success() && !printed.is_empty()).then(|| printed.to_owned())
+    }
+
+    /// The root of the worktree `dir` is in.
+    pub fn root(dir: &Path) -> Option<PathBuf> {
+        let root = git(dir, &["rev-parse", "--show-toplevel"])?;
+        PathBuf::from(root).canonicalize().ok()
+    }
+
+    /// The URL of the remote `origin` of the repo at `root`.
+    pub fn origin(root: &Path) -> Option<String> {
+        git(root, &["remote", "get-url", "origin"])
+    }
+
+    /// The branch checked out at `root`; none when HEAD is detached.
+    pub fn branch(root: &Path) -> Option<String> {
+        git(root, &["symbolic-ref", "--quiet", "--short", "HEAD"])
+    }
+
+    /// The commit HEAD is at in `root`; none before the first.
+    pub fn commit(root: &Path) -> Option<String> {
+        git(root, &["rev-parse", "--quiet", "--verify", "HEAD"])
+    }
+}
