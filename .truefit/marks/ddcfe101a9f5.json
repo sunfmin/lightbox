@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Status: accepted, 2026-12-05 (agreed with Felix in a design grilling). Moved whole out of ADR 0001, the design it is part of, to keep that within its budget.",
+  "source": "docs/adr/0002-lightbox-runs-as-a-launchagent.md:3",
+  "why": "the ADR's status line, or the reason for a decision: no behaviour promised"
+}

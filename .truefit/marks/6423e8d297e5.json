@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The skeleton's sample table `entry` is dropped by a migration step of its own, appended: steps are only ever appended.",
+  "source": "docs/adr/0003-ingest-reads-on-the-client.md:13",
+  "why": "a rule for whoever changes the migrations; no run of lightbox can break it"
+}

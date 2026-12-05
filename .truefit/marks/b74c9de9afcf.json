@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "`lightbox install` installs the LaunchAgent `orca-studio.lightbox` (LimitLoadToSessionType=Background, bootstrapped into `user/<UID>`, like mac-host's orca-server.sh; mac-studio-setup's boot loader reloads every `orca-studio.*`",
+  "source": "docs/adr/0002-lightbox-runs-as-a-launchagent.md:7",
+  "why": "describes what install and open do; its 'every' is mac-studio-setup's boot loader's promise, another system's"
+}
