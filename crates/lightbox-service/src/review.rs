@@ -5,7 +5,9 @@
 use agent_cli_runtime::Refusal;
 use agent_cli_runtime::db::Store;
 use lightbox_core::review::{faults, inside};
-use lightbox_core::{Answer, Fault, Geometry, Marked, Review, State, Submitted, Unread, Verdict};
+use lightbox_core::{
+    Answer, Fault, Geometry, Marked, Review, State, Submitted, Unread, Verdict, Waiting,
+};
 use rusqlite::TransactionBehavior::Immediate;
 use rusqlite::{OptionalExtension, Transaction, params};
 
@@ -53,14 +55,7 @@ pub fn submit(process: &Process, review: Review) -> Result<Answer, Refusal> {
     if !faults.is_empty() {
         return Ok(Answer::refused(faults));
     }
-    transaction
-        .execute(
-            "INSERT INTO reviews (batch, summary, submitted_at, delivery)
-             VALUES (?1, ?2, ?3, 'pending')",
-            params![review.batch, review.summary, now()],
-        )
-        .map_err(failed)?;
-    let id = transaction.last_insert_rowid();
+    let id = written(&transaction, review.batch, &review.summary, Some(now()))?;
     let mut comments = Vec::new();
     for (judged, version) in review.images.iter().zip(versions) {
         if let Some(verdict) = judged.verdict {
@@ -93,6 +88,67 @@ pub fn submit(process: &Process, review: Review) -> Result<Answer, Refusal> {
         comments,
         delivery,
     }))
+}
+
+/// The review of `batch`, written in `transaction`: its row a `lightbox
+/// review` opened, if still unsubmitted, else a new one; submitted at
+/// `submitted_at`, or, with none, opened for an agent to wait on. Its id.
+/// Where it goes is `deliver`'s, from its batch.
+fn written(
+    transaction: &Transaction<'_>,
+    batch: Option<i64>,
+    summary: &str,
+    submitted_at: Option<i64>,
+) -> Result<i64, Refusal> {
+    transaction
+        .query_row(
+            "INSERT INTO reviews (id, batch, summary, submitted_at, delivery)
+             VALUES ((SELECT id FROM reviews WHERE batch = ?1 AND submitted_at IS NULL),
+                     ?1, ?2, ?3, 'pending')
+             ON CONFLICT (id) DO UPDATE SET summary = ?2, submitted_at = ?3 RETURNING id",
+            params![batch, summary, submitted_at],
+            |row| row.get(0),
+        )
+        .map_err(failed)
+}
+
+/// `review`'s first call, `batch` just added: marks it awaited, so no
+/// review of it is delivered as an issue, and opens its review, not yet
+/// submitted, which a timeout can name.
+pub fn open_awaited(process: &Process, batch: i64) -> Result<Answer, Refusal> {
+    let mut store = open(process)?;
+    let transaction = locked(&mut store)?;
+    transaction
+        .execute("UPDATE batches SET awaited = 1 WHERE id = ?1", [batch])
+        .map_err(failed)?;
+    let waiting = written(&transaction, Some(batch), "", None)?;
+    transaction.commit().map_err(failed)?;
+    Ok(Answer::Waiting(Waiting { waiting, batch }))
+}
+
+/// `review`'s wait: `review` not yet submitted, waiting still; once it is,
+/// its unread comments, as `feedback` prints them and marks them read.
+pub fn awaited(process: &Process, review: i64) -> Result<Answer, Refusal> {
+    let row: Option<(Option<i64>, Option<i64>)> = open(process)?
+        .connection()
+        .query_row(
+            "SELECT submitted_at, batch FROM reviews WHERE id = ?1",
+            [review],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .map_err(failed)?;
+    match row {
+        None => Ok(Answer::refused(vec![Fault::not_found(&format!(
+            "review {review}"
+        ))])),
+        // The store holds an awaited review to a batch.
+        Some((None, Some(batch))) => Ok(Answer::Waiting(Waiting {
+            waiting: review,
+            batch,
+        })),
+        Some(_) => feedback(process, Some(review)),
+    }
 }
 
 /// `feedback`: the unread comments of `review`, or of every review, the

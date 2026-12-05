@@ -43,6 +43,14 @@ pub fn handle(process: &Process, request: Request) -> Answer {
         Request::Add { batch, dry_run } => {
             add(process, batch, dry_run).unwrap_or_else(Answer::from)
         }
+        Request::Review { batch } => match add(process, batch, false) {
+            Ok(Answer::Added(added)) => review::open_awaited(process, added.batch),
+            answered => answered,
+        }
+        .unwrap_or_else(Answer::from),
+        Request::Awaited { review } => {
+            review::awaited(process, review).unwrap_or_else(Answer::from)
+        }
         Request::Submit { review } => review::submit(process, review).unwrap_or_else(Answer::from),
         Request::Feedback { review } => {
             review::feedback(process, review).unwrap_or_else(Answer::from)

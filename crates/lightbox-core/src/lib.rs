@@ -115,6 +115,23 @@ pub const STEPS: &[&str] = &[
     "ALTER TABLE reviews ADD COLUMN issue TEXT;
      ALTER TABLE reviews ADD COLUMN reason TEXT;
      ALTER TABLE batches ADD COLUMN awaited INTEGER NOT NULL DEFAULT 0;",
+    // A review `lightbox review` waits for is opened before the person
+    // submits it, so a timeout can name it: not yet submitted, its batch
+    // awaited. Rebuilt so `submitted_at` may be null only there.
+    "CREATE TABLE reviews_next (
+         id INTEGER PRIMARY KEY,
+         batch INTEGER REFERENCES batches (id),
+         summary TEXT NOT NULL,
+         submitted_at INTEGER,
+         delivery TEXT NOT NULL CHECK (delivery IN ('pending', 'delivered', 'undelivered')),
+         issue TEXT,
+         reason TEXT,
+         CHECK (submitted_at IS NOT NULL OR (delivery = 'pending' AND batch IS NOT NULL))
+     );
+     INSERT INTO reviews_next (id, batch, summary, submitted_at, delivery, issue, reason)
+         SELECT id, batch, summary, submitted_at, delivery, issue, reason FROM reviews;
+     DROP TABLE reviews;
+     ALTER TABLE reviews_next RENAME TO reviews;",
 ];
 
 /// The store's tables, as `doctor` counts them.
@@ -148,6 +165,14 @@ pub enum Request {
     Feedback { review: Option<i64> },
     /// `lightbox done <id> [--note <text>]`: a comment marked done.
     Done { id: i64, note: Option<String> },
+    /// `lightbox review <file|dir…>`, its first call: the batch added as
+    /// `add` adds it, and a review of it opened that the person has yet to
+    /// submit, which an agent waits for.
+    Review { batch: Batch },
+    /// `lightbox review`, each call after: the review `review` opened,
+    /// waiting still, or once submitted its unread comments, printed and
+    /// marked read as `feedback` prints them.
+    Awaited { review: i64 },
 }
 
 /// What one `add` submits: the worktree its images are in, and them.
@@ -201,6 +226,8 @@ pub enum Answer {
     Submitted(Submitted),
     /// `feedback`'s answer: each comment that was unread.
     Feedback { feedback: Vec<Unread> },
+    /// A review an agent waits for, not yet submitted, and its batch.
+    Waiting(Waiting),
     /// `done`'s answer.
     Marked(Marked),
     /// `install`'s answer: the agent's label and plist, whether it is
@@ -224,6 +251,36 @@ pub enum Answer {
     Refused { error: String, faults: Vec<Fault> },
     /// A command the runtime refused, its codes those of the runtime's table.
     Runtime(Refused),
+}
+
+/// A review `lightbox review` opened, which the person has yet to submit:
+/// its id, and the batch it is of.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct Waiting {
+    pub waiting: i64,
+    pub batch: i64,
+}
+
+/// The seconds `text` names, such as `30m`: a whole number of seconds,
+/// minutes or hours (`s`, `m`, `h`); none for anything else, for zero, and
+/// past `u64::MAX`.
+#[flux_rs::sig(fn(&str) -> Option<u64{s: 1 <= s}>)]
+pub fn seconds(text: &str) -> Option<u64> {
+    let suffixed = |unit| text.strip_suffix(unit);
+    let (number, unit) = match (suffixed('s'), suffixed('m'), suffixed('h')) {
+        (Some(number), _, _) => (number, 1),
+        (_, Some(number), _) => (number, 60),
+        (_, _, Some(number)) => (number, 3600),
+        _ => return None,
+    };
+    // `parse` takes a sign; a timeout is digits alone.
+    if number.is_empty() || !number.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let seconds = number.parse::<u64>().ok()?.checked_mul(unit)?;
+    if seconds == 0 { None } else { Some(seconds) }
 }
 
 /// What the store holds, as `doctor` reads it.
@@ -403,6 +460,8 @@ pub enum Refusal {
     NotServing,
     /// `install` could not write the LaunchAgent's plist, or launchctl refused it: the message says which and why.
     InstallFailed,
+    /// `review` waited its `--timeout` and the person did not submit the review: its exit code is its own. The review stays open; once the person submits it, `lightbox feedback <review>` prints it.
+    TimedOut,
 }
 
 impl Refusal {
@@ -422,6 +481,7 @@ impl Refusal {
             | Refusal::BadReview
             | Refusal::NotServing
             | Refusal::InstallFailed => ExitCode::new(1),
+            Refusal::TimedOut => ExitCode::new(3),
         }
     }
 
@@ -578,6 +638,19 @@ impl Answer {
             fix: format!(
                 "fix what the message names, then run `{BINARY} install` again; `launchctl print user/$(id -u)/{}` shows the agent",
                 agent::LABEL
+            ),
+        };
+        Answer::refused(vec![fault])
+    }
+
+    /// `review`'s answer when the person did not submit `review` within
+    /// `timeout`, as `--timeout` said it.
+    pub fn timed_out(review: i64, timeout: &str) -> Answer {
+        let fault = Fault {
+            code: Refusal::TimedOut,
+            message: format!("review {review} was not submitted within {timeout}"),
+            fix: format!(
+                "once the person submits it on its page, `{BINARY} feedback {review}` prints its feedback"
             ),
         };
         Answer::refused(vec![fault])
