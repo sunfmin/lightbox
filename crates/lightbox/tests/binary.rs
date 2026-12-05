@@ -716,3 +716,251 @@ fn serve_listens_on_dev_port_base_plus_95_and_refuses_without_either() {
     let served = serve(Some(&base), &["--port", &other.to_string()]).expect("it serves");
     assert_eq!(served.url, format!("http://127.0.0.1:{other}"));
 }
+
+/// Stand-ins for the CLIs `install`, `open` and `doctor` run, in
+/// `scratch/bin`, each recording its arguments as a line of
+/// `scratch/calls`: `launchctl`, whose `print` succeeds while a bootstrap
+/// is not booted out, and whose bootstrap fails while `scratch/refuse` is
+/// there; and `orca`.
+#[cfg(feature = "serve")]
+struct StandIns {
+    home: PathBuf,
+    bin: PathBuf,
+    calls: PathBuf,
+}
+
+#[cfg(feature = "serve")]
+impl StandIns {
+    fn new(scratch: &Scratch, orca: bool) -> StandIns {
+        use std::os::unix::fs::PermissionsExt;
+        let (home, bin) = (scratch.0.join("home"), scratch.0.join("bin"));
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::create_dir_all(&bin).unwrap();
+        let calls = scratch.0.join("calls");
+        let dir = scratch.0.display();
+        let launchctl = format!(
+            r#"#!/bin/sh
+echo "launchctl $*" >> {dir}/calls
+case "$1" in
+    print) test -f {dir}/loaded ;;
+    bootout) rm -f {dir}/loaded ;;
+    bootstrap)
+        if test -f {dir}/refuse; then
+            echo "Bootstrap failed: 5: Input/output error" >&2
+            exit 5
+        fi
+        touch {dir}/loaded ;;
+esac
+"#
+        );
+        let mut scripts = vec![("launchctl", launchctl)];
+        if orca {
+            let orca = format!("#!/bin/sh\necho \"orca $*\" >> {dir}/calls\necho '{{}}'\n");
+            scripts.push(("orca", orca));
+        }
+        for (name, script) in scripts {
+            let path = bin.join(name);
+            std::fs::write(&path, script).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        StandIns { home, bin, calls }
+    }
+
+    /// The binary with `args`, its home and `PATH` these stand-ins', with
+    /// the system's own tools after them, and `DEV_PORT_BASE` `base`.
+    fn binary(&self, scratch: &Scratch, args: &[&str], base: Option<u16>) -> Command {
+        let mut command = binary(scratch, args);
+        command
+            .env("HOME", &self.home)
+            .env("PATH", format!("{}:/usr/bin:/bin", self.bin.display()));
+        match base {
+            Some(base) => command.env("DEV_PORT_BASE", base.to_string()),
+            None => command.env_remove("DEV_PORT_BASE"),
+        };
+        command
+    }
+
+    /// The calls so far, and none after them.
+    fn take(&self) -> Vec<String> {
+        let calls = std::fs::read_to_string(&self.calls).unwrap_or_default();
+        let _ = std::fs::remove_file(&self.calls);
+        calls.lines().map(str::to_owned).collect()
+    }
+}
+
+/// A loopback port nothing listens on now.
+#[cfg(feature = "serve")]
+fn free_port() -> u16 {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.local_addr().unwrap().port()
+}
+
+/// This user's Background domain, `user/<UID>`.
+#[cfg(feature = "serve")]
+fn domain() -> String {
+    let output = Command::new("id").arg("-u").output().unwrap();
+    format!("user/{}", String::from_utf8(output.stdout).unwrap().trim())
+}
+
+#[cfg(feature = "serve")]
+#[test]
+fn install_writes_the_plist_and_reloads_the_agent_and_off_removes_it() {
+    let scratch = Scratch::new("install");
+    let stand_ins = StandIns::new(&scratch, false);
+    let port = free_port();
+    let base = Some(port - 95);
+    let plist = stand_ins
+        .home
+        .join("Library/LaunchAgents/orca-studio.lightbox.plist");
+    let (service, domain) = (format!("{}/orca-studio.lightbox", domain()), domain());
+    let bootstrap = format!("launchctl bootstrap {domain} {}", plist.display());
+    let bootout = format!("launchctl bootout {service}");
+
+    let (answer, code) = run(stand_ins.binary(&scratch, &["install"], base));
+    let expected = serde_json::json!({
+        "label": "orca-studio.lightbox",
+        "plist": plist.to_str().unwrap(),
+        "installed": true,
+        "url": format!("http://127.0.0.1:{port}"),
+    });
+    assert_eq!((&answer, code), (&expected, 0));
+    // Booted out before the bootstrap, and waited for.
+    let calls = stand_ins.take();
+    assert_eq!(calls.first(), Some(&bootout), "{calls:?}");
+    assert_eq!(calls.last(), Some(&bootstrap), "{calls:?}");
+
+    // The plist, as launchd reads it.
+    let output = Command::new("plutil")
+        .args(["-convert", "json", "-o", "-"])
+        .arg(&plist)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let read: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let log = stand_ins.home.join("Library/Logs/lightbox/serve.log");
+    let db = scratch.db();
+    let expected = serde_json::json!({
+        "Label": "orca-studio.lightbox",
+        "LimitLoadToSessionType": "Background",
+        "WorkingDirectory": stand_ins.home.to_str().unwrap(),
+        "ProgramArguments": [
+            BINARY, "serve", "--port", port.to_string(), "--db", db.to_str().unwrap(),
+        ],
+        "RunAtLoad": true,
+        "KeepAlive": true,
+        "ThrottleInterval": 10,
+        "StandardOutPath": log.to_str().unwrap(),
+        "StandardErrorPath": log.to_str().unwrap(),
+    });
+    assert_eq!(read, expected);
+    assert!(log.parent().unwrap().is_dir(), "its log's directory");
+
+    // Run again, it boots the loaded agent out, waits, and loads it anew.
+    let (answer, code) = run(stand_ins.binary(&scratch, &["install"], base));
+    assert_eq!((&answer["installed"], code), (&true.into(), 0));
+    let calls = stand_ins.take();
+    let print = format!("launchctl print {service}");
+    let expected = [bootout.clone(), print, bootstrap];
+    assert_eq!(calls, expected);
+
+    if std::env::var_os(SERVER).is_none() {
+        // Loaded, and nothing answers: a finding, its fix the log.
+        let (doctor, _) = run(stand_ins.binary(&scratch, &["doctor"], base));
+        let agent = &doctor["agent"];
+        let read = (&agent["installed"], &agent["loaded"], &agent["answers"]);
+        assert_eq!(
+            read,
+            (&true.into(), &true.into(), &false.into()),
+            "{doctor}"
+        );
+        let fix = doctor["findings"][0]["fix"].as_str().unwrap();
+        assert!(fix.contains("serve.log"), "{doctor}");
+    }
+    stand_ins.take();
+
+    let (answer, code) = run(stand_ins.binary(&scratch, &["install", "--off"], None));
+    let expected = serde_json::json!({
+        "label": "orca-studio.lightbox",
+        "plist": plist.to_str().unwrap(),
+        "installed": false,
+        "url": null,
+    });
+    assert_eq!((&answer, code), (&expected, 0));
+    assert!(!plist.exists(), "--off removes the plist");
+    assert_eq!(stand_ins.take().first(), Some(&bootout));
+
+    if std::env::var_os(SERVER).is_none() {
+        // Not installed is the person's choice: no finding.
+        let (doctor, _) = run(stand_ins.binary(&scratch, &["doctor"], base));
+        let agent = &doctor["agent"];
+        assert_eq!(
+            (&agent["installed"], &agent["loaded"]),
+            (&false.into(), &false.into())
+        );
+        assert_eq!(doctor["findings"], serde_json::json!([]), "{doctor}");
+    }
+}
+
+#[cfg(feature = "serve")]
+#[test]
+fn install_refuses_without_a_port_base_and_names_launchctl_s_refusal() {
+    let scratch = Scratch::new("install-refused");
+    let stand_ins = StandIns::new(&scratch, false);
+    let (answer, code) = run(stand_ins.binary(&scratch, &["install"], None));
+    assert_eq!((&answer["faults"][0]["code"], code), (&"no_port".into(), 2));
+    assert!(stand_ins.take().is_empty(), "nothing is loaded");
+
+    std::fs::write(scratch.0.join("refuse"), "").unwrap();
+    let (answer, code) = run(stand_ins.binary(&scratch, &["install"], Some(7000)));
+    assert_eq!(answer["faults"][0]["code"], "install_failed", "{answer}");
+    assert_eq!(code, 1);
+    let error = answer["error"].as_str().unwrap();
+    assert!(error.contains("Bootstrap failed: 5"), "{answer}");
+    let fix = answer["faults"][0]["fix"].as_str().unwrap();
+    assert!(fix.contains("launchctl print"), "{answer}");
+}
+
+#[cfg(feature = "serve")]
+#[test]
+fn open_shows_the_page_in_orca_else_answers_it_and_refuses_when_nothing_serves() {
+    let scratch = Scratch::new("open");
+    let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
+    let port: u16 = served.url.rsplit(':').next().unwrap().parse().unwrap();
+    let base = Some(port - 95);
+
+    let with_orca = StandIns::new(&scratch, true);
+    let (answer, code) = run(with_orca.binary(&scratch, &["open", "--batch", "7"], base));
+    let page = format!("http://127.0.0.1:{port}/batches/7");
+    let expected = serde_json::json!({"url": page, "orca": true, "ssh": null});
+    assert_eq!((&answer, code), (&expected, 0));
+    assert_eq!(with_orca.take(), [format!("orca tab create --url {page}")]);
+
+    if std::env::var_os(SERVER).is_none() {
+        let (doctor, _) = run(with_orca.binary(&scratch, &["doctor"], base));
+        let url = format!("http://127.0.0.1:{port}");
+        let read = (&doctor["agent"]["url"], &doctor["agent"]["answers"]);
+        assert_eq!(read, (&url.into(), &true.into()), "{doctor}");
+    }
+
+    let other = Scratch::new("open-without-orca");
+    let without = StandIns::new(&other, false);
+    let (answer, code) = run(without.binary(&scratch, &["open"], base));
+    let expected = serde_json::json!({
+        "url": format!("http://127.0.0.1:{port}/"),
+        "orca": false,
+        "ssh": format!("ssh -L {port}:127.0.0.1:{port} <this host>"),
+    });
+    assert_eq!((&answer, code), (&expected, 0));
+
+    let silent = free_port();
+    let (answer, code) = run(with_orca.binary(&scratch, &["open"], Some(silent - 95)));
+    assert_eq!(
+        (&answer["faults"][0]["code"], code),
+        (&"not_serving".into(), 1)
+    );
+    let fix = answer["faults"][0]["fix"].as_str().unwrap();
+    assert!(fix.contains("lightbox install"), "{answer}");
+    let calls = with_orca.take();
+    let orca = calls.iter().filter(|call| call.starts_with("orca"));
+    assert_eq!(orca.count(), 0, "orca is not run: {calls:?}");
+}

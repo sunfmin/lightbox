@@ -17,6 +17,7 @@ What it is built to do besides:
 - `lightbox add <file|dir…>` records a render's images as one batch, each image known by its repo's origin and its path there, a new version only when its content changed.
 - It keeps what it records in a database of its own, which `lightbox db export` writes out, and each version's bytes once, by their sha256, in `blobs/` beside it.
 - `lightbox serve` listens on loopback only, at `DEV_PORT_BASE` plus 95 unless `--port` says: in a browser it shows every project's batches, by default only the images new or changed in each, every version of an image, and a version beside its baseline, overlaid with the pixels that differ; to clients it serves the commands. Its client build, `--no-default-features --features remote`, keeps no store.
+- `lightbox install` keeps `serve` running as the LaunchAgent `orca-studio.lightbox` (`--off` removes it), and `lightbox open` shows its pages in Orca, else answers their address.
 
 An agent that works with the tool is sent to its help by [the skill](skills/lightbox/SKILL.md).
 

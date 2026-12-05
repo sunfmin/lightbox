@@ -22,13 +22,7 @@ pub fn address(listen: Option<String>, port: Option<u16>) -> Result<SocketAddr, 
     let listen = match (listen, port) {
         (Some(listen), _) => listen,
         (None, Some(port)) => format!("127.0.0.1:{port}"),
-        (None, None) => {
-            let base = std::env::var("DEV_PORT_BASE").ok();
-            match lightbox_core::port(base.as_deref()) {
-                Some(port) => format!("127.0.0.1:{port}"),
-                None => return Err(Answer::no_port(base.as_deref())),
-            }
-        }
+        (None, None) => format!("127.0.0.1:{}", crate::default_port()?),
     };
     Ok(agent_cli_runtime::listen(&listen, false)?)
 }

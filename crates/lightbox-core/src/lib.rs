@@ -16,9 +16,11 @@ use agent_cli_runtime::File;
 use agent_cli_runtime::{Outcome, Refused};
 use serde::{Deserialize, Serialize};
 
+pub mod agent;
 mod image;
 pub mod view;
 
+pub use agent::AgentReport;
 pub use image::{dimensions, is_image, media_type};
 pub use view::{baseline, is_page, port};
 
@@ -134,6 +136,7 @@ pub enum Answer {
     Doctor {
         findings: Vec<Finding>,
         store: Option<StoreReport>,
+        agent: Box<AgentReport>,
     },
     /// `db export`'s answer: the store's version and each table's rows.
     Exported {
@@ -142,6 +145,21 @@ pub enum Answer {
     },
     /// `add`'s answer.
     Added(Added),
+    /// `install`'s answer: the agent's label and plist, whether it is
+    /// installed now, and where `serve` answers once it runs.
+    Installed {
+        label: String,
+        plist: String,
+        installed: bool,
+        url: Option<String>,
+    },
+    /// `open`'s answer: the page, whether Orca opened it, and else the line
+    /// that brings it to another machine's browser.
+    Opened {
+        url: String,
+        orca: bool,
+        ssh: Option<String>,
+    },
     /// `serve`'s first line: where it listens.
     Serving { serving: String },
     /// A refused command: what went wrong, every fault at once.
@@ -317,8 +335,12 @@ pub enum Refusal {
     ManyWorktrees,
     /// A file named as an image is not one lightbox can read the size of (a png, jpeg, webp or gif): render it again, or leave it out.
     BadImage,
-    /// `serve` was given no `--port`, and `DEV_PORT_BASE` holds no port base: it listens on the base plus 95. Give `--port <n>`, or set `DEV_PORT_BASE`.
+    /// `serve` was given no `--port`, or `install` or `open` ran, and `DEV_PORT_BASE` holds no port base: `serve` listens on the base plus 95. Set `DEV_PORT_BASE`, or give `serve` `--port <n>`.
     NoPort,
+    /// `open` found nothing answering where `serve` listens: install the LaunchAgent that runs it, `lightbox install`, then `lightbox doctor` says whether it answers.
+    NotServing,
+    /// `install` could not write the LaunchAgent's plist, or launchctl refused it: the message says which and why.
+    InstallFailed,
 }
 
 impl Refusal {
@@ -333,7 +355,9 @@ impl Refusal {
             | Refusal::NotInRepo
             | Refusal::NoOrigin
             | Refusal::ManyWorktrees
-            | Refusal::BadImage => ExitCode::new(1),
+            | Refusal::BadImage
+            | Refusal::NotServing
+            | Refusal::InstallFailed => ExitCode::new(1),
         }
     }
 
@@ -464,7 +488,30 @@ impl Answer {
         let fault = Fault {
             code: Refusal::NoPort,
             message: format!("no --port was given, and DEV_PORT_BASE {held}"),
-            fix: format!("run `{BINARY} serve --port <n>`, or set DEV_PORT_BASE"),
+            fix: format!("set DEV_PORT_BASE, or run `{BINARY} serve --port <n>`"),
+        };
+        Answer::refused(vec![fault])
+    }
+
+    /// `open`'s answer when nothing answers at `url`.
+    pub fn not_serving(url: &str) -> Answer {
+        let fault = Fault {
+            code: Refusal::NotServing,
+            message: format!("nothing answers at {url}"),
+            fix: format!("run `{BINARY} install`, then `{BINARY} doctor`"),
+        };
+        Answer::refused(vec![fault])
+    }
+
+    /// `install`'s answer when `what` failed: `why` says how.
+    pub fn install_failed(what: &str, why: &str) -> Answer {
+        let fault = Fault {
+            code: Refusal::InstallFailed,
+            message: format!("{what}: {why}"),
+            fix: format!(
+                "fix what the message names, then run `{BINARY} install` again; `launchctl print user/$(id -u)/{}` shows the agent",
+                agent::LABEL
+            ),
         };
         Answer::refused(vec![fault])
     }
