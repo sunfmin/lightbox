@@ -17,7 +17,7 @@ use crate::review::geometry_at;
 use crate::{Process, blobs, failed, io};
 
 /// The store, opened and migrated.
-fn open(process: &Process) -> Result<Store, Refusal> {
+pub(crate) fn open(process: &Process) -> Result<Store, Refusal> {
     Store::open(BINARY, process.db.as_deref(), STEPS)
 }
 

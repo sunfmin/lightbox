@@ -5,12 +5,11 @@
 use agent_cli_runtime::Refusal;
 use agent_cli_runtime::db::Store;
 use lightbox_core::review::{faults, inside};
-use lightbox_core::{
-    Answer, BINARY, Fault, Geometry, Marked, Review, STEPS, State, Submitted, Unread, Verdict,
-};
+use lightbox_core::{Answer, Fault, Geometry, Marked, Review, State, Submitted, Unread, Verdict};
 use rusqlite::TransactionBehavior::Immediate;
 use rusqlite::{OptionalExtension, Transaction, params};
 
+use crate::browse::open;
 use crate::{Process, failed, now};
 
 /// `submit`: `review` checked whole, then its row, its verdicts and its
@@ -20,7 +19,7 @@ pub fn submit(process: &Process, review: Review) -> Result<Answer, Refusal> {
     if !faults.is_empty() {
         return Ok(Answer::refused(faults));
     }
-    let mut store = Store::open(BINARY, process.db.as_deref(), STEPS)?;
+    let mut store = open(process)?;
     let transaction = locked(&mut store)?;
     if let Some(batch) = review.batch
         && !exists(&transaction, "SELECT 1 FROM batches WHERE id = ?1", batch)?
@@ -72,7 +71,7 @@ pub fn submit(process: &Process, review: Review) -> Result<Answer, Refusal> {
                 .map_err(failed)?;
         }
         for remark in &judged.comments {
-            let (x, y, size) = columns(remark.geometry);
+            let (x, y, size) = remark.geometry.parts();
             let (width, height) = size.unzip();
             transaction
                 .execute(
@@ -94,7 +93,7 @@ pub fn submit(process: &Process, review: Review) -> Result<Answer, Refusal> {
 /// `feedback`: the unread comments of `review`, or of every review, the
 /// first first, marked read in the transaction that reads them.
 pub fn feedback(process: &Process, review: Option<i64>) -> Result<Answer, Refusal> {
-    let mut store = Store::open(BINARY, process.db.as_deref(), STEPS)?;
+    let mut store = open(process)?;
     let transaction = locked(&mut store)?;
     if let Some(review) = review
         && !exists(&transaction, "SELECT 1 FROM reviews WHERE id = ?1", review)?
@@ -132,21 +131,20 @@ pub fn feedback(process: &Process, review: Option<i64>) -> Result<Answer, Refusa
             .map_err(failed)?;
         rows.collect::<Result<Vec<_>, _>>().map_err(failed)?
     };
-    for unread in &feedback {
-        transaction
-            .execute(
-                "UPDATE comments SET state = 'read' WHERE id = ?1",
-                [unread.id],
-            )
-            .map_err(failed)?;
-    }
+    transaction
+        .execute(
+            "UPDATE comments SET state = 'read'
+             WHERE state = 'unread' AND (?1 IS NULL OR review = ?1)",
+            [review],
+        )
+        .map_err(failed)?;
     transaction.commit().map_err(failed)?;
     Ok(Answer::Feedback { feedback })
 }
 
 /// `done`: comment `id` marked done, with the agent's `note`.
 pub fn done(process: &Process, id: i64, note: Option<String>) -> Result<Answer, Refusal> {
-    let mut store = Store::open(BINARY, process.db.as_deref(), STEPS)?;
+    let mut store = open(process)?;
     let changed = store
         .connection()
         .execute(
@@ -174,19 +172,6 @@ pub(crate) fn geometry_at(row: &rusqlite::Row<'_>, at: usize) -> rusqlite::Resul
         let message = String::from("a comment's geometry");
         rusqlite::Error::InvalidColumnType(at, message, rusqlite::types::Type::Integer)
     })
-}
-
-/// The columns `geometry` is written in: `x`, `y`, and a region's size.
-fn columns(geometry: Geometry) -> (u32, u32, Option<(u32, u32)>) {
-    match geometry {
-        Geometry::Point { x, y } => (x, y, None),
-        Geometry::Region {
-            x,
-            y,
-            width,
-            height,
-        } => (x, y, Some((width, height))),
-    }
 }
 
 /// A write's transaction: it takes the lock before it reads.

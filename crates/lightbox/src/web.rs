@@ -376,7 +376,7 @@ fn comparison(out: &mut String, view: &Comparison) -> String {
             let _ = write!(
                 out,
                 "<div class=pair>{}</div>",
-                figure(version, "this version")
+                figure(version, "this version", Some(view))
             );
         }
         Some(baseline) => {
@@ -391,8 +391,12 @@ fn comparison(out: &mut String, view: &Comparison) -> String {
                  <h2>Overlaid</h2><p class=quiet><output for=diff></output> The pixels that differ are red.</p>\
                  <canvas id=diff data-base=/blobs/{base_sha} data-new=/blobs/{sha}></canvas>",
                 base = baseline.seq,
-                old = figure(baseline, &format!("baseline, v{}", baseline.seq)),
-                new = figure(version, &format!("this version, v{}", version.seq)),
+                old = figure(baseline, &format!("baseline, v{}", baseline.seq), None),
+                new = figure(
+                    version,
+                    &format!("this version, v{}", version.seq),
+                    Some(view)
+                ),
                 base_sha = baseline.sha256,
                 sha = version.sha256,
             );
@@ -402,28 +406,20 @@ fn comparison(out: &mut String, view: &Comparison) -> String {
     title
 }
 
-/// The review of a comparison's version: the image to comment on, marked
-/// with the comments on it; every comment up to it, with its state and
-/// note; its verdict, and the summary.
+/// The review of a comparison's version: every comment up to it, with its
+/// state and note; its verdict, and the summary. Its comments are made on
+/// the version's own figure above.
 fn review(out: &mut String, view: &Comparison) {
     let version = &view.compared.version;
     let _ = write!(
         out,
         "<section id=review data-image={image} data-version={seq} data-width={width} data-height={height}>\
-         <h2>Review</h2><p class=quiet>Click the image to comment on a point, drag to comment on a region.</p>\
-         <div class=annotate><img src=/blobs/{sha} alt=\"\" draggable=false>",
+         <h2>Review</h2><p class=quiet>Click this version's image to comment on a point, drag to comment on a region.</p>",
         image = view.image,
         seq = version.seq,
         width = version.width,
         height = version.height,
-        sha = version.sha256,
     );
-    for (number, comment) in view.comments.iter().enumerate() {
-        if comment.version == version.seq {
-            mark(out, comment.geometry, version, number + 1);
-        }
-    }
-    out.push_str("</div>");
     if !view.comments.is_empty() {
         out.push_str("<h3>Comments</h3><ol class=comments>");
         for comment in &view.comments {
@@ -442,15 +438,7 @@ fn review(out: &mut String, view: &Comparison) {
 /// drawn over it in percents of its size.
 fn mark(out: &mut String, geometry: Geometry, version: &Version, number: usize) {
     let percent = |part: u32, whole: u32| f64::from(part) * 100.0 / f64::from(whole.max(1));
-    let (x, y, size) = match geometry {
-        Geometry::Point { x, y } => (x, y, None),
-        Geometry::Region {
-            x,
-            y,
-            width,
-            height,
-        } => (x, y, Some((width, height))),
-    };
+    let (x, y, size) = geometry.parts();
     let mut style = format!(
         "left:{:.3}%;top:{:.3}%",
         percent(x, version.width),
@@ -477,14 +465,9 @@ fn mark(out: &mut String, geometry: Geometry, version: &Version, number: usize) 
 /// One comment in the list: its version, where, its text, its state and
 /// the agent's note.
 fn remark(out: &mut String, comment: &Comment) {
-    let place = match comment.geometry {
-        Geometry::Point { x, y } => format!("({x}, {y})"),
-        Geometry::Region {
-            x,
-            y,
-            width,
-            height,
-        } => format!("({x}, {y}) {width}×{height}"),
+    let place = match comment.geometry.parts() {
+        (x, y, None) => format!("({x}, {y})"),
+        (x, y, Some((width, height))) => format!("({x}, {y}) {width}×{height}"),
     };
     let state = comment.state.as_str();
     let _ = write!(
@@ -501,11 +484,24 @@ fn remark(out: &mut String, comment: &Comment) {
     out.push_str("</li>");
 }
 
-/// `version`'s image, captioned `caption`.
-fn figure(version: &Version, caption: &str) -> String {
+/// `version`'s image, captioned `caption`; with the comparison `view` it
+/// is the version reviewed, marked with the comments on it, to comment on.
+fn figure(version: &Version, caption: &str, view: Option<&Comparison>) -> String {
+    let mut image = format!("<img src=/blobs/{} alt=\"\">", version.sha256);
+    if let Some(view) = view {
+        image = format!(
+            "<div class=annotate><img src=/blobs/{} alt=\"\" draggable=false>",
+            version.sha256
+        );
+        for (number, comment) in view.comments.iter().enumerate() {
+            if comment.version == version.seq {
+                mark(&mut image, comment.geometry, version, number + 1);
+            }
+        }
+        image.push_str("</div>");
+    }
     format!(
-        "<figure><img src=/blobs/{sha} alt=\"\"><figcaption>{caption} · {width}×{height} · {time}</figcaption></figure>",
-        sha = version.sha256,
+        "<figure>{image}<figcaption>{caption} · {width}×{height} · {time}</figcaption></figure>",
         caption = escape(caption),
         width = version.width,
         height = version.height,

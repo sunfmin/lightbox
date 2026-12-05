@@ -55,6 +55,19 @@ pub enum Geometry {
 }
 
 impl Geometry {
+    /// Its parts: `x`, `y`, and a region's `width` and `height`.
+    pub fn parts(self) -> (u32, u32, Option<(u32, u32)>) {
+        match self {
+            Geometry::Point { x, y } => (x, y, None),
+            Geometry::Region {
+                x,
+                y,
+                width,
+                height,
+            } => (x, y, Some((width, height))),
+        }
+    }
+
     /// The geometry the store's columns hold: `x`, `y`, and a region's
     /// `width` and `height`, none for a point; none for a width without a
     /// height, or a value no pixel is.

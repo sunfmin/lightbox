@@ -93,7 +93,7 @@ if (section) {
 
   // The comparison page: comments on this version, a click a point and a
   // drag a region, in the image's own pixels.
-  const area = section.querySelector(".annotate");
+  const area = document.querySelector(".annotate");
   if (area) {
     const image = Number(section.dataset.image);
     const version = Number(section.dataset.version);
