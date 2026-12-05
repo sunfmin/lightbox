@@ -18,6 +18,7 @@ What it is built to do besides:
 - It keeps what it records in a database of its own, which `lightbox db export` writes out, and each version's bytes once, by their sha256, in `blobs/` beside it.
 - `lightbox serve` listens on loopback only, at `DEV_PORT_BASE` plus 95 unless `--port` says: in a browser it shows every project's batches, by default only the images new or changed in each, every version of an image, and a version beside its baseline, overlaid with the pixels that differ; to clients it serves the commands. Its client build, `--no-default-features --features remote`, keeps no store.
 - On those pages the person comments on a point or a region of an image, gives each image a verdict, pass or needs change, and submits the review with a summary; a pass makes that version the image's baseline. Each review becomes one factorium issue on the checkout of its project's origin, which only points at `lightbox feedback`; one it cannot be is shown undelivered, with why.
+- `lightbox review <file|dir…>` adds a batch, opens its page, waits until the person submits its review, and prints its feedback; past `--timeout` it exits with a code of its own.
 - `lightbox feedback [<review>]` prints the comments no agent has read yet, and marks them read; `lightbox done <id> --note <text>` marks one done, and the person sees its state and the note on the image's next version.
 - `lightbox install` keeps `serve` running as the LaunchAgent `orca-studio.lightbox` (`--off` removes it), and `lightbox open` shows its pages in Orca, else answers their address.
 

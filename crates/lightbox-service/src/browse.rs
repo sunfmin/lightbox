@@ -208,8 +208,9 @@ const ON_IMAGE: &str =
                   UNION SELECT c.review FROM comments c JOIN versions v ON v.id = c.version
                   WHERE v.image = ?1 AND v.seq <= ?2)";
 
-/// The reviews `filter` (an SQL condition on `r`, of `values`) keeps, the
-/// first first, each with where it went.
+/// The submitted reviews `filter` (an SQL condition on `r`, of `values`)
+/// keeps, the first first, each with where it went: one a `lightbox review`
+/// opened is listed once the person submits it.
 fn reviews(
     connection: &Connection,
     filter: &str,
@@ -218,7 +219,7 @@ fn reviews(
     let mut statement = connection
         .prepare(&format!(
             "SELECT r.id, r.summary, r.submitted_at, r.delivery, r.issue, r.reason
-             FROM reviews r WHERE {filter} ORDER BY r.id"
+             FROM reviews r WHERE r.submitted_at IS NOT NULL AND ({filter}) ORDER BY r.id"
         ))
         .map_err(failed)?;
     let rows = statement
