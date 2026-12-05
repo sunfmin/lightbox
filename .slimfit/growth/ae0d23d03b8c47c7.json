@@ -1,0 +1,10 @@
+{
+  "tree": "9a4b30f382f5de4812e8afdfdaeab3489285bc80+d1fba762150c532c",
+  "lines": 680,
+  "serves": "lightbox#3",
+  "considered": "reusing lightbox_core::baseline (it already takes the passed versions), browse's store opener and version reader, the runtime's input reader for the review file, and the runtime's command server for submit; deleting the duplicate review image and the per-comment updates",
+  "reviewer": "codex:01a24518-ca41-7811-be72-3843f853a4a2:default",
+  "author": "claude-code:ea5ca530-6c51-5907-9c6a-d78e2c26130b:opus",
+  "cut": "In crates/lightbox/src/web.rs and crates/lightbox/src/web/page.js, make the existing current-version figure the annotation target and remove the duplicate image while keeping the side-by-side comparison, overlay, and review controls. In crates/lightbox-core/src/review.rs, expose the geometry coordinates and optional size once, then reuse them in web.rs to render markers and in crates/lightbox-service/src/review.rs to write comments. In crates/lightbox-service/src/review.rs, reuse browse.rs’s store opener and replace feedback’s per-comment updates with one UPDATE using the unread and optional review filters inside the same immediate transaction.",
+  "answer": "made all three: the comparison's figure of the version is the annotation target (no second image); Geometry::parts is read by web.rs marks and list and by the service's insert (its own columns() deleted); review.rs opens the store with browse::open, and feedback marks read with one UPDATE filtered by state and review in the same immediate transaction"
+}

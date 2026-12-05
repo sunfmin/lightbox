@@ -110,6 +110,40 @@ enum Command {
         #[command(flatten)]
         dry_run: agent_help::DryRun,
     },
+    /// Prints the unread comments of every review, or of one, and marks them read: a write.
+    ///
+    /// It answers `{"feedback": [{"id": <comment>, "review": <id>, "project": "<host/owner/repo>", "path": "<from the repo's root>", "version": <n>, "geometry": <geometry>, "text": "…", "verdict": "pass" | "needs_change" | null, "summary": "…"}]}`, the first first: `geometry` is where on version `version` the comment is, `{"shape": "point", "x": <px>, "y": <px>}` or `{"shape": "region", "x", "y", "width", "height"}`, in the image's pixels from its top left corner; `verdict` is that version's in the review, and `summary` the review's.
+    ///
+    /// A comment it printed is read and never printed again: a second run answers `{"feedback": []}`. Once one is dealt with, mark it done with `lightbox done <id> --note <what you did>`. It refuses a review the store does not hold (`not_found`). It reads the store of the machine `handle` runs on.
+    #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
+    Feedback {
+        /// The review whose comments to print, as `feedback` answers it; else every review's.
+        #[arg(verbatim_doc_comment)]
+        review: Option<i64>,
+    },
+    /// Marks a comment done, with what the agent did about it: a write.
+    ///
+    /// It answers `{"id": <comment>, "state": "done", "note": "…" | null}`. The comparison page shows each comment's state and note beside it, on its version and every later one, so the person sees them on the image's next round. Marking one again replaces its note. It refuses a comment the store does not hold (`not_found`). It writes the store of the machine `handle` runs on.
+    #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
+    Done {
+        /// The comment, its `id` in what `lightbox feedback` answered.
+        #[arg(verbatim_doc_comment)]
+        id: i64,
+        /// What the agent did about it, for the person to read.
+        #[arg(long, verbatim_doc_comment)]
+        note: Option<String>,
+    },
+    /// Submits a review a person made on the browse pages: a write. The comparison and batch pages call it.
+    ///
+    /// It reads the review from the file `<review>`, or from stdin with `-`, one JSON object of the kind `lightbox.review`, version 1: `{"kind": "lightbox.review", "version": 1, "batch": <id> | null, "summary": "…", "images": [{"image": <id>, "version": <n>, "verdict": "pass" | "needs_change" | null, "comments": [{"geometry": <geometry>, "text": "…"}]}]}`. `batch` is the batch reviewed, null for versions reviewed on their own; each image's id and version number are those the browse pages show; a geometry is as `lightbox feedback` answers it. A version marked pass becomes its image's baseline.
+    ///
+    /// It answers `{"review": <id>, "comments": [<id>, …]}`, each comment unread until `lightbox feedback` prints it. It refuses, naming each, a batch or version the store does not hold (`not_found`), and a review that judges a version twice, judges one with neither verdict nor comment, has a comment with no text or off its image's pixels, or holds no version and no summary (`bad_review`); it writes nothing then. It reads the file on the caller's machine and writes the store of the machine `handle` runs on.
+    #[command(next_help_heading = "Run by the browse pages", verbatim_doc_comment)]
+    Submit {
+        /// The review's file, or `-` for stdin.
+        #[arg(verbatim_doc_comment)]
+        review: String,
+    },
     /// Serves the browse pages and every command over HTTP, on loopback only, until it is killed.
     ///
     /// It listens on 127.0.0.1 at `--port`, else at the port base `DEV_PORT_BASE` names plus 95, and refuses with neither (`no_port`); `--listen` names the whole address instead, and one that is not loopback is refused (`not_loopback`). It prints `{"serving": "http://<address>"}` once it listens.
@@ -118,9 +152,9 @@ enum Command {
     ///
     /// - `/`: every project on the machine, the latest batch first.
     /// - `/projects/<id>`: its batches, the latest first.
-    /// - `/batches/<id>`: its images by directory, only those new or changed in it; the unchanged are folded, shown with `?all=1`.
+    /// - `/batches/<id>`: its images by directory, only those new or changed in it; the unchanged are folded, shown with `?all=1`. The page takes a review of the batch: a verdict per image, pass or needs change, and one summary.
     /// - `/images/<id>`: every version of an image, the latest first, each with its baseline.
-    /// - `/images/<id>/versions/<n>`: version `n` beside its baseline, side by side and overlaid with the pixels that differ marked. The baseline is the latest version marked pass before it; with none, the previous version; the first version has none.
+    /// - `/images/<id>/versions/<n>`: version `n` beside its baseline, side by side and overlaid with the pixels that differ marked. The baseline is the latest version marked pass before it; with none, the previous version; the first version has none. Beside it, every comment on it and on the versions before it, each with its state and the agent's note; and a review of it: a click on the image comments on a point, a drag on a region, with its verdict and the review's summary, submitted by `lightbox submit`.
     /// - `/blobs/<sha256>`: a version's bytes.
     ///
     /// Anything else is a command: each `POST` of a command's `Request` to its path is answered with its `Answer`, and `lightbox help api` lists the paths.
@@ -305,6 +339,14 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
             match submit::batch(&paths, submitter) {
                 Ok(batch) => Request::Add { batch, dry_run },
                 Err(refused) => return Printed::Answer(refused),
+            }
+        }
+        Command::Feedback { review } => Request::Feedback { review },
+        Command::Done { id, note } => Request::Done { id, note },
+        Command::Submit { review } => {
+            match agent_cli_runtime::input::read::<lightbox_core::Review>(&review) {
+                Ok(review) => Request::Submit { review },
+                Err(refusal) => return Printed::Answer(Answer::from(refusal)),
             }
         }
         #[cfg(feature = "serve")]

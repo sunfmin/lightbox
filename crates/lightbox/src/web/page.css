@@ -31,3 +31,17 @@ figcaption { font-size: 13px; margin-top: 6px; overflow-wrap: anywhere; }
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
 .pair figure img { max-height: none; }
 canvas { max-width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+.badge.pass, .badge.done { background: var(--new); }
+.badge.needs_change, .badge.unread { background: var(--changed); }
+.badge.read { background: var(--unchanged); }
+section#review { margin-top: 24px; border-top: 1px solid var(--line); }
+.annotate { position: relative; display: inline-block; max-width: 100%; cursor: crosshair; touch-action: none; user-select: none; }
+.annotate img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); }
+.mark { position: absolute; font-size: 11px; line-height: 16px; color: #fff; background: #2563ebcc; border-radius: 8px; padding: 0 5px; pointer-events: none; }
+.mark.point { transform: translate(-50%, -50%); }
+.mark.region { background: #2563eb22; border: 2px solid #2563eb; border-radius: 2px; color: #2563eb; padding: 0 2px; }
+.mark.drafted { background: #d97706cc; }
+.mark.drafted.region { background: #d9770622; border-color: #d97706; color: #d97706; }
+.comments li, .draft li { margin: 4px 0; overflow-wrap: anywhere; }
+.note { color: var(--quiet); font-style: italic; }
+textarea { width: 100%; font: inherit; background: var(--card); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }

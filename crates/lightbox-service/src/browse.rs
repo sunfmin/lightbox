@@ -1,4 +1,4 @@
-//! What the b            |row| Ok((project_at(row)?, row.get(2)?)),project_at,se pages read of the store: projects, their batches, a
+//! What the browse pages read of the store: projects, their batches, a
 //! batch's images, an image's history, a version beside its baseline, and
 //! a blob. Each answers none when what it was asked for is not there.
 
@@ -7,16 +7,17 @@ use std::collections::BTreeMap;
 use agent_cli_runtime::Refusal;
 use agent_cli_runtime::db::Store;
 use lightbox_core::view::{
-    BatchPage, BatchRow, Batches, Compared, Comparison, Directory, History, Project, ProjectRow,
-    Projects, Shown, Version, directory,
+    BatchPage, BatchRow, Batches, Comment, Compared, Comparison, Directory, History, Project,
+    ProjectRow, Projects, Shown, Version, directory,
 };
-use lightbox_core::{BINARY, Change, STEPS, baseline};
+use lightbox_core::{BINARY, Change, STEPS, State, Verdict, baseline};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
+use crate::review::geometry_at;
 use crate::{Process, blobs, failed, io};
 
 /// The store, opened and migrated.
-fn open(process: &Process) -> Result<Store, Refusal> {
+pub(crate) fn open(process: &Process) -> Result<Store, Refusal> {
     Store::open(BINARY, process.db.as_deref(), STEPS)
 }
 
@@ -146,19 +147,54 @@ pub fn history(process: &Process, id: i64) -> Result<Option<History>, Refusal> {
     }))
 }
 
-/// Version `seq` of image `id` beside its baseline.
+/// Version `seq` of image `id` beside its baseline, with every comment
+/// on it and on the versions before it.
 pub fn comparison(process: &Process, id: i64, seq: i64) -> Result<Option<Comparison>, Refusal> {
     let mut store = open(process)?;
     let connection = store.connection();
     let Some((project, path)) = image(connection, id)? else {
         return Ok(None);
     };
-    Ok(compared(connection, id, seq)?.map(|compared| Comparison {
+    let Some(compared) = compared(connection, id, seq)? else {
+        return Ok(None);
+    };
+    Ok(Some(Comparison {
         project,
         image: id,
         path,
         compared,
+        comments: comments(connection, id, seq)?,
     }))
+}
+
+/// The comments on image `id`'s versions up to `seq`, the first first.
+fn comments(connection: &Connection, id: i64, seq: i64) -> Result<Vec<Comment>, Refusal> {
+    let mut statement = connection
+        .prepare(
+            "SELECT c.id, c.review, v.seq, c.x, c.y, c.width, c.height, c.text, c.state, c.note
+             FROM comments c JOIN versions v ON v.id = c.version
+             WHERE v.image = ?1 AND v.seq <= ?2 ORDER BY c.id",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map(params![id, seq], |row| {
+            let state: String = row.get(8)?;
+            let state = State::parse(&state).ok_or_else(|| {
+                let message = format!("a comment's state, `{state}`");
+                rusqlite::Error::InvalidColumnType(8, message, rusqlite::types::Type::Text)
+            })?;
+            Ok(Comment {
+                id: row.get(0)?,
+                review: row.get(1)?,
+                version: row.get(2)?,
+                geometry: geometry_at(row, 3)?,
+                text: row.get(7)?,
+                state,
+                note: row.get(9)?,
+            })
+        })
+        .map_err(failed)?;
+    rows.collect::<Result<_, _>>().map_err(failed)
 }
 
 /// The bytes of the blob `sha256`: only one a version names.
@@ -261,7 +297,9 @@ fn batch_rows(connection: &Connection, filter: &str, value: i64) -> Result<Vec<B
 fn versions(connection: &Connection, id: i64) -> Result<Vec<Version>, Refusal> {
     let mut statement = connection
         .prepare(
-            "SELECT v.seq, v.sha256, v.width, v.height, b.id, b.created_at
+            "SELECT v.seq, v.sha256, v.width, v.height, b.id, b.created_at,
+                    (SELECT vd.verdict FROM verdicts vd WHERE vd.version = v.id
+                     ORDER BY vd.review DESC LIMIT 1)
              FROM versions v JOIN batch_images bi ON bi.version = v.id
              JOIN batches b ON b.id = bi.batch
              WHERE v.image = ?1 AND bi.outcome != 'unchanged' ORDER BY v.seq",
@@ -273,7 +311,9 @@ fn versions(connection: &Connection, id: i64) -> Result<Vec<Version>, Refusal> {
 
 /// A row of `versions`, read.
 fn version(row: &Row<'_>) -> rusqlite::Result<Version> {
+    let verdict: Option<String> = row.get(6)?;
     Ok(Version {
+        verdict: verdict.as_deref().and_then(Verdict::parse),
         seq: row.get(0)?,
         sha256: row.get(1)?,
         width: row.get(2)?,
@@ -291,10 +331,15 @@ fn compared(connection: &Connection, id: i64, seq: i64) -> Result<Option<Compare
     Ok(version.map(|version| beside(&all, version)))
 }
 
-/// `version` beside its baseline among `all`. No version is marked pass
-/// until reviews are kept, so the baseline is the previous version.
+/// `version` beside its baseline among `all`: the latest of them marked
+/// pass before it, else the one before it.
 fn beside(all: &[Version], version: Version) -> Compared {
-    let seq = baseline(version.seq, &[]);
+    let passed: Vec<i64> = all
+        .iter()
+        .filter(|other| other.verdict == Some(Verdict::Pass))
+        .map(|other| other.seq)
+        .collect();
+    let seq = baseline(version.seq, &passed);
     let baseline = all.iter().find(|other| Some(other.seq) == seq).cloned();
     Compared { version, baseline }
 }

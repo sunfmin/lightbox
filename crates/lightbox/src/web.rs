@@ -6,15 +6,17 @@ use std::fmt::Write;
 
 use agent_cli_runtime::{Refusal, Refused};
 use lightbox_core::view::{
-    BatchPage, BatchRow, Batches, Compared, Comparison, History, Project, Projects, Shown, Version,
+    BatchPage, BatchRow, Batches, Comment, Compared, Comparison, History, Project, Projects, Shown,
+    Version,
 };
+use lightbox_core::{Geometry, Verdict};
 use lightbox_service::{Process, browse};
 
 /// Every page's style.
 const STYLE: &str = include_str!("web/page.css");
 
-/// Every page's script: times in the reader's zone, and the comparison's
-/// overlay of the pixels that differ.
+/// Every page's script: times in the reader's zone, the comparison's
+/// overlay of the pixels that differ, and the review being written.
 const SCRIPT: &str = include_str!("web/page.js");
 
 /// What one path shows: as JSON, the view itself.
@@ -32,8 +34,14 @@ enum View {
 type Answered = (u16, &'static str, Vec<u8>);
 
 /// Answers `request`, a browser's, from `process`'s store.
-pub fn answer(process: &Process, request: tiny_http::Request) {
-    let (status, content_type, body) = answered(process, request.method(), request.url());
+pub fn answer(process: &Process, mut request: tiny_http::Request) {
+    let submitted = matches!(request.method(), tiny_http::Method::Post)
+        && request.url() == lightbox_core::view::SUBMIT;
+    let (status, content_type, body) = if submitted {
+        submit(process, request.as_reader())
+    } else {
+        answered(process, request.method(), request.url())
+    };
     let header = tiny_http::Header::from_bytes("Content-Type", content_type)
         .expect("a content type of ASCII");
     let response = tiny_http::Response::from_data(body)
@@ -41,6 +49,35 @@ pub fn answer(process: &Process, request: tiny_http::Request) {
         .with_header(header);
     // A browser that left has no one to answer.
     let _ = request.respond(response);
+}
+
+/// The most bytes a submitted review's `Request` may be.
+const REVIEW_LIMIT: u64 = 1024 * 1024;
+
+/// A review the page submits: the body, `lightbox submit`'s `Request`,
+/// answered by the one `handle` with its `Answer`, as the command's path
+/// answers it.
+fn submit(process: &Process, body: &mut dyn std::io::Read) -> Answered {
+    use agent_cli_runtime::Outcome;
+    let mut bytes = Vec::new();
+    let mut limited = std::io::Read::take(body, REVIEW_LIMIT + 1);
+    if std::io::Read::read_to_end(&mut limited, &mut bytes).is_err() {
+        return text(400, "the review could not be read");
+    }
+    if bytes.len() as u64 > REVIEW_LIMIT {
+        return text(413, "a review is at most 1 MiB");
+    }
+    let answer = match serde_json::from_slice(&bytes) {
+        Ok(request @ lightbox_core::Request::Submit { .. }) => {
+            lightbox_service::handle(process, request)
+        }
+        Ok(_) => lightbox_core::Answer::usage(String::from("only `submit` is answered here")),
+        Err(error) => {
+            lightbox_core::Answer::usage(format!("the review is not `submit`'s Request: {error}"))
+        }
+    };
+    let body = serde_json::to_vec(&answer).unwrap_or_default();
+    (answer.http_status(), "application/json", body)
 }
 
 /// What `method url` answers.
@@ -214,7 +251,7 @@ fn batch(out: &mut String, view: &BatchPage) -> String {
         };
         let _ = write!(out, "<h2>{}</h2><div class=grid>", escape(name));
         for shown in &directory.images {
-            card(out, shown);
+            card(out, shown, row.id);
         }
         out.push_str("</div>");
     }
@@ -230,17 +267,58 @@ fn batch(out: &mut String, view: &BatchPage) -> String {
             );
         }
     }
+    let _ = write!(
+        out,
+        "<section id=review data-batch={id}><h2>Review of {title}</h2>\
+         <p class=quiet>A verdict for each image above; comments on an image's own page. <output class=drafted></output></p>",
+        id = row.id,
+    );
+    panel(out);
+    out.push_str("</section>");
     title
 }
 
-/// One image of a batch: its thumbnail, linked to its comparison.
-fn card(out: &mut String, shown: &Shown) {
+/// The review's summary and its submit button, which the script wires.
+fn panel(out: &mut String) {
+    out.push_str(
+        "<textarea name=summary rows=3 placeholder=\"The review's summary\"></textarea>\
+         <p><button type=button class=submit>Submit the review</button> <output class=said></output></p>",
+    );
+}
+
+/// The choice of `version`'s verdict in the review being written, for
+/// the script; its verdict in the latest review that judged it beside.
+fn choice(out: &mut String, image: i64, version: &Version) {
+    let _ = write!(
+        out,
+        "<select class=verdict data-image={image} data-version={seq}>\
+         <option value=\"\">no verdict</option><option value=pass>pass</option>\
+         <option value=needs_change>needs change</option></select>{now}",
+        seq = version.seq,
+        now = verdict(version.verdict),
+    );
+}
+
+/// A verdict a review gave, as a badge; nothing for none.
+fn verdict(verdict: Option<Verdict>) -> String {
+    match verdict {
+        Some(verdict) => format!(
+            " <span class=\"badge {class}\">{class}</span>",
+            class = verdict.as_str()
+        ),
+        None => String::new(),
+    }
+}
+
+/// One image of batch `batch`: its thumbnail, linked to its comparison
+/// in the batch's review, and its verdict there.
+fn card(out: &mut String, shown: &Shown, batch: i64) {
     let version = &shown.compared.version;
     let _ = write!(
         out,
-        "<figure><a href=/images/{image}/versions/{seq}><img loading=lazy src=/blobs/{sha} alt=\"\"></a>\
+        "<figure><a href=/images/{image}/versions/{seq}?batch={batch}><img loading=lazy src=/blobs/{sha} alt=\"\"></a>\
          <figcaption><span class=\"badge {outcome}\">{outcome}</span> {path} \
-         <span class=quiet>v{seq} · {width}×{height}</span> <a href=/images/{image}>history</a></figcaption></figure>",
+         <span class=quiet>v{seq} · {width}×{height}</span> <a href=/images/{image}>history</a><br>",
         image = shown.image,
         seq = version.seq,
         sha = version.sha256,
@@ -249,6 +327,8 @@ fn card(out: &mut String, shown: &Shown) {
         width = version.width,
         height = version.height,
     );
+    choice(out, shown.image, version);
+    out.push_str("</figcaption></figure>");
 }
 
 /// An image's history: its title.
@@ -275,7 +355,8 @@ fn history(out: &mut String, view: &History) -> String {
     view.path.clone()
 }
 
-/// A version beside its baseline, side by side and overlaid: its title.
+/// A version beside its baseline, side by side and overlaid, its comments
+/// and the review being written of it: its title.
 fn comparison(out: &mut String, view: &Comparison) -> String {
     let Compared { version, baseline } = &view.compared;
     let history = format!("/images/{}", view.image);
@@ -289,35 +370,138 @@ fn comparison(out: &mut String, view: &Comparison) -> String {
         ],
     );
     let _ = write!(out, "<h1>{}</h1>", escape(&title));
-    let Some(baseline) = baseline else {
-        out.push_str("<p class=quiet>The first version: it has no baseline.</p>");
-        let _ = write!(
-            out,
-            "<div class=pair>{}</div>",
-            figure(version, "this version")
-        );
-        return title;
-    };
-    let _ = write!(
-        out,
-        "<p class=quiet>Its baseline is v{base}, the previous version: none is marked pass.</p>\
-         <div class=pair>{old}{new}</div>\
-         <h2>Overlaid</h2><p class=quiet><output for=diff></output> The pixels that differ are red.</p>\
-         <canvas id=diff data-base=/blobs/{base_sha} data-new=/blobs/{sha}></canvas>",
-        base = baseline.seq,
-        old = figure(baseline, &format!("baseline, v{}", baseline.seq)),
-        new = figure(version, &format!("this version, v{}", version.seq)),
-        base_sha = baseline.sha256,
-        sha = version.sha256,
-    );
+    match baseline {
+        None => {
+            out.push_str("<p class=quiet>The first version: it has no baseline.</p>");
+            let _ = write!(
+                out,
+                "<div class=pair>{}</div>",
+                figure(version, "this version", Some(view))
+            );
+        }
+        Some(baseline) => {
+            let why = match baseline.verdict {
+                Some(Verdict::Pass) => "the latest version marked pass",
+                _ => "the previous version: none before it is marked pass",
+            };
+            let _ = write!(
+                out,
+                "<p class=quiet>Its baseline is v{base}, {why}.</p>\
+                 <div class=pair>{old}{new}</div>\
+                 <h2>Overlaid</h2><p class=quiet><output for=diff></output> The pixels that differ are red.</p>\
+                 <canvas id=diff data-base=/blobs/{base_sha} data-new=/blobs/{sha}></canvas>",
+                base = baseline.seq,
+                old = figure(baseline, &format!("baseline, v{}", baseline.seq), None),
+                new = figure(
+                    version,
+                    &format!("this version, v{}", version.seq),
+                    Some(view)
+                ),
+                base_sha = baseline.sha256,
+                sha = version.sha256,
+            );
+        }
+    }
+    review(out, view);
     title
 }
 
-/// `version`'s image, captioned `caption`.
-fn figure(version: &Version, caption: &str) -> String {
+/// The review of a comparison's version: every comment up to it, with its
+/// state and note; its verdict, and the summary. Its comments are made on
+/// the version's own figure above.
+fn review(out: &mut String, view: &Comparison) {
+    let version = &view.compared.version;
+    let _ = write!(
+        out,
+        "<section id=review data-image={image} data-version={seq} data-width={width} data-height={height}>\
+         <h2>Review</h2><p class=quiet>Click this version's image to comment on a point, drag to comment on a region.</p>",
+        image = view.image,
+        seq = version.seq,
+        width = version.width,
+        height = version.height,
+    );
+    if !view.comments.is_empty() {
+        out.push_str("<h3>Comments</h3><ol class=comments>");
+        for comment in &view.comments {
+            remark(out, comment);
+        }
+        out.push_str("</ol>");
+    }
+    out.push_str("<h3>This review</h3><ol class=draft></ol><p>Verdict: ");
+    choice(out, view.image, version);
+    out.push_str("</p>");
+    panel(out);
+    out.push_str("</section>");
+}
+
+/// A comment's place on `version`'s image, numbered `number`, as a box
+/// drawn over it in percents of its size.
+fn mark(out: &mut String, geometry: Geometry, version: &Version, number: usize) {
+    let percent = |part: u32, whole: u32| f64::from(part) * 100.0 / f64::from(whole.max(1));
+    let (x, y, size) = geometry.parts();
+    let mut style = format!(
+        "left:{:.3}%;top:{:.3}%",
+        percent(x, version.width),
+        percent(y, version.height)
+    );
+    let shape = match size {
+        None => "point",
+        Some((width, height)) => {
+            let _ = write!(
+                style,
+                ";width:{:.3}%;height:{:.3}%",
+                percent(width, version.width),
+                percent(height, version.height)
+            );
+            "region"
+        }
+    };
+    let _ = write!(
+        out,
+        "<span class=\"mark {shape}\" style=\"{style}\">{number}</span>"
+    );
+}
+
+/// One comment in the list: its version, where, its text, its state and
+/// the agent's note.
+fn remark(out: &mut String, comment: &Comment) {
+    let place = match comment.geometry.parts() {
+        (x, y, None) => format!("({x}, {y})"),
+        (x, y, Some((width, height))) => format!("({x}, {y}) {width}×{height}"),
+    };
+    let state = comment.state.as_str();
+    let _ = write!(
+        out,
+        "<li><span class=\"badge {state}\">{state}</span> {text} \
+         <span class=quiet>v{seq} · {place} · review #{review}</span>",
+        text = escape(&comment.text),
+        seq = comment.version,
+        review = comment.review,
+    );
+    if let Some(note) = &comment.note {
+        let _ = write!(out, "<br><span class=note>Agent: {}</span>", escape(note));
+    }
+    out.push_str("</li>");
+}
+
+/// `version`'s image, captioned `caption`; with the comparison `view` it
+/// is the version reviewed, marked with the comments on it, to comment on.
+fn figure(version: &Version, caption: &str, view: Option<&Comparison>) -> String {
+    let mut image = format!("<img src=/blobs/{} alt=\"\">", version.sha256);
+    if let Some(view) = view {
+        image = format!(
+            "<div class=annotate><img src=/blobs/{} alt=\"\" draggable=false>",
+            version.sha256
+        );
+        for (number, comment) in view.comments.iter().enumerate() {
+            if comment.version == version.seq {
+                mark(&mut image, comment.geometry, version, number + 1);
+            }
+        }
+        image.push_str("</div>");
+    }
     format!(
-        "<figure><img src=/blobs/{sha} alt=\"\"><figcaption>{caption} · {width}×{height} · {time}</figcaption></figure>",
-        sha = version.sha256,
+        "<figure>{image}<figcaption>{caption} · {width}×{height} · {time}</figcaption></figure>",
         caption = escape(caption),
         width = version.width,
         height = version.height,

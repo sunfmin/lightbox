@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::Change;
+use crate::{Change, Geometry, State, Verdict};
 
 /// The port `lightbox serve` listens on with no `--port`: `DEV_PORT_BASE`
 /// (`base`) plus 95; none without a base, or past the last port.
@@ -13,10 +13,19 @@ pub fn port(base: Option<&str>) -> Option<u16> {
     base.checked_add(95)
 }
 
-/// Whether a request whose first bytes are `head` is a browser's, for a
-/// page: a `GET` or `HEAD` of any path but the load balancer's `/healthz`
-/// and `/readyz`. Anything else is a command's, for the API.
+/// The path the browse pages submit a review to, as `POST`: under `/api`,
+/// where no command's path is.
+pub const SUBMIT: &str = "/api/submit";
+
+/// Whether a request whose first bytes are `head` is a browser's, for the
+/// pages: a `GET` or `HEAD` of any path but the load balancer's `/healthz`
+/// and `/readyz`, or the `POST` of a review to [`SUBMIT`]. Anything else is
+/// a command's, for the API.
 pub fn is_page(head: &[u8]) -> bool {
+    if let Some(path) = head.strip_prefix(b"POST ") {
+        return path.starts_with(SUBMIT.as_bytes())
+            && matches!(path.get(SUBMIT.len()), None | Some(b' ' | b'?'));
+    }
     let path = match head.strip_prefix(b"GET ") {
         Some(path) => path,
         None => match head.strip_prefix(b"HEAD ") {
@@ -146,6 +155,8 @@ pub struct Version {
     /// The batch that made it, and when.
     pub batch: i64,
     pub created_at: i64,
+    /// Its verdict in the latest review that judged it; none if none did.
+    pub verdict: Option<Verdict>,
 }
 
 /// An image's history: every version, the latest first, each with its
@@ -174,4 +185,21 @@ pub struct Comparison {
     pub path: String,
     #[serde(flatten)]
     pub compared: Compared,
+    /// Every comment on this version and those before it, the first
+    /// first, each with its state and the agent's note.
+    pub comments: Vec<Comment>,
+}
+
+/// A comment on a version, as the comparison page shows it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Comment {
+    pub id: i64,
+    pub review: i64,
+    /// The version it is on, by its number.
+    pub version: i64,
+    pub geometry: Geometry,
+    pub text: String,
+    pub state: State,
+    /// What the agent said when it marked it done.
+    pub note: Option<String>,
 }
