@@ -288,22 +288,18 @@ fn submitted(out: &mut String, reviews: &[ReviewRow]) {
     out.push_str("<h3>Submitted</h3><ol class=reviews>");
     for review in reviews {
         let went = match &review.delivery {
-            Delivery::Pending => String::from("<span class=\"badge pending\">pending</span>"),
-            Delivery::Delivered { issue: Some(issue) } => format!(
-                "<span class=\"badge delivered\">delivered</span> as the issue {}",
-                escape(issue)
-            ),
-            Delivery::Delivered { issue: None } => String::from(
-                "<span class=\"badge delivered\">delivered</span> to the <code>lightbox review</code> that waited for it",
-            ),
-            Delivery::Undelivered { reason } => format!(
-                "<span class=\"badge undelivered\">undelivered</span> {}",
-                escape(reason)
-            ),
+            Delivery::Pending => String::new(),
+            Delivery::Delivered { issue: Some(issue) } => format!("as the issue {}", escape(issue)),
+            Delivery::Delivered { issue: None } => {
+                String::from("to the <code>lightbox review</code> that waited for it")
+            }
+            Delivery::Undelivered { reason } => escape(reason),
         };
         let _ = write!(
             out,
-            "<li>{went} <span class=quiet>review #{id} · {time}</span><br>{summary}</li>",
+            "<li><span class=\"badge {state}\">{state}</span> {went} \
+             <span class=quiet>review #{id} · {time}</span><br>{summary}</li>",
+            state = review.delivery.parts().0,
             id = review.id,
             time = time(review.submitted_at),
             summary = escape(&review.summary),

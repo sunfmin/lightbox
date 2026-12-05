@@ -9,7 +9,7 @@ use std::process::{Command, Output, Stdio};
 use agent_cli_runtime::Refusal;
 use lightbox_core::Delivery;
 use lightbox_core::delivery::{Checkout, Route, body, route, title};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 
 use crate::browse::open;
 use crate::{Process, failed};
@@ -53,29 +53,20 @@ pub fn deliver(process: &Process, review: i64) -> Result<Delivery, Refusal> {
 /// commented on, or its batch saw; and whether a `lightbox review` waits
 /// on its batch.
 fn read(connection: &Connection, review: i64) -> Result<(Option<String>, bool), Refusal> {
-    let project: Option<String> = connection
+    connection
         .query_row(
-            "SELECT p.origin FROM projects p JOIN images i ON i.project = p.id
-             JOIN versions v ON v.image = i.id
-             WHERE v.id IN (SELECT version FROM verdicts WHERE review = ?1
-                            UNION SELECT version FROM comments WHERE review = ?1
-                            UNION SELECT bi.version FROM batch_images bi
-                                  JOIN reviews r ON r.batch = bi.batch WHERE r.id = ?1)
-             ORDER BY v.id LIMIT 1",
+            "SELECT (SELECT p.origin FROM projects p JOIN images i ON i.project = p.id
+                     JOIN versions v ON v.image = i.id
+                     WHERE v.id IN (SELECT version FROM verdicts WHERE review = r.id
+                                    UNION SELECT version FROM comments WHERE review = r.id
+                                    UNION SELECT version FROM batch_images WHERE batch = r.batch)
+                     ORDER BY v.id LIMIT 1),
+                    coalesce((SELECT awaited FROM batches WHERE id = r.batch), 0)
+             FROM reviews r WHERE r.id = ?1",
             [review],
-            |row| row.get(0),
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )
-        .optional()
-        .map_err(failed)?;
-    let awaited: Option<bool> = connection
-        .query_row(
-            "SELECT b.awaited FROM reviews r JOIN batches b ON b.id = r.batch WHERE r.id = ?1",
-            [review],
-            |row| row.get(0),
-        )
-        .optional()
-        .map_err(failed)?;
-    Ok((project, awaited.unwrap_or(false)))
+        .map_err(failed)
 }
 
 /// The checkouts `factorium checkout list` answers, each with its origin;

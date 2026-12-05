@@ -1,0 +1,10 @@
+{
+  "tree": "55141b8e23cba6ad1f0c4b83a416eaa66a71d320+da478d414ae61154",
+  "lines": 277,
+  "serves": "lightbox#4",
+  "considered": "reusing lightbox_core::project for checkout origins, the reviews table's existing delivery column, the existing badge CSS rules and the comment list's li rule, the client's git helper (not reachable from lightbox-service)",
+  "reviewer": "codex:01a24565-f849-7680-a965-0c7a8c5a6ca8:default",
+  "author": "claude-code:cbbc2dac-792b-5aaa-99d2-0f021a5fa1f8:opus",
+  "cut": "In crates/lightbox-core/src/delivery.rs and crates/lightbox-service/src/delivery.rs, remove Checkout and Route, reuse project to match origins as checkout rows are read, and return Delivery directly for the awaited, filed, and undelivered cases. In crates/lightbox-service/src/delivery.rs, fetch the project and awaited flag in one query while preserving their missing-value defaults. In crates/lightbox/src/web.rs, render the badge once using the state from Delivery::parts and match only for the text after it. In crates/lightbox/src/web/page.css, add .reviews li to the existing .comments li, .draft li rule and delete the duplicate declarations.",
+  "answer": "Did: one query for project and awaited; badge rendered once from Delivery::parts; .reviews li merged into the existing rule and the new badge colours folded into the existing badge rules. Kept Checkout and Route: the routing decision stays in the pure, Flux-checked lightbox-core where its core test holds it (agent-cli: the pure crate decides, the effect crate acts); moving it into the effect crate would trade a few lines for an untested decision."
+}
