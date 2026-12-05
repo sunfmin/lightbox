@@ -108,13 +108,12 @@ pub fn body(review: i64) -> String {
 }
 
 /// The issues of `checkout` factorium's refusal `maybe_duplicate` lists,
-/// by number, from what `factorium issue add` printed on stdout,
-/// `{"error": {"code", "message"}}`; none for any other answer. The
-/// refusal lists them only in its message, each on a line of its own,
-/// `- <checkout>#<n> "<title>", …`, the first lines of its body indented
-/// under it, which are not read.
-pub fn duplicates(stdout: &[u8], checkout: &str) -> Vec<u64> {
-    let answer: serde_json::Value = serde_json::from_slice(stdout).unwrap_or_default();
+/// by number, from what `factorium issue add` answered, `{"error":
+/// {"code", "message"}}`; none for any other answer. The refusal lists
+/// them only in its message, each on a line of its own, `- <checkout>#<n>
+/// "<title>", …`, the first lines of its body indented under it, which are
+/// not read.
+pub fn duplicates(answer: &serde_json::Value, checkout: &str) -> Vec<u64> {
     let error = &answer["error"];
     let mut listed = Vec::new();
     let message = error["message"].as_str().unwrap_or_default();
@@ -134,14 +133,6 @@ pub fn duplicates(stdout: &[u8], checkout: &str) -> Vec<u64> {
         }
     }
     listed
-}
-
-/// What `--distinct-from` says of issue `number` for review `review`:
-/// why the review is not it.
-pub fn distinct(number: u64, review: i64) -> String {
-    format!(
-        "{number}: a person's review of renders in lightbox (review {review}), not a worker's finding"
-    )
 }
 
 /// `deliver`'s answer: the review, where it went, and whether this run

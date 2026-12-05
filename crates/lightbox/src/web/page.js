@@ -45,6 +45,26 @@ for (const canvas of document.querySelectorAll("canvas[data-new]")) {
   });
 }
 
+// A command's Request posted to the pages' own path (a browser speaks
+// only to the pages): `done` on success, else what went wrong in `said`.
+const post = async (path, request, said, failed, done) => {
+  try {
+    const response = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(request),
+    });
+    const answer = await response.json();
+    if (!response.ok) {
+      said.textContent = answer.error || `refused: ${response.status}`;
+      return;
+    }
+    done();
+  } catch (error) {
+    said.textContent = `${failed}: ${error}`;
+  }
+};
+
 // The review being written: kept in this browser until it is submitted,
 // one per batch (a comparison page reached from a batch carries
 // `?batch=<id>`) and one for versions reviewed on their own.
@@ -167,54 +187,27 @@ if (section) {
     draw();
   }
 
-  // Submitted as `lightbox submit`'s Request, to the pages' own path: a
-  // browser speaks only to the pages.
+  // Submitted as `lightbox submit`'s Request.
   const said = section.querySelector("output.said");
   section.querySelector("button.submit").addEventListener("click", async () => {
     const images = Object.values(draft.images).filter((one) => one.verdict || one.comments.length);
     const review = { batch: draft.batch, summary: draft.summary, images };
     said.textContent = "Submitting…";
-    try {
-      const response = await fetch("/api/submit", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ command: "submit", review }),
-      });
-      const answer = await response.json();
-      if (!response.ok) {
-        said.textContent = answer.error || `refused: ${response.status}`;
-        return;
-      }
+    await post("/api/submit", { command: "submit", review }, said, "not submitted", () => {
       try {
         localStorage.removeItem(key);
       } catch {}
       location.reload();
-    } catch (error) {
-      said.textContent = `not submitted: ${error}`;
-    }
+    });
   });
 }
 
-// An undelivered review delivered again, as `lightbox deliver`'s Request,
-// to the pages' own path.
+// An undelivered review delivered again, as `lightbox deliver`'s Request.
 for (const button of document.querySelectorAll("button.deliver")) {
   const said = button.nextElementSibling;
   button.addEventListener("click", async () => {
     said.textContent = "Delivering…";
-    try {
-      const response = await fetch("/api/deliver", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ command: "deliver", review: Number(button.dataset.review) }),
-      });
-      const answer = await response.json();
-      if (!response.ok) {
-        said.textContent = answer.error || `refused: ${response.status}`;
-        return;
-      }
-      location.reload();
-    } catch (error) {
-      said.textContent = `not delivered: ${error}`;
-    }
+    const request = { command: "deliver", review: Number(button.dataset.review) };
+    await post("/api/deliver", request, said, "not delivered", () => location.reload());
   });
 }
