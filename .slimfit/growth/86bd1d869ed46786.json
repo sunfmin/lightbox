@@ -1,0 +1,10 @@
+{
+  "tree": "67ee8df96288723aa525e27bfc7e16334871cce9+d1fba762150c532c",
+  "lines": 192,
+  "serves": "lightbox#6",
+  "considered": "lightbox#4's batches.awaited and deliver() (reused in place of a delivery state of my own); add() reused unchanged for review's batch; feedback() reused for the printed answer; open's serving probe, orca call and page builder (shared with review); submit's row insert (one upsert for opening and submitting)",
+  "reviewer": "codex:01a2459f-9259-7d01-a689-a3cff3dcc84e:default",
+  "author": "claude-code:48e39752-69af-5c3c-918d-fb12207c7ca0:opus",
+  "cut": "In crates/lightbox-service/src/review.rs, reuse one INSERT … ON CONFLICT(id) DO UPDATE … RETURNING id for opening and submitting reviews: select the unsubmitted row’s ID by batch and let SQLite allocate one when that lookup returns NULL. In crates/lightbox/src/lib.rs, share the local server probe and not_serving response between pages and open. In crates/lightbox-core/src/agent.rs and crates/lightbox/src/review.rs, reuse open’s batch-page URL builder by letting it accept a base URL for local and remote servers.",
+  "answer": "Made all three: written() is one INSERT … ON CONFLICT DO UPDATE … RETURNING id used by submit and by open_awaited; serving() is the one probe for pages() and open(); agent::page takes a base URL and review.rs builds its page with it. Before them I dropped the Ingest enum (review calls add unchanged) and my own delivery state. What remains is the new command (help, wait loop, timeout parse), its Request/Answer/refusal, migration step 5, and its tests."
+}
