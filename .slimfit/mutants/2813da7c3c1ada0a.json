@@ -1,0 +1,28 @@
+{
+  "tree": "c1b7a04864332a9dabc81c476fab35dc11f0be8b+1069267046b45933",
+  "picker": "codex:01a246fe-1549-74a0-ae3a-2f6fc4bab0ec:default",
+  "author": "claude-code:730ba9f3-ea3d-5a43-9114-dc1a52cda447:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox-core/src/view.rs:44:39: replace && with || in posted",
+        "why": "The exact-path POSTs still work if the classifier also accepts a suffix such as `/api/deliver-extra`.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:40:9: replace && with || in answer",
+        "why": "The browser tests use valid POSTs and ordinary page GETs, leaving open whether a GET to `/api/deliver` incorrectly enters the JSON handler.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-service/src/delivery.rs:175:5: replace shown -> String with String::new()",
+        "why": "The failure checks can still see the tracker’s error or `did not run` after the diagnostic loses the command that failed.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 161
+}

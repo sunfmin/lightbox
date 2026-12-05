@@ -1,0 +1,49 @@
+{
+  "tip": "c1b7a04864332a9dabc81c476fab35dc11f0be8b",
+  "from": "8c5883fab172e50523eb38987fb0f2b0f15bba6d",
+  "pool": 35,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox-service/src/delivery.rs:181:5: replace run -> Result<Output, String> with Ok(Default::default())",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-core/src/delivery.rs:128:43: delete ! in duplicates",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/delivery.rs:130:5: replace filed -> Delivery with Default::default()",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-service/src/delivery.rs:78:5: replace read -> Result<Option<(Option<String>, bool, Delivery)>, Refusal> with Ok(Some((Some(\"xyzzy\".into()), false, Default::default())))",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox/src/lib.rs:308:5: replace run -> Printed with Default::default()",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-service/src/delivery.rs:31:9: delete match arm (Delivery::Delivered{..}, _, _) in deliver",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/delivery.rs:78:5: replace read -> Result<Option<(Option<String>, bool, Delivery)>, Refusal> with Ok(Some((Some(String::new()), true, Default::default())))",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-core/src/delivery.rs:117:5: replace duplicates -> Vec<u64> with vec![1]",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:62:5: replace post -> Answered with Default::default()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/lib.rs:40:5: replace handle -> Answer with Default::default()",
+        "outcome": "unviable"
+      }
+    ]
+  }
+}
