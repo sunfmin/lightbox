@@ -125,6 +125,10 @@ fn a_browser_s_get_is_a_page_and_anything_else_a_command() {
     assert!(!is_page(b"POST /doctor HTTP/1.1"));
     // A review the page submits is the pages', which a browser only speaks to.
     assert!(is_page(b"POST /api/submit HTTP/1.1"));
+    assert!(
+        !is_page(b"POST /api/submitted HTTP/1.1"),
+        "only the path itself"
+    );
     assert!(!is_page(b"POST /submit HTTP/1.1"));
     assert!(!is_page(b"GET /healthz HTTP/1.1"));
     assert!(!is_page(b"GET /readyz HTTP/1.1"));
@@ -183,6 +187,13 @@ fn a_comment_is_on_the_image_only_on_its_pixels() {
     assert!(inside(region(0, 40), 40, 30));
     assert!(!inside(region(1, 40), 40, 30));
     assert!(!inside(region(0, 0), 40, 30));
+    let flat = Region {
+        x: 0,
+        y: 0,
+        width: 40,
+        height: 0,
+    };
+    assert!(!inside(flat, 40, 30), "a region of no rows is no pixel");
     let far = Region {
         x: u32::MAX,
         y: 0,
