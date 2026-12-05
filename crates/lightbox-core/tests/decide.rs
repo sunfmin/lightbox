@@ -57,6 +57,9 @@ fn each_format_s_header_gives_its_width_and_height() {
     jpeg.extend([0; 14]);
     jpeg.extend(b"\xff\xc0\x00\x11\x08\x00\xc8\x01\x2c\x03");
     assert_eq!(dimensions(&jpeg), Some((300, 200)));
+    // Markers that stand alone, without a length, before the frame header.
+    let jpeg = b"\xff\xd8\xff\x01\xff\xd0\xff\xc0\x00\x11\x08\x00\xc8\x01\x2c\x03";
+    assert_eq!(dimensions(jpeg), Some((300, 200)));
     let riff = |chunk: &[u8], body: &[u8]| {
         let mut bytes = b"RIFF\0\0\0\0WEBP".to_vec();
         bytes.extend(chunk);

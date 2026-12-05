@@ -1,0 +1,48 @@
+{
+  "tree": "c7f7d7f0e63a48c50b768aca6f908520d8f6fe61+ba948135e9e35fa8",
+  "picker": "codex:01a244fb-9588-7ca3-ad36-65620c99dac7:default",
+  "author": "claude-code:bd3d1711-fd28-55fe-8e54-be3e0b1837f2:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox/src/submit.rs:45:20: replace > with < in batch",
+        "why": "The worktree test submits each worktree separately, so it can miss a single batch incorrectly accepting images from two worktrees.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox/src/submit.rs:116:52: replace > with == in read",
+        "why": "The image fixtures are all small, so the tests can miss rejection at exactly 256 MiB and acceptance above it.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-core/src/image.rs:68:13: delete match arm 0x01 | 0xd0..= 0xd8 in jpeg",
+        "why": "The JPEG fixtures contain no standalone marker between the start marker and the frame header, where this arm keeps parsing aligned.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-core/src/lib.rs:511:5: replace quoted -> String with String::new()",
+        "why": "The removed undo test exercised shell quoting, while the remaining no-origin test only checks that the fix is nonempty and could miss the missing repo argument.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-service/src/lib.rs:94:25: replace += with *= in report",
+        "why": "Doctor's tests assert blob bytes and version rows, so they can pass while the reported blob count stays at zero.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/lightbox/tests/binary.rs:84: doctor_answers_its_findings_and_exits_0",
+      "crates/lightbox/tests/binary.rs:125: add_with_dry_run_answers_the_write_and_writes_nothing",
+      "crates/lightbox/tests/binary.rs:175: a_write_s_undo_puts_the_store_back_as_it_was",
+      "crates/lightbox/tests/binary.rs:222: get_reads_add_s_answer_and_refuses_another_kind"
+    ]
+  },
+  "added_lines": 669
+}
