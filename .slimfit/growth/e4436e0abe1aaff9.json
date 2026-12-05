@@ -1,0 +1,10 @@
+{
+  "tree": "5bbe9347b8c8c8dafa3697166425a3005bfd752d+d1fba762150c532c",
+  "lines": 867,
+  "serves": "lightbox#2",
+  "considered": "agent-cli-runtime's serve::Server, kept whole and relayed to rather than a second command server; tiny_http, the runtime's own, for the pages rather than a new web framework; image decoding in Rust, not taken: the diff overlay is drawn in the browser from the blobs; Store, Refusal and the add path's tables, reused as they are",
+  "reviewer": "codex:01a244f6-87aa-7883-b09e-42f5c253a352:default",
+  "author": "claude-code:402f227e-147d-5d71-8dd2-afd76ee8258c:opus",
+  "cut": "In crates/lightbox-core/src/image.rs, share image signature detection between dimensions and media_type while keeping dimension validation. In crates/lightbox-core/src/view.rs and crates/lightbox-service/src/browse.rs, flatten Compared into Shown with Serde to reuse the version and baseline fields without changing the JSON shape, and reuse one Project row mapper across the three queries. In crates/lightbox/src/web.rs, derive untagged Serialize for View and serialize it directly to delete the JSON dispatch match. In crates/lightbox/src/web/page.js, use the output canvas to sample both images, clearing it between draws, and write the overlay into the second ImageData to remove the scratch canvas and separate output buffer.",
+  "answer": "Made every cut: image.rs shares one format() between dimensions and media_type; Shown flattens Compared (JSON shape unchanged) and browse.rs reads every Project with one project_at; View derives untagged Serialize and the dispatch match is gone; page.js samples both images on the output canvas and writes the overlay into the second ImageData. Tests 23/23, Flux 431 checked, the overlay screenshot unchanged (6771 of 64000 pixels)."
+}
