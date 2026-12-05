@@ -91,25 +91,19 @@ pub fn submit(process: &Process, review: Review) -> Result<Answer, Refusal> {
 }
 
 /// The row of `review`, written in `transaction`: the review of its batch
-/// a `lightbox review` opened, if one is still open, submitted now; else a
+/// a `lightbox review` opened, if still unsubmitted, submitted now; else a
 /// new one. Where it goes is `deliver`'s, from its batch.
 fn kept(transaction: &Transaction<'_>, review: &Review) -> Result<i64, Refusal> {
-    let open: Option<i64> = transaction
+    let opened: Option<i64> = transaction
         .query_row(
-            "SELECT id FROM reviews WHERE batch = ?1 AND submitted_at IS NULL
-             ORDER BY id LIMIT 1",
-            [review.batch],
+            "UPDATE reviews SET summary = ?2, submitted_at = ?3 WHERE id = (SELECT id
+             FROM reviews WHERE batch = ?1 AND submitted_at IS NULL) RETURNING id",
+            params![review.batch, review.summary, now()],
             |row| row.get(0),
         )
         .optional()
         .map_err(failed)?;
-    if let Some(id) = open {
-        transaction
-            .execute(
-                "UPDATE reviews SET summary = ?2, submitted_at = ?3 WHERE id = ?1",
-                params![id, review.summary, now()],
-            )
-            .map_err(failed)?;
+    if let Some(id) = opened {
         return Ok(id);
     }
     transaction
@@ -122,21 +116,24 @@ fn kept(transaction: &Transaction<'_>, review: &Review) -> Result<i64, Refusal> 
     Ok(transaction.last_insert_rowid())
 }
 
-/// Opens, in `transaction`, the review of `batch` an agent waits for, not
-/// yet submitted, and marks the batch awaited, so no review of it is
-/// delivered as an issue. Its id.
-pub(crate) fn open_awaited(transaction: &Transaction<'_>, batch: i64) -> Result<i64, Refusal> {
+/// `review`'s first call, `batch` just added: marks it awaited, so no
+/// review of it is delivered as an issue, and opens its review, not yet
+/// submitted, which a timeout can name.
+pub fn open_awaited(process: &Process, batch: i64) -> Result<Answer, Refusal> {
+    let mut store = open(process)?;
+    let transaction = locked(&mut store)?;
     transaction
         .execute("UPDATE batches SET awaited = 1 WHERE id = ?1", [batch])
         .map_err(failed)?;
     transaction
         .execute(
-            "INSERT INTO reviews (batch, summary, submitted_at, delivery)
-             VALUES (?1, '', NULL, 'pending')",
+            "INSERT INTO reviews (batch, summary, delivery) VALUES (?1, '', 'pending')",
             [batch],
         )
         .map_err(failed)?;
-    Ok(transaction.last_insert_rowid())
+    let waiting = transaction.last_insert_rowid();
+    transaction.commit().map_err(failed)?;
+    Ok(Answer::Waiting(Waiting { waiting, batch }))
 }
 
 /// `review`'s wait: `review` not yet submitted, waiting still; once it is,
