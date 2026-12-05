@@ -3,3 +3,5 @@
 "CLAUDE.md" = "agent"
 "README.md" = "readme"
 "skills/lightbox/SKILL.md" = "skill"
+# Held over the adr default (3072) as written at design; trim it and drop the bytes.
+"docs/adr/0001-lightbox-design.md" = { kind = "adr", bytes = 3328 }
