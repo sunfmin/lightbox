@@ -1,29 +1,42 @@
 //! A submitted review delivered (ADR 0001): `lightbox_core::delivery`
 //! decides where it goes from its project and `factorium checkout list`,
-//! `factorium issue add` files it, and the store keeps where it went. Only
-//! [`run`] starts factorium and git.
+//! `factorium issue add` files it, and the store keeps where it went;
+//! `deliver` delivers one again that was not. Only [`spawn`] starts
+//! factorium and git.
 
 use std::io::Write;
 use std::process::{Command, Output, Stdio};
 
 use agent_cli_runtime::Refusal;
 use lightbox_core::Delivery;
-use lightbox_core::delivery::{Checkout, Route, body, route, title};
-use rusqlite::{Connection, params};
+use lightbox_core::delivery::{Checkout, Redelivered, Route, body, duplicates, route, title};
+use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::browse::open;
 use crate::{Process, failed};
 
-/// Delivers review `review`, already in the store, and keeps where it
-/// went: as an issue, to the `lightbox review` that waits for it, or
-/// nowhere with the reason.
-pub fn deliver(process: &Process, review: i64) -> Result<Delivery, Refusal> {
-    let (project, awaited) = {
+/// Delivers review `review`, submitted, unless it is delivered already,
+/// and keeps where it went: as an issue, to the `lightbox review` that
+/// waits for it, or nowhere with the reason; and whether that changed.
+/// None when the store holds no such review.
+pub fn deliver(process: &Process, review: i64) -> Result<Option<Redelivered>, Refusal> {
+    let read = {
         let mut store = open(process)?;
         read(store.connection(), review)?
     };
-    let routed = match (awaited, &project) {
-        (false, Some(_)) => match checkouts() {
+    let Some((project, awaited, was)) = read else {
+        return Ok(None);
+    };
+    let routed = match (&was, awaited, &project) {
+        (Delivery::Delivered { .. }, _, _) => {
+            let delivery = was.clone();
+            return Ok(Some(Redelivered {
+                review,
+                delivery,
+                changed: false,
+            }));
+        }
+        (_, false, Some(_)) => match checkouts() {
             Ok(checkouts) => route(project.as_deref(), false, &checkouts),
             Err(reason) => Route::Undelivered { reason },
         },
@@ -34,7 +47,7 @@ pub fn deliver(process: &Process, review: i64) -> Result<Delivery, Refusal> {
         Route::Undelivered { reason } => Delivery::Undelivered { reason },
         Route::Issue { checkout } => {
             let project = project.unwrap_or_default();
-            filed(&checkout, &title(review, &project), &body(review))
+            filed(&checkout, review, &title(review, &project), &body(review))
         }
     };
     let (state, issue, reason) = delivery.parts();
@@ -46,13 +59,22 @@ pub fn deliver(process: &Process, review: i64) -> Result<Delivery, Refusal> {
             params![review, state, issue, reason],
         )
         .map_err(failed)?;
-    Ok(delivery)
+    let changed = delivery != was;
+    Ok(Some(Redelivered {
+        review,
+        delivery,
+        changed,
+    }))
 }
 
-/// Review `review`'s project, the origin of the first version it judged,
-/// commented on, or its batch saw; and whether a `lightbox review` waits
-/// on its batch.
-fn read(connection: &Connection, review: i64) -> Result<(Option<String>, bool), Refusal> {
+/// Submitted review `review`'s project, the origin of the first version it
+/// judged, commented on, or its batch saw; whether a `lightbox review`
+/// waits on its batch; and where it went so far. None when the store holds
+/// no such review.
+fn read(
+    connection: &Connection,
+    review: i64,
+) -> Result<Option<(Option<String>, bool, Delivery)>, Refusal> {
     connection
         .query_row(
             "SELECT (SELECT p.origin FROM projects p JOIN images i ON i.project = p.id
@@ -61,11 +83,18 @@ fn read(connection: &Connection, review: i64) -> Result<(Option<String>, bool), 
                                     UNION SELECT version FROM comments WHERE review = r.id
                                     UNION SELECT version FROM batch_images WHERE batch = r.batch)
                      ORDER BY v.id LIMIT 1),
-                    coalesce((SELECT awaited FROM batches WHERE id = r.batch), 0)
-             FROM reviews r WHERE r.id = ?1",
+                    coalesce((SELECT awaited FROM batches WHERE id = r.batch), 0),
+                    r.delivery, r.issue, r.reason
+             FROM reviews r WHERE r.id = ?1 AND r.submitted_at IS NOT NULL",
             [review],
-            |row| Ok((row.get(0)?, row.get(1)?)),
+            |row| {
+                let (project, awaited) = (row.get(0)?, row.get(1)?);
+                let was = Delivery::of(&row.get::<_, String>(2)?, row.get(3)?, row.get(4)?);
+                Ok(was.map(|was| (project, awaited, was)))
+            },
         )
+        .optional()
+        .map(Option::flatten)
         .map_err(failed)
 }
 
@@ -93,20 +122,45 @@ fn checkouts() -> Result<Vec<Checkout>, String> {
     Ok(checkouts)
 }
 
-/// The review filed as an issue on `checkout`: delivered as it, or
-/// undelivered with what factorium said.
-fn filed(checkout: &str, title: &str, body: &str) -> Delivery {
+/// Review `review` filed as an issue on `checkout`: delivered as it, or
+/// undelivered with what factorium said. Refused `maybe_duplicate`, it is
+/// filed again naming each issue the refusal lists distinct: a person's
+/// review is no worker's finding.
+fn filed(checkout: &str, review: i64, title: &str, body: &str) -> Delivery {
     let args = ["issue", "add", checkout, title, "--body-file", "-"];
-    let number = run("factorium", &args, Some(body)).and_then(|output| {
-        let answer: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap_or_default();
-        answer["number"].as_i64().ok_or_else(|| {
-            let said = String::from_utf8_lossy(&output.stdout);
-            format!(
-                "`factorium issue add {checkout}` answered no number: {}",
-                said.trim()
-            )
-        })
-    });
+    let answer = |output: &Output| -> serde_json::Value {
+        serde_json::from_slice(&output.stdout).unwrap_or_default()
+    };
+    let first = spawn("factorium", &args, Some(body));
+    let whys: Vec<String> = match &first {
+        Ok(output) => duplicates(&answer(output), checkout),
+        Err(_) => Vec::new(),
+    }
+    .into_iter()
+    .map(|number| {
+        format!("{number}: a person's review of renders in lightbox (review {review}), not a worker's finding")
+    })
+    .collect();
+    let answered = if whys.is_empty() {
+        first
+    } else {
+        let mut again = args.to_vec();
+        for why in &whys {
+            again.extend(["--distinct-from", why]);
+        }
+        spawn("factorium", &again, Some(body))
+    };
+    let number = answered
+        .and_then(|output| checked(&shown("factorium", &args), output))
+        .and_then(|output| {
+            answer(&output)["number"].as_i64().ok_or_else(|| {
+                let said = String::from_utf8_lossy(&output.stdout);
+                format!(
+                    "`factorium issue add {checkout}` answered no number: {}",
+                    said.trim()
+                )
+            })
+        });
     match number {
         Ok(number) => Delivery::Delivered {
             issue: Some(format!("{checkout}#{number}")),
@@ -115,25 +169,21 @@ fn filed(checkout: &str, title: &str, body: &str) -> Delivery {
     }
 }
 
+/// How a run of `program` with `args` is named: the program and its first
+/// two arguments.
+fn shown(program: &str, args: &[&str]) -> String {
+    format!("`{program} {}`", args[..args.len().min(2)].join(" "))
+}
+
 /// `program` with `args`, `stdin` written to it: its output when it exits
 /// 0; else why not, with what it said.
 fn run(program: &str, args: &[&str], stdin: Option<&str>) -> Result<Output, String> {
-    let shown = format!("`{program} {}`", args[..args.len().min(2)].join(" "));
-    let mut child = Command::new(program)
-        .args(args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|error| format!("{shown} did not run: {error}"))?;
-    if let Some(mut pipe) = child.stdin.take() {
-        // A program that reads no stdin may have closed it: what it
-        // answers says the rest.
-        let _ = pipe.write_all(stdin.unwrap_or_default().as_bytes());
-    }
-    let output = child
-        .wait_with_output()
-        .map_err(|error| format!("{shown} did not run: {error}"))?;
+    spawn(program, args, stdin).and_then(|output| checked(&shown(program, args), output))
+}
+
+/// `output` of the run `shown` names when it exited 0; else why not, with
+/// what it said.
+fn checked(shown: &str, output: Output) -> Result<Output, String> {
     if output.status.success() {
         return Ok(output);
     }
@@ -142,4 +192,24 @@ fn run(program: &str, args: &[&str], stdin: Option<&str>) -> Result<Output, Stri
         said => said.to_owned(),
     };
     Err(format!("{shown} failed ({}): {said}", output.status))
+}
+
+/// `program` with `args`, `stdin` written to it: its output, however it
+/// exited; or why it did not run.
+fn spawn(program: &str, args: &[&str], stdin: Option<&str>) -> Result<Output, String> {
+    let did_not_run =
+        |error: std::io::Error| format!("{} did not run: {error}", shown(program, args));
+    let mut child = Command::new(program)
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(did_not_run)?;
+    if let Some(mut pipe) = child.stdin.take() {
+        // A program that reads no stdin may have closed it: what it
+        // answers says the rest.
+        let _ = pipe.write_all(stdin.unwrap_or_default().as_bytes());
+    }
+    child.wait_with_output().map_err(did_not_run)
 }

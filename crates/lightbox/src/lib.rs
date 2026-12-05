@@ -161,7 +161,7 @@ enum Command {
     ///
     /// It answers `{"review": <id>, "comments": [<id>, …], "delivery": <delivery>}`, each comment unread until `lightbox feedback` prints it.
     ///
-    /// Once the review is in the store it is delivered, on the machine `handle` runs on: its project, the origin of the first version it judges, is matched against the origin of each checkout `factorium checkout list` answers (`git remote get-url origin` in its `path`), both normalized as `lightbox add` normalizes one, and the first that matches gets one issue, `factorium issue add <checkout> <title> --body-file -`, whose body only says to run `lightbox feedback <review>` and then `lightbox done` for each comment; the feedback stays in the store. `<delivery>` is `{"state": "delivered", "issue": "<checkout>#<n>"}`; or `{"state": "undelivered", "reason": "…"}` when no checkout matches, or factorium is missing or fails, which the batch and comparison pages show beside the review. A review of a batch a `lightbox review` waits on goes to it, never to an issue: `{"state": "delivered", "issue": null}`.
+    /// Once the review is in the store it is delivered, on the machine `handle` runs on: its project, the origin of the first version it judges, is matched against the origin of each checkout `factorium checkout list` answers (`git remote get-url origin` in its `path`), both normalized as `lightbox add` normalizes one, and the first that matches gets one issue, `factorium issue add <checkout> <title> --body-file -`, whose body only says to run `lightbox feedback <review>` and then `lightbox done` for each comment; the feedback stays in the store. Refused `maybe_duplicate`, because the checkout holds open issues workers filed lately, it is filed again with `--distinct-from "<n>: a person's review of renders in lightbox (review <id>), not a worker's finding"` for each issue the refusal lists. `<delivery>` is `{"state": "delivered", "issue": "<checkout>#<n>"}`; or `{"state": "undelivered", "reason": "…"}` when no checkout matches, or factorium is missing or fails, which the batch and comparison pages show beside the review, with a button that runs `lightbox deliver <review>`. A review of a batch a `lightbox review` waits on goes to it, never to an issue: `{"state": "delivered", "issue": null}`.
     ///
     /// It refuses, naming each, a batch or version the store does not hold (`not_found`), and a review that judges a version twice, judges one with neither verdict nor comment, has a comment with no text or off its image's pixels, or holds no version and no summary (`bad_review`); it writes nothing then. It reads the file on the caller's machine and writes the store of the machine `handle` runs on.
     #[command(next_help_heading = "Run by the browse pages", verbatim_doc_comment)]
@@ -169,6 +169,17 @@ enum Command {
         /// The review's file, or `-` for stdin.
         #[arg(verbatim_doc_comment)]
         review: String,
+    },
+    /// Delivers a submitted review again that was not delivered: a write. The batch and comparison pages offer it beside an undelivered review's reason.
+    ///
+    /// It delivers the review as `lightbox submit` does, on the machine `handle` runs on, and answers `{"review": <id>, "delivery": <delivery>, "changed": <bool>}`, `<delivery>` as `submit` answers it and `changed` whether it differs from what it was. A review already delivered is left as it is, `changed` false: run again, it files no second issue.
+    ///
+    /// It refuses a review the store does not hold or holds unsubmitted (`not_found`).
+    #[command(next_help_heading = "Run by the browse pages", verbatim_doc_comment)]
+    Deliver {
+        /// The review, its `review` in what `lightbox submit` answered.
+        #[arg(verbatim_doc_comment)]
+        review: i64,
     },
     /// Serves the browse pages and every command over HTTP, on loopback only, until it is killed.
     ///
@@ -395,6 +406,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
         }
         Command::Feedback { review } => Request::Feedback { review },
         Command::Done { id, note } => Request::Done { id, note },
+        Command::Deliver { review } => Request::Deliver { review },
         Command::Submit { review } => {
             match agent_cli_runtime::input::read::<lightbox_core::Review>(&review) {
                 Ok(review) => Request::Submit { review },

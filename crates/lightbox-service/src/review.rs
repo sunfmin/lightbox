@@ -82,7 +82,8 @@ pub fn submit(process: &Process, review: Review) -> Result<Answer, Refusal> {
     transaction.commit().map_err(failed)?;
     // Delivered once it is in the store, outside its lock: the issue is
     // filed by another process.
-    let delivery = deliver(process, id)?;
+    let delivered = deliver(process, id)?;
+    let delivery = delivered.map_or(lightbox_core::Delivery::Pending, |d| d.delivery);
     Ok(Answer::Submitted(Submitted {
         review: id,
         comments,

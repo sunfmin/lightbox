@@ -56,6 +56,13 @@ pub fn handle(process: &Process, request: Request) -> Answer {
             review::feedback(process, review).unwrap_or_else(Answer::from)
         }
         Request::Done { id, note } => review::done(process, id, note).unwrap_or_else(Answer::from),
+        Request::Deliver { review } => match delivery::deliver(process, review) {
+            Ok(Some(delivered)) => Answer::Redelivered(delivered),
+            Ok(None) => Answer::refused(vec![Fault::not_found(&format!(
+                "submitted review {review}"
+            ))]),
+            Err(refusal) => Answer::from(refusal),
+        },
     }
 }
 

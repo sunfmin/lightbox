@@ -1147,7 +1147,10 @@ fn a_review_submitted_to_the_server_is_read_once_marked_done_and_its_pass_is_the
 /// `checkout list` answers `scratch/checkouts.json`; `issue add` records
 /// its arguments as a line of `scratch/issues` and its stdin as
 /// `scratch/body-<line>`, then answers the issue's number, 40 past the
-/// line's, or fails while `scratch/fail` is there. Answers its directory.
+/// line's, or fails while `scratch/fail` is there; while
+/// `scratch/duplicate.json` is there, an `issue add` naming no
+/// `--distinct-from` is refused with it on stdout, as factorium refuses
+/// `maybe_duplicate`. Answers its directory.
 #[cfg(feature = "serve")]
 fn tracker(scratch: &Scratch, checkouts: &serde_json::Value) -> PathBuf {
     use std::os::unix::fs::PermissionsExt;
@@ -1163,6 +1166,10 @@ case "$1 $2" in
         echo "$*" >> {dir}/issues
         n=$(wc -l < {dir}/issues | tr -d ' ')
         cat > {dir}/body-$n
+        case "$*" in
+            *--distinct-from*) ;;
+            *) if test -f {dir}/duplicate.json; then cat {dir}/duplicate.json; exit 1; fi ;;
+        esac
         if test -f {dir}/fail; then
             echo "the daemon is not running" >&2
             exit 3
@@ -1311,6 +1318,139 @@ fn each_review_is_one_issue_on_its_checkout_else_undelivered_with_the_reason() {
     assert_eq!(missing["delivery"]["state"], "undelivered", "{missing}");
     let reason = missing["delivery"]["reason"].as_str().unwrap();
     assert!(reason.contains("did not run"), "{reason}");
+}
+
+#[cfg(feature = "serve")]
+#[test]
+fn a_review_refused_as_a_maybe_duplicate_is_filed_naming_each_listed_issue_distinct_and_one_left_undelivered_is_delivered_again()
+ {
+    let scratch = Scratch::new("redeliver");
+    let name = unique("redeliver");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    let ours = repo(&scratch, "ours", Some(&origin));
+    let bin = tracker(
+        &scratch,
+        &serde_json::json!([{"name": "shots", "path": ours, "base": "main"}]),
+    );
+    // factorium's refusal, as it prints it: the issues listed only in its
+    // message, each `- <checkout>#<n> "<title>", …` with its first lines
+    // indented under it, one of them naming yet another issue.
+    let message = "shots has open issues other workers filed in the last `duplicate_window`; \
+        one may be what you file. Answer each:\n\
+        - shots#23 \"The header overlaps\", filed 2026-12-05 01:00 from shots#20:\n    \
+        it overlaps\n    - shots#99 is not listed\n\
+        - shots#24 \"Icons blur\", filed 2026-12-05 02:00 from worker 7:\n    blurred\n\
+        Either comment on it instead (`issue comment`); or file anyway naming each listed issue \
+        distinct, with why: `--distinct-from \"N: why\"`, once for each.";
+    let refusal = serde_json::json!({"error": {"code": "maybe_duplicate", "message": message}});
+    let duplicate = scratch.0.join("duplicate.json");
+    std::fs::write(&duplicate, serde_json::to_string_pretty(&refusal).unwrap()).unwrap();
+    let local = |args: &[&str]| {
+        let mut command = binary(&scratch, args);
+        let path = format!("{}:/usr/bin:/bin", bin.display());
+        command.env_remove(SERVER).env("PATH", path);
+        command
+    };
+    write(&dir, "shots/a.png", &png(40, 30, &name));
+    let (added, code) = run({
+        let mut add = local(&["add"]);
+        add.arg(&dir);
+        add
+    });
+    assert_eq!(code, 0, "{added}");
+    let batch = added["batch"].clone();
+    let served = Served::spawn(local(&["serve", "--port", "0"])).expect("it serves");
+    let page = served.json(&format!("/batches/{batch}"));
+    let image = page["directories"][0]["images"][0]["image"].clone();
+    let post = |path: &str, request: serde_json::Value| {
+        let (status, _, answer) = served.call("POST", path, &request.to_string());
+        let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
+        assert_eq!(status, 200, "{answer}");
+        answer
+    };
+    let review = serde_json::json!({"batch": batch, "summary": "fix it", "images": [
+        {"image": image, "version": 1, "verdict": "needs_change", "comments": []},
+    ]});
+    let issues = || {
+        let issues = std::fs::read_to_string(scratch.0.join("issues")).unwrap_or_default();
+        issues.lines().map(str::to_owned).collect::<Vec<_>>()
+    };
+
+    // Refused once as a maybe duplicate: filed again, each listed issue
+    // named distinct, and delivered.
+    let delivered = post(
+        "/api/submit",
+        serde_json::json!({"command": "submit", "review": review}),
+    );
+    let id = delivered["review"].clone();
+    let expected = serde_json::json!({"state": "delivered", "issue": "shots#42"});
+    assert_eq!(delivered["delivery"], expected, "{delivered}");
+    let title =
+        format!("Act on lightbox review {id} of example.test/lightbox-tests/{name}'s screenshots");
+    let why =
+        format!("a person's review of renders in lightbox (review {id}), not a worker's finding");
+    assert_eq!(
+        issues(),
+        [
+            format!("issue add shots {title} --body-file -"),
+            format!(
+                "issue add shots {title} --body-file - --distinct-from 23: {why} --distinct-from 24: {why}"
+            ),
+        ]
+    );
+    let body = std::fs::read_to_string(scratch.0.join("body-2")).unwrap();
+    assert!(
+        body.contains(&format!("`lightbox feedback {id}`")),
+        "{body}"
+    );
+    std::fs::remove_file(&duplicate).unwrap();
+
+    // The tracker failing: undelivered, and its pages offer to deliver it
+    // again beside the reason.
+    std::fs::write(scratch.0.join("fail"), "").unwrap();
+    let failed = post(
+        "/api/submit",
+        serde_json::json!({"command": "submit", "review": review}),
+    );
+    let again = failed["review"].clone();
+    assert_eq!(failed["delivery"]["state"], "undelivered", "{failed}");
+    let button = format!("<button type=button class=deliver data-review={again}>");
+    for page in [
+        format!("/batches/{batch}"),
+        format!("/images/{image}/versions/1?batch={batch}"),
+    ] {
+        let html = served.page(&page);
+        assert!(html.contains(&button), "{page}: {html}");
+    }
+    assert_eq!(issues().len(), 3);
+
+    // Delivered again once the tracker answers, from the page's path;
+    // again, from the command, it changes nothing and files nothing.
+    std::fs::remove_file(scratch.0.join("fail")).unwrap();
+    let redelivered = post(
+        "/api/deliver",
+        serde_json::json!({"command": "deliver", "review": again}),
+    );
+    let expected = serde_json::json!({"state": "delivered", "issue": "shots#44"});
+    assert_eq!(
+        redelivered,
+        serde_json::json!({"review": again, "delivery": expected, "changed": true})
+    );
+    let (answer, code) = run(local(&["deliver", &again.to_string()]));
+    assert_eq!(code, 0, "{answer}");
+    assert_eq!(
+        answer,
+        serde_json::json!({"review": again, "delivery": expected, "changed": false})
+    );
+    assert_eq!(issues().len(), 4, "no issue filed twice");
+    let html = served.page(&format!("/batches/{batch}"));
+    assert!(!html.contains("class=deliver"), "{html}");
+    let (answer, code) = run(local(&["deliver", &i64::MAX.to_string()]));
+    assert_eq!(
+        (&answer["faults"][0]["code"], code),
+        (&"not_found".into(), 1)
+    );
 }
 
 #[cfg(feature = "serve")]

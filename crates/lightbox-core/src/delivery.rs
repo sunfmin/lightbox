@@ -106,3 +106,42 @@ pub fn body(review: i64) -> String {
          Acceptance: every comment `{BINARY} feedback {review}` printed is marked done with its note."
     )
 }
+
+/// The issues of `checkout` factorium's refusal `maybe_duplicate` lists,
+/// by number, from what `factorium issue add` answered, `{"error":
+/// {"code", "message"}}`; none for any other answer. The refusal lists
+/// them only in its message, each on a line of its own, `- <checkout>#<n>
+/// "<title>", …`, the first lines of its body indented under it, which are
+/// not read.
+pub fn duplicates(answer: &serde_json::Value, checkout: &str) -> Vec<u64> {
+    let error = &answer["error"];
+    let mut listed = Vec::new();
+    let message = error["message"].as_str().unwrap_or_default();
+    let prefix = format!("- {checkout}#");
+    for line in message
+        .lines()
+        .filter(|_| error["code"] == "maybe_duplicate")
+    {
+        let Some(rest) = line.strip_prefix(prefix.as_str()) else {
+            continue;
+        };
+        let digits = rest.split(|c: char| !c.is_ascii_digit()).next();
+        if let Ok(number) = digits.unwrap_or_default().parse::<u64>()
+            && !listed.contains(&number)
+        {
+            listed.push(number);
+        }
+    }
+    listed
+}
+
+/// `deliver`'s answer: the review, where it went, and whether this run
+/// changed that; a review already delivered is left as it is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct Redelivered {
+    pub review: i64,
+    pub delivery: Delivery,
+    pub changed: bool,
+}

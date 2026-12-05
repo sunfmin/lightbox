@@ -9,6 +9,7 @@ use lightbox_core::view::{
     BatchPage, BatchRow, Batches, Comment, Compared, Comparison, History, Project, Projects,
     ReviewRow, Shown, Version,
 };
+use lightbox_core::view::{DELIVER, SUBMIT};
 use lightbox_core::{Delivery, Geometry, Verdict};
 use lightbox_service::{Process, browse};
 
@@ -35,10 +36,10 @@ type Answered = (u16, &'static str, Vec<u8>);
 
 /// Answers `request`, a browser's, from `process`'s store.
 pub fn answer(process: &Process, mut request: tiny_http::Request) {
-    let submitted = matches!(request.method(), tiny_http::Method::Post)
-        && request.url() == lightbox_core::view::SUBMIT;
-    let (status, content_type, body) = if submitted {
-        submit(process, request.as_reader())
+    let posted = matches!(request.method(), tiny_http::Method::Post)
+        && [SUBMIT, DELIVER].contains(&request.url());
+    let (status, content_type, body) = if posted {
+        post(process, request.as_reader())
     } else {
         answered(process, request.method(), request.url())
     };
@@ -54,10 +55,10 @@ pub fn answer(process: &Process, mut request: tiny_http::Request) {
 /// The most bytes a submitted review's `Request` may be.
 const REVIEW_LIMIT: u64 = 1024 * 1024;
 
-/// A review the page submits: the body, `lightbox submit`'s `Request`,
-/// answered by the one `handle` with its `Answer`, as the command's path
-/// answers it.
-fn submit(process: &Process, body: &mut dyn std::io::Read) -> Answered {
+/// A review the page submits at [`SUBMIT`], or delivers again at
+/// [`DELIVER`]: the body, `submit`'s or `deliver`'s `Request`, answered by
+/// the one `handle` with its `Answer`, as the command's path answers it.
+fn post(process: &Process, body: &mut dyn std::io::Read) -> Answered {
     use agent_cli_runtime::Outcome;
     let mut bytes = Vec::new();
     let mut limited = std::io::Read::take(body, REVIEW_LIMIT + 1);
@@ -67,13 +68,16 @@ fn submit(process: &Process, body: &mut dyn std::io::Read) -> Answered {
     if bytes.len() as u64 > REVIEW_LIMIT {
         return text(413, "a review is at most 1 MiB");
     }
+    use lightbox_core::Request::{Deliver, Submit};
     let answer = match serde_json::from_slice(&bytes) {
-        Ok(request @ lightbox_core::Request::Submit { .. }) => {
+        Ok(request @ (Submit { .. } | Deliver { .. })) => {
             lightbox_service::handle(process, request)
         }
-        Ok(_) => lightbox_core::Answer::usage(String::from("only `submit` is answered here")),
+        Ok(_) => lightbox_core::Answer::usage(String::from(
+            "only `submit` and `deliver` are answered here",
+        )),
         Err(error) => {
-            lightbox_core::Answer::usage(format!("the review is not `submit`'s Request: {error}"))
+            lightbox_core::Answer::usage(format!("the body is not a page's Request: {error}"))
         }
     };
     let body = serde_json::to_vec(&answer).unwrap_or_default();
@@ -293,7 +297,12 @@ fn submitted(out: &mut String, reviews: &[ReviewRow]) {
             Delivery::Delivered { issue: None } => {
                 String::from("to the <code>lightbox review</code> that waited for it")
             }
-            Delivery::Undelivered { reason } => escape(reason),
+            Delivery::Undelivered { reason } => format!(
+                "{} <button type=button class=deliver data-review={}>Deliver again</button> \
+                 <output class=delivering></output>",
+                escape(reason),
+                review.id
+            ),
         };
         let _ = write!(
             out,
