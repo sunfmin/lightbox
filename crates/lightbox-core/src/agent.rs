@@ -90,28 +90,24 @@ pub struct AgentReport {
 }
 
 impl AgentReport {
-    /// What is wrong with an installed agent, each with its fix: none for
-    /// one not installed, which the person chose.
-    pub fn findings(&self) -> Vec<Finding> {
+    /// What is wrong with an installed agent, with its fix: none for one
+    /// not installed, which the person chose.
+    pub fn finding(&self) -> Option<Finding> {
         let install = format!("{BINARY} install");
-        if !self.installed {
-            Vec::new()
+        if !self.installed || (self.loaded && self.answers) {
+            None
         } else if !self.loaded {
-            vec![Finding {
+            Some(Finding {
                 finding: format!("the LaunchAgent {} is installed but not loaded", self.plist),
                 fix: install,
-            }]
-        } else if !self.answers {
-            let url = match &self.url {
-                Some(url) => url.clone(),
-                None => String::from("DEV_PORT_BASE plus 95, with DEV_PORT_BASE unset"),
-            };
-            vec![Finding {
+            })
+        } else {
+            let unset = "DEV_PORT_BASE plus 95, with DEV_PORT_BASE unset";
+            let url = self.url.as_deref().unwrap_or(unset);
+            Some(Finding {
                 finding: format!("the LaunchAgent {LABEL} is loaded, and nothing answers at {url}"),
                 fix: format!("read ~/{LOG}, then run `{install}`"),
-            }]
-        } else {
-            Vec::new()
+            })
         }
     }
 }

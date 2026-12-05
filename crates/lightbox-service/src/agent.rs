@@ -41,18 +41,22 @@ fn launchctl(args: &[&str]) -> Option<Output> {
     Command::new("launchctl").args(args).output().ok()
 }
 
-/// Whether launchd has the agent loaded in `domain`.
-fn loaded(domain: &str) -> bool {
-    let service = format!("{domain}/{LABEL}");
-    launchctl(&["print", &service]).is_some_and(|output| output.status.success())
+/// The agent, as launchctl names it in `domain`.
+fn service(domain: &str) -> String {
+    format!("{domain}/{LABEL}")
+}
+
+/// Whether launchd has `service` loaded.
+fn loaded(service: &str) -> bool {
+    launchctl(&["print", service]).is_some_and(|output| output.status.success())
 }
 
 /// Boots the agent out of `domain`, if it is there, and waits for it to go.
 fn boot_out(domain: &str) {
-    let service = format!("{domain}/{LABEL}");
+    let service = service(domain);
     let _ = launchctl(&["bootout", &service]);
     let start = Instant::now();
-    while loaded(domain) && start.elapsed() < GONE_WITHIN {
+    while loaded(&service) && start.elapsed() < GONE_WITHIN {
         std::thread::sleep(Duration::from_millis(100));
     }
 }
@@ -139,10 +143,11 @@ pub fn answers(port: u16) -> bool {
 /// The agent's state: its plist, launchd's, and whether `serve` answers at
 /// `port`, the port `serve` takes with no `--port`.
 pub fn report(port: Option<u16>) -> AgentReport {
+    let plist = plist();
     AgentReport {
-        plist: plist().to_string_lossy().into_owned(),
-        installed: plist().is_file(),
-        loaded: domain().is_some_and(|domain| loaded(&domain)),
+        installed: plist.is_file(),
+        plist: plist.to_string_lossy().into_owned(),
+        loaded: domain().is_some_and(|domain| loaded(&service(&domain))),
         url: port.map(agent::url),
         answers: port.is_some_and(answers),
     }

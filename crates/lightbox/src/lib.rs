@@ -312,9 +312,9 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
         #[cfg(feature = "serve")]
         Command::Install { off: true } => return Printed::Answer(service::agent::uninstall()),
         #[cfg(feature = "serve")]
-        Command::Install { off: false } => return Printed::Answer(install(&process)),
+        Command::Install { off: false } => return Printed::Answer(either(install(&process))),
         #[cfg(feature = "serve")]
-        Command::Open { batch } => return Printed::Answer(open(batch)),
+        Command::Open { batch } => return Printed::Answer(either(open(batch))),
     };
     Printed::Answer(transport(request))
 }
@@ -340,23 +340,16 @@ fn default_port() -> Result<u16, Answer> {
 /// `lightbox install`: the LaunchAgent that runs this binary's `serve` at
 /// the default port, with `process`'s store.
 #[cfg(feature = "serve")]
-fn install(process: &service::Process) -> Answer {
-    let port = match default_port() {
-        Ok(port) => port,
-        Err(refused) => return refused,
-    };
+fn install(process: &service::Process) -> Result<Answer, Answer> {
+    let port = default_port()?;
     // The path this binary was run by, not its target: a Homebrew link
     // outlives the version it points at.
-    let program = match std::env::current_exe() {
-        Ok(program) => program,
-        Err(error) => return Answer::install_failed("finding this binary", &error.to_string()),
-    };
+    let program = std::env::current_exe()
+        .map_err(|error| Answer::install_failed("finding this binary", &error.to_string()))?;
     // The store this run finds, named: launchd hands `serve` none of this
     // shell's environment.
-    let db = match service::store(process) {
-        Ok(db) => std::path::absolute(&db).unwrap_or(db),
-        Err(refusal) => return Answer::from(refusal),
-    };
+    let db = service::store(process)?;
+    let db = std::path::absolute(&db).unwrap_or(db);
     let args = vec![
         String::from("serve"),
         String::from("--port"),
@@ -364,20 +357,21 @@ fn install(process: &service::Process) -> Answer {
         String::from("--db"),
         db.to_string_lossy().into_owned(),
     ];
-    service::agent::install(&program, &args, lightbox_core::agent::url(port))
+    Ok(service::agent::install(
+        &program,
+        &args,
+        lightbox_core::agent::url(port),
+    ))
 }
 
 /// `lightbox open`: the page of `batch`, else every project's, in Orca when
 /// it is on the `PATH`, else its address.
 #[cfg(feature = "serve")]
-fn open(batch: Option<i64>) -> Answer {
+fn open(batch: Option<i64>) -> Result<Answer, Answer> {
     use lightbox_core::agent;
-    let port = match default_port() {
-        Ok(port) => port,
-        Err(refused) => return refused,
-    };
+    let port = default_port()?;
     if !service::agent::answers(port) {
-        return Answer::not_serving(&agent::url(port));
+        return Err(Answer::not_serving(&agent::url(port)));
     }
     let url = agent::page(port, batch);
     let orca = std::process::Command::new("orca")
@@ -385,7 +379,13 @@ fn open(batch: Option<i64>) -> Answer {
         .output()
         .is_ok_and(|output| output.status.success());
     let ssh = (!orca).then(|| agent::tunnel(port));
-    Answer::Opened { url, orca, ssh }
+    Ok(Answer::Opened { url, orca, ssh })
+}
+
+/// A command's answer, or the refusal that stopped it.
+#[cfg(feature = "serve")]
+fn either(answered: Result<Answer, Answer>) -> Answer {
+    answered.unwrap_or_else(|refused| refused)
 }
 
 /// The answer to arguments clap refused.
