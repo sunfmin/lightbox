@@ -85,8 +85,8 @@ fn run(mut command: Command) -> (serde_json::Value, i32) {
     (answer, output.status.code().expect("the binary exits"))
 }
 
-/// Runs `git` with `args` in `dir`.
-fn git(scratch: &Scratch, dir: &Path, args: &[&str]) {
+/// Runs `git` with `args` in `dir`: what it printed, trimmed.
+fn git(scratch: &Scratch, dir: &Path, args: &[&str]) -> String {
     let mut command = Command::new("git");
     command.arg("-C").arg(dir).args(args);
     isolated(&mut command, scratch);
@@ -98,6 +98,7 @@ fn git(scratch: &Scratch, dir: &Path, args: &[&str]) {
         .output()
         .expect("git runs");
     assert!(output.status.success(), "git {args:?}: {output:?}");
+    String::from_utf8(output.stdout).unwrap().trim().to_owned()
 }
 
 /// A value no other test, and no other run, writes: a server's store is
@@ -277,6 +278,50 @@ fn two_worktrees_of_one_origin_share_an_image_s_history() {
     let worktree = batch["worktree"].as_str().unwrap();
     assert_eq!(Path::new(worktree).canonicalize().unwrap(), other);
     assert_eq!(batch["branch"], "other", "{batch}");
+    let head = git(&scratch, &other, &["rev-parse", "HEAD"]);
+    assert_eq!(batch["commit_sha"], head.as_str(), "{batch}");
+}
+
+#[test]
+fn images_of_two_worktrees_in_one_add_are_refused_each_worktree_named() {
+    let scratch = Scratch::new("many");
+    let name = unique("many");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let one = repo(&scratch, "one", Some(&origin));
+    let two = repo(&scratch, "two", Some(&origin));
+    let a = write(&one, "a.png", &png(1, 1, &format!("{name}-a")));
+    let b = write(&two, "b.png", &png(1, 1, &format!("{name}-b")));
+    let (answer, code) = add(&scratch, &[&a, &b], &[]);
+    assert_eq!(code, 1, "{answer}");
+    let fault = &answer["faults"][0];
+    assert_eq!(fault["code"], "many_worktrees", "{answer}");
+    let message = fault["message"].as_str().unwrap();
+    for root in [&one, &two] {
+        assert!(message.contains(root.to_str().unwrap()), "{fault}");
+    }
+}
+
+#[test]
+fn an_image_up_to_256_mib_is_taken_and_one_past_it_refused_unread() {
+    let scratch = Scratch::new("limit");
+    let name = unique("limit");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    // Past 256 KiB, well within 256 MiB.
+    let mut bytes = png(1, 1, &name);
+    bytes.resize(300 * 1024, 0);
+    let big = write(&dir, "big.png", &bytes);
+    let (answer, code) = add(&scratch, &[&big], &["--dry-run"]);
+    assert_eq!(code, 0, "{answer}");
+    assert_eq!(outcome(&answer, "big.png"), ("new".to_owned(), 1));
+    // One byte past the limit, a sparse file: refused before it is read.
+    let past = write(&dir, "past.png", &png(1, 1, &name));
+    let file = std::fs::OpenOptions::new().write(true).open(&past).unwrap();
+    file.set_len(256 * 1024 * 1024 + 1).unwrap();
+    let (answer, code) = add(&scratch, &[&past], &["--dry-run"]);
+    assert_ne!(code, 0, "{answer}");
+    let message = answer["faults"][0]["message"].as_str().unwrap();
+    assert!(message.contains(past.to_str().unwrap()), "{answer}");
 }
 
 #[test]
@@ -376,6 +421,7 @@ fn doctor_shows_the_bytes_the_blobs_take() {
     if scratch.blobs().is_some() {
         assert_eq!(bytes(&doctor), added, "{doctor}");
         assert_eq!(doctor["store"]["tables"]["versions"], 3, "{doctor}");
+        assert_eq!(doctor["store"]["blobs"], 2, "{doctor}");
     }
 }
 
@@ -401,6 +447,8 @@ fn files_outside_a_repo_or_in_a_repo_without_origin_are_refused_each_named() {
     };
     named(outside, &loose);
     named(no_origin, &orphan);
+    let fix = format!("git -C '{}' remote add origin <url>", bare.display());
+    assert_eq!(no_origin["fix"], fix.as_str(), "{no_origin}");
     let projects = rows(&export(&scratch), "projects").clone();
     assert!(
         !projects
