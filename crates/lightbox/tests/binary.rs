@@ -1623,18 +1623,26 @@ fn review_in_process_is_refused_until_serve_answers_then_waits_out_its_timeout()
         "{answer}"
     );
 
-    // A review already in the store: the one it opens is another.
-    let (added, code) = add(&scratch, &[&dir.join("shots")], &[]);
+    // A review already in the store: the one it opens is another. Every
+    // command here is on the test's own store, never a server's.
+    let local = |args: &[&str]| {
+        let mut command = binary(&scratch, args);
+        command.env_remove(SERVER);
+        command
+    };
+    let mut command = local(&["add"]);
+    command.arg(dir.join("shots"));
+    let (added, code) = run(command);
     assert_eq!(code, 0, "{added}");
     let (_, version) = outcome(&added, "shots/a.png");
-    let image = rows(&export(&scratch), "images")[0]["id"].clone();
+    let (export, code) = run(local(&["db", "export"]));
+    assert_eq!(code, 0, "{export}");
+    let image = rows(&export, "images")[0]["id"].clone();
     let earlier = serde_json::json!({
         "kind": "lightbox.review", "version": 1, "batch": added["batch"], "summary": "",
         "images": [{"image": image, "version": version, "verdict": "pass", "comments": []}],
     });
-    let mut command = binary(&scratch, &["submit", "-"]);
-    command.env_remove(SERVER);
-    let (earlier, code) = submit(command, &earlier);
+    let (earlier, code) = submit(local(&["submit", "-"]), &earlier);
     assert_eq!(code, 0, "{earlier}");
 
     healthy.store(true, std::sync::atomic::Ordering::SeqCst);
