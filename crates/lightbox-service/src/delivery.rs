@@ -105,17 +105,15 @@ fn filed(checkout: &str, review: i64, title: &str, body: &str) -> Delivery {
         .map(String::from)
         .to_vec();
     let mut answered = output("factorium", &args, Some(body));
-    if let Ok(refused) = &answered
-        && !refused.status.success()
-    {
-        let listed = duplicates(&refused.stdout, checkout);
-        if !listed.is_empty() {
-            for number in listed {
-                args.push(String::from("--distinct-from"));
-                args.push(distinct(number, review));
-            }
-            answered = output("factorium", &args, Some(body));
+    let listed = match &answered {
+        Ok(refused) => duplicates(&refused.stdout, checkout),
+        Err(_) => Vec::new(),
+    };
+    if !listed.is_empty() {
+        for number in listed {
+            args.extend([String::from("--distinct-from"), distinct(number, review)]);
         }
+        answered = output("factorium", &args, Some(body));
     }
     let number = answered
         .and_then(|output| succeeded(&shown("factorium", &args), output))

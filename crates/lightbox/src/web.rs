@@ -37,10 +37,9 @@ type Answered = (u16, &'static str, Vec<u8>);
 /// Answers `request`, a browser's, from `process`'s store.
 pub fn answer(process: &Process, mut request: tiny_http::Request) {
     let posted = matches!(request.method(), tiny_http::Method::Post)
-        .then(|| request.url().to_owned())
-        .filter(|url| [SUBMIT, DELIVER].contains(&url.as_str()));
-    let (status, content_type, body) = if let Some(url) = posted {
-        post(process, &url, request.as_reader())
+        && [SUBMIT, DELIVER].contains(&request.url());
+    let (status, content_type, body) = if posted {
+        post(process, request.as_reader())
     } else {
         answered(process, request.method(), request.url())
     };
@@ -57,9 +56,9 @@ pub fn answer(process: &Process, mut request: tiny_http::Request) {
 const REVIEW_LIMIT: u64 = 1024 * 1024;
 
 /// A review the page submits at [`SUBMIT`], or delivers again at
-/// [`DELIVER`]: the body, that command's `Request`, answered by the one
-/// `handle` with its `Answer`, as the command's path answers it.
-fn post(process: &Process, url: &str, body: &mut dyn std::io::Read) -> Answered {
+/// [`DELIVER`]: the body, `submit`'s or `deliver`'s `Request`, answered by
+/// the one `handle` with its `Answer`, as the command's path answers it.
+fn post(process: &Process, body: &mut dyn std::io::Read) -> Answered {
     use agent_cli_runtime::Outcome;
     let mut bytes = Vec::new();
     let mut limited = std::io::Read::take(body, REVIEW_LIMIT + 1);
@@ -70,15 +69,15 @@ fn post(process: &Process, url: &str, body: &mut dyn std::io::Read) -> Answered 
         return text(413, "a review is at most 1 MiB");
     }
     use lightbox_core::Request::{Deliver, Submit};
-    let command = if url == SUBMIT { "submit" } else { "deliver" };
     let answer = match serde_json::from_slice(&bytes) {
-        Ok(request @ Submit { .. }) if url == SUBMIT => lightbox_service::handle(process, request),
-        Ok(request @ Deliver { .. }) if url == DELIVER => {
+        Ok(request @ (Submit { .. } | Deliver { .. })) => {
             lightbox_service::handle(process, request)
         }
-        Ok(_) => lightbox_core::Answer::usage(format!("only `{command}` is answered here")),
+        Ok(_) => lightbox_core::Answer::usage(String::from(
+            "only `submit` and `deliver` are answered here",
+        )),
         Err(error) => {
-            lightbox_core::Answer::usage(format!("the body is not `{command}`'s Request: {error}"))
+            lightbox_core::Answer::usage(format!("the body is not a page's Request: {error}"))
         }
     };
     let body = serde_json::to_vec(&answer).unwrap_or_default();

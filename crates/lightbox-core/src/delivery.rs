@@ -117,19 +117,17 @@ pub fn duplicates(stdout: &[u8], checkout: &str) -> Vec<u64> {
     let answer: serde_json::Value = serde_json::from_slice(stdout).unwrap_or_default();
     let error = &answer["error"];
     let mut listed = Vec::new();
-    if error["code"].as_str() != Some("maybe_duplicate") {
-        return listed;
-    }
+    let message = error["message"].as_str().unwrap_or_default();
     let prefix = format!("- {checkout}#");
-    for line in error["message"].as_str().unwrap_or_default().lines() {
+    for line in message
+        .lines()
+        .filter(|_| error["code"] == "maybe_duplicate")
+    {
         let Some(rest) = line.strip_prefix(prefix.as_str()) else {
             continue;
         };
-        let digits = match rest.find(|c: char| !c.is_ascii_digit()) {
-            Some(end) => rest.get(..end).unwrap_or_default(),
-            None => rest,
-        };
-        if let Ok(number) = digits.parse::<u64>()
+        let digits = rest.split(|c: char| !c.is_ascii_digit()).next();
+        if let Ok(number) = digits.unwrap_or_default().parse::<u64>()
             && !listed.contains(&number)
         {
             listed.push(number);
