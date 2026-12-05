@@ -626,7 +626,19 @@ impl Served {
 
 #[cfg(feature = "serve")]
 impl Drop for Served {
+    /// Sent SIGTERM, it drains and exits as it would under launchd, so
+    /// what it ran is recorded (an instrumented build writes its profile
+    /// at exit); killed only if it has not gone within its drain.
     fn drop(&mut self) {
+        let pid = self.child.id().to_string();
+        let _ = Command::new("kill").args(["-TERM", &pid]).status();
+        let start = std::time::Instant::now();
+        while start.elapsed() < std::time::Duration::from_secs(25) {
+            if !matches!(self.child.try_wait(), Ok(None)) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
@@ -856,8 +868,9 @@ fn submit_refuses_a_review_of_no_version_or_one_it_cannot_take_naming_each() {
 /// Stand-ins for the CLIs `install`, `open` and `doctor` run, in
 /// `scratch/bin`, each recording its arguments as a line of
 /// `scratch/calls`: `launchctl`, whose `print` succeeds while a bootstrap
-/// is not booted out, and whose bootstrap fails while `scratch/refuse` is
-/// there; and `orca`.
+/// is not booted out, and once more after its bootout (launchd takes a
+/// while to let an agent go), and whose bootstrap fails while
+/// `scratch/refuse` is there; and `orca`.
 #[cfg(feature = "serve")]
 struct StandIns {
     home: PathBuf,
@@ -878,8 +891,10 @@ impl StandIns {
             r#"#!/bin/sh
 echo "launchctl $*" >> {dir}/calls
 case "$1" in
-    print) test -f {dir}/loaded ;;
-    bootout) rm -f {dir}/loaded ;;
+    print)
+        if test -f {dir}/leaving; then rm {dir}/leaving; exit 0; fi
+        test -f {dir}/loaded ;;
+    bootout) mv {dir}/loaded {dir}/leaving 2>/dev/null ;;
     bootstrap)
         if test -f {dir}/refuse; then
             echo "Bootstrap failed: 5: Input/output error" >&2
@@ -972,6 +987,9 @@ fn a_review_submitted_to_the_server_is_read_once_marked_done_and_its_pass_is_the
     let image = page["directories"][0]["images"][0]["image"].clone();
     let compared = |seq: i64| served.json(&format!("/images/{image}/versions/{seq}"));
     assert_eq!(compared(3)["baseline"]["seq"], 2, "the previous version");
+    let html = served.page(&format!("/images/{image}/versions/3"));
+    let previous = "the previous version: none before it is marked pass";
+    assert!(html.contains(previous), "{html}");
     // The page submits to its own path; the command's path answers the same.
     let to = |path: &'static str| {
         let served = &served;
@@ -1000,6 +1018,12 @@ fn a_review_submitted_to_the_server_is_read_once_marked_done_and_its_pass_is_the
     assert_eq!(compared(2)["baseline"]["seq"], 1);
     let html = served.page(&format!("/images/{image}/versions/3"));
     assert!(html.contains("the latest version marked pass"), "{html}");
+    // The verdict, as a badge on its version's page.
+    let html = served.page(&format!("/images/{image}/versions/1"));
+    assert!(
+        html.contains(r#"<span class="badge pass">pass</span>"#),
+        "{html}"
+    );
 
     // Comments on a point and a region, in the image's pixels.
     let point = serde_json::json!({"shape": "point", "x": 39, "y": 0});
@@ -1015,6 +1039,10 @@ fn a_review_submitted_to_the_server_is_read_once_marked_done_and_its_pass_is_the
     let ids = submitted["comments"].as_array().unwrap().clone();
     assert_eq!(ids.len(), 2, "{submitted}");
     let review = submitted["review"].to_string();
+    // Each comment is marked on the version it was made on.
+    let html = served.page(&format!("/images/{image}/versions/3"));
+    let marks = html.matches(r#"<span class="mark "#).count();
+    assert_eq!(marks, 2, "{html}");
 
     // A comment off the image, and a version not there, are refused.
     let off = serde_json::json!({"shape": "region", "x": 10, "y": 5, "width": 31, "height": 1});
@@ -1080,6 +1108,14 @@ fn a_review_submitted_to_the_server_is_read_once_marked_done_and_its_pass_is_the
     assert_eq!(states, [(&three, &done, &said), (&three, &read, &none)]);
     let html = served.page(&format!("/images/{image}/versions/4"));
     assert!(html.contains("unclipped it") && html.contains("this card overlaps"));
+    assert!(
+        html.contains(r#"<span class="badge done">done</span>"#),
+        "{html}"
+    );
+    assert!(
+        !html.contains(r#"<span class="mark "#),
+        "v3's comments: {html}"
+    );
 
     // A browser keeps its connection: a page read, then a review submitted
     // on it, each answered.
@@ -1095,6 +1131,16 @@ fn a_review_submitted_to_the_server_is_read_once_marked_done_and_its_pass_is_the
     assert_eq!(statuses, [200, 200], "{answers:?}");
     let submitted: serde_json::Value = serde_json::from_slice(&answers[1].1).unwrap();
     assert!(submitted["review"].is_i64(), "{submitted}");
+
+    // A review past 2 KiB is taken; one past 1 MiB is refused unparsed.
+    let sized = |bytes: usize| {
+        let review = serde_json::json!({"command": "submit", "review": {
+            "batch": null, "summary": "x".repeat(bytes), "images": [],
+        }});
+        served.call("POST", "/api/submit", &review.to_string()).0
+    };
+    assert_eq!(sized(4 * 1024), 200);
+    assert_eq!(sized(1024 * 1024 + 1024), 413);
 }
 
 /// A stand-in for the issue tracker's CLI, `factorium`, in `scratch/bin`:
@@ -1320,12 +1366,13 @@ fn install_writes_the_plist_and_reloads_the_agent_and_off_removes_it() {
     assert_eq!(read, expected);
     assert!(log.parent().unwrap().is_dir(), "its log's directory");
 
-    // Run again, it boots the loaded agent out, waits, and loads it anew.
+    // Run again, it boots the loaded agent out, waits until launchd has let
+    // it go, and loads it anew.
     let (answer, code) = run(stand_ins.binary(&scratch, &["install"], base));
     assert_eq!((&answer["installed"], code), (&true.into(), 0));
     let calls = stand_ins.take();
     let print = format!("launchctl print {service}");
-    let expected = [bootout.clone(), print, bootstrap];
+    let expected = [bootout.clone(), print.clone(), print, bootstrap];
     assert_eq!(calls, expected);
 
     if std::env::var_os(SERVER).is_none() {

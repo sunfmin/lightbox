@@ -4,6 +4,10 @@
 name = "rust"
 preset = "rust"
 root = "."
+# The all-in-one build, `serve` and `remote` beside the default `local`:
+# the pages, `install` and the tests that reach them build only with
+# `serve`, and those that pass `--server` only with `remote`.
+test_args = "--features lightbox/serve,lightbox/remote"
 
 # The mutants of everything since the base run at promotion, none at a
 # landing (`slimfit help factorium`).
