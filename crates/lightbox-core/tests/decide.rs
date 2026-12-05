@@ -1,7 +1,10 @@
 //! What the core decides, at its public functions: each expected value
 //! worked by hand.
 
-use lightbox_core::{Answer, Change, Fault, Refusal, change, dimensions, is_image, project};
+use lightbox_core::{
+    Answer, Change, Fault, Refusal, baseline, change, dimensions, is_image, is_page, media_type,
+    port, project,
+};
 
 #[test]
 fn an_origin_s_project_drops_scheme_user_port_and_dot_git() {
@@ -81,6 +84,45 @@ fn a_header_cut_short_or_of_another_format_has_no_size() {
     assert_eq!(dimensions(b"\xff\xd8\xff\xe0\x00\x10"), None);
     assert_eq!(dimensions(b"<svg/>"), None);
     assert_eq!(dimensions(b""), None);
+}
+
+#[test]
+fn a_header_names_its_media_type() {
+    assert_eq!(media_type(b"\x89PNG\r\n\x1a\n\0"), Some("image/png"));
+    assert_eq!(media_type(b"GIF89a\x01"), Some("image/gif"));
+    assert_eq!(media_type(b"\xff\xd8\xff\xe0"), Some("image/jpeg"));
+    assert_eq!(media_type(b"RIFF\0\0\0\0WEBPVP8 "), Some("image/webp"));
+    assert_eq!(media_type(b"<svg/>"), None);
+}
+
+#[test]
+fn the_port_is_dev_port_base_plus_95_and_none_without_a_base() {
+    assert_eq!(port(Some("20200")), Some(20295));
+    assert_eq!(port(Some(" 8000\n")), Some(8095));
+    assert_eq!(port(Some("65441")), None, "past the last port");
+    assert_eq!(port(Some("x")), None);
+    assert_eq!(port(None), None);
+}
+
+#[test]
+fn the_baseline_is_the_latest_passed_before_else_the_previous_and_the_first_has_none() {
+    assert_eq!(baseline(1, &[]), None);
+    assert_eq!(baseline(4, &[]), Some(3));
+    assert_eq!(baseline(4, &[1, 2]), Some(2));
+    // A pass of this version or a later one is no baseline of it.
+    assert_eq!(baseline(4, &[1, 4, 6]), Some(1));
+    assert_eq!(baseline(1, &[1]), None);
+}
+
+#[test]
+fn a_browser_s_get_is_a_page_and_anything_else_a_command() {
+    assert!(is_page(b"GET / HTTP/1.1\r\n"));
+    assert!(is_page(b"GET /batches/3?all=1 HTTP/1.1"));
+    assert!(is_page(b"HEAD /blobs/ab HTTP/1.1"));
+    assert!(!is_page(b"POST /doctor HTTP/1.1"));
+    assert!(!is_page(b"GET /healthz HTTP/1.1"));
+    assert!(!is_page(b"GET /readyz HTTP/1.1"));
+    assert!(!is_page(b"GE"));
 }
 
 #[test]

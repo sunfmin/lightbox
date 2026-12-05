@@ -433,3 +433,238 @@ fn help_openapi_has_each_path_help_api_lists_and_no_other() {
     assert!(schemas["Request"]["oneOf"].is_array());
     assert!(schemas["Answer"]["anyOf"].is_array());
 }
+
+/// `lightbox serve` with `args`, its store the scratch's own whatever
+/// `LIGHTBOX_SERVER` says, killed when dropped.
+#[cfg(feature = "serve")]
+struct Served {
+    child: std::process::Child,
+    /// Where it says it listens, `http://127.0.0.1:<port>`.
+    url: String,
+}
+
+#[cfg(feature = "serve")]
+impl Served {
+    /// Starts it and reads where it listens; or its refusal and exit code.
+    fn start(scratch: &Scratch, args: &[&str]) -> Result<Served, (serde_json::Value, i32)> {
+        Served::spawn(binary(scratch, &[&["serve"][..], args].concat()))
+    }
+
+    /// Starts `command`, a `serve`, and reads where it listens.
+    fn spawn(mut command: Command) -> Result<Served, (serde_json::Value, i32)> {
+        use std::io::BufRead;
+        command
+            .env_remove(SERVER)
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null());
+        let mut child = command.spawn().expect("serve starts");
+        let mut line = String::new();
+        let stdout = child.stdout.take().unwrap();
+        std::io::BufReader::new(stdout)
+            .read_line(&mut line)
+            .unwrap();
+        let said: serde_json::Value = serde_json::from_str(&line).expect("one JSON line");
+        match said["serving"].as_str() {
+            Some(url) => Ok(Served {
+                url: url.to_owned(),
+                child,
+            }),
+            None => {
+                let code = child.wait().unwrap().code().expect("it exits");
+                Err((said, code))
+            }
+        }
+    }
+
+    /// `method path` with `body`: the status, the content type and the body.
+    fn call(&self, method: &str, path: &str, body: &str) -> (u16, String, Vec<u8>) {
+        use std::io::{Read, Write};
+        let address = self.url.trim_start_matches("http://");
+        let mut stream = std::net::TcpStream::connect(address).expect("it answers");
+        let request = format!(
+            "{method} {path} HTTP/1.0\r\nHost: {address}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        );
+        stream.write_all(request.as_bytes()).unwrap();
+        let mut answer = Vec::new();
+        stream.read_to_end(&mut answer).unwrap();
+        let end = answer
+            .windows(4)
+            .position(|w| w == b"\r\n\r\n")
+            .expect("a head");
+        let head = String::from_utf8_lossy(&answer[..end]).into_owned();
+        let status = head.split(' ').nth(1).unwrap().parse().unwrap();
+        let content_type = head
+            .lines()
+            .find_map(|line| {
+                let (name, value) = line.split_once(':')?;
+                name.eq_ignore_ascii_case("content-type")
+                    .then(|| value.trim().to_owned())
+            })
+            .unwrap_or_default();
+        (status, content_type, answer[end + 4..].to_vec())
+    }
+
+    /// `GET path`'s body, as text, which must answer 200.
+    fn page(&self, path: &str) -> String {
+        let (status, _, body) = self.call("GET", path, "");
+        let body = String::from_utf8(body).unwrap();
+        assert_eq!(status, 200, "GET {path}: {body}");
+        body
+    }
+
+    /// `GET /api<path>`'s JSON, which must answer 200.
+    fn json(&self, path: &str) -> serde_json::Value {
+        serde_json::from_str(&self.page(&format!("/api{path}"))).expect("JSON")
+    }
+}
+
+#[cfg(feature = "serve")]
+impl Drop for Served {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+#[cfg(feature = "serve")]
+#[test]
+fn serve_shows_batches_by_directory_changed_only_each_history_and_its_baseline() {
+    let scratch = Scratch::new("browse");
+    let name = unique("browse");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let project = format!("example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    let local = |paths: &[&Path]| {
+        let mut command = binary(&scratch, &["add"]);
+        command.args(paths).env_remove(SERVER);
+        let (answer, code) = run(command);
+        assert_eq!(code, 0, "{answer}");
+        answer
+    };
+    write(&dir, "shots/a.png", &png(4, 4, &format!("{name}-a")));
+    write(&dir, "shots/b.png", &png(4, 4, &format!("{name}-b")));
+    write(&dir, "c.png", &png(4, 4, &format!("{name}-c")));
+    let first = local(&[&dir]);
+    let changed = png(4, 4, &format!("{name}-a2"));
+    write(&dir, "shots/a.png", &changed);
+    let second = local(&[&dir]);
+    let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
+
+    let projects = served.json("/projects");
+    let row = &projects["projects"][0];
+    assert_eq!(
+        (&row["project"], &row["images"], &row["batches"]),
+        (&project.as_str().into(), &3.into(), &2.into()),
+        "{projects}"
+    );
+    let batches = served.json(&format!("/projects/{}", row["id"]));
+    let ids: Vec<&serde_json::Value> = batches["batches"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|batch| &batch["id"])
+        .collect();
+    assert_eq!(ids, [&second["batch"], &first["batch"]], "the latest first");
+
+    // By default only what changed, by directory; the unchanged folded.
+    let page = served.json(&format!("/batches/{}", second["batch"]));
+    assert_eq!(page["folded"], 2, "{page}");
+    let directories = page["directories"].as_array().unwrap();
+    assert_eq!(directories.len(), 1, "{page}");
+    assert_eq!(directories[0]["directory"], "shots");
+    let shown = &directories[0]["images"][0];
+    assert_eq!(
+        (&shown["path"], &shown["outcome"], &shown["version"]["seq"]),
+        (&"shots/a.png".into(), &"changed".into(), &2.into())
+    );
+    assert_eq!(shown["baseline"]["seq"], 1, "the previous version");
+    let all = served.json(&format!("/batches/{}?all=1", second["batch"]));
+    let names: Vec<&str> = all["directories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|directory| directory["directory"].as_str().unwrap())
+        .collect();
+    assert_eq!((names, &all["folded"]), (vec!["", "shots"], &0.into()));
+    let first_page = served.json(&format!("/batches/{}", first["batch"]));
+    let shots = &first_page["directories"][1]["images"];
+    assert_eq!(shots[0]["outcome"], "new", "{first_page}");
+    assert!(shots[0]["baseline"].is_null(), "the first version has none");
+
+    // Its history: every version, the latest first, each with its baseline.
+    let image = &shown["image"];
+    let history = served.json(&format!("/images/{image}"));
+    let versions = history["versions"].as_array().unwrap();
+    let seqs: Vec<(&serde_json::Value, &serde_json::Value)> = versions
+        .iter()
+        .map(|entry| (&entry["version"]["seq"], &entry["baseline"]["seq"]))
+        .collect();
+    let none = serde_json::Value::Null;
+    assert_eq!(seqs, [(&2.into(), &1.into()), (&1.into(), &none)]);
+    let compared = served.json(&format!("/images/{image}/versions/2"));
+    assert_eq!(compared["baseline"]["seq"], 1, "{compared}");
+
+    // The pages draw the same, and the blobs are served from the store.
+    let html = served.page(&format!("/batches/{}", second["batch"]));
+    assert!(html.contains("shots/a.png") && !html.contains("shots/b.png"));
+    assert!(html.contains("2 unchanged"), "{html}");
+    assert!(served.page("/").contains(&project));
+    let sha = shown["version"]["sha256"].as_str().unwrap();
+    let base = shown["baseline"]["sha256"].as_str().unwrap();
+    let compare = served.page(&format!("/images/{image}/versions/2"));
+    assert!(compare.contains(&format!("/blobs/{sha}")), "{compare}");
+    assert!(compare.contains(&format!("/blobs/{base}")), "{compare}");
+    let (status, content_type, bytes) = served.call("GET", &format!("/blobs/{sha}"), "");
+    assert_eq!((status, content_type.as_str()), (200, "image/png"));
+    assert_eq!(bytes, changed);
+    let (status, _, _) = served.call("GET", &format!("/blobs/{}", "0".repeat(64)), "");
+    assert_eq!(status, 404);
+    let (status, _, _) = served.call("GET", "/api/batches/999999999", "");
+    assert_eq!(status, 404);
+
+    // The commands are served on the same port.
+    let (status, _, body) = served.call("POST", "/doctor", r#"{"command":"doctor"}"#);
+    let doctor: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!((status, &doctor["findings"]), (200, &serde_json::json!([])));
+}
+
+#[cfg(feature = "serve")]
+#[test]
+fn serve_refuses_an_address_that_is_not_loopback() {
+    let scratch = Scratch::new("public");
+    for listen in ["0.0.0.0:0", "[::]:0"] {
+        let refused = Served::start(&scratch, &["--listen", listen]).err();
+        let (answer, code) = refused.expect("refused");
+        assert_eq!(answer["faults"][0]["code"], "not_loopback", "{answer}");
+        assert_ne!(code, 0);
+    }
+}
+
+#[cfg(feature = "serve")]
+#[test]
+fn serve_listens_on_dev_port_base_plus_95_and_refuses_without_either() {
+    let scratch = Scratch::new("port");
+    let serve = |base: Option<&str>, args: &[&str]| {
+        let mut command = binary(&scratch, &[&["serve"][..], args].concat());
+        match base {
+            Some(base) => command.env("DEV_PORT_BASE", base),
+            None => command.env_remove("DEV_PORT_BASE"),
+        };
+        Served::spawn(command)
+    };
+    let (answer, code) = serve(None, &[]).err().expect("refused");
+    assert_eq!((&answer["faults"][0]["code"], code), (&"no_port".into(), 2));
+    // A port free now, as DEV_PORT_BASE + 95 names it; `--port` before it.
+    let free = || {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.local_addr().unwrap().port()
+    };
+    let port = free();
+    let base = (port - 95).to_string();
+    let served = serve(Some(&base), &[]).expect("it serves");
+    assert_eq!(served.url, format!("http://127.0.0.1:{port}"));
+    let other = free();
+    let served = serve(Some(&base), &["--port", &other.to_string()]).expect("it serves");
+    assert_eq!(served.url, format!("http://127.0.0.1:{other}"));
+}

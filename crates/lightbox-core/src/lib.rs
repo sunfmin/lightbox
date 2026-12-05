@@ -17,8 +17,10 @@ use agent_cli_runtime::{Outcome, Refused};
 use serde::{Deserialize, Serialize};
 
 mod image;
+pub mod view;
 
-pub use image::{dimensions, is_image};
+pub use image::{dimensions, is_image, media_type};
+pub use view::{baseline, is_page, port};
 
 /// The binary's name, as its messages write it.
 pub const BINARY: &str = "lightbox";
@@ -206,6 +208,16 @@ impl Change {
             Change::Unchanged => "unchanged",
         }
     }
+
+    /// What the store wrote, read back; none for anything else.
+    pub fn parse(text: &str) -> Option<Change> {
+        match text {
+            "new" => Some(Change::New),
+            "changed" => Some(Change::Changed),
+            "unchanged" => Some(Change::Unchanged),
+            _ => None,
+        }
+    }
 }
 
 /// What a batch does to an image whose content hashes to `sha256`, its
@@ -305,6 +317,8 @@ pub enum Refusal {
     ManyWorktrees,
     /// A file named as an image is not one lightbox can read the size of (a png, jpeg, webp or gif): render it again, or leave it out.
     BadImage,
+    /// `serve` was given no `--port`, and `DEV_PORT_BASE` holds no port base: it listens on the base plus 95. Give `--port <n>`, or set `DEV_PORT_BASE`.
+    NoPort,
 }
 
 impl Refusal {
@@ -313,7 +327,7 @@ impl Refusal {
     #[flux_rs::sig(fn(Refusal) -> ExitCode{c: 1 <= c})]
     pub fn exit_code(self) -> ExitCode {
         match self {
-            Refusal::Usage | Refusal::NoServer => ExitCode::new(2),
+            Refusal::Usage | Refusal::NoServer | Refusal::NoPort => ExitCode::new(2),
             Refusal::NotAnImage
             | Refusal::NoImages
             | Refusal::NotInRepo
@@ -436,6 +450,21 @@ impl Answer {
             code: Refusal::Usage,
             message,
             fix: format!("run `{BINARY} --help`, then the command with what it takes"),
+        };
+        Answer::refused(vec![fault])
+    }
+
+    /// `serve`'s answer with no `--port` and no port base in
+    /// `DEV_PORT_BASE`, `base` what it holds.
+    pub fn no_port(base: Option<&str>) -> Answer {
+        let held = match base {
+            Some(base) => format!("holds `{base}`, no port"),
+            None => String::from("is not set"),
+        };
+        let fault = Fault {
+            code: Refusal::NoPort,
+            message: format!("no --port was given, and DEV_PORT_BASE {held}"),
+            fix: format!("run `{BINARY} serve --port <n>`, or set DEV_PORT_BASE"),
         };
         Answer::refused(vec![fault])
     }

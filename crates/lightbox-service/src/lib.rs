@@ -8,6 +8,8 @@
 
 use std::collections::BTreeMap;
 use std::io::Write;
+
+pub mod browse;
 use std::path::{Path, PathBuf};
 
 use agent_cli_runtime::Refusal;

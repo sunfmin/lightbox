@@ -1,0 +1,177 @@
+//! What the browse pages show, as data: each page's JSON is one of these,
+//! and its HTML is drawn from the same value. The baseline an image's
+//! version is compared with is decided here.
+
+use serde::{Deserialize, Serialize};
+
+use crate::Change;
+
+/// The port `lightbox serve` listens on with no `--port`: `DEV_PORT_BASE`
+/// (`base`) plus 95; none without a base, or past the last port.
+pub fn port(base: Option<&str>) -> Option<u16> {
+    let base: u16 = base?.trim().parse().ok()?;
+    base.checked_add(95)
+}
+
+/// Whether a request whose first bytes are `head` is a browser's, for a
+/// page: a `GET` or `HEAD` of any path but the load balancer's `/healthz`
+/// and `/readyz`. Anything else is a command's, for the API.
+pub fn is_page(head: &[u8]) -> bool {
+    let path = match head.strip_prefix(b"GET ") {
+        Some(path) => path,
+        None => match head.strip_prefix(b"HEAD ") {
+            Some(path) => path,
+            None => return false,
+        },
+    };
+    !path.starts_with(b"/healthz") && !path.starts_with(b"/readyz")
+}
+
+/// The baseline of version `seq` of an image whose versions `passed` were
+/// marked pass: the latest of them before `seq`; with none, the previous
+/// version; the first version has none.
+#[flux_rs::sig(fn(seq: i64, passed: &[i64]) -> Option<i64{base: 0 < base && base < seq}>)]
+pub fn baseline(seq: i64, passed: &[i64]) -> Option<i64> {
+    let mut latest: Option<i64> = None;
+    for &pass in passed {
+        let later = match latest {
+            Some(best) => pass > best,
+            None => true,
+        };
+        if 0 < pass && pass < seq && later {
+            latest = Some(pass);
+        }
+    }
+    match latest {
+        Some(pass) => Some(pass),
+        None if seq > 1 => Some(seq - 1),
+        None => None,
+    }
+}
+
+/// The directory of an image's `path` from its repo's root: all before its
+/// last `/`, empty at the root.
+pub fn directory(path: &str) -> &str {
+    match path.rsplit_once('/') {
+        Some((directory, _)) => directory,
+        None => "",
+    }
+}
+
+/// A project, as each page names it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Project {
+    pub id: i64,
+    /// Its origin, normalized: `host/owner/repo`.
+    pub project: String,
+}
+
+/// The first page: every project on the machine, the latest batch first.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Projects {
+    pub projects: Vec<ProjectRow>,
+}
+
+/// A project on the first page.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectRow {
+    #[serde(flatten)]
+    pub project: Project,
+    pub images: u32,
+    pub batches: u32,
+    /// When its latest batch was submitted, in seconds since the epoch.
+    pub latest: Option<i64>,
+}
+
+/// A project's page: its batches, the latest first.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Batches {
+    pub project: Project,
+    pub batches: Vec<BatchRow>,
+}
+
+/// A batch: where it came from, and what it did to its images.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BatchRow {
+    pub id: i64,
+    pub worktree: String,
+    pub branch: Option<String>,
+    pub commit: Option<String>,
+    /// When it was submitted, in seconds since the epoch.
+    pub created_at: i64,
+    pub submitter: String,
+    pub new: u32,
+    pub changed: u32,
+    pub unchanged: u32,
+}
+
+/// A batch's page: its images by directory, by default only those new or
+/// changed in it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BatchPage {
+    pub project: Project,
+    pub batch: BatchRow,
+    /// Whether the unchanged images are shown too.
+    pub all: bool,
+    pub directories: Vec<Directory>,
+    /// How many unchanged images are folded away; 0 with `all`.
+    pub folded: u32,
+}
+
+/// One directory of a batch's page, its images by path.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Directory {
+    /// From the repo's root, empty at the root.
+    pub directory: String,
+    pub images: Vec<Shown>,
+}
+
+/// An image as a batch saw it: the version it saw, and its baseline.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Shown {
+    pub image: i64,
+    pub path: String,
+    pub outcome: Change,
+    #[serde(flatten)]
+    pub compared: Compared,
+}
+
+/// One version of an image.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Version {
+    pub seq: i64,
+    pub sha256: String,
+    pub width: u32,
+    pub height: u32,
+    /// The batch that made it, and when.
+    pub batch: i64,
+    pub created_at: i64,
+}
+
+/// An image's history: every version, the latest first, each with its
+/// baseline.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct History {
+    pub project: Project,
+    pub image: i64,
+    pub path: String,
+    pub versions: Vec<Compared>,
+}
+
+/// A version beside its baseline: the comparison page's, and each entry
+/// of a history.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Compared {
+    pub version: Version,
+    pub baseline: Option<Version>,
+}
+
+/// The comparison page: one version of an image beside its baseline.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Comparison {
+    pub project: Project,
+    pub image: i64,
+    pub path: String,
+    #[serde(flatten)]
+    pub compared: Compared,
+}

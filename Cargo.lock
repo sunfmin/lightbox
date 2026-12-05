@@ -413,7 +413,9 @@ dependencies = [
  "clap",
  "lightbox-core",
  "lightbox-service",
+ "serde",
  "serde_json",
+ "tiny_http",
 ]
 
 [[package]]
