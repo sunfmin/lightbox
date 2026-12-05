@@ -4,6 +4,9 @@
 name = "rust"
 preset = "rust"
 root = "."
+# The serve feature too: the pages, `install` and the tests that reach them
+# build only with it, so without it their mutants could never be killed.
+test_args = "--features lightbox/serve"
 
 # The mutants of everything since the base run at promotion, none at a
 # landing (`slimfit help factorium`).
