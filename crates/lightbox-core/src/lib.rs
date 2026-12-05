@@ -211,13 +211,22 @@ impl Change {
 /// What a batch does to an image whose content hashes to `sha256`, its
 /// latest version `latest` (`seq`, `sha256`), none for a new image: the
 /// change, and the version the batch sees. A new version only when the
-/// content differs; an image past `i64::MAX` versions is none.
+/// content differs; an image past `i64::MAX` versions is none. Flux holds
+/// it to the store's numbering: versions count from 1, so from a latest at
+/// 1 or past it the version seen is too, and a new one is the next.
+#[flux_rs::sig(fn(latest: Option<(i64{s: 1 <= s}, &str)>, sha256: &str) -> Option<(Change, i64{v: 1 <= v})>)]
 pub fn change(latest: Option<(i64, &str)>, sha256: &str) -> Option<(Change, i64)> {
     match latest {
         None => Some((Change::New, 1)),
         Some((seq, sha)) if sha == sha256 => Some((Change::Unchanged, seq)),
-        Some((seq, _)) => Some((Change::Changed, seq.checked_add(1)?)),
+        Some((seq, _)) => Some((Change::Changed, next(seq)?)),
     }
+}
+
+/// The version after `seq`; none past `i64::MAX`.
+#[flux_rs::sig(fn(seq: i64) -> Option<i64[seq + 1]>)]
+fn next(seq: i64) -> Option<i64> {
+    if seq < i64::MAX { Some(seq + 1) } else { None }
 }
 
 /// The project of a repo whose origin is `origin`: its URL without scheme,
@@ -299,7 +308,9 @@ pub enum Refusal {
 }
 
 impl Refusal {
-    /// The exit code a command refused for this reason exits with.
+    /// The exit code a command refused for this reason exits with: never
+    /// 0, which reads as an answer.
+    #[flux_rs::sig(fn(Refusal) -> ExitCode{c: 1 <= c})]
     pub fn exit_code(self) -> ExitCode {
         match self {
             Refusal::Usage | Refusal::NoServer => ExitCode::new(2),
@@ -313,7 +324,8 @@ impl Refusal {
     }
 
     /// The HTTP status a server answers a command refused for this reason
-    /// with.
+    /// with: a 4xx, the caller's to fix, never a 2xx or a 5xx.
+    #[flux_rs::sig(fn(Refusal) -> u16{s: 400 <= s && s <= 499})]
     pub fn http_status(self) -> u16 {
         // Each is the caller's to fix.
         400
