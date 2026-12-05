@@ -1,0 +1,40 @@
+{
+  "tree": "55d9de1bb3aac5040842907890c159b6d7854a01+58fd9ba08a3c07f4",
+  "picker": "codex:01a2453b-f0b1-7d51-998b-a02a1c9ba326:default",
+  "author": "claude-code:15c5f4e4-d715-53ed-9b73-795171ebb427:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox-core/src/view.rs:27:13: replace && with || in is_page",
+        "why": "The routing tests omit POST paths such as /api/submit-extra, which share the submit prefix and should go to the command server.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-core/src/review.rs:100:22: replace < with <= in inside",
+        "why": "The geometry tests reject zero width but never try a region with positive width and zero height.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:63:62: replace + with - in submit",
+        "why": "The short test bodies never exercise the extra byte that lets the handler detect an oversized review and return 413.",
+        "outcome": "survived",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:497:32: replace == with != in figure",
+        "why": "The next-version HTML test checks inherited comment text but never checks that only comments on the displayed version draw markers.",
+        "outcome": "survived",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-service/src/agent.rs:59:47: replace < with > in boot_out",
+        "why": "The launchctl stand-in unloads immediately, so the tests never require a second poll before bootstrap.",
+        "outcome": "survived",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 1043
+}

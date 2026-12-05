@@ -1,0 +1,33 @@
+{
+  "tip": "55d9de1bb3aac5040842907890c159b6d7854a01",
+  "from": "80b237940be1b99f25d8c61e4a366b9a6a45b83b",
+  "pool": 195,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox-service/src/lib.rs:39:5: replace handle -> Answer with Default::default()",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-service/src/lib.rs:55:5: replace store -> Result<PathBuf, Refusal> with Ok(Default::default())",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:384:17: delete match arm Some(Verdict::Pass) in comparison",
+        "outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:55:32: replace * with +",
+        "outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:304:5: replace verdict -> String with String::new()",
+        "outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-core/src/review.rs:133:13: delete match arm \"done\" in State::parse",
+        "outcome": "survived"
+      }
+    ]
+  }
+}
