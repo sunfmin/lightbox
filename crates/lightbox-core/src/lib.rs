@@ -17,9 +17,11 @@ use agent_cli_runtime::{Outcome, Refused};
 use serde::{Deserialize, Serialize};
 
 mod image;
+pub mod review;
 pub mod view;
 
 pub use image::{dimensions, is_image, media_type};
+pub use review::{Geometry, Judged, Marked, Remark, Review, State, Submitted, Unread, Verdict};
 pub use view::{baseline, is_page, port};
 
 /// The binary's name, as its messages write it.
@@ -77,10 +79,45 @@ pub const STEPS: &[&str] = &[
          outcome TEXT NOT NULL CHECK (outcome IN ('new', 'changed', 'unchanged')),
          PRIMARY KEY (batch, image)
      );",
+    "CREATE TABLE reviews (
+         id INTEGER PRIMARY KEY,
+         batch INTEGER REFERENCES batches (id),
+         summary TEXT NOT NULL,
+         submitted_at INTEGER NOT NULL,
+         delivery TEXT NOT NULL CHECK (delivery IN ('pending', 'delivered', 'undelivered'))
+     );
+     CREATE TABLE verdicts (
+         review INTEGER NOT NULL REFERENCES reviews (id),
+         version INTEGER NOT NULL REFERENCES versions (id),
+         verdict TEXT NOT NULL CHECK (verdict IN ('pass', 'needs_change')),
+         PRIMARY KEY (review, version)
+     );
+     CREATE TABLE comments (
+         id INTEGER PRIMARY KEY,
+         review INTEGER NOT NULL REFERENCES reviews (id),
+         version INTEGER NOT NULL REFERENCES versions (id),
+         x INTEGER NOT NULL,
+         y INTEGER NOT NULL,
+         width INTEGER,
+         height INTEGER,
+         text TEXT NOT NULL,
+         state TEXT NOT NULL DEFAULT 'unread' CHECK (state IN ('unread', 'read', 'done')),
+         note TEXT,
+         CHECK ((width IS NULL) = (height IS NULL))
+     );",
 ];
 
 /// The store's tables, as `doctor` counts them.
-pub const TABLES: &[&str] = &["projects", "images", "versions", "batches", "batch_images"];
+pub const TABLES: &[&str] = &[
+    "projects",
+    "images",
+    "versions",
+    "batches",
+    "batch_images",
+    "reviews",
+    "verdicts",
+    "comments",
+];
 
 /// A command, as data: what the binary parsed, and the body of its HTTP call.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -94,6 +131,13 @@ pub enum Request {
     /// `lightbox add <file|dir…>`: one batch, a write, only decided with
     /// `--dry-run`.
     Add { batch: Batch, dry_run: bool },
+    /// `lightbox submit <review>`: a review the person made, a write.
+    Submit { review: Review },
+    /// `lightbox feedback [<review>]`: the unread comments, of every
+    /// review or of one, printed and marked read.
+    Feedback { review: Option<i64> },
+    /// `lightbox done <id> [--note <text>]`: a comment marked done.
+    Done { id: i64, note: Option<String> },
 }
 
 /// What one `add` submits: the worktree its images are in, and them.
@@ -142,6 +186,12 @@ pub enum Answer {
     },
     /// `add`'s answer.
     Added(Added),
+    /// `submit`'s answer.
+    Submitted(Submitted),
+    /// `feedback`'s answer: each comment that was unread.
+    Feedback { feedback: Vec<Unread> },
+    /// `done`'s answer.
+    Marked(Marked),
     /// `serve`'s first line: where it listens.
     Serving { serving: String },
     /// A refused command: what went wrong, every fault at once.
@@ -319,6 +369,10 @@ pub enum Refusal {
     BadImage,
     /// `serve` was given no `--port`, and `DEV_PORT_BASE` holds no port base: it listens on the base plus 95. Give `--port <n>`, or set `DEV_PORT_BASE`.
     NoPort,
+    /// A review, comment, batch or image version named is not in the store: name one `lightbox serve` shows, or one `lightbox feedback` printed.
+    NotFound,
+    /// A review `submit` was given cannot be taken: a version judged twice or with neither verdict nor comment, a comment with no text or off its image's pixels, or nothing at all. Judge each version once, each comment with text, on the image.
+    BadReview,
 }
 
 impl Refusal {
@@ -333,7 +387,9 @@ impl Refusal {
             | Refusal::NotInRepo
             | Refusal::NoOrigin
             | Refusal::ManyWorktrees
-            | Refusal::BadImage => ExitCode::new(1),
+            | Refusal::BadImage
+            | Refusal::NotFound
+            | Refusal::BadReview => ExitCode::new(1),
         }
     }
 
@@ -342,7 +398,10 @@ impl Refusal {
     #[flux_rs::sig(fn(Refusal) -> u16{s: 400 <= s && s <= 499})]
     pub fn http_status(self) -> u16 {
         // Each is the caller's to fix.
-        400
+        match self {
+            Refusal::NotFound => 404,
+            _ => 400,
+        }
     }
 }
 

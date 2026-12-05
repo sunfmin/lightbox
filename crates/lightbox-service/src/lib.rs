@@ -9,8 +9,10 @@
 use std::collections::BTreeMap;
 use std::io::Write;
 
-pub mod browse;
 use std::path::{Path, PathBuf};
+
+pub mod browse;
+mod review;
 
 use agent_cli_runtime::Refusal;
 use agent_cli_runtime::db::Store;
@@ -39,6 +41,11 @@ pub fn handle(process: &Process, request: Request) -> Answer {
         Request::Add { batch, dry_run } => {
             add(process, batch, dry_run).unwrap_or_else(Answer::from)
         }
+        Request::Submit { review } => review::submit(process, review).unwrap_or_else(Answer::from),
+        Request::Feedback { review } => {
+            review::feedback(process, review).unwrap_or_else(Answer::from)
+        }
+        Request::Done { id, note } => review::done(process, id, note).unwrap_or_else(Answer::from),
     }
 }
 
@@ -207,9 +214,7 @@ fn persist(
     read: &[Read<'_>],
     seen: &[Seen],
 ) -> Result<(), Refusal> {
-    let created_at = std::time::UNIX_EPOCH.elapsed().map_or(0, |elapsed| {
-        i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX)
-    });
+    let created_at = now();
     transaction
         .execute(
             "INSERT OR IGNORE INTO projects (origin) VALUES (?1)",
@@ -293,6 +298,13 @@ fn write(store: &mut Store, dry_run: bool) -> Result<rusqlite::Transaction<'_>, 
         .connection()
         .transaction_with_behavior(behavior)
         .map_err(failed)
+}
+
+/// Now, in seconds since the epoch, as the store writes a time.
+fn now() -> i64 {
+    std::time::UNIX_EPOCH.elapsed().map_or(0, |elapsed| {
+        i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX)
+    })
 }
 
 /// `bytes` in lower-case hex.

@@ -44,3 +44,153 @@ for (const canvas of document.querySelectorAll("canvas[data-new]")) {
     if (said) said.textContent = `${differ} of ${width * height} pixels differ.`;
   });
 }
+
+// The review being written: kept in this browser until it is submitted,
+// one per batch (a comparison page reached from a batch carries
+// `?batch=<id>`) and one for versions reviewed on their own.
+const section = document.querySelector("section#review");
+if (section) {
+  const batch = Number(section.dataset.batch || new URLSearchParams(location.search).get("batch")) || null;
+  const key = `lightbox-review-${batch ?? "own"}`;
+  const empty = () => ({ batch, summary: "", images: {} });
+  const restore = () => {
+    try {
+      return JSON.parse(localStorage.getItem(key)) || empty();
+    } catch {
+      return empty();
+    }
+  };
+  let draft = restore();
+  const save = () => {
+    try {
+      localStorage.setItem(key, JSON.stringify(draft));
+    } catch {}
+  };
+  const judged = (image, version) =>
+    (draft.images[`${image}:${version}`] ??= { image, version, verdict: null, comments: [] });
+
+  for (const select of document.querySelectorAll("select.verdict")) {
+    const { image, version } = select.dataset;
+    select.value = draft.images[`${image}:${version}`]?.verdict ?? "";
+    select.addEventListener("change", () => {
+      judged(Number(image), Number(version)).verdict = select.value || null;
+      save();
+    });
+  }
+
+  const summary = section.querySelector("textarea[name=summary]");
+  summary.value = draft.summary;
+  summary.addEventListener("input", () => {
+    draft.summary = summary.value;
+    save();
+  });
+
+  const drafted = section.querySelector("output.drafted");
+  if (drafted) {
+    const count = Object.values(draft.images).reduce((sum, one) => sum + one.comments.length, 0);
+    if (count) drafted.textContent = `${count} comment${count === 1 ? "" : "s"} written so far.`;
+  }
+
+  // The comparison page: comments on this version, a click a point and a
+  // drag a region, in the image's own pixels.
+  const area = section.querySelector(".annotate");
+  if (area) {
+    const image = Number(section.dataset.image);
+    const version = Number(section.dataset.version);
+    const width = Number(section.dataset.width);
+    const height = Number(section.dataset.height);
+    const list = section.querySelector("ol.draft");
+    const picture = area.querySelector("img");
+    const pixel = (event) => {
+      const box = picture.getBoundingClientRect();
+      const x = Math.floor(((event.clientX - box.left) / box.width) * width);
+      const y = Math.floor(((event.clientY - box.top) / box.height) * height);
+      return [Math.min(Math.max(x, 0), width - 1), Math.min(Math.max(y, 0), height - 1)];
+    };
+    const percent = (part, whole) => `${(part * 100) / whole}%`;
+    const draw = () => {
+      for (const old of area.querySelectorAll(".mark.drafted")) old.remove();
+      list.replaceChildren();
+      judged(image, version).comments.forEach((comment, index) => {
+        const { geometry } = comment;
+        const mark = document.createElement("span");
+        mark.className = `mark drafted ${geometry.shape}`;
+        mark.textContent = `+${index + 1}`;
+        mark.style.left = percent(geometry.x, width);
+        mark.style.top = percent(geometry.y, height);
+        if (geometry.shape === "region") {
+          mark.style.width = percent(geometry.width, width);
+          mark.style.height = percent(geometry.height, height);
+        }
+        area.append(mark);
+        const item = document.createElement("li");
+        const place =
+          geometry.shape === "point"
+            ? `(${geometry.x}, ${geometry.y})`
+            : `(${geometry.x}, ${geometry.y}) ${geometry.width}×${geometry.height}`;
+        item.textContent = `${comment.text} — ${place} `;
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.textContent = "remove";
+        remove.addEventListener("click", () => {
+          judged(image, version).comments.splice(index, 1);
+          save();
+          draw();
+        });
+        item.append(remove);
+        list.append(item);
+      });
+    };
+    let start = null;
+    area.addEventListener("pointerdown", (event) => {
+      if (event.target !== picture) return;
+      event.preventDefault();
+      start = pixel(event);
+    });
+    area.addEventListener("pointerup", (event) => {
+      if (!start) return;
+      const [x0, y0] = start;
+      const [x1, y1] = pixel(event);
+      start = null;
+      const across = Math.abs(x1 - x0) + 1;
+      const down = Math.abs(y1 - y0) + 1;
+      const geometry =
+        across * down <= 16
+          ? { shape: "point", x: x0, y: y0 }
+          : { shape: "region", x: Math.min(x0, x1), y: Math.min(y0, y1), width: across, height: down };
+      const text = prompt(geometry.shape === "point" ? "A comment on this point" : "A comment on this region");
+      if (!text || !text.trim()) return;
+      judged(image, version).comments.push({ geometry, text: text.trim() });
+      save();
+      draw();
+    });
+    draw();
+  }
+
+  // Submitted as `lightbox submit`'s Request, to the pages' own path: a
+  // browser speaks only to the pages.
+  const said = section.querySelector("output.said");
+  section.querySelector("button.submit").addEventListener("click", async () => {
+    const images = Object.values(draft.images).filter((one) => one.verdict || one.comments.length);
+    const review = { batch: draft.batch, summary: draft.summary, images };
+    said.textContent = "Submitting…";
+    try {
+      const response = await fetch("/api/submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ command: "submit", review }),
+      });
+      const answer = await response.json();
+      if (!response.ok) {
+        said.textContent = answer.error || `refused: ${response.status}`;
+        return;
+      }
+      try {
+        localStorage.removeItem(key);
+      } catch {}
+      location.reload();
+    } catch (error) {
+      said.textContent = `not submitted: ${error}`;
+    }
+  });
+}

@@ -203,7 +203,16 @@ fn doctor_answers_its_findings_and_the_store_and_exits_0() {
         .expect("rows per table");
     let mut names: Vec<&str> = tables.keys().map(String::as_str).collect();
     names.sort_unstable();
-    let expected = ["batch_images", "batches", "images", "projects", "versions"];
+    let expected = [
+        "batch_images",
+        "batches",
+        "comments",
+        "images",
+        "projects",
+        "reviews",
+        "verdicts",
+        "versions",
+    ];
     assert_eq!(names, expected, "{answer}");
     assert!(answer["store"]["blob_bytes"].is_u64(), "{answer}");
 }
@@ -505,6 +514,44 @@ impl Served {
         (status, content_type, answer[end + 4..].to_vec())
     }
 
+    /// Each `(method, path, body)` of `requests` sent on one kept
+    /// connection, as HTTP/1.1, one after the other: each status and body.
+    fn kept(&self, requests: &[(&str, String, String)]) -> Vec<(u16, Vec<u8>)> {
+        use std::io::{BufRead, BufReader, Read, Write};
+        let address = self.url.trim_start_matches("http://");
+        let stream = std::net::TcpStream::connect(address).expect("it answers");
+        let mut writer = stream.try_clone().unwrap();
+        let mut reader = BufReader::new(stream);
+        let mut answers = Vec::new();
+        for (method, path, body) in requests {
+            let request = format!(
+                "{method} {path} HTTP/1.1\r\nHost: {address}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            );
+            writer.write_all(request.as_bytes()).unwrap();
+            let mut status = String::new();
+            reader.read_line(&mut status).unwrap();
+            let status = status.split(' ').nth(1).expect("a status").parse().unwrap();
+            let mut length = 0;
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if line.trim().is_empty() {
+                    break;
+                }
+                if let Some((name, value)) = line.split_once(':')
+                    && name.eq_ignore_ascii_case("content-length")
+                {
+                    length = value.trim().parse().unwrap();
+                }
+            }
+            let mut answer = vec![0; length];
+            reader.read_exact(&mut answer).unwrap();
+            answers.push((status, answer));
+        }
+        answers
+    }
+
     /// `GET path`'s body, as text, which must answer 200.
     fn page(&self, path: &str) -> String {
         let (status, _, body) = self.call("GET", path, "");
@@ -667,4 +714,242 @@ fn serve_listens_on_dev_port_base_plus_95_and_refuses_without_either() {
     let other = free();
     let served = serve(Some(&base), &["--port", &other.to_string()]).expect("it serves");
     assert_eq!(served.url, format!("http://127.0.0.1:{other}"));
+}
+
+/// `lightbox submit -` of `review`, a `lightbox.review`'s JSON on stdin,
+/// with `command` made ready: its answer and exit code.
+fn submit(mut command: Command, review: &serde_json::Value) -> (serde_json::Value, i32) {
+    use std::io::Write;
+    command
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped());
+    let mut child = command.spawn().expect("the binary runs");
+    let mut stdin = child.stdin.take().unwrap();
+    stdin.write_all(review.to_string().as_bytes()).unwrap();
+    drop(stdin);
+    let output = child.wait_with_output().unwrap();
+    let answer = serde_json::from_slice(&output.stdout).expect("one JSON object");
+    (answer, output.status.code().expect("the binary exits"))
+}
+
+#[test]
+fn submit_refuses_a_review_of_no_version_or_one_it_cannot_take_naming_each() {
+    let scratch = Scratch::new("submit-refused");
+    let review = |images: serde_json::Value| {
+        serde_json::json!({
+            "kind": "lightbox.review", "version": 1,
+            "batch": null, "summary": "", "images": images,
+        })
+    };
+    let nowhere = review(serde_json::json!([{
+        "image": i64::MAX, "version": 1, "verdict": "pass", "comments": [],
+    }]));
+    let (answer, code) = submit(binary(&scratch, &["submit", "-"]), &nowhere);
+    assert_eq!(
+        (&answer["faults"][0]["code"], code),
+        (&"not_found".into(), 1)
+    );
+    let message = answer["faults"][0]["message"].as_str().unwrap();
+    assert!(message.contains(&i64::MAX.to_string()), "{answer}");
+    assert!(
+        answer["faults"][0]["fix"]
+            .as_str()
+            .unwrap()
+            .contains("lightbox")
+    );
+    let blank = serde_json::json!({"geometry": {"shape": "point", "x": 0, "y": 0}, "text": " "});
+    let unfit = review(serde_json::json!([
+        {"image": 1, "version": 1, "verdict": null, "comments": [blank]},
+        {"image": 1, "version": 1, "verdict": "pass", "comments": []},
+        {"image": 2, "version": 1, "verdict": null, "comments": []},
+    ]));
+    let (answer, code) = submit(binary(&scratch, &["submit", "-"]), &unfit);
+    assert_eq!(code, 1, "{answer}");
+    let faults = answer["faults"].as_array().unwrap();
+    assert_eq!(faults.len(), 3, "{answer}");
+    assert!(faults.iter().all(|fault| fault["code"] == "bad_review"));
+    let (answer, code) = submit(
+        binary(&scratch, &["submit", "-"]),
+        &review(serde_json::json!([])),
+    );
+    assert_eq!(
+        (&answer["faults"][0]["code"], code),
+        (&"bad_review".into(), 1)
+    );
+    let mut other = review(serde_json::json!([]));
+    other["kind"] = "lightbox.other".into();
+    let (answer, code) = submit(binary(&scratch, &["submit", "-"]), &other);
+    assert_eq!(
+        (&answer["faults"][0]["code"], code),
+        (&"unknown_kind".into(), 1)
+    );
+    let (answer, code) = run(binary(&scratch, &["done", &i64::MAX.to_string()]));
+    assert_eq!(
+        (&answer["faults"][0]["code"], code),
+        (&"not_found".into(), 1)
+    );
+    let (answer, code) = run(binary(&scratch, &["feedback", &i64::MAX.to_string()]));
+    assert_eq!(
+        (&answer["faults"][0]["code"], code),
+        (&"not_found".into(), 1)
+    );
+}
+
+#[cfg(feature = "serve")]
+#[test]
+fn a_review_submitted_to_the_server_is_read_once_marked_done_and_its_pass_is_the_baseline() {
+    let scratch = Scratch::new("review");
+    let name = unique("review");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let project = format!("example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    // Each command on the store of the server this test starts.
+    let local = |args: &[&str]| {
+        let mut command = binary(&scratch, args);
+        command.env_remove(SERVER);
+        command
+    };
+    let mut batches = Vec::new();
+    for round in 1..=3 {
+        write(
+            &dir,
+            "shots/a.png",
+            &png(40, 30, &format!("{name}-{round}")),
+        );
+        let (answer, code) = run({
+            let mut add = local(&["add"]);
+            add.arg(&dir);
+            add
+        });
+        assert_eq!(code, 0, "{answer}");
+        batches.push(answer["batch"].clone());
+    }
+    let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
+    let page = served.json(&format!("/batches/{}", batches[2]));
+    let image = page["directories"][0]["images"][0]["image"].clone();
+    let compared = |seq: i64| served.json(&format!("/images/{image}/versions/{seq}"));
+    assert_eq!(compared(3)["baseline"]["seq"], 2, "the previous version");
+    // The page submits to its own path; the command's path answers the same.
+    let to = |path: &'static str| {
+        let served = &served;
+        move |review: serde_json::Value| {
+            let body = serde_json::json!({"command": "submit", "review": review}).to_string();
+            let (status, _, answer) = served.call("POST", path, &body);
+            (
+                status,
+                serde_json::from_slice::<serde_json::Value>(&answer).unwrap(),
+            )
+        }
+    };
+    let (post, command) = (to("/api/submit"), to("/submit"));
+
+    // A pass makes that version the baseline the browse view picks.
+    let (status, passed) = post(serde_json::json!({
+        "batch": batches[0], "summary": "the first is right",
+        "images": [{"image": image, "version": 1, "verdict": "pass", "comments": []}],
+    }));
+    assert_eq!(
+        (status, &passed["comments"]),
+        (200, &serde_json::json!([])),
+        "{passed}"
+    );
+    assert_eq!(compared(3)["baseline"]["seq"], 1, "the version marked pass");
+    assert_eq!(compared(2)["baseline"]["seq"], 1);
+    let html = served.page(&format!("/images/{image}/versions/3"));
+    assert!(html.contains("the latest version marked pass"), "{html}");
+
+    // Comments on a point and a region, in the image's pixels.
+    let point = serde_json::json!({"shape": "point", "x": 39, "y": 0});
+    let region = serde_json::json!({"shape": "region", "x": 10, "y": 5, "width": 30, "height": 25});
+    let (status, submitted) = post(serde_json::json!({
+        "batch": batches[2], "summary": "two things to fix",
+        "images": [{"image": image, "version": 3, "verdict": "needs_change", "comments": [
+            {"geometry": point, "text": "the corner is clipped"},
+            {"geometry": region, "text": "this card overlaps"},
+        ]}],
+    }));
+    assert_eq!(status, 200, "{submitted}");
+    let ids = submitted["comments"].as_array().unwrap().clone();
+    assert_eq!(ids.len(), 2, "{submitted}");
+    let review = submitted["review"].to_string();
+
+    // A comment off the image, and a version not there, are refused.
+    let off = serde_json::json!({"shape": "region", "x": 10, "y": 5, "width": 31, "height": 1});
+    let (status, refused) = post(serde_json::json!({
+        "batch": null, "summary": "",
+        "images": [{"image": image, "version": 3, "verdict": null,
+                    "comments": [{"geometry": off, "text": "past the edge"}]}],
+    }));
+    assert_eq!(
+        (status, &refused["faults"][0]["code"]),
+        (400, &"bad_review".into())
+    );
+    let (status, refused) = command(serde_json::json!({
+        "batch": null, "summary": "",
+        "images": [{"image": image, "version": 9, "verdict": "pass", "comments": []}],
+    }));
+    assert_eq!(
+        (status, &refused["faults"][0]["code"]),
+        (404, &"not_found".into())
+    );
+
+    // `feedback` prints each unread comment once, and marks it read.
+    let (feedback, code) = run(local(&["feedback", &review]));
+    assert_eq!(code, 0, "{feedback}");
+    let expected = serde_json::json!([
+        {"id": ids[0], "review": submitted["review"], "project": project, "path": "shots/a.png",
+         "version": 3, "geometry": point, "text": "the corner is clipped",
+         "verdict": "needs_change", "summary": "two things to fix"},
+        {"id": ids[1], "review": submitted["review"], "project": project, "path": "shots/a.png",
+         "version": 3, "geometry": region, "text": "this card overlaps",
+         "verdict": "needs_change", "summary": "two things to fix"},
+    ]);
+    assert_eq!(feedback["feedback"], expected);
+    let (again, code) = run(local(&["feedback", &review]));
+    assert_eq!((&again, code), (&serde_json::json!({"feedback": []}), 0));
+    let (all, code) = run(local(&["feedback"]));
+    assert_eq!((&all, code), (&serde_json::json!({"feedback": []}), 0));
+
+    // `done` marks one done with a note; the next round shows both.
+    let id = ids[0].to_string();
+    let (marked, code) = run(local(&["done", &id, "--note", "unclipped it"]));
+    assert_eq!(code, 0, "{marked}");
+    let note = serde_json::json!({"id": ids[0], "state": "done", "note": "unclipped it"});
+    assert_eq!(marked, note);
+    write(&dir, "shots/a.png", &png(40, 30, &format!("{name}-4")));
+    let (fourth, code) = run({
+        let mut add = local(&["add"]);
+        add.arg(&dir);
+        add
+    });
+    assert_eq!(code, 0, "{fourth}");
+    let next = compared(4);
+    let states: Vec<(&serde_json::Value, &serde_json::Value, &serde_json::Value)> =
+        next["comments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|comment| (&comment["version"], &comment["state"], &comment["note"]))
+            .collect();
+    let none = serde_json::Value::Null;
+    let three = 3.into();
+    let (done, read, said) = ("done".into(), "read".into(), "unclipped it".into());
+    assert_eq!(states, [(&three, &done, &said), (&three, &read, &none)]);
+    let html = served.page(&format!("/images/{image}/versions/4"));
+    assert!(html.contains("unclipped it") && html.contains("this card overlaps"));
+
+    // A browser keeps its connection: a page read, then a review submitted
+    // on it, each answered.
+    let summary = format!("{name} on one connection");
+    let review = serde_json::json!({"command": "submit", "review": {
+        "batch": null, "summary": summary, "images": [],
+    }});
+    let answers = served.kept(&[
+        ("GET", format!("/api/images/{image}"), String::new()),
+        ("POST", String::from("/api/submit"), review.to_string()),
+    ]);
+    let statuses: Vec<u16> = answers.iter().map(|(status, _)| *status).collect();
+    assert_eq!(statuses, [200, 200], "{answers:?}");
+    let submitted: serde_json::Value = serde_json::from_slice(&answers[1].1).unwrap();
+    assert!(submitted["review"].is_i64(), "{submitted}");
 }

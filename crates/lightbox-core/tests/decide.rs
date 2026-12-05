@@ -120,6 +120,9 @@ fn a_browser_s_get_is_a_page_and_anything_else_a_command() {
     assert!(is_page(b"GET /batches/3?all=1 HTTP/1.1"));
     assert!(is_page(b"HEAD /blobs/ab HTTP/1.1"));
     assert!(!is_page(b"POST /doctor HTTP/1.1"));
+    // A review the page submits is the pages', which a browser only speaks to.
+    assert!(is_page(b"POST /api/submit HTTP/1.1"));
+    assert!(!is_page(b"POST /submit HTTP/1.1"));
     assert!(!is_page(b"GET /healthz HTTP/1.1"));
     assert!(!is_page(b"GET /readyz HTTP/1.1"));
     assert!(!is_page(b"GE"));
@@ -158,4 +161,72 @@ fn an_answer_exits_0_a_refusal_by_its_first_fault_and_the_runtime_s_1() {
         listen: String::from("nowhere"),
     });
     assert_eq!(runtime.exit_code().get(), 1);
+}
+
+#[test]
+fn a_comment_is_on_the_image_only_on_its_pixels() {
+    use lightbox_core::Geometry::{Point, Region};
+    use lightbox_core::review::inside;
+    assert!(inside(Point { x: 0, y: 0 }, 1, 1));
+    assert!(inside(Point { x: 39, y: 29 }, 40, 30));
+    assert!(!inside(Point { x: 40, y: 0 }, 40, 30));
+    assert!(!inside(Point { x: 0, y: 30 }, 40, 30));
+    let region = |x, width| Region {
+        x,
+        y: 0,
+        width,
+        height: 30,
+    };
+    assert!(inside(region(0, 40), 40, 30));
+    assert!(!inside(region(1, 40), 40, 30));
+    assert!(!inside(region(0, 0), 40, 30));
+    let far = Region {
+        x: u32::MAX,
+        y: 0,
+        width: u32::MAX,
+        height: 1,
+    };
+    assert!(!inside(far, u32::MAX, 1), "no overflow past the edge");
+}
+
+#[test]
+fn a_review_is_refused_for_each_thing_no_store_can_take() {
+    use lightbox_core::review::faults;
+    use lightbox_core::{Geometry, Judged, Remark, Review, Verdict};
+    let remark = |text: &str| Remark {
+        geometry: Geometry::Point { x: 1, y: 2 },
+        text: text.to_owned(),
+    };
+    let judged = |image, verdict, comments| Judged {
+        image,
+        version: 1,
+        verdict,
+        comments,
+    };
+    let review = |summary: &str, images| Review {
+        batch: None,
+        summary: summary.to_owned(),
+        images,
+    };
+    let fine = review("", vec![judged(1, Some(Verdict::Pass), vec![remark("ok")])]);
+    assert_eq!(faults(&fine), []);
+    assert_eq!(faults(&review("all good", vec![])), []);
+    assert_eq!(faults(&review(" ", vec![])).len(), 1);
+    let unfit = review(
+        "",
+        vec![
+            judged(1, None, vec![remark("a"), remark("\n")]),
+            judged(1, Some(Verdict::NeedsChange), vec![]),
+            judged(2, None, vec![]),
+        ],
+    );
+    let messages: Vec<String> = faults(&unfit).into_iter().map(|f| f.message).collect();
+    assert_eq!(
+        messages,
+        [
+            "a comment on image 1 version 1 has no text",
+            "image 1 version 1 is judged twice",
+            "image 2 version 1 has neither a verdict nor a comment",
+        ]
+    );
 }
