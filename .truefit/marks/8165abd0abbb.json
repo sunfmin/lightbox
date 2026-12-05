@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "Identity of an image: project = the git origin URL normalized (e.g. `github.com/sunfmin/todo`), so every worktree of a repo (factorium workers' included) shares one history; plus the path relative to the repo root.",
+  "source": "docs/adr/0001-lightbox-design.md:10",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

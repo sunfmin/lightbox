@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "It works on image files only: it never takes screenshots itself (render tests of any platform do: web, Apple via agent-xcode, others).",
+  "source": "docs/adr/0001-lightbox-design.md:7",
+  "why": "the scope of the tool (what it does not do), not a behaviour a run could break"
+}

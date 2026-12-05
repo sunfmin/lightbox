@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "Non-blocking: each review the person submits on the browse page becomes ONE factorium issue on the checkout whose origin matches the project (`factorium checkout list`), its body only pointing at `lightbox feedback <review-id>`; the feedback lives in the db, not copied into the issue.",
+  "source": "docs/adr/0001-lightbox-design.md:18",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

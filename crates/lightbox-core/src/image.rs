@@ -60,10 +60,8 @@ fn webp(bytes: &[u8]) -> Option<(u32, u32)> {
             let height = ((bits >> 14) & 0x3fff).checked_add(1)?;
             Some((width, height))
         }
-        b"VP8X" => Some((
-            le24(bytes, 24)?.checked_add(1)?,
-            le24(bytes, 27)?.checked_add(1)?,
-        )),
+        // 24 bits each, less one: Flux proves the one added fits.
+        b"VP8X" => Some((le24(bytes, 24)? + 1, le24(bytes, 27)? + 1)),
         _ => None,
     }
 }
@@ -97,10 +95,12 @@ fn jpeg(segments: &[u8]) -> Option<(u32, u32)> {
     }
 }
 
-/// The two bytes of `bytes` at `at`, big-endian.
+/// The two bytes of `bytes` at `at`, big-endian: at most 16 bits.
+#[flux_rs::sig(fn(&[u8], usize) -> Option<u32{v: v <= 65535}>)]
 fn be16(bytes: &[u8], at: usize) -> Option<u32> {
     let rest = bytes.get(at..)?;
-    Some(u32::from_be_bytes([0, 0, *rest.first()?, *rest.get(1)?]))
+    let [hi, lo] = [*rest.first()?, *rest.get(1)?];
+    Some(hi as u32 * 256 + lo as u32)
 }
 
 /// The four bytes of `bytes` at `at`.
@@ -114,17 +114,20 @@ fn be32(bytes: &[u8], at: usize) -> Option<u32> {
     Some(u32::from_be_bytes(four(bytes, at)?))
 }
 
-/// The two bytes of `bytes` at `at`, little-endian.
+/// The two bytes of `bytes` at `at`, little-endian: at most 16 bits.
+#[flux_rs::sig(fn(&[u8], usize) -> Option<u32{v: v <= 65535}>)]
 fn le16(bytes: &[u8], at: usize) -> Option<u32> {
     let rest = bytes.get(at..)?;
-    Some(u32::from_le_bytes([*rest.first()?, *rest.get(1)?, 0, 0]))
+    let [lo, hi] = [*rest.first()?, *rest.get(1)?];
+    Some(hi as u32 * 256 + lo as u32)
 }
 
-/// The three bytes of `bytes` at `at`, little-endian.
+/// The three bytes of `bytes` at `at`, little-endian: at most 24 bits.
+#[flux_rs::sig(fn(&[u8], usize) -> Option<u32{v: v < 16777216}>)]
 fn le24(bytes: &[u8], at: usize) -> Option<u32> {
     let rest = bytes.get(at..)?;
     let [a, b, c] = [*rest.first()?, *rest.get(1)?, *rest.get(2)?];
-    Some(u32::from_le_bytes([a, b, c, 0]))
+    Some((c as u32 * 256 + b as u32) * 256 + a as u32)
 }
 
 /// The four bytes of `bytes` at `at`, little-endian.

@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "Blobs are files `blobs/<sha256>` beside the store's file, written under a dot name and renamed, so none is there in part; a row never points at a missing blob, while a blob no row points at (a write that failed after it) is allowed until a gc exists.",
+  "source": "docs/adr/0003-ingest-reads-on-the-client.md:12",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

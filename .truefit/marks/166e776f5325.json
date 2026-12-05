@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "A connection is handed whole, so one that mixes a page's `GET` and a command's `POST` reaches only the server of its first request: a browser only reads pages, and a client only sends commands.",
+  "source": "docs/adr/0004-serve-relays-pages-and-commands.md:14",
+  "why": "says what a connection mixing pages and commands gets, a limit of the relay, not a behaviour lightbox promises"
+}

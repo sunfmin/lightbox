@@ -2,7 +2,8 @@
 //! worked by hand.
 
 use lightbox_core::{
-    Change, baseline, change, dimensions, is_image, is_page, media_type, port, project,
+    Answer, Change, Fault, Refusal, baseline, change, dimensions, is_image, is_page, media_type,
+    port, project,
 };
 
 #[test]
@@ -122,4 +123,39 @@ fn a_browser_s_get_is_a_page_and_anything_else_a_command() {
     assert!(!is_page(b"GET /healthz HTTP/1.1"));
     assert!(!is_page(b"GET /readyz HTTP/1.1"));
     assert!(!is_page(b"GE"));
+}
+
+#[test]
+fn an_answer_exits_0_a_refusal_by_its_first_fault_and_the_runtime_s_1() {
+    let serving = Answer::Serving {
+        serving: String::from("http://127.0.0.1:7878"),
+    };
+    assert_eq!(serving.exit_code().get(), 0);
+    // A usage refusal exits 2; one of what was given, 1.
+    assert_eq!(
+        Answer::usage(String::from("no command")).exit_code().get(),
+        2
+    );
+    assert_eq!(Answer::no_server().exit_code().get(), 2);
+    assert_eq!(
+        Answer::refused(vec![Fault::no_images()]).exit_code().get(),
+        1
+    );
+    // The first fault decides.
+    let usage = Fault::new(
+        Refusal::Usage,
+        String::from("no command"),
+        String::from("run lightbox --help"),
+    );
+    let first_usage = vec![usage.clone(), Fault::no_images()];
+    assert_eq!(Answer::refused(first_usage).exit_code().get(), 2);
+    let first_images = vec![Fault::no_images(), usage];
+    assert_eq!(Answer::refused(first_images).exit_code().get(), 1);
+    // A refusal naming no fault still exits as one.
+    assert_eq!(Answer::refused(Vec::new()).exit_code().get(), 1);
+    // The runtime's refusal exits with the runtime's code, 1.
+    let runtime = Answer::from(agent_cli_runtime::Refusal::BadListen {
+        listen: String::from("nowhere"),
+    });
+    assert_eq!(runtime.exit_code().get(), 1);
 }

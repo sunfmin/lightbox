@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The runtime's server answers only a command's `POST` to its path, and serves no other route; its health checks, its log, and its drain on SIGTERM are what every tool keeps.",
+  "source": "docs/adr/0004-serve-relays-pages-and-commands.md:18",
+  "why": "describes agent-cli-runtime's server, which lightbox does not own"
+}

@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "Every page's view is a value of `lightbox_core::view`, read by `lightbox_service::browse`; the page draws it as HTML, and the same path under `/api` answers it as JSON, so a test reads what the page shows.",
+  "source": "docs/adr/0004-serve-relays-pages-and-commands.md:11"
+}
