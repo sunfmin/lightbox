@@ -1296,6 +1296,10 @@ fn each_review_is_one_issue_on_its_checkout_else_undelivered_with_the_reason() {
     let failed = post(&batches[0], &ours_image);
     assert_eq!(failed["delivery"]["state"], "undelivered", "{failed}");
     let reason = failed["delivery"]["reason"].as_str().unwrap();
+    assert!(
+        reason.starts_with("`factorium issue add` failed"),
+        "{reason}"
+    );
     assert!(reason.contains("the daemon is not running"), "{reason}");
     let page = served.json(&format!("/batches/{}", batches[0]));
     let states: Vec<&serde_json::Value> = page["reviews"]
@@ -1369,6 +1373,9 @@ fn a_review_refused_as_a_maybe_duplicate_is_filed_naming_each_listed_issue_disti
         assert_eq!(status, 200, "{answer}");
         answer
     };
+    // Only a POST is a review's: a GET of its path reads a view, and none
+    // is there.
+    assert_eq!(served.call("GET", "/api/deliver", "").0, 404);
     let review = serde_json::json!({"batch": batch, "summary": "fix it", "images": [
         {"image": image, "version": 1, "verdict": "needs_change", "comments": []},
     ]});
