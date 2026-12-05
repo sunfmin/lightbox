@@ -17,11 +17,13 @@ use agent_cli_runtime::{Outcome, Refused};
 use serde::{Deserialize, Serialize};
 
 pub mod agent;
+pub mod delivery;
 mod image;
 pub mod review;
 pub mod view;
 
 pub use agent::AgentReport;
+pub use delivery::Delivery;
 pub use image::{dimensions, is_image, media_type};
 pub use review::{Geometry, Judged, Marked, Remark, Review, State, Submitted, Unread, Verdict};
 pub use view::{baseline, is_page, port};
@@ -107,6 +109,12 @@ pub const STEPS: &[&str] = &[
          note TEXT,
          CHECK ((width IS NULL) = (height IS NULL))
      );",
+    // A review delivered as a factorium issue names it; one not delivered,
+    // why. A batch a `lightbox review` waits on is `awaited`: its reviews
+    // go to it, never to an issue.
+    "ALTER TABLE reviews ADD COLUMN issue TEXT;
+     ALTER TABLE reviews ADD COLUMN reason TEXT;
+     ALTER TABLE batches ADD COLUMN awaited INTEGER NOT NULL DEFAULT 0;",
 ];
 
 /// The store's tables, as `doctor` counts them.

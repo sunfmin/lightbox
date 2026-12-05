@@ -233,3 +233,52 @@ fn a_review_is_refused_for_each_thing_no_store_can_take() {
         ]
     );
 }
+
+#[test]
+fn a_review_goes_to_the_first_checkout_of_its_project_else_nowhere_with_why() {
+    use lightbox_core::Delivery;
+    use lightbox_core::delivery::{Checkout, Route, body, route};
+    let checkout = |name: &str, origin: Option<&str>| Checkout {
+        name: name.to_owned(),
+        origin: origin.map(str::to_owned),
+    };
+    let checkouts = [
+        checkout("bare", None),
+        checkout("other", Some("https://github.com/sunfmin/other")),
+        checkout("todo", Some("git@github.com:sunfmin/todo.git")),
+        checkout("todo-too", Some("https://github.com/sunfmin/todo")),
+    ];
+    let todo = Some("github.com/sunfmin/todo");
+    let issue = Route::Issue {
+        checkout: String::from("todo"),
+    };
+    assert_eq!(route(todo, false, &checkouts), issue);
+    assert_eq!(route(todo, true, &checkouts), Route::Awaited);
+    let Route::Undelivered { reason } = route(Some("github.com/sunfmin/gone"), false, &checkouts)
+    else {
+        panic!("no checkout is of it");
+    };
+    assert!(reason.contains("github.com/sunfmin/gone"), "{reason}");
+    assert!(matches!(
+        route(None, false, &checkouts),
+        Route::Undelivered { .. }
+    ));
+    let text = body(12);
+    assert!(text.contains("`lightbox feedback 12`") && text.contains("`lightbox done <id>"));
+
+    let undelivered = Delivery::Undelivered {
+        reason: String::from("why"),
+    };
+    assert_eq!(undelivered.parts(), ("undelivered", None, Some("why")));
+    let delivered = Delivery::Delivered {
+        issue: Some(String::from("todo#3")),
+    };
+    assert_eq!(delivered.parts(), ("delivered", Some("todo#3"), None));
+    assert_eq!(Delivery::Pending.parts(), ("pending", None, None));
+    for delivery in [undelivered, delivered, Delivery::Pending] {
+        let (state, issue, reason) = delivery.parts();
+        let read = Delivery::of(state, issue.map(str::to_owned), reason.map(str::to_owned));
+        assert_eq!(read, Some(delivery));
+    }
+    assert_eq!(Delivery::of("lost", None, None), None);
+}

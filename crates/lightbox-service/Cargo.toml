@@ -7,6 +7,8 @@ publish.workspace = true
 
 [dependencies]
 lightbox-core = { path = "../lightbox-core" }
+# What the CLI a review is delivered through answers, read.
+serde_json.workspace = true
 
 # Its store, its jobs and its streams: the client build has none of them.
 [dependencies.agent-cli-runtime]

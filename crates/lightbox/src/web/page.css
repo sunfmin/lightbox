@@ -45,3 +45,7 @@ section#review { margin-top: 24px; border-top: 1px solid var(--line); }
 .comments li, .draft li { margin: 4px 0; overflow-wrap: anywhere; }
 .note { color: var(--quiet); font-style: italic; }
 textarea { width: 100%; font: inherit; background: var(--card); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+.badge.delivered { background: var(--new); }
+.badge.undelivered { background: var(--changed); }
+.badge.pending { background: var(--unchanged); }
+.reviews li { margin: 4px 0; overflow-wrap: anywhere; }
