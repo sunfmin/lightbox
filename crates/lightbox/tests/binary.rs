@@ -266,8 +266,12 @@ fn two_worktrees_of_one_origin_share_an_image_s_history() {
     assert_eq!(code, 0, "{answer}");
     assert_eq!(answer["project"], project.as_str(), "{answer}");
     assert_eq!(outcome(&answer, "shots/home.png"), ("new".to_owned(), 1));
+    let first = answer["batch"].clone();
     let changed = write(&other, "shots/home.png", &png(4, 3, &format!("{name}-2")));
-    let (answer, code) = add(&scratch, &[&changed], &[]);
+    // With no `--submitter`, the batch is the user's.
+    let mut command = binary(&scratch, &["add"]);
+    command.arg(&changed).env("USER", "someone");
+    let (answer, code) = run(command);
     assert_eq!(code, 0, "{answer}");
     assert_eq!(
         outcome(&answer, "shots/home.png"),
@@ -289,6 +293,12 @@ fn two_worktrees_of_one_origin_share_an_image_s_history() {
     assert_eq!(batch["branch"], "other", "{batch}");
     let head = git(&scratch, &other, &["rev-parse", "HEAD"]);
     assert_eq!(batch["commit_sha"], head.as_str(), "{batch}");
+    // And who submitted it.
+    assert_eq!(batch["submitter"], "someone", "{batch}");
+    let first = rows(&export, "batches")
+        .iter()
+        .find(|row| row["id"] == first);
+    assert_eq!(first.expect("its batch")["submitter"], "test");
 }
 
 #[test]
@@ -1563,4 +1573,86 @@ fn review_times_out_with_its_own_code_and_the_review_is_read_later_never_deliver
         .map(|r| &r["id"])
         .collect();
     assert_eq!(listed, [&waiting["waiting"]], "{page}");
+}
+
+/// A stand-in for `serve`'s health check on loopback: `/healthz` answers
+/// 200 once `healthy` holds, 503 before. Its port.
+#[cfg(feature = "local")]
+fn health(healthy: std::sync::Arc<std::sync::atomic::AtomicBool>) -> u16 {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let _ = stream.read(&mut [0u8; 1024]);
+            let status = match healthy.load(std::sync::atomic::Ordering::SeqCst) {
+                true => "200 OK",
+                false => "503 Service Unavailable",
+            };
+            let head = format!("HTTP/1.1 {status}\r\nContent-Length: 0\r\n\r\n");
+            let _ = stream.write_all(head.as_bytes());
+        }
+    });
+    port
+}
+
+#[cfg(feature = "local")]
+#[test]
+fn review_in_process_is_refused_until_serve_answers_then_waits_out_its_timeout() {
+    let scratch = Scratch::new("review-local");
+    let name = unique("review-local");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    write(&dir, "shots/a.png", &png(40, 30, &name));
+    let healthy = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let port = health(healthy.clone());
+    // The store's own, no server; no orca on the PATH.
+    let reviewing = || {
+        let mut command = binary(&scratch, &["review", "--timeout", "1s"]);
+        command
+            .arg(&dir)
+            .env_remove(SERVER)
+            .env("DEV_PORT_BASE", (port - 95).to_string())
+            .env("PATH", "/usr/bin:/bin");
+        command
+    };
+    let (answer, code) = run(reviewing());
+    assert_eq!(
+        (&answer["faults"][0]["code"], code),
+        (&"not_serving".into(), 1),
+        "{answer}"
+    );
+
+    // A review already in the store: the one it opens is another.
+    let (added, code) = add(&scratch, &[&dir.join("shots")], &[]);
+    assert_eq!(code, 0, "{added}");
+    let (_, version) = outcome(&added, "shots/a.png");
+    let image = rows(&export(&scratch), "images")[0]["id"].clone();
+    let earlier = serde_json::json!({
+        "kind": "lightbox.review", "version": 1, "batch": added["batch"], "summary": "",
+        "images": [{"image": image, "version": version, "verdict": "pass", "comments": []}],
+    });
+    let mut command = binary(&scratch, &["submit", "-"]);
+    command.env_remove(SERVER);
+    let (earlier, code) = submit(command, &earlier);
+    assert_eq!(code, 0, "{earlier}");
+
+    healthy.store(true, std::sync::atomic::Ordering::SeqCst);
+    let started = std::time::Instant::now();
+    let output = reviewing().output().unwrap();
+    let elapsed = started.elapsed();
+    let answer: serde_json::Value = serde_json::from_slice(&output.stdout).expect("one JSON");
+    let said = String::from_utf8(output.stderr).unwrap();
+    let waiting: serde_json::Value = serde_json::from_str(said.lines().next().unwrap())
+        .unwrap_or_else(|_| panic!("no waiting line: {said}"));
+    assert_eq!(
+        (&answer["faults"][0]["code"], output.status.code()),
+        (&"timed_out".into(), Some(3)),
+        "{answer}"
+    );
+    assert!(elapsed >= std::time::Duration::from_secs(1), "{elapsed:?}");
+    assert_ne!(waiting["waiting"], earlier["review"], "{waiting}");
+    let error = answer["error"].as_str().unwrap();
+    let named = format!("review {} was", waiting["waiting"]);
+    assert!(error.contains(&named), "{answer}");
 }
