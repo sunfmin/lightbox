@@ -1577,7 +1577,9 @@ fn install_writes_the_plist_and_reloads_the_agent_and_off_removes_it() {
 
     let local = std::env::var_os(SERVER).is_none();
     if local {
-        // Its PATH finds no `factorium`: no review would be delivered.
+        // Its PATH finds no `factorium` it may run (a file there without a
+        // mode bit to run it is none): no review would be delivered.
+        std::fs::write(stand_ins.bin.join("factorium"), "#!/bin/sh\n").unwrap();
         let (doctor, _) = run(stand_ins.binary(&scratch, &["doctor"], base));
         assert_eq!(doctor["agent"]["factorium"], serde_json::Value::Null);
         let finding = &doctor["findings"][1];

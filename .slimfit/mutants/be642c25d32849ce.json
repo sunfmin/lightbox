@@ -1,0 +1,22 @@
+{
+  "tree": "f8e6544c7fb4a7c1e09981a0781c0196c371eaaa+bf1310e350d244cb",
+  "picker": "codex:01a24942-ec72-76b2-9441-a4ccedddbe51:default",
+  "author": "claude-code:c737105b-3d7c-509a-abf0-e71ea690814d:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox-service/src/agent.rs:190:42: replace && with || in executable",
+        "why": "The doctor test covers an absent Factorium and a runnable one, leaving a non-executable file or a directory named factorium untested.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-service/src/review.rs:224:29: delete ! in feedback",
+        "why": "This reverses the filter after summaries are marked read, dropping actionable summaries and emitting whitespace-only ones.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 182
+}

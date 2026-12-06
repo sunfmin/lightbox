@@ -1,0 +1,29 @@
+{
+  "tip": "f8e6544c7fb4a7c1e09981a0781c0196c371eaaa",
+  "from": "d9ea328098bff57078baed8e6d1734111a5542fe",
+  "pool": 37,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox-core/src/agent.rs:117:9: replace AgentReport::findings -> Vec<Finding> with vec![]",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-core/src/agent.rs:71:51: replace == with != in port",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/agent.rs:190:79: replace != with == in executable",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-core/src/agent.rs:29:5: replace plist -> String with \"xyzzy\".into()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/agent.rs:188:5: replace executable -> bool with true",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
