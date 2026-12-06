@@ -1,0 +1,13 @@
+{
+  "tip": "015e29d83f84e91bde0152a05a90b6cc407f677c",
+  "from": "40ffc0c9c33c1aaf42354cbbff53b8fc112fb7f1",
+  "pool": 1,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox/src/lib.rs:309:5: replace api -> agent_cli_runtime::serve::Api with Default::default()",
+        "outcome": "unviable"
+      }
+    ]
+  }
+}
