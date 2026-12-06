@@ -1,0 +1,374 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["playwright==1.65.3"]
+# ///
+"""lightbox's own page pictures: every browse page, in every fixture case,
+pictured in a headless browser at a narrow and a wide window, light and dark.
+
+    uv run pictures/pictures.py [--binary target/debug/lightbox] [--out pictures/out]
+
+It builds a fixture store with a built `lightbox` (`cargo build -p lightbox
+--features local,serve,remote` first): two projects of an invented app, batches
+with manifests and flows, a clash, a folder batch, a review delivered and one
+undelivered, comments and a note. It serves the store, pictures each page, and
+writes the pictures with their manifest (`lightbox add --help`) under `--out`,
+for `lightbox add --submitter "<issue>" pictures/out`. The person's way through
+the pages is `lightbox.flows.json` at the repo's root. Every time in the store
+is fixed and every fixture picture drawn from fixed HTML, so a run of unchanged
+pages writes nearly the same bytes: a few edge pixels of a page may differ.
+
+Playwright's Chromium is the one `uvx playwright@1.65.3 install chromium`
+installs. The run is not in `./gate.sh`: a browser is too slow for the fast
+gate, and the pages' views are tested through `/api` there.
+"""
+
+import argparse
+import json
+import os
+import shutil
+import sqlite3
+import subprocess
+import sys
+import urllib.request
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+# Every time in the fixture store: 2026-11-02 09:00 UTC, then a minute on per
+# row, so the pages read the same each run.
+EPOCH = 1793610000
+
+# The windows each page is pictured at, by the `width` variant's value.
+WIDTHS = {"narrow": 390, "wide": 1440}
+APPEARANCES = ("light", "dark")
+
+HARBOR = "https://example.test/fixtures/harbor"
+LEDGER = "https://example.test/fixtures/ledger"
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--binary", default="target/debug/lightbox")
+    parser.add_argument("--out", default="pictures/out")
+    args = parser.parse_args()
+    binary = Path(args.binary).resolve()
+    out = Path(args.out).resolve()
+    if not binary.is_file():
+        sys.exit(f"pictures: no binary at {binary}: cargo build -p lightbox --features local,serve,remote")
+    # One fixed place, as the batch pages name each worktree.
+    scratch = Path("/tmp/lightbox-pictures").resolve()
+    shutil.rmtree(scratch, ignore_errors=True)
+    scratch.mkdir()
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            fixture = Fixture(scratch, binary, browser)
+            pages = fixture.build()
+            shutil.rmtree(out, ignore_errors=True)
+            picture(browser, fixture, pages, out)
+            browser.close()
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    print(json.dumps({"pictures": str(out), "pages": len(pages)}))
+
+
+class Fixture:
+    """A store of two invented projects, built with the binary under test."""
+
+    def __init__(self, scratch: Path, binary: Path, browser) -> None:
+        self.scratch = scratch
+        self.binary = binary
+        self.browser = browser
+        self.bin = scratch / "bin"
+        self.bin.mkdir()
+        (scratch / "home").mkdir()
+        self.env = {
+            "HOME": str(scratch / "home"),
+            "PATH": f"{self.bin}:/usr/bin:/bin",
+            "LIGHTBOX_DB": str(scratch / "store" / "lightbox.db"),
+            "GIT_CONFIG_GLOBAL": "/dev/null",
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CEILING_DIRECTORIES": str(scratch),
+            "GIT_AUTHOR_NAME": "fixture",
+            "GIT_AUTHOR_EMAIL": "fixture@example.test",
+            "GIT_COMMITTER_NAME": "fixture",
+            "GIT_COMMITTER_EMAIL": "fixture@example.test",
+            # Fixed, so each commit is the same each run.
+            "GIT_AUTHOR_DATE": f"{EPOCH} +0000",
+            "GIT_COMMITTER_DATE": f"{EPOCH} +0000",
+            "TZ": "UTC",
+        }
+
+    def run(self, args: list, cwd: Path | None = None, stdin: str | None = None) -> dict:
+        done = subprocess.run(
+            [str(self.binary), *args], cwd=cwd, env=self.env, input=stdin,
+            capture_output=True, text=True,
+        )
+        if done.returncode != 0:
+            sys.exit(f"pictures: lightbox {args}: {done.stdout}{done.stderr}")
+        return json.loads(done.stdout)
+
+    def git(self, repo: Path, *args: str) -> None:
+        subprocess.run(["git", "-C", str(repo), *args], env=self.env, check=True, capture_output=True)
+
+    def repo(self, name: str, origin: str) -> Path:
+        repo = self.scratch / name
+        repo.mkdir()
+        self.git(repo, "init", "-q", "-b", "main")
+        self.git(repo, "remote", "add", "origin", origin)
+        self.git(repo, "commit", "-q", "--allow-empty", "-m", "first")
+        return repo
+
+    def screen(self, path: Path, screen: str, state: str, language: str, appearance: str, round_: int) -> None:
+        """One invented app screen, drawn from fixed HTML."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        page = self.browser.new_page(viewport={"width": 300, "height": 620}, color_scheme=appearance)
+        page.set_content(app_screen(screen, state, language, appearance, round_))
+        page.screenshot(path=str(path))
+        page.close()
+
+    def tracker(self, checkouts: list) -> None:
+        """A stand-in `factorium` that lists `checkouts` and files each issue."""
+        (self.scratch / "checkouts.json").write_text(json.dumps(checkouts))
+        script = f"""#!/bin/sh
+case "$1 $2" in
+    "checkout list") cat {self.scratch}/checkouts.json ;;
+    "issue add") cat > /dev/null; echo '{{"number": 41}}' ;;
+    *) exit 2 ;;
+esac
+"""
+        stand_in = self.bin / "factorium"
+        stand_in.write_text(script)
+        stand_in.chmod(0o755)
+
+    def build(self) -> list:
+        """The store, and each page to picture: `(page, state, path, draft)`."""
+        harbor = self.repo("harbor", HARBOR)
+        ledger = self.repo("ledger", LEDGER)
+        self.tracker([{"name": "harbor", "path": str(harbor), "base": "main"}])
+        flows = {"kind": "lightbox.flows", "version": 1, "flows": [
+            {"name": "Check today's tide", "description": "A sailor opens Harbor and reads the next high water",
+             "steps": [
+                 {"name": "Open", "description": "The first screen, before signing in", "screen": "home", "state": "start"},
+                 {"name": "Signed in", "description": "Home with the sailor's own harbour", "screen": "home", "state": "signed-in"},
+                 {"name": "Tides", "description": "The day's tides, high and low", "screen": "tides", "state": "list"},
+             ]},
+            {"name": "Set an alert", "description": "A sailor asks to be told before low water",
+             "steps": [
+                 {"name": "Settings", "description": "Where alerts are turned on", "screen": "settings", "state": "default"},
+                 {"name": "Alert on", "description": "The alert, set for an hour before", "screen": "alerts", "state": "on"},
+             ]},
+        ]}
+        (harbor / "lightbox.flows.json").write_text(json.dumps(flows))
+        states = [("home", "start"), ("home", "signed-in"), ("tides", "list"), ("tides", "empty"), ("settings", "default")]
+        variants = [(language, appearance) for language in ("en", "ja") for appearance in APPEARANCES]
+        out = harbor / "render"
+
+        def render(round_of, manifest_variant=lambda path, variant: variant) -> None:
+            images = {}
+            for screen, state in states:
+                for language, appearance in variants:
+                    path = f"{language}-{appearance}/{screen}-{state}.png"
+                    self.screen(out / path, screen, state, language, appearance, round_of(screen, state))
+                    variant = {"language": language, "appearance": appearance}
+                    images[path] = {"screen": screen, "state": state, "variants": manifest_variant(path, variant)}
+            (out / "lightbox.json").write_text(json.dumps({"kind": "lightbox.manifest", "version": 1, "images": images}))
+
+        # Batch 1, on main: every screen state.
+        render(lambda screen, state: 1)
+        first = self.run(["add", "--submitter", "harbor render test", str(out)], cwd=harbor)
+        # Batch 2, on proving: home signed in and the tides list change,
+        # and one picture at the settings path was rendered dark: a clash.
+        self.git(harbor, "checkout", "-q", "-b", "proving")
+        self.git(harbor, "commit", "-q", "--allow-empty", "-m", "tides")
+
+        def clashed(path, variant):
+            if path == "en-light/settings-default.png":
+                return {"language": "en", "appearance": "dark"}
+            return variant
+
+        changed = {("home", "signed-in"), ("tides", "list")}
+        render(lambda screen, state: 2 if (screen, state) in changed else 1, clashed)
+        self.screen(out / "en-light/settings-default.png", "settings", "default", "en", "dark", 1)
+        second = self.run(["add", "--submitter", "harbor render test", str(out)], cwd=harbor)
+        # Batch 3: pictures no manifest names, grouped by their folder.
+        loose = harbor / "docs"
+        self.screen(loose / "store/listing-1.png", "tides", "list", "en", "light", 2)
+        self.screen(loose / "store/listing-2.png", "home", "signed-in", "en", "light", 2)
+        self.screen(harbor / "icon.png", "home", "start", "en", "dark", 1)
+        third = self.run(["add", "--submitter", "felix", str(loose), str(harbor / "icon.png")], cwd=harbor)
+        # The ledger project: one batch of loose pictures, its review
+        # undelivered, no checkout being its.
+        for n, (screen, state) in enumerate([("tides", "empty"), ("settings", "default")]):
+            self.screen(ledger / f"screens/{screen}.png", screen, state, "en", "light", n + 1)
+        fourth = self.run(["add", "--submitter", "ledger agent", str(ledger / "screens")], cwd=ledger)
+
+        image = self.images()
+        signed_in = image[(HARBOR, "render/en-light/home-signed-in.png")]
+        tides = image[(HARBOR, "render/en-light/tides-list.png")]
+        review = {"kind": "lightbox.review", "version": 1, "batch": second["batch"],
+                  "summary": "The tides read well; home crowds the harbour name.",
+                  "images": [
+                      {"image": signed_in, "version": 2, "verdict": "needs_change", "comments": [
+                          {"geometry": {"shape": "point", "x": 60, "y": 92}, "text": "The harbour name is clipped"},
+                          {"geometry": {"shape": "region", "x": 20, "y": 300, "width": 260, "height": 120},
+                           "text": "Too much space under the next tide"},
+                      ]},
+                      {"image": tides, "version": 2, "verdict": "pass", "comments": []},
+                  ]}
+        submitted = self.run(["submit", "-"], stdin=json.dumps(review))
+        self.run(["done", str(submitted["comments"][0]), "--note", "Shortened to the harbour's own name"])
+        ledger_image = image[(LEDGER, "screens/tides.png")]
+        self.run(["submit", "-"], stdin=json.dumps({
+            "kind": "lightbox.review", "version": 1, "batch": fourth["batch"],
+            "summary": "The empty state needs a way forward.",
+            "images": [{"image": ledger_image, "version": 1, "verdict": "needs_change", "comments": []}]}))
+        # Batch 5: home signed in again, after the review: its third version.
+        render(lambda screen, state: 3 if (screen, state) == ("home", "signed-in") else (2 if (screen, state) in changed else 1),
+               clashed)
+        self.screen(out / "en-light/settings-default.png", "settings", "default", "en", "dark", 1)
+        self.run(["add", "--submitter", "harbor render test", str(out)], cwd=harbor)
+        self.fix_times()
+
+        draft = {"batch": None, "summary": "Closer; one more pass on the header.",
+                 "images": {f"{signed_in}:3": {"image": signed_in, "version": 3, "verdict": "needs_change", "comments": [
+                     {"geometry": {"shape": "point", "x": 150, "y": 40}, "text": "Centre the title"},
+                     {"geometry": {"shape": "region", "x": 16, "y": 140, "width": 268, "height": 90},
+                      "text": "This card could be one line"}]}}}
+        projects = self.project_ids()
+        harbor_id, ledger_id = projects[HARBOR], projects[LEDGER]
+        assert first["batch"] < second["batch"] < third["batch"]
+        return [
+            ("projects", "listed", "/", None),
+            ("batches", "several", f"/projects/{harbor_id}", None),
+            ("batches", "one", f"/projects/{ledger_id}", None),
+            ("flows", "proving", f"/projects/{harbor_id}/flows", None),
+            ("batch", "changed", f"/batches/{second['batch']}", None),
+            ("batch", "all", f"/batches/{second['batch']}?all=1", None),
+            ("batch", "folders", f"/batches/{third['batch']}", None),
+            ("batch", "undelivered", f"/batches/{fourth['batch']}", None),
+            ("history", "three-versions", f"/images/{signed_in}", None),
+            ("comparison", "first", f"/images/{signed_in}/versions/1", None),
+            ("comparison", "commented", f"/images/{signed_in}/versions/2?batch={second['batch']}", None),
+            ("comparison", "next-round", f"/images/{signed_in}/versions/3", None),
+            ("comparison", "drafting", f"/images/{signed_in}/versions/3", draft),
+        ]
+
+    def images(self) -> dict:
+        export = self.run(["db", "export"])["tables"]
+        origin = {row["id"]: row["origin"] for row in export["projects"]}
+        return {("https://" + origin[row["project"]], row["path"]): row["id"] for row in export["images"]}
+
+    def project_ids(self) -> dict:
+        export = self.run(["db", "export"])["tables"]
+        return {"https://" + row["origin"]: row["id"] for row in export["projects"]}
+
+    def fix_times(self) -> None:
+        """Every time the store holds, fixed: a batch an hour after the one
+        before it, a review twenty minutes after its batch."""
+        store = sqlite3.connect(self.env["LIGHTBOX_DB"])
+        store.execute(f"UPDATE batches SET created_at = {EPOCH} + 3600 * id")
+        store.execute("UPDATE reviews SET submitted_at = 1200 + (SELECT created_at FROM batches b WHERE b.id = batch)"
+                      " WHERE submitted_at IS NOT NULL")
+        store.commit()
+        store.close()
+
+
+def picture(browser, fixture: Fixture, pages: list, out: Path) -> None:
+    """Each page pictured at each width and appearance, with its manifest."""
+    images = {}
+    empty = dict(fixture.env, LIGHTBOX_DB=str(fixture.scratch / "empty" / "lightbox.db"))
+    with Served(fixture, fixture.env) as served, Served(fixture, empty) as bare:
+        for page, state, path, draft in [*pages, ("projects", "empty", "/", None)]:
+            url = (bare if state == "empty" else served).url + path
+            for width, pixels in WIDTHS.items():
+                for appearance in APPEARANCES:
+                    name = f"{width}-{appearance}/{page}-{state}.png"
+                    shoot(browser, url, pixels, appearance, draft, out / name)
+                    images[name] = {"screen": page, "state": state,
+                                    "variants": {"width": width, "appearance": appearance}}
+    (out / "lightbox.json").write_text(json.dumps({"kind": "lightbox.manifest", "version": 1, "images": images}, indent=1))
+
+
+def shoot(browser, url: str, width: int, appearance: str, draft, path: Path) -> None:
+    """`url` pictured whole at `width`, in `appearance`, every picture on it
+    loaded; `draft`, a review being written, kept in the browser first."""
+    context = browser.new_context(viewport={"width": width, "height": 900}, color_scheme=appearance,
+                                  timezone_id="UTC", locale="en-GB")
+    # serve at times leaves a blob unanswered on a kept-alive connection
+    # (lightbox#50): each blob is fetched here, one connection each.
+    context.route("**/blobs/*", lambda route: route.fulfill(
+        status=200, content_type="image/png", body=urllib.request.urlopen(route.request.url, timeout=10).read()))
+    if draft is not None:
+        context.add_init_script(f"localStorage.setItem('lightbox-review-own', {json.dumps(json.dumps(draft))})")
+    page = context.new_page()
+    page.goto(url)
+    # Every picture loaded, lazy ones too: the window as tall as the page,
+    # so each is in view, then back to its height.
+    tall = page.evaluate("document.documentElement.scrollHeight")
+    page.set_viewport_size({"width": width, "height": min(tall, 30000)})
+    page.wait_for_function("[...document.images].every((image) => image.complete)", timeout=20000)
+    page.set_viewport_size({"width": width, "height": 900})
+    if page.query_selector("canvas[data-new]"):
+        page.wait_for_function("document.querySelector('output[for=diff]').textContent !== ''")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    page.screenshot(path=str(path), full_page=True, animations="disabled", caret="hide")
+    context.close()
+
+
+class Served:
+    """`lightbox serve` on loopback with `env`, ended on leaving."""
+
+    def __init__(self, fixture: Fixture, env: dict) -> None:
+        self.fixture, self.env = fixture, env
+
+    def __enter__(self):
+        Path(self.env["LIGHTBOX_DB"]).parent.mkdir(parents=True, exist_ok=True)
+        self.child = subprocess.Popen([str(self.fixture.binary), "serve", "--listen", "127.0.0.1:0"],
+                                      env=self.env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        said = json.loads(self.child.stdout.readline())
+        self.url = said["serving"]
+        return self
+
+    def __exit__(self, *_):
+        self.child.terminate()
+        self.child.wait()
+
+
+def app_screen(screen: str, state: str, language: str, appearance: str, round_: int) -> str:
+    """An invented tide app's screen, as fixed HTML: what a render test of
+    some app would picture, for the pages to show."""
+    ja = language == "ja"
+    words = {
+        "home": ("ホーム" if ja else "Harbor", "次の満潮" if ja else "Next high water"),
+        "tides": ("潮汐" if ja else "Tides", "今日" if ja else "Today"),
+        "settings": ("設定" if ja else "Settings", "通知" if ja else "Alerts"),
+    }[screen]
+    dark = appearance == "dark"
+    ground, ink, card, accent = ("#0e2233", "#e6eef5", "#17344d", "#5ec2c6") if dark else ("#f2f6f9", "#0e2233", "#ffffff", "#137a83")
+    if state == "start":
+        body = f"<div class=hero>{'港へようこそ' if ja else 'Welcome aboard'}</div><button>{'サインイン' if ja else 'Sign in'}</button>"
+    elif state == "empty":
+        body = f"<p class=quiet>{'潮汐データがありません' if ja else 'No tides for this harbour yet'}</p>"
+    elif screen == "settings":
+        body = "".join(f"<div class=row>{name}<span>{'ON' if n == 0 else ''}</span></div>"
+                       for n, name in enumerate(["Low water", "High water", "Storm"]))
+    else:
+        rows = ["06:12  4.1 m", "12:30  0.8 m", "18:41  4.3 m", "00:55  0.6 m"][: 2 + round_]
+        name = "Port Isaac" if round_ < 3 else "Isaac"
+        header = f"<div class=card><b>{name}</b><br>{words[1]} 18:41</div>" if screen == "home" else ""
+        gap = "<div style='height:%dpx'></div>" % (120 if round_ == 2 else 24)
+        body = header + gap + "".join(f"<div class=row>{row}</div>" for row in rows)
+    return f"""<!doctype html><html><head><meta charset=utf-8><style>
+body {{ margin:0; font: 15px/1.4 -apple-system, sans-serif; background:{ground}; color:{ink}; }}
+header {{ padding: 18px 16px 10px; font-weight: 700; font-size: 22px; }}
+.card {{ margin: 0 16px; padding: 16px; border-radius: 14px; background:{card}; }}
+.row {{ margin: 8px 16px; padding: 12px 14px; border-radius: 10px; background:{card}; display:flex; justify-content:space-between; }}
+.hero {{ margin: 120px 16px 24px; font-size: 28px; font-weight: 700; color:{accent}; }}
+button {{ margin: 0 16px; width: calc(100% - 32px); padding: 12px; border: 0; border-radius: 10px; background:{accent}; color:{ground}; font: inherit; }}
+.quiet {{ margin: 160px 16px; text-align: center; opacity: .6; }}
+</style></head><body><header>{words[0]}</header>{body}</body></html>"""
+
+
+if __name__ == "__main__":
+    main()
