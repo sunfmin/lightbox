@@ -7,9 +7,10 @@ use std::collections::BTreeMap;
 use agent_cli_runtime::Refusal;
 use agent_cli_runtime::db::Store;
 use lightbox_core::view::{
-    BatchPage, BatchRow, Batches, Clashed, Comment, Compared, Comparison, Directory, FlowShown,
-    History, Latest, Picture, Project, ProjectFlows, ProjectRow, Projects, ReviewRow, Screen,
-    ScreenState, Shown, StepShown, Tally, Variant, Version, common, directory, in_flows,
+    Awaited, BatchPage, BatchRow, Batches, Clashed, Comment, Compared, Comparison, Directory,
+    FlowShown, History, Inbox, Inboxed, Latest, PendingImage, Pendings, Picture, Project,
+    ProjectFlows, ProjectInbox, ProjectRow, Projects, ReviewRow, Screen, ScreenState, Shown,
+    StepShown, Tally, Variant, Version, common, directory, in_flows, inbox_page, pending,
     representative, shown_as,
 };
 use lightbox_core::{
@@ -712,20 +713,176 @@ fn grouped(rows: Vec<Pictured>) -> (States, Vec<Pictured>) {
 /// Image `id`'s versions, the first first, each with the batch that made
 /// it and the version that batch measured it against.
 fn versions(connection: &Connection, id: i64) -> Result<Vec<Version>, Refusal> {
+    let all = versions_of(connection, Some(id), None)?;
+    Ok(all.into_iter().map(|(_, version)| version).collect())
+}
+
+/// An image a version is of: its id, its project's and its path.
+type Of = (i64, i64, String);
+
+/// The versions of image `image`, else of every image, of `project`, else
+/// of every project, each with what it is of, by image, the first first,
+/// as [`versions`] reads them.
+fn versions_of(
+    connection: &Connection,
+    image: Option<i64>,
+    project: Option<i64>,
+) -> Result<Vec<(Of, Version)>, Refusal> {
     let mut statement = connection
         .prepare(
             "SELECT v.seq, v.sha256, v.width, v.height, b.id, b.created_at,
                     (SELECT vd.verdict FROM verdicts vd WHERE vd.version = v.id
                      ORDER BY vd.review DESC LIMIT 1),
-                    a.seq
-             FROM versions v JOIN batch_images bi ON bi.version = v.id
+                    a.seq, v.image, i.project, i.path
+             FROM versions v JOIN images i ON i.id = v.image
+             JOIN batch_images bi ON bi.version = v.id
              JOIN batches b ON b.id = bi.batch
              LEFT JOIN versions a ON a.id = bi.against
-             WHERE v.image = ?1 AND bi.outcome != 'unchanged' ORDER BY v.seq",
+             WHERE (?1 IS NULL OR v.image = ?1) AND (?2 IS NULL OR i.project = ?2)
+             AND bi.outcome != 'unchanged' ORDER BY v.image, v.seq",
         )
         .map_err(failed)?;
-    let rows = statement.query_map([id], version).map_err(failed)?;
+    let rows = statement
+        .query_map(params![image, project], |row| {
+            let of = (row.get(8)?, row.get(9)?, row.get(10)?);
+            Ok((of, version(row)?))
+        })
+        .map_err(failed)?;
     rows.collect::<Result<_, _>>().map_err(failed)
+}
+
+/// The images of `project`, else of every project, that wait for the
+/// person's verdict, each with its project, the one waiting longest first
+/// (ADR 0011).
+fn pending_images(
+    connection: &Connection,
+    project: Option<i64>,
+) -> Result<Vec<(i64, PendingImage)>, Refusal> {
+    let mut by_image: BTreeMap<i64, (Of, Vec<Version>)> = BTreeMap::new();
+    for (of, version) in versions_of(connection, None, project)? {
+        let entry = by_image.entry(of.0).or_insert_with(|| (of, Vec::new()));
+        entry.1.push(version);
+    }
+    let mut images = Vec::new();
+    for ((image, project, path), versions) in by_image.into_values() {
+        let (Some((why, since)), Some(latest)) = (pending(&versions), versions.last()) else {
+            continue;
+        };
+        let compared = beside(&versions, latest.clone());
+        images.push((
+            project,
+            PendingImage {
+                image,
+                path,
+                pending: why,
+                since,
+                compared,
+            },
+        ));
+    }
+    images.sort_by(|(_, a), (_, b)| a.since.cmp(&b.since).then(a.path.cmp(&b.path)));
+    Ok(images)
+}
+
+/// The reviews agents wait on (ADR 0005) of `project`, else of every
+/// project, each with its project, the first first.
+fn awaited(connection: &Connection, project: Option<i64>) -> Result<Vec<(i64, Awaited)>, Refusal> {
+    let mut statement = connection
+        .prepare(
+            "SELECT DISTINCT i.project, r.id, r.batch, b.created_at
+             FROM reviews r JOIN batches b ON b.id = r.batch
+             JOIN batch_images bi ON bi.batch = b.id JOIN images i ON i.id = bi.image
+             WHERE b.awaited = 1 AND r.submitted_at IS NULL
+             AND (?1 IS NULL OR i.project = ?1) ORDER BY r.id",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map([project], |row| {
+            Ok((
+                row.get(0)?,
+                Awaited {
+                    review: row.get(1)?,
+                    batch: row.get(2)?,
+                    since: row.get(3)?,
+                },
+            ))
+        })
+        .map_err(failed)?;
+    rows.collect::<Result<_, _>>().map_err(failed)
+}
+
+/// `inbox`: each project with an image waiting for the person's verdict
+/// or a review an agent waits on, those an agent waits on first, then the
+/// one waiting longest (ADR 0011).
+pub fn inbox(process: &Process) -> Result<Inbox, Refusal> {
+    let mut store = open(process)?;
+    let connection = store.connection();
+    let mut rows: BTreeMap<i64, Inboxed> = BTreeMap::new();
+    for (id, image) in pending_images(connection, None)? {
+        if let Some(row) = inboxed(connection, &mut rows, id)? {
+            row.pending.add(image.pending);
+            row.since = Some(
+                row.since
+                    .map_or(image.since, |since| since.min(image.since)),
+            );
+        }
+    }
+    for (id, awaited) in awaited(connection, None)? {
+        if let Some(row) = inboxed(connection, &mut rows, id)? {
+            row.awaited.push(awaited);
+        }
+    }
+    let mut inbox: Vec<Inboxed> = rows.into_values().collect();
+    inbox.sort_by_key(|row| {
+        (
+            row.awaited.is_empty(),
+            row.since.unwrap_or(i64::MAX),
+            row.project.id,
+        )
+    });
+    Ok(Inbox { inbox })
+}
+
+/// Project `id`'s row of `rows`, made empty when it has none yet; none
+/// when the store holds no such project.
+fn inboxed<'a>(
+    connection: &Connection,
+    rows: &'a mut BTreeMap<i64, Inboxed>,
+    id: i64,
+) -> Result<Option<&'a mut Inboxed>, Refusal> {
+    use std::collections::btree_map::Entry;
+    match rows.entry(id) {
+        Entry::Occupied(row) => Ok(Some(row.into_mut())),
+        Entry::Vacant(row) => {
+            let Some(project) = project(connection, id)? else {
+                return Ok(None);
+            };
+            Ok(Some(row.insert(Inboxed {
+                project,
+                pending: Pendings::default(),
+                since: None,
+                awaited: Vec::new(),
+                page: inbox_page(id),
+            })))
+        }
+    }
+}
+
+/// Project `id`'s inbox page: the reviews agents wait on, and each image
+/// waiting for the person's verdict, the one waiting longest first.
+pub fn project_inbox(process: &Process, id: i64) -> Result<Option<ProjectInbox>, Refusal> {
+    let mut store = open(process)?;
+    let connection = store.connection();
+    let Some(project) = project(connection, id)? else {
+        return Ok(None);
+    };
+    let images = pending_images(connection, Some(id))?;
+    let awaited = awaited(connection, Some(id))?;
+    Ok(Some(ProjectInbox {
+        project,
+        awaited: awaited.into_iter().map(|(_, awaited)| awaited).collect(),
+        images: images.into_iter().map(|(_, image)| image).collect(),
+    }))
 }
 
 /// A row of `versions`, read.

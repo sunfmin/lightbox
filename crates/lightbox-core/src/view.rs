@@ -69,6 +69,64 @@ pub fn baseline(seq: i64, previous: Option<i64>, passed: &[i64]) -> Option<i64> 
     }
 }
 
+/// Why an image waits for the person's verdict (ADR 0011): what its latest
+/// version, judged by no review, is measured against.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum Pending {
+    /// It has no baseline: an image no batch rendered before.
+    New,
+    /// Its baseline is a version the person passed: it differs from what
+    /// they accepted.
+    Changed,
+    /// Its baseline is a version the person never passed: it differs from
+    /// a picture nobody accepted yet.
+    Unjudged,
+}
+
+/// Whether an image whose versions are `versions`, the first first, waits
+/// for the person's verdict, why, and since when: it does while its latest
+/// version has none, since the first of the versions after the latest one
+/// judged; a version judged needs change waits for the next version.
+pub fn pending(versions: &[Version]) -> Option<(Pending, i64)> {
+    // The versions passed, and when the first version after the latest
+    // one judged was made: none while the latest is judged.
+    let mut passed: Vec<i64> = Vec::new();
+    let mut since: Option<i64> = None;
+    for version in versions {
+        match version.verdict {
+            Some(verdict) => {
+                since = None;
+                if verdict == Verdict::Pass {
+                    passed.push(version.seq);
+                }
+            }
+            None if since.is_none() => since = Some(version.created_at),
+            None => {}
+        }
+    }
+    let since = since?;
+    let latest = versions.last()?;
+    // A baseline is a version passed whenever one was: `baseline` takes the
+    // latest pass before the latest version, which every pass is.
+    let why = match (
+        baseline(latest.seq, latest.previous, &passed),
+        passed.is_empty(),
+    ) {
+        (None, _) => Pending::New,
+        (Some(_), false) => Pending::Changed,
+        (Some(_), true) => Pending::Unjudged,
+    };
+    Some((why, since))
+}
+
+/// The path of project `id`'s inbox page on `serve`: what waits for the
+/// person's verdict in it.
+pub fn inbox_page(id: i64) -> String {
+    format!("/projects/{id}/inbox")
+}
+
 /// The directory of an image's `path` from its repo's root: all before its
 /// last `/`, empty at the root.
 pub fn directory(path: &str) -> &str {
@@ -80,6 +138,7 @@ pub fn directory(path: &str) -> &str {
 
 /// A project, as each page names it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 pub struct Project {
     pub id: i64,
     /// Its origin, normalized: `host/owner/repo`.
@@ -454,4 +513,84 @@ pub struct ReviewRow {
     /// When it was submitted, in seconds since the epoch.
     pub submitted_at: i64,
     pub delivery: Delivery,
+}
+
+/// `lightbox inbox`'s answer: each project with something waiting for the
+/// person (ADR 0011), those an agent waits on first, then the one waiting
+/// longest.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+pub struct Inbox {
+    pub inbox: Vec<Inboxed>,
+}
+
+/// A project in the inbox: how many of its images wait for a verdict, by
+/// why, since when, the reviews agents wait on, and its inbox page.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+pub struct Inboxed {
+    #[serde(flatten)]
+    pub project: Project,
+    pub pending: Pendings,
+    /// When the image waiting longest began to, in seconds since the
+    /// epoch; none when none waits.
+    pub since: Option<i64>,
+    pub awaited: Vec<Awaited>,
+    /// Its inbox page's path on `serve`, [`inbox_page`].
+    pub page: String,
+}
+
+/// How many images wait for a verdict, by [`Pending`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+pub struct Pendings {
+    pub new: u32,
+    pub changed: u32,
+    pub unjudged: u32,
+}
+
+impl Pendings {
+    /// Counts one more image pending for `why`.
+    pub fn add(&mut self, why: Pending) {
+        let count = match why {
+            Pending::New => &mut self.new,
+            Pending::Changed => &mut self.changed,
+            Pending::Unjudged => &mut self.unjudged,
+        };
+        *count = count.saturating_add(1);
+    }
+}
+
+/// A review a `lightbox review` opened and the person has yet to submit
+/// (ADR 0005): an agent waits on it, or did until its timeout.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+pub struct Awaited {
+    pub review: i64,
+    pub batch: i64,
+    /// When its batch was added, in seconds since the epoch.
+    pub since: i64,
+}
+
+/// A project's inbox page: the reviews agents wait on, and each image
+/// waiting for a verdict, the one waiting longest first.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectInbox {
+    pub project: Project,
+    pub awaited: Vec<Awaited>,
+    pub images: Vec<PendingImage>,
+}
+
+/// An image waiting for a verdict: why, since when, and its latest
+/// version beside its baseline.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingImage {
+    pub image: i64,
+    pub path: String,
+    pub pending: Pending,
+    /// When the first of its versions after the latest one judged was
+    /// made, in seconds since the epoch.
+    pub since: i64,
+    #[serde(flatten)]
+    pub compared: Compared,
 }

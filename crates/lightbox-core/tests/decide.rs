@@ -495,3 +495,65 @@ fn a_flow_s_common_variant_is_the_one_most_steps_have_then_the_most_used_and_eac
     let empty: [Vec<Variant>; 1] = [Vec::new()];
     assert_eq!(common(empty.iter().map(Vec::as_slice), &used), None);
 }
+
+/// Version `seq` of an image, made at `at`, measured against `previous`,
+/// judged `verdict`.
+fn version(
+    seq: i64,
+    at: i64,
+    previous: Option<i64>,
+    verdict: Option<lightbox_core::Verdict>,
+) -> lightbox_core::view::Version {
+    lightbox_core::view::Version {
+        seq,
+        sha256: format!("{seq}"),
+        width: 1,
+        height: 1,
+        batch: seq,
+        created_at: at,
+        previous,
+        verdict,
+    }
+}
+
+#[test]
+fn an_image_is_pending_while_its_latest_version_has_no_verdict_its_kind_from_its_baseline() {
+    use lightbox_core::Verdict::{NeedsChange, Pass};
+    use lightbox_core::view::{Pending, pending};
+    assert_eq!(pending(&[]), None);
+    // Never judged, no baseline: new, waiting since its first version.
+    let fresh = [version(1, 10, None, None)];
+    assert_eq!(pending(&fresh), Some((Pending::New, 10)));
+    // Its baseline a version nobody passed: unjudged, since the first.
+    let unjudged = [version(1, 10, None, None), version(2, 20, Some(1), None)];
+    assert_eq!(pending(&unjudged), Some((Pending::Unjudged, 10)));
+    // Passed: none waits.
+    let passed = [version(1, 10, None, Some(Pass))];
+    assert_eq!(pending(&passed), None);
+    // A version after the pass: changed, since that version.
+    let changed = [
+        version(1, 10, None, Some(Pass)),
+        version(2, 20, Some(1), None),
+        version(3, 30, Some(2), None),
+    ];
+    assert_eq!(pending(&changed), Some((Pending::Changed, 20)));
+    // Judged needs change: none waits until its next version, which is
+    // changed against the pass before it.
+    let needs = [
+        version(1, 10, None, Some(Pass)),
+        version(2, 20, Some(1), Some(NeedsChange)),
+    ];
+    assert_eq!(pending(&needs), None);
+    let next = [
+        needs[0].clone(),
+        needs[1].clone(),
+        version(3, 30, Some(2), None),
+    ];
+    assert_eq!(pending(&next), Some((Pending::Changed, 30)));
+    // Needs change with no pass ever: its next is unjudged.
+    let never = [
+        version(1, 10, None, Some(NeedsChange)),
+        version(2, 20, Some(1), None),
+    ];
+    assert_eq!(pending(&never), Some((Pending::Unjudged, 20)));
+}
