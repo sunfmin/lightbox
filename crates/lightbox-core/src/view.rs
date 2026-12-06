@@ -210,32 +210,28 @@ pub fn common<'a>(
     steps: impl IntoIterator<Item = &'a [Variant]>,
     used: &BTreeMap<String, u32>,
 ) -> Option<BTreeMap<String, String>> {
-    // By key: the steps having it, and the variant, in the order first met.
-    let mut seen: Vec<(String, u32, &BTreeMap<String, String>)> = Vec::new();
-    for variants in steps {
-        let mut counted: Vec<String> = Vec::new();
+    // By key, in the order first met: the variant, the steps having it,
+    // and the last of them counted.
+    let mut seen: Vec<(String, &BTreeMap<String, String>, u32, usize)> = Vec::new();
+    for (at, variants) in steps.into_iter().enumerate() {
         for variant in variants {
             let key = crate::shot::variant_key(&variant.variant);
-            if counted.contains(&key) {
-                continue;
-            }
             match seen.iter_mut().find(|(seen, ..)| *seen == key) {
-                Some((_, steps, _)) => *steps = steps.saturating_add(1),
-                None => seen.push((key.clone(), 1, &variant.variant)),
+                Some((_, _, steps, last)) if *last != at => {
+                    *steps = steps.saturating_add(1);
+                    *last = at;
+                }
+                Some(_) => {}
+                None => seen.push((key, &variant.variant, 1, at)),
             }
-            counted.push(key);
         }
     }
-    let rank = |(key, steps, _): &(String, u32, &BTreeMap<String, String>)| {
-        (*steps, used.get(key).copied().unwrap_or(0))
-    };
-    let mut most: Option<&(String, u32, &BTreeMap<String, String>)> = None;
-    for candidate in &seen {
-        if most.is_none_or(|most| rank(candidate) > rank(most)) {
-            most = Some(candidate);
-        }
-    }
-    most.map(|(_, _, variant)| (*variant).clone())
+    // Reversed, so the last of those tied that `max_by_key` takes is the
+    // first met.
+    seen.iter()
+        .rev()
+        .max_by_key(|(key, _, steps, _)| (*steps, used.get(key).copied().unwrap_or(0)))
+        .map(|(_, variant, ..)| (*variant).clone())
 }
 
 /// The index in `variants` of the one shown for a step: the first in the
