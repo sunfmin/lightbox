@@ -14,7 +14,7 @@ brew install sunfmin/tap/lightbox
 
 What it is built to do besides:
 
-- `lightbox add <file|dir…>` records a render's images as one batch, each image known by its repo's origin and its path there, a new version only when its content changed.
+- `lightbox add <file|dir…>` records a render's images as one batch, each image known by its repo's origin and its path there, a new version only when its content differs from the version its own code descends from, never another branch's.
 - It keeps what it records in a database of its own, which `lightbox db export` writes out, and each version's bytes once, by their sha256, in `blobs/` beside it.
 - `lightbox serve` listens on loopback only, at `DEV_PORT_BASE` plus 95 unless `--port` says: in a browser it shows every project's batches, by default only the images new or changed in each, every version of an image, and a version beside its baseline, overlaid with the pixels that differ; to clients it serves the commands. Its client build, `--no-default-features --features remote`, keeps no store.
 - On those pages the person comments on a point or a region of an image, gives each image a verdict, pass or needs change, and submits the review with a summary; a pass makes that version the image's baseline. Each review becomes one factorium issue on the checkout of its project's origin, which only points at `lightbox feedback`; one factorium refuses as a maybe duplicate of workers' issues is filed again naming each distinct; one it cannot be is shown undelivered, with why, and `lightbox deliver <review>` (a button beside it) delivers it again.

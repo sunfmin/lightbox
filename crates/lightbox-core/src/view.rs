@@ -45,10 +45,11 @@ fn posted(path: &[u8], page: &str) -> bool {
 }
 
 /// The baseline of version `seq` of an image whose versions `passed` were
-/// marked pass: the latest of them before `seq`; with none, the previous
-/// version; the first version has none.
-#[flux_rs::sig(fn(seq: i64, passed: &[i64]) -> Option<i64{base: 0 < base && base < seq}>)]
-pub fn baseline(seq: i64, passed: &[i64]) -> Option<i64> {
+/// marked pass: the latest of them before `seq`; with none, `previous`,
+/// the version the batch that made it was measured against (ADR 0001,
+/// "Versions"); a new image's first version has none.
+#[flux_rs::sig(fn(seq: i64, previous: Option<i64>, passed: &[i64]) -> Option<i64{base: 0 < base && base < seq}>)]
+pub fn baseline(seq: i64, previous: Option<i64>, passed: &[i64]) -> Option<i64> {
     let mut latest: Option<i64> = None;
     for &pass in passed {
         let later = match latest {
@@ -59,10 +60,10 @@ pub fn baseline(seq: i64, passed: &[i64]) -> Option<i64> {
             latest = Some(pass);
         }
     }
-    match latest {
-        Some(pass) => Some(pass),
-        None if seq > 1 => Some(seq - 1),
-        None => None,
+    match (latest, previous) {
+        (Some(pass), _) => Some(pass),
+        (None, Some(previous)) if 0 < previous && previous < seq => Some(previous),
+        _ => None,
     }
 }
 
@@ -165,6 +166,9 @@ pub struct Version {
     /// The batch that made it, and when.
     pub batch: i64,
     pub created_at: i64,
+    /// The version that batch measured it against, by its number: the one
+    /// its code descends from; none for an image's first.
+    pub previous: Option<i64>,
     /// Its verdict in the latest review that judged it; none if none did.
     pub verdict: Option<Verdict>,
 }

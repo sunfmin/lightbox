@@ -336,15 +336,18 @@ fn batch_rows(connection: &Connection, filter: &str, value: i64) -> Result<Vec<B
     rows.collect::<Result<_, _>>().map_err(failed)
 }
 
-/// Image `id`'s versions, the first first, each with the batch that made it.
+/// Image `id`'s versions, the first first, each with the batch that made
+/// it and the version that batch measured it against.
 fn versions(connection: &Connection, id: i64) -> Result<Vec<Version>, Refusal> {
     let mut statement = connection
         .prepare(
             "SELECT v.seq, v.sha256, v.width, v.height, b.id, b.created_at,
                     (SELECT vd.verdict FROM verdicts vd WHERE vd.version = v.id
-                     ORDER BY vd.review DESC LIMIT 1)
+                     ORDER BY vd.review DESC LIMIT 1),
+                    a.seq
              FROM versions v JOIN batch_images bi ON bi.version = v.id
              JOIN batches b ON b.id = bi.batch
+             LEFT JOIN versions a ON a.id = bi.against
              WHERE v.image = ?1 AND bi.outcome != 'unchanged' ORDER BY v.seq",
         )
         .map_err(failed)?;
@@ -363,6 +366,7 @@ fn version(row: &Row<'_>) -> rusqlite::Result<Version> {
         height: row.get(3)?,
         batch: row.get(4)?,
         created_at: row.get(5)?,
+        previous: row.get(7)?,
     })
 }
 
@@ -375,14 +379,14 @@ fn compared(connection: &Connection, id: i64, seq: i64) -> Result<Option<Compare
 }
 
 /// `version` beside its baseline among `all`: the latest of them marked
-/// pass before it, else the one before it.
+/// pass before it, else the one its batch measured it against.
 fn beside(all: &[Version], version: Version) -> Compared {
     let passed: Vec<i64> = all
         .iter()
         .filter(|other| other.verdict == Some(Verdict::Pass))
         .map(|other| other.seq)
         .collect();
-    let seq = baseline(version.seq, &passed);
+    let seq = baseline(version.seq, version.previous, &passed);
     let baseline = all.iter().find(|other| Some(other.seq) == seq).cloned();
     Compared { version, baseline }
 }

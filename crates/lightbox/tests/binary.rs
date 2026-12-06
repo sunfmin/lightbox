@@ -303,6 +303,102 @@ fn two_worktrees_of_one_origin_share_an_image_s_history() {
     assert_eq!(first.expect("its batch")["submitter"], "test");
 }
 
+/// `lightbox add` of the image at `path` in `dir`: its outcome, its
+/// version and the version it was measured against.
+fn added(scratch: &Scratch, dir: &Path, path: &str) -> (String, i64, Option<i64>) {
+    let (answer, code) = add(scratch, &[&dir.join(path)], &[]);
+    assert_eq!(code, 0, "{answer}");
+    let (outcome, version) = outcome(&answer, path);
+    let against = answer["images"][0]["against"].as_i64();
+    (outcome, version, against)
+}
+
+/// A commit of nothing, `message`, on the branch checked out in `dir`.
+fn commit(scratch: &Scratch, dir: &Path, message: &str) {
+    git(
+        scratch,
+        dir,
+        &["commit", "-q", "--allow-empty", "-m", message],
+    );
+}
+
+#[test]
+fn a_batch_is_measured_against_the_version_its_commit_descends_from_not_a_sibling_s() {
+    let scratch = Scratch::new("ancestry");
+    let name = unique("ancestry");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let main = repo(&scratch, "main", Some(&origin));
+    let other = scratch.0.join("other");
+    let other_path = other.to_str().unwrap();
+    git(
+        &scratch,
+        &main,
+        &["worktree", "add", "-q", "-b", "other", other_path],
+    );
+    // Sibling branches: each a commit of its own on the first.
+    commit(&scratch, &main, "main's");
+    commit(&scratch, &other, "other's");
+    let path = "shots/home.png";
+    let a = png(4, 3, &format!("{name}-a"));
+    let b = png(4, 3, &format!("{name}-b"));
+    write(&main, path, &a);
+    write(&other, path, &b);
+    // The first round: other's has no batch of its own to be measured
+    // against, so it is against the latest, as before.
+    let new = ("new".to_owned(), 1, None);
+    assert_eq!(added(&scratch, &main, path), new);
+    let changed = ("changed".to_owned(), 2, Some(1));
+    assert_eq!(added(&scratch, &other, path), changed);
+    // Each round after, each branch's own pictures are unchanged.
+    for _ in 0..2 {
+        assert_eq!(
+            added(&scratch, &main, path),
+            ("unchanged".to_owned(), 1, Some(1))
+        );
+        assert_eq!(
+            added(&scratch, &other, path),
+            ("unchanged".to_owned(), 2, Some(2))
+        );
+    }
+    // A real change on main is changed there, against main's own version,
+    // and other's stays unchanged.
+    commit(&scratch, &main, "main's change");
+    write(&main, path, &png(4, 3, &format!("{name}-a2")));
+    assert_eq!(
+        added(&scratch, &main, path),
+        ("changed".to_owned(), 3, Some(1))
+    );
+    assert_eq!(
+        added(&scratch, &other, path),
+        ("unchanged".to_owned(), 2, Some(2))
+    );
+    // A branch off main's change, in a worktree of its own, is measured
+    // against main's batch at its ancestor, though other's is newer.
+    let feature = scratch.0.join("feature");
+    let feature_path = feature.to_str().unwrap();
+    git(
+        &scratch,
+        &main,
+        &["worktree", "add", "-q", "-b", "feature", feature_path],
+    );
+    commit(&scratch, &feature, "feature's");
+    write(&feature, path, &png(4, 3, &format!("{name}-a2")));
+    assert_eq!(
+        added(&scratch, &feature, path),
+        ("unchanged".to_owned(), 3, Some(3))
+    );
+    // With no batch at an ancestor (main reset to the first commit), the
+    // latest its own worktree and branch recorded, not other's newer one.
+    git(&scratch, &main, &["reset", "-q", "--soft", "HEAD~2"]);
+    assert_eq!(
+        added(&scratch, &other, path),
+        ("unchanged".to_owned(), 2, Some(2))
+    );
+    assert_eq!(
+        added(&scratch, &main, path),
+        ("unchanged".to_owned(), 3, Some(3))
+    );
+}
 #[test]
 fn images_of_two_worktrees_in_one_add_are_refused_each_worktree_named() {
     let scratch = Scratch::new("many");
@@ -746,6 +842,48 @@ fn serve_shows_batches_by_directory_changed_only_each_history_and_its_baseline()
     let (status, _, body) = served.call("POST", "/doctor", r#"{"command":"doctor"}"#);
     let doctor: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!((status, &doctor["findings"]), (200, &serde_json::json!([])));
+}
+
+#[cfg(feature = "serve")]
+#[test]
+fn a_version_s_previous_on_the_pages_is_the_one_its_batch_was_measured_against() {
+    let scratch = Scratch::new("previous");
+    let name = unique("previous");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let main = repo(&scratch, "main", Some(&origin));
+    let other = scratch.0.join("other");
+    let other_path = other.to_str().unwrap();
+    git(
+        &scratch,
+        &main,
+        &["worktree", "add", "-q", "-b", "other", other_path],
+    );
+    commit(&scratch, &main, "main's");
+    commit(&scratch, &other, "other's");
+    let local = |dir: &Path, salt: &str| {
+        let file = write(dir, "a.png", &png(4, 4, &format!("{name}-{salt}")));
+        let mut command = binary(&scratch, &["add"]);
+        command.arg(file).env_remove(SERVER);
+        let (answer, code) = run(command);
+        assert_eq!(code, 0, "{answer}");
+        answer
+    };
+    local(&main, "a");
+    local(&other, "b");
+    commit(&scratch, &main, "main's change");
+    let changed = local(&main, "a2");
+    assert_eq!(outcome(&changed, "a.png"), ("changed".to_owned(), 3));
+    let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
+    // v3 was measured against main's v1, not other's v2, the latest.
+    let page = served.json(&format!("/batches/{}", changed["batch"]));
+    let shown = &page["directories"][0]["images"][0];
+    assert_eq!(shown["version"]["seq"], 3, "{page}");
+    assert_eq!(shown["baseline"]["seq"], 1, "{page}");
+    let history = served.json(&format!("/images/{}", shown["image"]));
+    assert_eq!(history["versions"][0]["baseline"]["seq"], 1, "{history}");
+    assert_eq!(history["versions"][1]["baseline"]["seq"], 1, "{history}");
+    let compared = served.json(&format!("/images/{}/versions/3", shown["image"]));
+    assert_eq!(compared["baseline"]["seq"], 1, "{compared}");
 }
 
 #[cfg(feature = "serve")]
