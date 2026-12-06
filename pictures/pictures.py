@@ -119,9 +119,11 @@ class Fixture:
         return repo
 
     def screen(self, path: Path, screen: str, state: str, language: str, appearance: str, round_: int) -> None:
-        """One invented app screen, drawn from fixed HTML."""
+        """One invented app screen, drawn from fixed HTML at a phone's size
+        and scale: 1206×2622, as an iPhone's render tests write."""
         path.parent.mkdir(parents=True, exist_ok=True)
-        page = self.browser.new_page(viewport={"width": 300, "height": 620}, color_scheme=appearance)
+        page = self.browser.new_page(viewport={"width": 402, "height": 874}, device_scale_factor=3,
+                                     color_scheme=appearance)
         page.set_content(app_screen(screen, state, language, appearance, round_))
         page.screenshot(path=str(path))
         page.close()
@@ -141,7 +143,8 @@ esac
         stand_in.chmod(0o755)
 
     def build(self) -> list:
-        """The store, and each page to picture: `(page, state, path, draft)`."""
+        """The store, and each page to picture: `(page, state, path, draft,
+        action)`, `action` what a person does on the page first (`ACTIONS`)."""
         harbor = self.repo("harbor", HARBOR)
         ledger = self.repo("ledger", LEDGER)
         self.tracker([{"name": "harbor", "path": str(harbor), "base": "main"}])
@@ -209,8 +212,8 @@ esac
                   "summary": "The tides read well; home crowds the harbour name.",
                   "images": [
                       {"image": signed_in, "version": 2, "verdict": "needs_change", "comments": [
-                          {"geometry": {"shape": "point", "x": 60, "y": 92}, "text": "The harbour name is clipped"},
-                          {"geometry": {"shape": "region", "x": 20, "y": 300, "width": 260, "height": 120},
+                          {"geometry": {"shape": "point", "x": 240, "y": 370}, "text": "The harbour name is clipped"},
+                          {"geometry": {"shape": "region", "x": 80, "y": 1200, "width": 1040, "height": 480},
                            "text": "Too much space under the next tide"},
                       ]},
                       {"image": tides, "version": 2, "verdict": "pass", "comments": []},
@@ -231,26 +234,29 @@ esac
 
         draft = {"batch": None, "summary": "Closer; one more pass on the header.",
                  "images": {f"{signed_in}:3": {"image": signed_in, "version": 3, "verdict": "needs_change", "comments": [
-                     {"geometry": {"shape": "point", "x": 150, "y": 40}, "text": "Centre the title"},
-                     {"geometry": {"shape": "region", "x": 16, "y": 140, "width": 268, "height": 90},
+                     {"geometry": {"shape": "point", "x": 600, "y": 160}, "text": "Centre the title"},
+                     {"geometry": {"shape": "region", "x": 64, "y": 560, "width": 1076, "height": 360},
                       "text": "This card could be one line"}]}}}
         projects = self.project_ids()
         harbor_id, ledger_id = projects[HARBOR], projects[LEDGER]
         assert first["batch"] < second["batch"] < third["batch"]
         return [
-            ("projects", "listed", "/", None),
-            ("batches", "several", f"/projects/{harbor_id}", None),
-            ("batches", "one", f"/projects/{ledger_id}", None),
-            ("flows", "proving", f"/projects/{harbor_id}/flows", None),
-            ("batch", "changed", f"/batches/{second['batch']}", None),
-            ("batch", "all", f"/batches/{second['batch']}?all=1", None),
-            ("batch", "folders", f"/batches/{third['batch']}", None),
-            ("batch", "undelivered", f"/batches/{fourth['batch']}", None),
-            ("history", "three-versions", f"/images/{signed_in}", None),
-            ("comparison", "first", f"/images/{signed_in}/versions/1", None),
-            ("comparison", "commented", f"/images/{signed_in}/versions/2?batch={second['batch']}", None),
-            ("comparison", "next-round", f"/images/{signed_in}/versions/3", None),
-            ("comparison", "drafting", f"/images/{signed_in}/versions/3", draft),
+            ("projects", "listed", "/", None, None),
+            ("batches", "several", f"/projects/{harbor_id}", None, None),
+            ("batches", "one", f"/projects/{ledger_id}", None, None),
+            ("flows", "proving", f"/projects/{harbor_id}/flows", None, None),
+            ("batch", "changed", f"/batches/{second['batch']}", None, None),
+            ("batch", "all", f"/batches/{second['batch']}?all=1", None, None),
+            ("batch", "folders", f"/batches/{third['batch']}", None, None),
+            ("batch", "undelivered", f"/batches/{fourth['batch']}", None, None),
+            ("history", "three-versions", f"/images/{signed_in}", None, None),
+            ("comparison", "first", f"/images/{signed_in}/versions/1", None, None),
+            ("comparison", "commented", f"/images/{signed_in}/versions/2?batch={second['batch']}", None, None),
+            ("comparison", "next-round", f"/images/{signed_in}/versions/3", None, None),
+            ("comparison", "drawing", f"/images/{signed_in}/versions/3", None, "drawing"),
+            ("comparison", "writing", f"/images/{signed_in}/versions/3", None, "writing"),
+            ("comparison", "drafting", f"/images/{signed_in}/versions/3", draft, None),
+            ("comparison", "actual-pixels", f"/images/{signed_in}/versions/3", draft, "actual"),
         ]
 
     def images(self) -> dict:
@@ -278,20 +284,44 @@ def picture(browser, fixture: Fixture, pages: list, out: Path) -> None:
     images = {}
     empty = dict(fixture.env, LIGHTBOX_DB=str(fixture.scratch / "empty" / "lightbox.db"))
     with Served(fixture, fixture.env) as served, Served(fixture, empty) as bare:
-        for page, state, path, draft in [*pages, ("projects", "empty", "/", None)]:
+        for page, state, path, draft, action in [*pages, ("projects", "empty", "/", None, None)]:
             url = (bare if state == "empty" else served).url + path
             for width, pixels in WIDTHS.items():
                 for appearance in APPEARANCES:
                     name = f"{width}-{appearance}/{page}-{state}.png"
-                    shoot(browser, url, pixels, appearance, draft, out / name)
+                    shoot(browser, url, pixels, appearance, draft, action, out / name)
                     images[name] = {"screen": page, "state": state,
                                     "variants": {"width": width, "appearance": appearance}}
     (out / "lightbox.json").write_text(json.dumps({"kind": "lightbox.manifest", "version": 1, "images": images}, indent=1))
 
 
-def shoot(browser, url: str, width: int, appearance: str, draft, path: Path) -> None:
+def drag(page, finish: bool) -> None:
+    """A box dragged across the commented picture, from a third down its
+    left side to the right; let go and a comment typed if `finish`."""
+    box = page.locator(".annotate img").bounding_box()
+    page.mouse.move(box["x"] + box["width"] * 0.1, box["y"] + box["height"] * 0.3)
+    page.mouse.down()
+    page.mouse.move(box["x"] + box["width"] * 0.85, box["y"] + box["height"] * 0.42, steps=8)
+    if finish:
+        page.mouse.up()
+        page.keyboard.type("The tide times could be larger")
+
+
+# What a person does on a page before it is pictured: a box being drawn on
+# the commented picture, its comment being written, the comparison shown
+# at its actual pixels.
+ACTIONS = {
+    "drawing": lambda page: drag(page, finish=False),
+    "writing": lambda page: drag(page, finish=True),
+    # A page before the toggle has none to press: pictured as it is.
+    "actual": lambda page: page.locator("button.zoom").click() if page.locator("button.zoom").count() else None,
+}
+
+
+def shoot(browser, url: str, width: int, appearance: str, draft, action, path: Path) -> None:
     """`url` pictured whole at `width`, in `appearance`, every picture on it
-    loaded; `draft`, a review being written, kept in the browser first."""
+    loaded; `draft`, a review being written, kept in the browser first, and
+    `action` (`ACTIONS`) done on it."""
     context = browser.new_context(viewport={"width": width, "height": 900}, color_scheme=appearance,
                                   timezone_id="UTC", locale="en-GB")
     if draft is not None:
@@ -310,6 +340,10 @@ def shoot(browser, url: str, width: int, appearance: str, draft, path: Path) -> 
     # full-page shot's part below the window unpainted past a canvas.
     tall = page.evaluate("document.documentElement.scrollHeight")
     page.set_viewport_size({"width": width, "height": max(tall, 900)})
+    if action is not None:
+        ACTIONS[action](page)
+        tall = page.evaluate("document.documentElement.scrollHeight")
+        page.set_viewport_size({"width": width, "height": max(tall, 900)})
     page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))")
     path.parent.mkdir(parents=True, exist_ok=True)
     page.screenshot(path=str(path), animations="disabled", caret="hide")

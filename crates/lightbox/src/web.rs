@@ -647,6 +647,11 @@ fn history(out: &mut String, view: &History) -> String {
     view.path.clone()
 }
 
+/// The comparison's choice of scale: each picture fitted to its column's
+/// width (the page scrolls down for a tall one), or at its actual pixels.
+const ZOOM: &str =
+    "<p><button type=button class=zoom aria-pressed=false>Actual pixels</button></p>";
+
 /// A version beside its baseline, side by side and overlaid, its comments
 /// and the review being written of it: its title.
 fn comparison(out: &mut String, view: &Comparison) -> String {
@@ -667,7 +672,7 @@ fn comparison(out: &mut String, view: &Comparison) -> String {
             out.push_str("<p class=quiet>The first version: it has no baseline.</p>");
             let _ = write!(
                 out,
-                "<div class=pair>{}</div>",
+                "{ZOOM}<div class=pair>{}</div>",
                 figure(version, "This version", Some(view))
             );
         }
@@ -678,7 +683,7 @@ fn comparison(out: &mut String, view: &Comparison) -> String {
             };
             let _ = write!(
                 out,
-                "<p class=quiet>Its baseline is v{base}, {why}.</p>\
+                "<p class=quiet>Its baseline is v{base}, {why}.</p>{ZOOM}\
                  <div class=pair>{old}{new}<figure><canvas id=diff data-base=/blobs/{base_sha} data-new=/blobs/{sha}></canvas>\
                  <figcaption><b>Overlaid</b><br><span class=quiet>The pixels that differ, in the pencil. <output for=diff></output></span></figcaption></figure></div>",
                 base = baseline.seq,
@@ -705,7 +710,7 @@ fn review(out: &mut String, view: &Comparison) {
     let _ = write!(
         out,
         "<section id=review data-image={image} data-version={seq} data-width={width} data-height={height}>\
-         <h2>Review</h2><p class=quiet>Click this version's image to comment on a point, drag to comment on a region.</p>",
+         <h2>Review</h2><p class=quiet>Drag across this version's image to comment on a region, click it to comment on a point; Escape cancels.</p>",
         image = view.image,
         seq = version.seq,
         width = version.width,
