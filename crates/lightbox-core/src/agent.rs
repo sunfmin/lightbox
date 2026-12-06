@@ -16,15 +16,21 @@ pub const PLIST: &str = "Library/LaunchAgents/orca-studio.lightbox.plist";
 /// The file `serve` logs to, under the home directory.
 pub const LOG: &str = "Library/Logs/lightbox/serve.log";
 
+/// The program `serve` runs to deliver a review, by name: the agent's
+/// `PATH` must find it.
+pub const TRACKER: &str = "factorium";
+
 /// The plist of the agent that runs `program` (this binary, by its absolute
-/// path) with `args`, logging to `log`, in `home`: loaded only into the
-/// Background session (`user/<UID>`), and started again whenever it ends.
-pub fn plist(program: &str, args: &[String], log: &str, home: &str) -> String {
+/// path) with `args`, logging to `log`, in `home`, its `PATH` `path` (the
+/// one `install` ran under: launchd's own holds no Homebrew): loaded only
+/// into the Background session (`user/<UID>`), and started again whenever
+/// it ends.
+pub fn plist(program: &str, args: &[String], log: &str, home: &str, path: &str) -> String {
     let mut arguments = format!("    <string>{}</string>\n", escaped(program));
     for arg in args {
         arguments.push_str(&format!("    <string>{}</string>\n", escaped(arg)));
     }
-    let (label, log, home) = (escaped(LABEL), escaped(log), escaped(home));
+    let (label, log, home, path) = (escaped(LABEL), escaped(log), escaped(home), escaped(path));
     format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>
 <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">
@@ -34,6 +40,10 @@ pub fn plist(program: &str, args: &[String], log: &str, home: &str) -> String {
   <key>Label</key><string>{label}</string>
   <key>LimitLoadToSessionType</key><string>Background</string>
   <key>WorkingDirectory</key><string>{home}</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>{path}</string>
+  </dict>
   <key>ProgramArguments</key>
   <array>
 {arguments}  </array>
@@ -53,6 +63,13 @@ fn escaped(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
+}
+
+/// The port the agent's `serve` takes, from its `arguments`: the one after
+/// `--port`; none where they give none.
+pub fn port(arguments: &[&str]) -> Option<u16> {
+    let at = arguments.iter().position(|arg| *arg == "--port")?;
+    arguments.get(at.checked_add(1)?)?.parse().ok()
 }
 
 /// Where `serve` answers on `port`.
@@ -88,14 +105,32 @@ pub struct AgentReport {
     pub url: Option<String>,
     /// Whether `serve` answers its health check there.
     pub answers: bool,
+    /// Where the agent's `PATH` finds `factorium`, which delivers each
+    /// review; none where it does not, or the agent is not installed.
+    pub factorium: Option<String>,
 }
 
 impl AgentReport {
-    /// What is wrong with an installed agent, with its fix: none for one
-    /// not installed, which the person chose.
-    pub fn finding(&self) -> Option<Finding> {
+    /// What is wrong with an installed agent, each with its fix: none for
+    /// one not installed, which the person chose.
+    pub fn findings(&self) -> Vec<Finding> {
+        if !self.installed {
+            return Vec::new();
+        }
+        let undelivered = self.factorium.is_none().then(|| Finding {
+            finding: format!(
+                "the LaunchAgent {}'s PATH finds no `{TRACKER}`: each review submitted through it is undelivered",
+                self.plist
+            ),
+            fix: format!("run `{BINARY} install` from a shell whose PATH finds `{TRACKER}`"),
+        });
+        self.serving().into_iter().chain(undelivered).collect()
+    }
+
+    /// What is wrong with how an installed agent serves, with its fix.
+    fn serving(&self) -> Option<Finding> {
         let install = format!("{BINARY} install");
-        if !self.installed || (self.loaded && self.answers) {
+        if self.loaded && self.answers {
             None
         } else if !self.loaded {
             Some(Finding {

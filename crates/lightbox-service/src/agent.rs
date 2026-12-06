@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::time::{Duration, Instant};
 
-use lightbox_core::agent::{self, LABEL};
+use lightbox_core::agent::{self, LABEL, TRACKER};
 use lightbox_core::{AgentReport, Answer};
 
 /// How long a bootout may take to let the agent go before the bootstrap.
@@ -61,9 +61,9 @@ fn boot_out(domain: &str) {
     }
 }
 
-/// Writes the plist that runs `program` with `args` and bootstraps it into
-/// the Background domain, the agent booted out first: `url` is where it
-/// answers once it runs.
+/// Writes the plist that runs `program` with `args`, on the `PATH` this run
+/// has, and bootstraps it into the Background domain, the agent booted out
+/// first: `url` is where it answers once it runs.
 pub fn install(program: &Path, args: &[String], url: String) -> Answer {
     let domain = match domain() {
         Some(domain) => domain,
@@ -75,6 +75,7 @@ pub fn install(program: &Path, args: &[String], url: String) -> Answer {
         args,
         &log.to_string_lossy(),
         &home().to_string_lossy(),
+        &std::env::var("PATH").unwrap_or_default(),
     );
     let written = [plist.parent(), log.parent()]
         .into_iter()
@@ -140,15 +141,57 @@ pub fn answers(port: u16) -> bool {
     stream.read_exact(&mut head).is_ok() && head.starts_with(b"HTTP/1.1 200")
 }
 
-/// The agent's state: its plist, launchd's, and whether `serve` answers at
-/// `port`, the port `serve` takes with no `--port`.
+/// The agent's state: its plist, launchd's, whether `serve` answers at the
+/// port its plist gives it, else at `port`, the port `serve` takes with no
+/// `--port`, and where the plist's `PATH` finds `factorium`.
 pub fn report(port: Option<u16>) -> AgentReport {
     let plist = plist();
+    let read = read(&plist).unwrap_or_default();
+    let arguments = read["ProgramArguments"].as_array().into_iter().flatten();
+    let arguments: Vec<&str> = arguments.filter_map(serde_json::Value::as_str).collect();
+    let port = agent::port(&arguments).or(port);
+    let path = read["EnvironmentVariables"]["PATH"].as_str();
     AgentReport {
         installed: plist.is_file(),
-        plist: plist.to_string_lossy().into_owned(),
         loaded: domain().is_some_and(|domain| loaded(&service(&domain))),
         url: port.map(agent::url),
         answers: port.is_some_and(answers),
+        factorium: path.and_then(|path| found(path, TRACKER)),
+        plist: plist.to_string_lossy().into_owned(),
     }
+}
+
+/// The plist at `plist`, as launchd reads it (`plutil`, so a plist edited
+/// by hand reads too); none where it cannot be read.
+fn read(plist: &Path) -> Option<serde_json::Value> {
+    let output = Command::new("plutil")
+        .args(["-convert", "json", "-o", "-"])
+        .arg(plist)
+        .output()
+        .ok()
+        .filter(|output| output.status.success())?;
+    serde_json::from_slice(&output.stdout).ok()
+}
+
+/// The executable file `program` that `path` finds first, as a shell
+/// looks it up.
+fn found(path: &str, program: &str) -> Option<String> {
+    std::env::split_paths(path)
+        .map(|dir| dir.join(program))
+        .find(|file| executable(file))
+        .map(|file| file.to_string_lossy().into_owned())
+}
+
+/// Whether `file` is a file this user may run.
+#[cfg(unix)]
+fn executable(file: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(file)
+        .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
+}
+
+/// Whether `file` is a file: no mode bits to read.
+#[cfg(not(unix))]
+fn executable(file: &Path) -> bool {
+    file.is_file()
 }

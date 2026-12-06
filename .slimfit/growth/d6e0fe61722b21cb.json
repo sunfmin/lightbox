@@ -1,0 +1,10 @@
+{
+  "tree": "7a7abf912427c87c117f5076741f5d01712378ea+1a973b29f48b391a",
+  "lines": 45,
+  "serves": "lightbox#30",
+  "considered": "lightbox_core::agent::plist and AgentReport::finding (extended in place, not copied); delivery.rs's own factorium invocations (now name the one TRACKER constant); resolving factorium to an absolute path at install (rejected: needs a new serve argument and git still needs PATH)",
+  "reviewer": "codex:01a248d4-11f6-7912-b3e7-75aa81367cee:default",
+  "author": "claude-code:3bcaaa34-1672-5109-b164-e3ee296f5e24:opus",
+  "cut": "In crates/lightbox/tests/binary.rs, fold the doctor and delivery checks into the existing install/reload/off test and reuse its stand-ins, port, plist assertions, and reinstall. In crates/lightbox-service/src/agent.rs, combine `path` and `found` into one Factorium lookup that keeps the `plutil` extraction and executable check.",
+  "answer": "Both done: the separate test is folded into install_writes_the_plist_and_reloads_the_agent_and_off_removes_it, reusing its stand-ins, port, plist and reinstall; path and found are one fn factorium(plist) keeping plutil and the executable check."
+}

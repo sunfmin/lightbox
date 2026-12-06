@@ -9,6 +9,7 @@ use std::process::{Command, Output, Stdio};
 
 use agent_cli_runtime::Refusal;
 use lightbox_core::Delivery;
+use lightbox_core::agent::TRACKER;
 use lightbox_core::delivery::{Checkout, Redelivered, Route, body, duplicates, route, title};
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -101,7 +102,7 @@ fn read(
 /// The checkouts `factorium checkout list` answers, each with its origin;
 /// or why they cannot be had.
 fn checkouts() -> Result<Vec<Checkout>, String> {
-    let listed = run("factorium", &["checkout", "list"], None)?;
+    let listed = run(TRACKER, &["checkout", "list"], None)?;
     let listed: serde_json::Value = serde_json::from_slice(&listed.stdout)
         .map_err(|error| format!("`factorium checkout list` answered no JSON: {error}"))?;
     let Some(rows) = listed.as_array() else {
@@ -131,7 +132,7 @@ fn filed(checkout: &str, review: i64, title: &str, body: &str) -> Delivery {
     let answer = |output: &Output| -> serde_json::Value {
         serde_json::from_slice(&output.stdout).unwrap_or_default()
     };
-    let first = spawn("factorium", &args, Some(body));
+    let first = spawn(TRACKER, &args, Some(body));
     let whys: Vec<String> = match &first {
         Ok(output) => duplicates(&answer(output), checkout),
         Err(_) => Vec::new(),
@@ -148,10 +149,10 @@ fn filed(checkout: &str, review: i64, title: &str, body: &str) -> Delivery {
         for why in &whys {
             again.extend(["--distinct-from", why]);
         }
-        spawn("factorium", &again, Some(body))
+        spawn(TRACKER, &again, Some(body))
     };
     let number = answered
-        .and_then(|output| checked(&shown("factorium", &args), output))
+        .and_then(|output| checked(&shown(TRACKER, &args), output))
         .and_then(|output| {
             answer(&output)["number"].as_i64().ok_or_else(|| {
                 let said = String::from_utf8_lossy(&output.stdout);
