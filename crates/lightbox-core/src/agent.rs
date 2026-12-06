@@ -78,7 +78,7 @@ pub fn url(port: u16) -> String {
 }
 
 /// The page `open` and `review` show of the pages at `base`
-/// (`http://<address>`): batch `batch`'s, else every project's.
+/// (`http://<address>`): batch `batch`'s, else the first, the inbox.
 pub fn page(base: &str, batch: Option<i64>) -> String {
     match batch {
         Some(batch) => format!("{base}/batches/{batch}"),

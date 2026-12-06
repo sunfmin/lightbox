@@ -52,6 +52,7 @@
   --step-wide: 280px;
   --field-lines: 3;
   --composer: 280px;
+  --alone: 480px;
   --column: 72ch;
 }
 @media (prefers-color-scheme: dark) {
@@ -140,6 +141,8 @@ figcaption select { margin-top: var(--space-1); }
    scrolled sideways. */
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--thumb), 1fr)); gap: var(--space-5) var(--space-4); align-items: start; margin-top: var(--space-2); }
 .pair img, .pair canvas { display: block; max-width: 100%; max-height: none; width: auto; height: auto; }
+/* A version with no baseline lies alone: one column, never the window's width. */
+.pair.alone { grid-template-columns: minmax(var(--thumb), var(--alone)); }
 .pair.actual > figure { overflow-x: auto; }
 .pair.actual img, .pair.actual canvas, .pair.actual .annotate { max-width: none; }
 button.zoom[aria-pressed=true] { background: var(--ink); color: var(--table); border-color: var(--ink); }
@@ -207,3 +210,9 @@ details table th, details table td { padding: var(--space-1) var(--space-2) var(
 .strip > li.marked > figure img { outline: var(--stroke) solid var(--pencil); }
 .strip > li.gap > figure { display: block; aspect-ratio: 9 / 16; border: var(--hairline) dashed var(--rule); padding: var(--space-3); color: var(--quiet); }
 .strip > li.gap > figure figcaption { color: var(--quiet); }
+/* An inbox's image: its heading, its comparison, its verdict and the
+   comments drafted on it, one after the other down the table. */
+article.waiting { margin-top: var(--space-6); }
+article.waiting h2 { margin-top: 0; }
+article.waiting ol.draft { padding-left: var(--space-5); max-width: var(--column); }
+.badge.awaited { color: var(--pencil); }

@@ -1,6 +1,19 @@
-// Each time in the reader's own zone.
+// Each time in the reader's own zone; one marked `data-ago` as how long
+// ago it was, by the reader's clock, the time itself its title.
+const ago = (seconds) => {
+  const units = [["day", 86400], ["hour", 3600], ["minute", 60]];
+  for (const [unit, size] of units) {
+    const count = Math.floor(seconds / size);
+    if (count >= 1) return `${count} ${unit}${count === 1 ? "" : "s"}`;
+  }
+  return "under a minute";
+};
 for (const time of document.querySelectorAll("time[data-epoch]")) {
-  time.textContent = new Date(Number(time.dataset.epoch) * 1000).toLocaleString();
+  const at = new Date(Number(time.dataset.epoch) * 1000);
+  if (time.hasAttribute("data-ago")) {
+    time.title = at.toLocaleString();
+    time.textContent = ago(Math.max(0, (Date.now() - at) / 1000));
+  } else time.textContent = at.toLocaleString();
 }
 
 // The comparison's overlay: this version faded, each pixel that differs
@@ -47,14 +60,15 @@ for (const canvas of document.querySelectorAll("canvas[data-new]")) {
       }
     }
     context.putImageData(overlay, 0, 0);
-    const said = document.querySelector("output[for=diff]");
+    const said = canvas.closest("figure").querySelector("output");
     if (said) said.textContent = `${differ} of ${width * height} pixels differ.`;
   });
 }
 
 // A command's Request posted to the pages' own path (a browser speaks
-// only to the pages): `done` on success, else what went wrong in `said`.
-const post = async (path, request, said, failed, done) => {
+// only to the pages): `done` on success, else what went wrong in `said`;
+// whether it was taken.
+const post = async (path, request, said, failed, done = () => {}) => {
   try {
     const response = await fetch(path, {
       method: "POST",
@@ -64,29 +78,32 @@ const post = async (path, request, said, failed, done) => {
     const answer = await response.json();
     if (!response.ok) {
       said.textContent = answer.error || `refused: ${response.status}`;
-      return;
+      return false;
     }
     done();
+    return true;
   } catch (error) {
     said.textContent = `${failed}: ${error}`;
+    return false;
   }
 };
 
-// The comparison's scale: each picture fitted to its column's width, or
+// The comparisons' scale: each picture fitted to its column's width, or
 // at its actual pixels; the choice kept in this browser.
 const zoom = document.querySelector("button.zoom");
 if (zoom) {
-  const pair = document.querySelector(".pair");
-  const show = (actual) => {
-    pair.classList.toggle("actual", actual);
+  const pairs = document.querySelectorAll(".pair");
+  let actual = false;
+  const show = (now) => {
+    actual = now;
+    for (const pair of pairs) pair.classList.toggle("actual", actual);
     zoom.setAttribute("aria-pressed", String(actual));
   };
   try {
     show(localStorage.getItem("lightbox-zoom") === "actual");
   } catch {}
   zoom.addEventListener("click", () => {
-    const actual = !pair.classList.contains("actual");
-    show(actual);
+    show(!actual);
     try {
       localStorage.setItem("lightbox-zoom", actual ? "actual" : "fit");
     } catch {}
@@ -95,11 +112,13 @@ if (zoom) {
 
 // The review being written: kept in this browser until it is submitted,
 // one per batch (a comparison page reached from a batch carries
-// `?batch=<id>`) and one for versions reviewed on their own.
+// `?batch=<id>`), one per project's inbox, each image there with the
+// batch that made its version, and one for versions reviewed on their own.
 const section = document.querySelector("section#review");
 if (section) {
+  const inbox = section.dataset.inbox;
   const batch = Number(section.dataset.batch || new URLSearchParams(location.search).get("batch")) || null;
-  const key = `lightbox-review-${batch ?? "own"}`;
+  const key = inbox ? `lightbox-review-inbox-${inbox}` : `lightbox-review-${batch ?? "own"}`;
   const empty = () => ({ batch, summary: "", images: {} });
   const restore = () => {
     try {
@@ -114,14 +133,20 @@ if (section) {
       localStorage.setItem(key, JSON.stringify(draft));
     } catch {}
   };
-  const judged = (image, version) =>
-    (draft.images[`${image}:${version}`] ??= { image, version, verdict: null, comments: [] });
+  // An image's version in the draft; `within`, an element of the page
+  // inside the inbox's image, gives its batch.
+  const judged = (image, version, within) => {
+    const made = Number(within.closest("[data-batch]")?.dataset.batch) || null;
+    const one = (draft.images[`${image}:${version}`] ??= { image, version, verdict: null, comments: [] });
+    if (inbox) one.batch = made;
+    return one;
+  };
 
   for (const select of document.querySelectorAll("select.verdict")) {
     const { image, version } = select.dataset;
     select.value = draft.images[`${image}:${version}`]?.verdict ?? "";
     select.addEventListener("change", () => {
-      judged(Number(image), Number(version)).verdict = select.value || null;
+      judged(Number(image), Number(version), select).verdict = select.value || null;
       save();
     });
   }
@@ -139,18 +164,18 @@ if (section) {
     if (count) drafted.textContent = `${count} comment${count === 1 ? "" : "s"} written so far.`;
   }
 
-  // The comparison page: comments on this version, a drag a region and a
-  // click a point, in the image's own pixels at whatever scale it is shown;
-  // each comment written in a box beside its mark, never a browser dialog.
-  const area = document.querySelector(".annotate");
-  if (area) {
-    const image = Number(section.dataset.image);
-    const version = Number(section.dataset.version);
-    const width = Number(section.dataset.width);
-    const height = Number(section.dataset.height);
-    const list = section.querySelector("ol.draft");
+  // Each version to comment on (a comparison page's one, an inbox's
+  // each): a drag a region and a click a point, in the image's own pixels
+  // at whatever scale it is shown; each comment written in a box beside
+  // its mark, never a browser dialog, and listed in its image's draft.
+  for (const area of document.querySelectorAll(".annotate")) {
+    const image = Number(area.dataset.image);
+    const version = Number(area.dataset.version);
+    const width = Number(area.dataset.width);
+    const height = Number(area.dataset.height);
+    const list = (area.closest("article") ?? section).querySelector("ol.draft");
     const picture = area.querySelector("img");
-    const comments = () => judged(image, version).comments;
+    const comments = () => judged(image, version, area).comments;
     // A press that moves less than this many screen pixels is a click.
     const still = 4;
     const pixel = (event) => {
@@ -351,18 +376,34 @@ if (section) {
     draw();
   }
 
-  // Submitted as `lightbox submit`'s Request.
+  // Submitted as `lightbox submit`'s Request: an inbox's as one review
+  // of each batch its images' versions came from, each image taken off
+  // the draft once its review is in.
   const said = section.querySelector("output.said");
   section.querySelector("button.submit").addEventListener("click", async () => {
     const images = Object.values(draft.images).filter((one) => one.verdict || one.comments.length);
-    const review = { batch: draft.batch, summary: draft.summary, images };
+    const reviews = new Map();
+    for (const { batch: made, ...one } of images) {
+      const of = inbox ? made : draft.batch;
+      if (!reviews.has(of)) reviews.set(of, []);
+      reviews.get(of).push(one);
+    }
+    if (!reviews.size && inbox) {
+      said.textContent = "Give a picture a verdict or a comment first.";
+      return;
+    }
+    if (!reviews.size) reviews.set(draft.batch, []);
     said.textContent = "Submitting…";
-    await post("/api/submit", { command: "submit", review }, said, "not submitted", () => {
-      try {
-        localStorage.removeItem(key);
-      } catch {}
-      location.reload();
-    });
+    for (const [of, judged] of reviews) {
+      const review = { batch: of, summary: draft.summary, images: judged };
+      if (!(await post("/api/submit", { command: "submit", review }, said, "not submitted"))) return;
+      for (const one of judged) delete draft.images[`${one.image}:${one.version}`];
+      save();
+    }
+    try {
+      localStorage.removeItem(key);
+    } catch {}
+    location.reload();
   });
 }
 

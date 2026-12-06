@@ -140,7 +140,7 @@ pub struct Project {
     pub project: String,
 }
 
-/// The first page: every project on the machine, the latest batch first.
+/// Every project on the machine, the latest batch first.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Projects {
     pub projects: Vec<ProjectRow>,

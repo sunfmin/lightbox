@@ -3430,3 +3430,140 @@ fn inbox_lists_each_project_s_images_waiting_for_a_verdict_folded_across_batches
     assert_eq!(awaited[0]["batch"], waiting["batch"], "{awaited}");
     assert_eq!(served.json(&page)["awaited"], *awaited);
 }
+
+#[cfg(feature = "serve")]
+#[test]
+fn serve_s_first_page_is_the_inbox_awaited_first_then_waiting_longest_each_judged_off_its_page() {
+    let scratch = Scratch::new("inbox-page");
+    let name = unique("inbox-page");
+    let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
+    let on_server = |args: &[&str]| {
+        let mut command = binary(&scratch, args);
+        command.arg("--server").arg(&served.url);
+        command
+    };
+    let origin = |repo: &str| format!("https://example.test/lightbox-tests/{name}-{repo}");
+    let (a, b, c) = (
+        repo(&scratch, "a", Some(&origin("a"))),
+        repo(&scratch, "b", Some(&origin("b"))),
+        repo(&scratch, "c", Some(&origin("c"))),
+    );
+    let add_here = |files: &[&Path]| {
+        let mut command = on_server(&["add"]);
+        command.args(files);
+        let (answer, code) = run(command);
+        assert_eq!(code, 0, "{answer}");
+        answer
+    };
+    let project_of = |row: &serde_json::Value| {
+        let project = row["project"].as_str().unwrap();
+        project.rsplit('-').next().unwrap().to_owned()
+    };
+    let submit_page = |batch: &serde_json::Value, images: serde_json::Value| {
+        let body = serde_json::json!({"command": "submit", "review": {
+            "batch": batch, "summary": "", "images": images,
+        }});
+        let (status, _, answer) = served.call("POST", "/api/submit", &body.to_string());
+        assert_eq!(status, 200, "{}", String::from_utf8_lossy(&answer));
+    };
+
+    // Nothing yet: the first page says so, and leads to every project.
+    let html = served.page("/");
+    assert!(html.contains("Nothing waits for you"), "{html}");
+    assert!(html.contains("href=/projects>"), "{html}");
+
+    // a's first picture, passed; b's, then a second later a's next
+    // version and c's, c's under a `review` past its timeout.
+    let a1 = write(&a, "shots/a.png", &png(4, 3, &format!("{name}a1")));
+    let first = add_here(&[&a1]);
+    let a_page = served.json("/")["inbox"][0]["page"].clone();
+    let a_image = served.json(a_page.as_str().unwrap())["images"][0]["image"].clone();
+    let pass =
+        serde_json::json!([{"image": a_image, "version": 1, "verdict": "pass", "comments": []}]);
+    submit_page(&first["batch"], pass);
+    let b1 = write(&b, "shots/b.png", &png(4, 3, &format!("{name}b1")));
+    add_here(&[&b1]);
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    write(&a, "shots/a.png", &png(4, 3, &format!("{name}a2")));
+    add_here(&[&a1]);
+    write(&c, "shots/c.png", &png(4, 3, &format!("{name}c1")));
+    let stand_ins = StandIns::new(&scratch, false);
+    let mut command = stand_ins.binary(&scratch, &["review", "--timeout", "1s"], None);
+    command.arg("--server").arg(&served.url);
+    let (child, waiting) = reviewing(command, &c);
+    assert_eq!(child.wait_with_output().unwrap().status.code(), Some(3));
+
+    // The first page is `lightbox inbox`'s answer, one query: the
+    // project an agent waits on first, then the one waiting longest.
+    let (inbox, code) = run(on_server(&["inbox"]));
+    assert_eq!(code, 0, "{inbox}");
+    let home = served.json("/");
+    assert_eq!(home, inbox, "the page and the command answer alike");
+    let order: Vec<String> = home["inbox"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(project_of)
+        .collect();
+    assert_eq!(order, ["c", "b", "a"], "{home}");
+    let html = served.page("/");
+    let at = |repo: &str| {
+        html.find(&format!("{name}-{repo}"))
+            .unwrap_or_else(|| panic!("{repo}: {html}"))
+    };
+    assert!(at("c") < at("b") && at("b") < at("a"), "{html}");
+    assert!(html.contains("An agent waits"), "{html}");
+    assert!(html.contains("1 changed"), "a's next version: {html}");
+    let every = served.json("/projects");
+    assert_eq!(every["projects"].as_array().unwrap().len(), 3, "{every}");
+
+    // b's inbox page: its picture as a comparison to judge in place.
+    let b_row = &home["inbox"][1];
+    let page = b_row["page"].as_str().unwrap();
+    let shown = served.json(page);
+    let image = &shown["images"][0];
+    let html = served.page(page);
+    for part in [
+        "class=annotate",
+        "select class=verdict",
+        "Submit the review",
+        "data-batch=",
+    ] {
+        assert!(html.contains(part), "{part}: {html}");
+    }
+    // a's: its new version beside the one passed, overlaid.
+    let a_page = served.page(home["inbox"][2]["page"].as_str().unwrap());
+    assert!(a_page.contains("canvas class=diff"), "{a_page}");
+
+    // Judged there, its picture leaves the page, and b leaves the inbox.
+    let judged = serde_json::json!([{"image": image["image"], "version": 1,
+        "verdict": "needs_change", "comments": [
+            {"geometry": {"shape": "point", "x": 1, "y": 1}, "text": "too dim"}]}]);
+    submit_page(&image["version"]["batch"], judged);
+    assert_eq!(served.json(page)["images"], serde_json::json!([]));
+    let order: Vec<String> = served.json("/")["inbox"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(project_of)
+        .collect();
+    assert_eq!(order, ["c", "a"]);
+
+    // a's and c's judged, c's in the review its agent waits on: nothing
+    // waits, and the first page says so.
+    for row in served.json("/")["inbox"].as_array().unwrap().clone() {
+        let shown = served.json(row["page"].as_str().unwrap());
+        for image in shown["images"].as_array().unwrap() {
+            let seq = &image["version"]["seq"];
+            let pass = serde_json::json!([{"image": image["image"], "version": seq, "verdict": "pass", "comments": []}]);
+            submit_page(&image["version"]["batch"], pass);
+        }
+    }
+    let c_batch = &waiting["batch"];
+    assert!(
+        served.json("/")["inbox"].as_array().unwrap().is_empty(),
+        "the awaited review of {c_batch} is the one submitted"
+    );
+    let html = served.page("/");
+    assert!(html.contains("Nothing waits for you"), "{html}");
+}
