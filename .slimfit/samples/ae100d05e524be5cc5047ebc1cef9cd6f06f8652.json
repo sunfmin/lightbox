@@ -1,0 +1,41 @@
+{
+  "tip": "ae100d05e524be5cc5047ebc1cef9cd6f06f8652",
+  "from": "3a6525c10b8112dd6bad92c3d8c02d8c190496a2",
+  "pool": 55,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox/src/serve.rs:134:5: replace identity -> Option<(u64, Option<SystemTime>, u64)> with Some((0, Some(Default::default()), 1))",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-core/src/agent.rs:120:9: replace AgentReport::findings -> Vec<Finding> with vec![]",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/agent.rs:140:5: replace version -> Option<String> with Some(\"xyzzy\".into())",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/serve.rs:134:5: replace identity -> Option<(u64, Option<SystemTime>, u64)> with Some((1, Some(Default::default()), 0))",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-core/src/lib.rs:614:13: delete match arm Refusal::ServerOutdated in Refusal::http_status",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/serve.rs:93:9: replace <impl Authenticator for Releases>::open -> &[&str] with Vec::leak(Vec::new())",
+        "outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox/src/lib.rs:326:5: replace run -> Printed with Default::default()",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox/src/serve.rs:148:5: replace inode -> u64 with 1",
+        "outcome": "survived"
+      }
+    ]
+  }
+}

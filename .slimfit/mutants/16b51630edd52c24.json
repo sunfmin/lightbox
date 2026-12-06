@@ -1,0 +1,28 @@
+{
+  "tree": "ae100d05e524be5cc5047ebc1cef9cd6f06f8652+d1fba762150c532c",
+  "picker": "codex:01a249f0-996f-7841-9587-7f3e211e0495:default",
+  "author": "claude-code:7338ad2a-0f5a-5667-851a-55aa2f1288b5:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox/src/serve.rs:141:5: replace inode -> u64 with 0",
+        "why": "The restart test copies the binary, so a changed modification time can trigger the restart even when inode changes are ignored.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-core/src/agent.rs:141:26: replace || with && in AgentReport::outdated",
+        "why": "The doctor test expects a finding for an answering server on a different release, which both guards produce, while the mutant also reports a matching or unreachable server as outdated.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/agent.rs:130:5: replace answers -> bool with true",
+        "why": "The doctor fixture returns 200 from its health check, so a probe that accepts an unreachable port or a non-200 response can still pass that test.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 146
+}

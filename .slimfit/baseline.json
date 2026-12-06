@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 3676,
-      "test_lines": 2221,
-      "tests": 45,
+      "prod_lines": 4183,
+      "test_lines": 2556,
+      "tests": 53,
       "failures": 0,
       "test_seconds": 0.197,
-      "covered_lines": 2163,
+      "covered_lines": 2501,
       "uncovered_lines": 58
     }
   },
@@ -20,10 +20,24 @@
     }
   ],
   "kept": [],
+  "kept_mutants": [
+    {
+      "suite": "rust",
+      "mutant": "crates/lightbox/src/serve.rs: replace <impl Authenticator for Releases>::open -> &[&str] with Vec::leak(Vec::new())",
+      "hash": "6aaf92c9711c4d68",
+      "reason": "equivalent: the original returns the empty slice &[] and Vec::leak(Vec::new()) is an empty slice too; no caller can tell them apart"
+    },
+    {
+      "suite": "rust",
+      "mutant": "crates/lightbox/src/serve.rs: replace inode -> u64 with 1",
+      "hash": "c173c71c2fb24389",
+      "reason": "equivalent: this inode is the cfg(not(unix)) one, compiled on no unix host, and wherever it is compiled it is a constant compared for equality between two identities, so 0 and 1 give the same answer"
+    }
+  ],
   "measured": {
     "rust": {
-      "uncovered_lines": 204,
-      "test_seconds": 5.654
+      "uncovered_lines": 221,
+      "test_seconds": 6.199
     }
   }
 }
