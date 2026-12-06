@@ -1,0 +1,40 @@
+{
+  "tree": "1af2f71967bf09a82480bf29b0ba4c44f6ee237e+8ec4b7f3432f4c2e",
+  "picker": "codex:01a24b4a-8195-7ae3-ac33-78b63061dbcc:default",
+  "author": "claude-code:5d4715ca-92cc-5b91-b948-71259602fd09:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox/src/web.rs:47:29: replace && with || in converse",
+        "why": "Successful review submissions can pass even if a GET to a submission endpoint also enters the POST handler.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:709:5: replace review with ()",
+        "why": "The comparison can still render its images and return 200 with the review controls missing, and the browser check runs outside the gate.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web/http.rs:15:28: replace * with +",
+        "why": "The concurrent blob test sends short headers and can pass with the request-head limit reduced to 1088 bytes.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox/src/web/http.rs:70:13: delete match arm \"transfer-encoding\" in read_head",
+        "why": "The new requests are bodyless GETs, so they can pass even if the page server stops rejecting unsupported transfer encodings.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox/src/web/http.rs:71:29: replace match guard value.eq_ignore_ascii_case(\"close\") with false in read_head",
+        "why": "The new socket test checks repeated responses on kept connections and never asks the server to close one.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 79
+}

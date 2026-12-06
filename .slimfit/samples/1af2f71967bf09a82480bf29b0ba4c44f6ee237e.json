@@ -1,0 +1,29 @@
+{
+  "tip": "1af2f71967bf09a82480bf29b0ba4c44f6ee237e",
+  "from": "8a9a297a44be9f96eef67cf66e9aca32798d4ace",
+  "pool": 35,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox/src/web/http.rs:50:5: replace read_head -> Option<(String, String, u64, bool)> with Some((String::new(), String::new(), 0, false))",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web/http.rs:15:28: replace * with /",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web/http.rs:50:5: replace read_head -> Option<(String, String, u64, bool)> with Some((\"xyzzy\".into(), String::new(), 1, false))",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web/http.rs:55:52: replace == with != in read_head",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web/http.rs:50:5: replace read_head -> Option<(String, String, u64, bool)> with Some((String::new(), \"xyzzy\".into(), 1, false))",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
