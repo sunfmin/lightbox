@@ -295,8 +295,9 @@ def shoot(browser, url: str, width: int, appearance: str, draft, path: Path) -> 
     loaded; `draft`, a review being written, kept in the browser first."""
     context = browser.new_context(viewport={"width": width, "height": 900}, color_scheme=appearance,
                                   timezone_id="UTC", locale="en-GB")
-    # serve at times leaves a blob unanswered on a kept-alive connection
-    # (lightbox#50): each blob is fetched here, one connection each.
+    # serve at times leaves a blob unanswered on a kept-alive connection (5
+    # of 40 runs of 15 blobs, 6 at once, with curl): each blob is fetched
+    # here, one connection each.
     context.route("**/blobs/*", lambda route: route.fulfill(
         status=200, content_type="image/png", body=urllib.request.urlopen(route.request.url, timeout=10).read()))
     if draft is not None:

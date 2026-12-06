@@ -4,7 +4,7 @@ for (const time of document.querySelectorAll("time[data-epoch]")) {
 }
 
 // The comparison's overlay: this version faded, each pixel that differs
-// from the baseline's in red.
+// from the baseline's in the pencil.
 const load = (src) =>
   new Promise((done, failed) => {
     const image = new Image();
@@ -12,6 +12,12 @@ const load = (src) =>
     image.onerror = failed;
     image.src = src;
   });
+
+// The pencil, the page's accent: page.css's token, as red, green, blue.
+const pencil = () => {
+  const hex = getComputedStyle(document.documentElement).getPropertyValue("--pencil").trim();
+  return [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+};
 
 for (const canvas of document.querySelectorAll("canvas[data-new]")) {
   Promise.all([load(canvas.dataset.base), load(canvas.dataset.new)]).then(([base, now]) => {
@@ -28,6 +34,7 @@ for (const canvas of document.querySelectorAll("canvas[data-new]")) {
     const a = sample(base).data;
     const overlay = sample(now);
     const b = overlay.data;
+    const marked = pencil();
     let differ = 0;
     for (let i = 0; i < a.length; i += 4) {
       const same = a[i] === b[i] && a[i + 1] === b[i + 1] && a[i + 2] === b[i + 2] && a[i + 3] === b[i + 3];
@@ -36,7 +43,7 @@ for (const canvas of document.querySelectorAll("canvas[data-new]")) {
         b.set([grey, grey, grey, 255], i);
       } else {
         differ += 1;
-        b.set([239, 68, 68, 255], i);
+        b.set([...marked, 255], i);
       }
     }
     context.putImageData(overlay, 0, 0);
