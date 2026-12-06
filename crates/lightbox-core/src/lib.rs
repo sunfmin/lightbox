@@ -357,15 +357,6 @@ pub fn seconds(text: &str) -> Option<u64> {
     if seconds == 0 { None } else { Some(seconds) }
 }
 
-/// Whether the release `client` names is newer than `server`, each as
-/// dot-separated numbers (`0.1.16`); one either does not name so is not.
-pub fn newer(client: &str, server: &str) -> bool {
-    match (release(client), release(server)) {
-        (Some(client), Some(server)) => client > server,
-        _ => false,
-    }
-}
-
 /// The numbers of `version`, `0.1.16` as `[0, 1, 16]`; none when a part is
 /// not a number.
 fn release(version: &str) -> Option<Vec<u64>> {
@@ -373,10 +364,12 @@ fn release(version: &str) -> Option<Vec<u64>> {
 }
 
 /// What a server of this release answers a command whose client named
-/// itself `client` (`VERSION_HEADER`): refused when that is newer, which
-/// this server would answer by its older rules; none when it may answer.
+/// itself `client` (`VERSION_HEADER`): refused when that is newer, each
+/// read as dot-separated numbers, which this server would answer by its
+/// older rules; none when it may answer, or a release does not read so.
 pub fn outdated(client: Option<&str>) -> Option<Answer> {
-    let client = client.filter(|client| newer(client, VERSION))?;
+    let newer = |client: &&str| matches!((release(client), release(VERSION)), (Some(client), Some(server)) if client > server);
+    let client = client.filter(newer)?;
     let fault = Fault {
         code: Refusal::ServerOutdated,
         message: format!(

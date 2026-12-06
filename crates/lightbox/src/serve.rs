@@ -104,9 +104,10 @@ impl Authenticator for Releases {
 
 /// Watches, every `NOTICED` seconds, the binary this process was started
 /// from, by the path it was started by (a Homebrew link moves to the new
-/// version); once it is replaced or gone, sends this process SIGTERM, which
-/// the commands' server drains on before `serve` returns. Nothing is
-/// watched where the binary cannot be found.
+/// version); once it is replaced or gone, logs so, one JSON line on
+/// stderr, and sends this process SIGTERM, which the commands' server
+/// drains on before `serve` returns. Nothing is watched where the binary
+/// cannot be found.
 fn watch() {
     let Ok(program) = std::env::current_exe() else {
         return;
@@ -118,19 +119,13 @@ fn watch() {
         loop {
             thread::sleep(Duration::from_secs(NOTICED));
             if identity(&program) != Some(started) {
-                break;
+                let line = serde_json::json!({ "replaced": program, "draining": true });
+                let _ = writeln!(io::stderr().lock(), "{line}");
+                let _ = signal_hook::low_level::raise(signal_hook::consts::SIGTERM);
+                return;
             }
         }
-        replaced(&program);
     });
-}
-
-/// Logs that `program` was replaced, one JSON line on stderr, and sends
-/// this process SIGTERM.
-fn replaced(program: &Path) {
-    let line = serde_json::json!({ "replaced": program.to_string_lossy(), "draining": true });
-    let _ = writeln!(io::stderr().lock(), "{line}");
-    let _ = signal_hook::low_level::raise(signal_hook::consts::SIGTERM);
 }
 
 /// What tells one file at `path` from another put there: its size, when

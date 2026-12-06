@@ -62,7 +62,12 @@ impl Drop for Scratch {
 /// The binary, to run with `args` in `dir`, git kept from the user's
 /// configuration and from any repo above the scratch directory.
 fn binary(scratch: &Scratch, args: &[&str]) -> Command {
-    let mut command = Command::new(BINARY);
+    binary_at(Path::new(BINARY), scratch, args)
+}
+
+/// As [`binary`], the binary at `program`.
+fn binary_at(program: &Path, scratch: &Scratch, args: &[&str]) -> Command {
+    let mut command = Command::new(program);
     // Its own home: no LaunchAgent this machine has installed is its.
     let home = scratch.0.join("home");
     command.args(args).env(DB, scratch.db()).env("HOME", home);
@@ -2421,16 +2426,8 @@ fn serve_ends_once_its_binary_is_replaced_and_started_again_answers_from_the_new
     std::fs::copy(BINARY, &program).unwrap();
     let port = free_port().to_string();
     let start = || {
-        let command = binary(&scratch, &["serve", "--port", &port]);
-        let mut started = Command::new(&program);
-        started.args(command.get_args());
-        for (name, value) in command.get_envs() {
-            match value {
-                Some(value) => started.env(name, value),
-                None => started.env_remove(name),
-            };
-        }
-        Served::spawn(started).expect("it serves")
+        let command = binary_at(&program, &scratch, &["serve", "--port", &port]);
+        Served::spawn(command).expect("it serves")
     };
     let mut served = start();
     assert_eq!(served.json("/version")["version"], release().as_str());
@@ -2489,24 +2486,14 @@ fn a_command_from_a_newer_client_is_refused_naming_both_releases() {
 /// answers its health check, and `/api/version` with `version`.
 #[cfg(feature = "serve")]
 fn old_serve(port: u16, version: &'static str) {
-    use std::io::{Read, Write};
-    let listener = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+    let server = tiny_http::Server::http(("127.0.0.1", port)).unwrap();
     std::thread::spawn(move || {
-        for stream in listener.incoming().flatten() {
-            let mut stream = stream;
-            let mut head = [0u8; 512];
-            let read = stream.read(&mut head).unwrap_or(0);
-            let head = String::from_utf8_lossy(&head[..read]).into_owned();
-            let body = if head.starts_with("GET /api/version") {
-                format!("{{\"version\":\"{version}\"}}")
-            } else {
-                String::from("{}")
+        for request in server.incoming_requests() {
+            let body = match request.url() {
+                "/api/version" => serde_json::json!({ "version": version }),
+                _ => serde_json::json!({}),
             };
-            let _ = write!(
-                stream,
-                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                body.len()
-            );
+            let _ = request.respond(tiny_http::Response::from_string(body.to_string()));
         }
     });
 }
