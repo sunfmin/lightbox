@@ -1028,10 +1028,18 @@ fn a_manifest_add_cannot_read_is_refused_naming_it() {
     );
 }
 
-/// The steps of each flow `page` shows: `(flow, [(step, picture, outcome
-/// or the batch of the latest picture)])`.
+/// A step as a test reads it: its name, its picture, and its outcome or
+/// the batch of its latest picture.
 #[cfg(feature = "serve")]
-fn strips(page: &serde_json::Value) -> Vec<(String, Vec<(String, String, String)>)> {
+type StepRead = (String, String, String);
+
+/// A flow as a test reads it: its name and its steps.
+#[cfg(feature = "serve")]
+type FlowRead = (String, Vec<StepRead>);
+
+/// The steps of each flow `page` shows.
+#[cfg(feature = "serve")]
+fn strips(page: &serde_json::Value) -> Vec<FlowRead> {
     let flows = page["flows"]
         .as_array()
         .unwrap_or_else(|| panic!("no flows in {page}"));
@@ -1102,7 +1110,7 @@ fn a_batch_with_a_flow_file_opens_with_each_flow_s_steps_in_order_a_gap_and_a_ch
     let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
 
     let page = served.json(&format!("/batches/{}", second["batch"]));
-    let text = |rows: &[(&str, &str, &str)]| -> Vec<(String, String, String)> {
+    let text = |rows: &[(&str, &str, &str)]| -> Vec<StepRead> {
         rows.iter()
             .map(|(a, b, c)| ((*a).to_owned(), (*b).to_owned(), (*c).to_owned()))
             .collect()
