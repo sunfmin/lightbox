@@ -166,6 +166,13 @@ enum Command {
         #[arg(long, verbatim_doc_comment)]
         note: Option<String>,
     },
+    /// Answers each project with pictures waiting for the person's verdict, and the reviews agents wait on: the person's inbox of what to look at (ADR 0011).
+    ///
+    /// An image waits while its latest version has no verdict in a submitted review: looked at means judged, pass or needs change, and opening a page is not. One judged pass is its baseline and waits no more; one judged needs change waits for the image's next version. Each image counts once, whatever batches made its versions: a project's batches fold into one entry.
+    ///
+    /// It answers `{"inbox": [{"id": <project>, "project": "<host/owner/repo>", "pending": {"new": <n>, "changed": <n>, "unjudged": <n>}, "since": <seconds> | null, "awaited": [{"review": <id>, "batch": <id>, "since": <seconds>}], "page": "/projects/<id>/inbox"}]}`. `pending` counts the images waiting, by what the latest version is measured against, its baseline as the comparison page shows it (`lightbox serve --help`): `new`, none, an image never rendered before; `changed`, a version the person passed; `unjudged`, a version nobody passed. `since` is when the image waiting longest began to, the time of its first version after the latest one judged, in seconds since the epoch; null when none waits. `awaited` lists each review a `lightbox review` opened and the person has yet to submit, an agent waiting on it (ADR 0005) or past its `--timeout` reading it later, with when its batch was added. `page` is the path, on `serve`'s address, of the project's inbox page, each image waiting beside its baseline, which `lightbox open --inbox <id>` shows. A project with nothing waiting and no review awaited is left out; the list puts those with a review awaited first, then the one waiting longest. It reads the store of the machine `handle` runs on and changes nothing.
+    #[command(next_help_heading = "Run by the operator", verbatim_doc_comment)]
+    Inbox,
     /// Submits a review a person made on the browse pages: a write. The comparison and batch pages call it.
     ///
     /// It reads the review from the file `<review>`, or from stdin with `-`, one JSON object of the kind `lightbox.review`, version 1: `{"kind": "lightbox.review", "version": 1, "batch": <id> | null, "summary": "…", "images": [{"image": <id>, "version": <n>, "verdict": "pass" | "needs_change" | null, "comments": [{"geometry": <geometry>, "text": "…"}]}]}`. `batch` is the batch reviewed, null for versions reviewed on their own; each image's id and version number are those the browse pages show; a geometry is as `lightbox feedback` answers it. A version marked pass becomes its image's baseline.
@@ -201,6 +208,7 @@ enum Command {
     /// - `/`: every project on the machine, the latest batch first.
     /// - `/projects/<id>/flows`: the app's flows (`lightbox add --help`) as the latest batch on the branch `?branch=` names, else `proving`, declared them, under `"flows"`, `"batch"` that batch, null when none declared any; each flow's `steps` in order, each with the latest picture of its screen state a batch on that branch rendered, `"picture": "latest"` and under `"latest"` one variant of the latest such batch, chosen as `/batches/<id>` says, and its `batch`; `"picture": "gap"` when none rendered it. A person reads the whole journey without picking a batch.
     /// - `/projects/<id>`: its batches, the latest first, each with how many pictures it made new, changed and saw unchanged, and `"clash"`, left out for none, how many were a clash (`lightbox add --help`), and, when a manifest named any, `"states": {"new", "changed", "unchanged"}`, the same of its screens' states.
+    /// - `/projects/<id>/inbox`: what waits for the person's verdict in it, as `lightbox inbox` counts it: under `"awaited"` the reviews agents wait on, each linked to its batch's page; under `"images"` each image waiting, the one waiting longest first, with its `pending` (`new`, `changed` or `unjudged`), its `since`, and its latest version beside its baseline as `/images/<id>/versions/<n>` shows them, linked there to be judged.
     /// - `/batches/<id>`: first the flows its repo declared, under `"flows"`, left out when it declared none: one strip per flow, its steps in order, each with its `name`, `description`, `screen` and `state`, and its picture: `"picture": "rendered"` when the batch rendered its screen state, under `"rendered"` that state as `"screens"` gives one, its `outcome` marked on the page when new or changed; else `"picture": "latest"`, under `"latest"` the project's latest picture of it up to this batch, in one variant, and its `batch`; else `"picture": "gap"`, no picture of it in the project at all. Then, under `"clashes"`, left out for none, the pictures that were a clash, apart from the others and never folded, each as `"directories"` gives an image with its `variants` and the `against` variant set, as `add` answered them. The page shows them first, under a heading of their own. Every step is shown, whatever the batch did to it. A flow's `variant` is the one most of its steps have a picture in (of those tied, the one the project's images were rendered in most, then the first); each step is shown in it where it has it, else in its representative, labelled on the page with its own variant. The page lines a strip's steps up row by row: text, picture, caption, each picture in one box. Then the pictures a manifest named of a screen state no step is (`lightbox add --help`) under `"screens"`, by screen, then state: each state with its `outcome`, new when each of its pictures is, unchanged when each is, else changed; its `variants`, each picture with its `variant`; and `representative`, the index of the one shown for it, the variant the project's images were rendered in most, the first of those tied. The page shows the representative, and the others in a matrix that opens on a click, each marked new, changed or unchanged. The other pictures are under `"directories"`, by directory. Only what is new or changed is shown: an unchanged picture no manifest named, and every picture of an unchanged state, are folded, shown with `?all=1`. The page takes a review of the batch: a verdict per image, pass or needs change, and one summary; and lists the reviews of it, each with where it was delivered or why not.
     /// - `/images/<id>`: every version of an image, the latest first, each with its baseline.
     /// - `/images/<id>/versions/<n>`: version `n` beside its baseline, side by side and overlaid with the pixels that differ marked. The baseline is the latest version marked pass before it; with none, the previous version, the one the batch that made it was measured against (`lightbox add --help`); the first version has none. Beside it, every comment on it and on the versions before it, each with its state and the agent's note; the reviews of them, each with where it was delivered or why not; and a review of it: a click on the image comments on a point, a drag on a region, with its verdict and the review's summary, submitted by `lightbox submit`.
@@ -241,13 +249,16 @@ enum Command {
     ///
     /// It reads the machine it runs on: `serve` at `DEV_PORT_BASE` plus 95, as `lightbox install` runs it. It refuses when nothing answers there (`not_serving`), the fix `lightbox install`, and with no port base (`no_port`).
     ///
-    /// With `orca` on the `PATH`, it runs `orca tab create --url <page>` and answers `{"url": "<page>", "orca": true, "ssh": null}`. Without it, or when it fails, it answers `{"url": "<page>", "orca": false, "ssh": "ssh -L <port>:127.0.0.1:<port> <this host>"}`: the page to open, and the line that brings it to another machine's browser. The page is every project's, `http://127.0.0.1:<port>/`, or with `--batch` that batch's, `/batches/<id>`.
+    /// With `orca` on the `PATH`, it runs `orca tab create --url <page>` and answers `{"url": "<page>", "orca": true, "ssh": null}`. Without it, or when it fails, it answers `{"url": "<page>", "orca": false, "ssh": "ssh -L <port>:127.0.0.1:<port> <this host>"}`: the page to open, and the line that brings it to another machine's browser. The page is every project's, `http://127.0.0.1:<port>/`; with `--batch` that batch's, `/batches/<id>`; with `--inbox` that project's inbox page, `/projects/<id>/inbox`, as `lightbox inbox` answers its `page`.
     #[cfg(feature = "serve")]
     #[command(next_help_heading = "Run by the operator", verbatim_doc_comment)]
     Open {
         /// The batch whose page to open, as `lightbox add` answered it.
-        #[arg(long, verbatim_doc_comment)]
+        #[arg(long, conflicts_with = "inbox", verbatim_doc_comment)]
         batch: Option<i64>,
+        /// The project whose inbox page to open, its `id` in what `lightbox inbox` answered.
+        #[arg(long, value_name = "PROJECT", verbatim_doc_comment)]
+        inbox: Option<i64>,
     },
     /// Shows one topic of this manual, or all of it.
     ///
@@ -469,6 +480,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
             Request::Done { done, note }
         }
         Command::Deliver { review } => Request::Deliver { review },
+        Command::Inbox => Request::Inbox,
         Command::Submit { review } => {
             match agent_cli_runtime::input::read::<lightbox_core::Review>(&review) {
                 Ok(review) => Request::Submit { review },
@@ -482,7 +494,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
         #[cfg(feature = "serve")]
         Command::Install { off: false } => return Printed::Answer(either(install(&process))),
         #[cfg(feature = "serve")]
-        Command::Open { batch } => return Printed::Answer(either(open(batch))),
+        Command::Open { batch, inbox } => return Printed::Answer(either(open(batch, inbox))),
     };
     Printed::Answer(transport(request))
 }
@@ -570,13 +582,17 @@ fn install(process: &service::Process) -> Result<Answer, Answer> {
     ))
 }
 
-/// `lightbox open`: the page of `batch`, else every project's, in Orca when
-/// it is on the `PATH`, else its address.
+/// `lightbox open`: the page of `batch`, or project `inbox`'s inbox page,
+/// else every project's, in Orca when it is on the `PATH`, else its address.
 #[cfg(feature = "serve")]
-fn open(batch: Option<i64>) -> Result<Answer, Answer> {
+fn open(batch: Option<i64>, inbox: Option<i64>) -> Result<Answer, Answer> {
     use lightbox_core::agent;
     let port = serving()?;
-    let url = agent::page(&agent::url(port), batch);
+    let base = agent::url(port);
+    let url = match inbox {
+        Some(project) => format!("{base}{}", lightbox_core::view::inbox_page(project)),
+        None => agent::page(&base, batch),
+    };
     let orca = show(&url);
     let ssh = (!orca).then(|| agent::tunnel(port));
     Ok(Answer::Opened { url, orca, ssh })

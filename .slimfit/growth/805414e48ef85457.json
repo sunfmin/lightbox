@@ -1,0 +1,10 @@
+{
+  "tree": "1158352ee950658cb1082e9a1485113f0e1856d9+d1fba762150c532c",
+  "lines": 273,
+  "serves": "lightbox#55",
+  "considered": "browse.rs's batch_rows/batches (the project page's batch list) as the inbox page, and versions()/beside() and view::baseline, which the inbox reuses; Tally for the counts (its unchanged is not a waiting kind)",
+  "reviewer": "codex:01a24b85-56b3-7910-8c99-210c495122c8:default",
+  "author": "claude-code:e29dceec-dfda-5047-b406-036ddec1aaea:opus",
+  "cut": "In crates/lightbox-core/src/view.rs, take `since` from the first version in the trailing unjudged run and classify from whether any earlier version passed, falling back to the latest version’s `previous`. This removes the verdict loop and pass vector. In crates/lightbox-service/src/browse.rs, key the version groups by `Of` directly and accumulate counts, oldest wait and awaited reviews in defaulted entries keyed by project ID. Look up each project when building its final row and delete `inboxed`. In crates/lightbox/src/web.rs, use `push_str` for the static inbox introduction.",
+  "answer": "Made: the pass vector and the baseline call are gone (a bool and the latest's previous classify), groups are keyed by Of, rows accumulate in defaulted per-project entries and look the project up once at the end, inboxed is deleted, push_str for the intro. Kept the verdict loop instead of rev().take_while(): that chain made Flux crash on lightbox-core (internal compiler error, projections.rs:402), and the gate checks every function of the crate with Flux."
+}

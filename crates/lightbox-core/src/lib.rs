@@ -268,6 +268,9 @@ pub enum Request {
     /// waiting still, or once submitted its unread comments, printed and
     /// marked read as `feedback` prints them.
     Awaited { review: i64 },
+    /// `lightbox inbox`: each project with something waiting for the
+    /// person's verdict (ADR 0011).
+    Inbox,
     /// `lightbox changes`: what the store's writes changed after a cursor;
     /// a stream with `--follow`, its events the changes.
     Changes(ChangesCommand),
@@ -354,6 +357,8 @@ pub enum Answer {
     MarkedSummary(MarkedSummary),
     /// `deliver`'s answer.
     Redelivered(delivery::Redelivered),
+    /// `inbox`'s answer.
+    Inbox(view::Inbox),
     /// `install`'s answer: the agent's label and plist, whether it is
     /// installed now, and where `serve` answers once it runs.
     Installed {

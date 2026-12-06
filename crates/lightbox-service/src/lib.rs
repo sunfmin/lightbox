@@ -79,6 +79,7 @@ pub fn handle(
             ))]),
             Err(refusal) => Answer::from(refusal),
         },
+        Request::Inbox => browse::inbox(process).map_or_else(Answer::from, Answer::Inbox),
         Request::Changes(command) => match Changes::new(BINARY, process.db.as_deref(), STEPS) {
             Ok(changes) => changes.answer(command, events),
             Err(refusal) => refusal.into(),

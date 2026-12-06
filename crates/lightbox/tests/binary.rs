@@ -3313,3 +3313,120 @@ fn doctor_finds_a_serve_of_another_release_than_its_own() {
         "{doctor}"
     );
 }
+
+/// The entries of `inbox`'s answer of the project `origin`.
+#[cfg(feature = "serve")]
+fn inboxed(inbox: &serde_json::Value, origin: &str) -> Vec<serde_json::Value> {
+    let project = origin.trim_start_matches("https://");
+    let entries = inbox["inbox"].as_array().expect("inbox's shape");
+    let mine = entries.iter().filter(|entry| entry["project"] == project);
+    mine.cloned().collect()
+}
+
+#[cfg(feature = "serve")]
+#[test]
+fn inbox_lists_each_project_s_images_waiting_for_a_verdict_folded_across_batches_and_the_reviews_awaited()
+ {
+    let scratch = Scratch::new("inbox");
+    let name = unique("inbox");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
+    let on_server = |args: &[&str]| {
+        let mut command = binary(&scratch, args);
+        command.arg("--server").arg(&served.url);
+        command
+    };
+    let inbox = || {
+        let (answer, code) = run(on_server(&["inbox"]));
+        assert_eq!(code, 0, "{answer}");
+        inboxed(&answer, &origin)
+    };
+    let add_here = |files: &[&Path]| {
+        let mut command = on_server(&["add"]);
+        command.args(files);
+        let (answer, code) = run(command);
+        assert_eq!(code, 0, "{answer}");
+        answer
+    };
+
+    // Two new images: both wait, new.
+    let a = write(&dir, "shots/a.png", &png(4, 3, &format!("{name}a1")));
+    let b = write(&dir, "shots/b.png", &png(4, 3, &format!("{name}b1")));
+    add_here(&[&a, &b]);
+    let entries = inbox();
+    assert_eq!(entries.len(), 1, "{entries:?}");
+    let entry = &entries[0];
+    let pending = serde_json::json!({"new": 2, "changed": 0, "unjudged": 0});
+    assert_eq!(entry["pending"], pending, "{entry}");
+    assert!(entry["since"].is_i64(), "{entry}");
+    assert_eq!(entry["awaited"], serde_json::json!([]), "{entry}");
+    let page = format!("/projects/{}/inbox", entry["id"]);
+    assert_eq!(entry["page"], page.as_str(), "{entry}");
+    let shown = served.json(&page);
+    let images = shown["images"].as_array().expect("its images");
+    let id = |path: &str| {
+        let image = images.iter().find(|image| image["path"] == path);
+        image.unwrap_or_else(|| panic!("{path} in {shown}"))["image"].clone()
+    };
+    let (a_id, b_id) = (id("shots/a.png"), id("shots/b.png"));
+    assert_eq!(images[0]["pending"], "new", "{shown}");
+
+    // A pass and a needs change: neither waits, so the project is left out.
+    let review = serde_json::json!({
+        "kind": "lightbox.review", "version": 1, "batch": null, "summary": "",
+        "images": [
+            {"image": a_id, "version": 1, "verdict": "pass", "comments": []},
+            {"image": b_id, "version": 1, "verdict": "needs_change", "comments": []},
+        ],
+    });
+    let (submitted, code) = submit(on_server(&["submit", "-"]), &review);
+    assert_eq!(code, 0, "{submitted}");
+    assert_eq!(inbox(), Vec::<serde_json::Value>::new());
+
+    // Unchanged again: still none; b waits for its next version.
+    add_here(&[&a, &b]);
+    assert_eq!(inbox(), Vec::<serde_json::Value>::new());
+
+    // The next versions, and a new image in a batch of its own: one entry.
+    write(&dir, "shots/a.png", &png(4, 3, &format!("{name}a2")));
+    write(&dir, "shots/b.png", &png(4, 3, &format!("{name}b2")));
+    add_here(&[&a, &b]);
+    let c = write(&dir, "shots/c.png", &png(4, 3, &format!("{name}c1")));
+    add_here(&[&c]);
+    let entries = inbox();
+    assert_eq!(entries.len(), 1, "two batches fold into one: {entries:?}");
+    let pending = serde_json::json!({"new": 1, "changed": 1, "unjudged": 1});
+    assert_eq!(entries[0]["pending"], pending, "{entries:?}");
+    let shown = served.json(&page);
+    let waiting: Vec<(&str, &str)> = shown["images"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|image| {
+            let path = image["path"].as_str().unwrap();
+            (path, image["pending"].as_str().unwrap())
+        })
+        .collect();
+    assert!(waiting.contains(&("shots/a.png", "changed")), "{shown}");
+    assert!(waiting.contains(&("shots/b.png", "unjudged")), "{shown}");
+    assert!(waiting.contains(&("shots/c.png", "new")), "{shown}");
+    assert_eq!(shown["images"][0]["version"]["seq"], 2, "{shown}");
+    let html = served.page(&page);
+    assert!(html.contains("Waiting for your verdict"), "{html}");
+
+    // A `review` past its timeout: its review stays open, awaited.
+    write(&dir, "shots/a.png", &png(4, 3, &format!("{name}a3")));
+    let stand_ins = StandIns::new(&scratch, false);
+    let mut command = stand_ins.binary(&scratch, &["review", "--timeout", "1s"], None);
+    command.arg("--server").arg(&served.url);
+    let (child, waiting) = reviewing(command, &dir);
+    let output = child.wait_with_output().unwrap();
+    assert_eq!(output.status.code(), Some(3), "{output:?}");
+    let entries = inbox();
+    assert_eq!(entries.len(), 1, "{entries:?}");
+    let awaited = &entries[0]["awaited"];
+    assert_eq!(awaited[0]["review"], waiting["waiting"], "{awaited}");
+    assert_eq!(awaited[0]["batch"], waiting["batch"], "{awaited}");
+    assert_eq!(served.json(&page)["awaited"], *awaited);
+}

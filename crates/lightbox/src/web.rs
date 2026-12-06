@@ -7,7 +7,8 @@ use std::fmt::Write;
 use agent_cli_runtime::{Refusal, Refused};
 use lightbox_core::view::{
     BatchPage, BatchRow, Batches, Clashed, Comment, Compared, Comparison, FlowShown, History,
-    Picture, Project, ProjectFlows, Projects, ReviewRow, ScreenState, Shown, Variant, Version,
+    Pending, Picture, Project, ProjectFlows, ProjectInbox, Projects, ReviewRow, ScreenState, Shown,
+    Variant, Version,
 };
 use lightbox_core::view::{DELIVER, SUBMIT};
 use lightbox_core::{Delivery, Geometry, Verdict};
@@ -29,6 +30,7 @@ enum View {
     Projects(Projects),
     Batches(Batches),
     Flows(ProjectFlows),
+    Inbox(ProjectInbox),
     Batch(BatchPage),
     History(History),
     Comparison(Comparison),
@@ -149,6 +151,10 @@ fn read(process: &Process, path: &str, query: &str) -> Result<Option<View>, Refu
             Some(project) => browse::flows(process, project, &branch)?.map(View::Flows),
             None => None,
         },
+        ["projects", project, "inbox"] => match id(project) {
+            Some(project) => browse::project_inbox(process, project)?.map(View::Inbox),
+            None => None,
+        },
         ["batches", batch] => match id(batch) {
             Some(batch) => browse::batch(process, batch, all)?.map(View::Batch),
             None => None,
@@ -186,6 +192,7 @@ fn html(view: &View) -> String {
         View::Projects(view) => projects(&mut body, view),
         View::Batches(view) => batches(&mut body, view),
         View::Flows(view) => project_flows(&mut body, view),
+        View::Inbox(view) => project_inbox(&mut body, view),
         View::Batch(view) => batch(&mut body, view),
         View::History(view) => history(&mut body, view),
         View::Comparison(view) => comparison(&mut body, view),
@@ -231,9 +238,9 @@ fn batches(out: &mut String, view: &Batches) -> String {
     nav(out, Some(&view.project), &[]);
     let _ = write!(
         out,
-        "<h1>{}</h1><p><a href=/projects/{}/flows>Its flows</a> <span class=quiet>each step's latest picture</span></p>",
-        escape(&view.project.project),
-        view.project.id
+        "<h1>{name}</h1><p><a href=/projects/{id}/inbox>Its inbox</a> <span class=quiet>what waits for your verdict</span> · <a href=/projects/{id}/flows>Its flows</a> <span class=quiet>each step's latest picture</span></p>",
+        name = escape(&view.project.project),
+        id = view.project.id
     );
     out.push_str(
         "<div class=rows><table><tr><th>Batch<th>Submitted<th>Branch<th>By<th>What it did</tr>",
@@ -251,6 +258,61 @@ fn batches(out: &mut String, view: &Batches) -> String {
     }
     out.push_str("</table></div>");
     view.project.project.clone()
+}
+
+/// A project's inbox: the reviews agents wait on, then each image waiting
+/// for the person's verdict, linked to its comparison: its title.
+fn project_inbox(out: &mut String, view: &ProjectInbox) -> String {
+    let title = String::from("inbox");
+    nav(out, Some(&view.project), &[(&title, None)]);
+    out.push_str(
+        "<h1>Waiting for your verdict</h1><p class=quiet>Each image whose latest version no review judged, \
+         the one waiting longest first. A verdict, pass or needs change, on its page takes it off.</p>",
+    );
+    if !view.awaited.is_empty() {
+        out.push_str("<h2>An agent waits</h2><ol class=reviews>");
+        for awaited in &view.awaited {
+            let _ = write!(
+                out,
+                "<li><a href=/batches/{batch}>batch #{batch}</a> <span class=quiet>review #{review}, since {since}</span></li>",
+                batch = awaited.batch,
+                review = awaited.review,
+                since = time(awaited.since),
+            );
+        }
+        out.push_str("</ol>");
+    }
+    if view.images.is_empty() {
+        out.push_str("<p class=quiet>No image waits.</p>");
+        return title;
+    }
+    out.push_str("<div class=grid>");
+    for image in &view.images {
+        let version = &image.compared.version;
+        let _ = write!(
+            out,
+            "<figure><a href=/images/{id}/versions/{seq}><img loading=lazy src=/blobs/{sha} alt=\"\"></a>\
+             <figcaption><span class=\"badge {why}\">{why}</span> <span class=path>{path}</span><br>\
+             <span class=quiet>v{seq}, waiting since {since}</span> <a href=/images/{id}>history</a></figcaption></figure>",
+            id = image.image,
+            seq = version.seq,
+            sha = version.sha256,
+            why = pending(image.pending),
+            path = escape(&image.path),
+            since = time(image.since),
+        );
+    }
+    out.push_str("</div>");
+    title
+}
+
+/// Why an image waits, in a word.
+fn pending(why: Pending) -> &'static str {
+    match why {
+        Pending::New => "new",
+        Pending::Changed => "changed",
+        Pending::Unjudged => "unjudged",
+    }
 }
 
 /// A project's flows, each step with its latest picture on the branch
