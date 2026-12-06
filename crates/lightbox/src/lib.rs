@@ -21,7 +21,7 @@ use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, error::ErrorKind}
 // Apart from the imports above, so its place does not hang on the name.
 #[cfg(feature = "remote")]
 use lightbox_core::SERVER;
-use lightbox_core::{Answer, Doable, Refusal, Request};
+use lightbox_core::{Answer, Doable, Refusal, Request, VERSION};
 #[cfg(feature = "local")]
 use lightbox_service as service;
 
@@ -34,13 +34,6 @@ mod web;
 
 #[cfg(not(any(feature = "local", feature = "remote")))]
 compile_error!("no transport: build with the feature `local` or `remote`");
-
-/// What `--version` says: the release `packaging/release.sh` stamps,
-/// `LIGHTBOX_RELEASE`, else Cargo.toml's version.
-const VERSION: &str = match option_env!("LIGHTBOX_RELEASE") {
-    Some(release) => release,
-    None => env!("CARGO_PKG_VERSION"),
-};
 
 /// lightbox: keeps the screenshots AI agents render, every version of each, for a person to review.
 ///
@@ -105,7 +98,7 @@ enum Command {
     ///
     /// It answers `{"batch": <id>, "project": "<host/owner/repo>", "images": [{"path": "<from the repo's root>", "outcome": "new" | "changed" | "unchanged", "version": <n>, "against": <n> | null, "sha256": "…", "width": <px>, "height": <px>}]}`, `version` the one the batch saw, `against` the one it was measured against, null for a new image. With `--dry-run` it reads the store, writes no row and no blob, and answers what the write would, `batch` the id it would take.
     ///
-    /// It refuses, naming each file, files in no git repo (`not_in_repo`) or in a repo without `origin` (`no_origin`), images of more than one worktree (`many_worktrees`), paths that are not there or not images (`not_an_image`), none at all (`no_images`), a file whose header is not an image's (`bad_image`), and a manifest that does not parse, is of another kind or version, leaves a screen, a state or a variant's dimension or value empty, or names an image another manifest names too (`bad_manifest`), and a flow file that does not parse, is of another kind or version, names a flow twice, has a flow with no step, or leaves a name, description, screen or state empty or of more than one line (`bad_flows`). Each image is at most 256 MiB; sent to a server, all of a batch's together.
+    /// It refuses, naming each file, files in no git repo (`not_in_repo`) or in a repo without `origin` (`no_origin`), images of more than one worktree (`many_worktrees`), paths that are not there or not images (`not_an_image`), none at all (`no_images`), a file whose header is not an image's (`bad_image`), and a manifest that does not parse, is of another kind or version, leaves a screen, a state or a variant's dimension or value empty, or names an image another manifest names too (`bad_manifest`), and a flow file that does not parse, is of another kind or version, names a flow twice, has a flow with no step, or leaves a name, description, screen or state empty or of more than one line (`bad_flows`). Each image is at most 256 MiB; sent to a server, a batch is at most {const:IMAGES} images.
     #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
     Add {
         /// The image files, and the directories that hold them.
@@ -206,7 +199,11 @@ enum Command {
     /// - `/images/<id>/versions/<n>`: version `n` beside its baseline, side by side and overlaid with the pixels that differ marked. The baseline is the latest version marked pass before it; with none, the previous version, the one the batch that made it was measured against (`lightbox add --help`); the first version has none. Beside it, every comment on it and on the versions before it, each with its state and the agent's note; the reviews of them, each with where it was delivered or why not; and a review of it: a click on the image comments on a point, a drag on a region, with its verdict and the review's summary, submitted by `lightbox submit`.
     /// - `/blobs/<sha256>`: a version's bytes.
     ///
-    /// Anything else is a command: each `POST` of a command's `Request` to its path is answered with its `Answer`, and `lightbox help api` lists the paths.
+    /// - `/api/version`: `{"version": "<release>"}`, the release it runs, as `lightbox --version` names it.
+    ///
+    /// Anything else is a command: each `POST` of a command's `Request` to its path is answered with its `Answer`, and `lightbox help api` lists the paths. A client names its release in the header `{const:VERSION_HEADER}`, as `--server` sends it: a command from a client newer than this `serve` is refused `server_outdated`, status 409, naming both releases, never answered by its older rules; one that names none is answered.
+    ///
+    /// It ends on its own once the binary it was started from is replaced, as an upgrade does (`lightbox install --help`).
     #[cfg(feature = "serve")]
     #[command(next_help_heading = "Run by the operator", verbatim_doc_comment)]
     Serve {
@@ -220,6 +217,8 @@ enum Command {
     /// Installs the LaunchAgent that keeps `lightbox serve` running, and loads it; with `--off`, unloads it and removes it.
     ///
     /// It reads and writes the machine it runs on, never a server's. It writes `~/Library/LaunchAgents/orca-studio.lightbox.plist`, the agent `orca-studio.lightbox`: loaded only in the Background session, started at load and again whenever it ends, it runs this binary, by its absolute path, as `serve --port <DEV_PORT_BASE plus 95> --db <the store this run finds>`, logging to `~/Library/Logs/lightbox/serve.log`, with the `PATH` this run has (launchd's own, `/usr/bin:/bin:/usr/sbin:/sbin`, holds no Homebrew, so `serve` could not run `factorium` to deliver a review): run it from a shell whose `PATH` finds `factorium`. It boots the agent out of `user/<UID>` and waits for it to go, then bootstraps it there. Run again, it writes the plist anew and reloads it.
+    ///
+    /// An upgrade reaches the running `serve` with no one restarting it: it looks every {const:NOTICED} seconds whether the file at the path it was started by (the plist's; a Homebrew link moves to the new version) was replaced or is gone, and once it is, takes no new command, answers those it is answering (at most {const:DRAIN} s more), and exits; launchd starts it again at once, from the new file. So the commands are answered by the new binary within {const:NOTICED} seconds of the upgrade and that drain. Meanwhile a command from a newer client is refused `server_outdated` (`lightbox serve --help`), and `lightbox doctor` names a `serve` of another release than its own.
     ///
     /// It answers `{"label": "orca-studio.lightbox", "plist": "<path>", "installed": true, "url": "http://127.0.0.1:<port>"}`; `lightbox doctor` then says whether `serve` answers there. With `--off`, `"installed": false` and `"url": null`: the agent is booted out and its plist removed, so no boot loader starts it again; the plist is there only while the person wants it.
     ///
@@ -267,11 +266,19 @@ enum DbCommand {
 
 /// The manual: every command, and the refusal codes.
 fn help() -> Help {
-    Help::new(Cli::command())
+    let help = Help::new(Cli::command())
         .table::<Refusal>("refusal")
         .table::<agent_cli_runtime::Refusal>("runtime_refusal")
         .constant("TIMED_OUT", Refusal::TimedOut.exit_code().get())
         .constant("ANCESTORS", lightbox_core::ANCESTORS)
+        .constant("IMAGES", lightbox_core::IMAGES);
+    // What `serve` and `install`, in this build only with `serve`, say.
+    #[cfg(feature = "serve")]
+    let help = help
+        .constant("NOTICED", lightbox_core::NOTICED)
+        .constant("DRAIN", agent_cli_runtime::serve::DRAIN.as_secs())
+        .constant("VERSION_HEADER", lightbox_core::VERSION_HEADER);
+    help
 }
 
 /// The HTTP API: every command's path, but those only this binary runs.
@@ -291,6 +298,7 @@ fn api() -> agent_cli_runtime::serve::Api {
         .mut_subcommand("review", |review| review.arg(image));
     agent_cli_runtime::serve::Api::new(&command, &["help", "serve", "install", "open"])
         .files_up_to(lightbox_core::IMAGE_LIMIT)
+        .repeating(lightbox_core::IMAGE_PART, lightbox_core::IMAGES)
 }
 
 /// What the binary prints: Markdown help, or one JSON answer.
@@ -355,7 +363,8 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
         #[cfg(feature = "remote")]
         if let Some(server) = &cli.global.server {
             let path = agent_cli_runtime::serve::Api::path(&matches);
-            return agent_cli_runtime::serve::call(server, &path, &request)
+            let release = [(lightbox_core::VERSION_HEADER, VERSION)];
+            return agent_cli_runtime::serve::call_with(server, &path, &request, &release)
                 .unwrap_or_else(Answer::from);
         }
         local(request)

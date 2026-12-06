@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{BINARY, Finding};
+use crate::{BINARY, Finding, NOTICED, VERSION};
 
 /// The LaunchAgent's label: `orca-studio.*`, so mac-studio-setup's boot
 /// loader reloads it after a reboot.
@@ -105,6 +105,9 @@ pub struct AgentReport {
     pub url: Option<String>,
     /// Whether `serve` answers its health check there.
     pub answers: bool,
+    /// The release `serve` runs, as it answers `/api/version` there; none
+    /// where nothing answers, or names none, as one older than this field.
+    pub version: Option<String>,
     /// Where the agent's `PATH` finds `factorium`, which delivers each
     /// review; none where it does not, or the agent is not installed.
     pub factorium: Option<String>,
@@ -124,7 +127,33 @@ impl AgentReport {
             ),
             fix: format!("run `{BINARY} install` from a shell whose PATH finds `{TRACKER}`"),
         });
-        self.serving().into_iter().chain(undelivered).collect()
+        let outdated = self.outdated();
+        self.serving()
+            .into_iter()
+            .chain(undelivered)
+            .chain(outdated)
+            .collect()
+    }
+
+    /// A `serve` answering of another release than this binary's, which
+    /// answers by that release's rules, with its fix.
+    fn outdated(&self) -> Option<Finding> {
+        if !self.answers || self.version.as_deref() == Some(VERSION) {
+            return None;
+        }
+        let url = self.url.as_deref().unwrap_or("its port");
+        let runs = match &self.version {
+            Some(version) => format!("{BINARY} {version}"),
+            None => String::from("a release that names none"),
+        };
+        Some(Finding {
+            finding: format!(
+                "`serve` at {url} runs {runs}, and this binary is {BINARY} {VERSION}: it answers by that release's rules"
+            ),
+            fix: format!(
+                "a `serve` whose binary was upgraded restarts on it within {NOTICED} seconds and its drain (`{BINARY} install --help`); else restart it, `launchctl kickstart -k user/$(id -u)/{LABEL}`"
+            ),
+        })
     }
 
     /// What is wrong with how an installed agent serves, with its fix.

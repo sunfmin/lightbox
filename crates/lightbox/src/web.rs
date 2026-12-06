@@ -95,6 +95,10 @@ fn answered(process: &Process, method: &tiny_http::Method, url: &str) -> Answere
     match path {
         "/page.css" => return (200, "text/css; charset=utf-8", STYLE.into()),
         "/page.js" => return (200, "text/javascript; charset=utf-8", SCRIPT.into()),
+        "/api/version" => {
+            let version = serde_json::json!({ "version": lightbox_core::VERSION });
+            return (200, "application/json", version.to_string().into_bytes());
+        }
         _ => {}
     }
     if let Some(sha256) = path.strip_prefix("/blobs/") {

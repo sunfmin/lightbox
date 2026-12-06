@@ -130,6 +130,9 @@ fn the_baseline_is_the_latest_passed_before_else_the_one_measured_against() {
     assert_eq!(baseline(1, None, &[1]), None);
     // A version measured against itself, or one after it, has none.
     assert_eq!(baseline(4, Some(4), &[]), None);
+    // Versions count from 1: a 0, passed or measured against, is none.
+    assert_eq!(baseline(4, None, &[0]), None);
+    assert_eq!(baseline(4, Some(0), &[]), None);
 }
 
 #[test]

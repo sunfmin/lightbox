@@ -1,0 +1,28 @@
+{
+  "tree": "5ada82dbda39351086ba487ef29a40cc8812b0a4+6ac6f2ed86f879b5",
+  "picker": "codex:01a24999-5f81-77a1-b988-98c5c6591994:default",
+  "author": "claude-code:b57461ea-7999-5ef5-a090-dbaf88355ed8:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox-core/src/view.rs:65:37: replace < with <= in baseline",
+        "why": "The fallback tests cover valid predecessors and a self-reference, so accepting a recorded predecessor of zero may survive.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-core/src/view.rs:59:14: replace < with <= in baseline",
+        "why": "The pass-selection tests use only positive version numbers, so accepting a passed version of zero may survive.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/lightbox-core/tests/decide.rs:34: a_new_version_only_when_the_content_differs_from_the_latest",
+      "crates/lightbox-core/tests/decide.rs:111: the_baseline_is_the_latest_passed_before_else_the_previous_and_the_first_has_none"
+    ]
+  },
+  "added_lines": 79
+}

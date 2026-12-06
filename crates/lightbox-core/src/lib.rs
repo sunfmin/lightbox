@@ -43,9 +43,29 @@ agent_help::binary!(BINARY);
 /// The environment variable that names the server, as `--server` does.
 pub const SERVER: &str = "LIGHTBOX_SERVER";
 
-/// The most bytes one image may be, read here or sent to a server; a
-/// server takes at most this much of a batch's images together.
+/// The release this build is, as `--version` says it: the one
+/// `packaging/release.sh` stamps, `LIGHTBOX_RELEASE`, else Cargo.toml's
+/// version.
+pub const VERSION: &str = match option_env!("LIGHTBOX_RELEASE") {
+    Some(release) => release,
+    None => env!("CARGO_PKG_VERSION"),
+};
+
+/// The header a client names its release in, on each command it sends a
+/// server.
+pub const VERSION_HEADER: &str = "Lightbox-Version";
+
+/// How often, in seconds, `serve` looks whether the binary it was started
+/// from was replaced, an upgrade it then restarts on.
+pub const NOTICED: u64 = 2;
+
+/// The most bytes one image may be, read here or sent to a server.
 pub const IMAGE_LIMIT: u64 = 256 * 1024 * 1024;
+
+/// The most images one batch sends a server, each a part [`IMAGE_PART`]:
+/// a server refuses a body of more, and reads at most this many times
+/// [`IMAGE_LIMIT`] of its images.
+pub const IMAGES: usize = 1000;
 
 /// The most commits `add` sends as its HEAD's ancestors: a batch at a
 /// commit further back is not one its images are measured against.
@@ -350,6 +370,32 @@ pub fn seconds(text: &str) -> Option<u64> {
     if seconds == 0 { None } else { Some(seconds) }
 }
 
+/// The numbers of `version`, `0.1.16` as `[0, 1, 16]`; none when a part is
+/// not a number.
+fn release(version: &str) -> Option<Vec<u64>> {
+    version.split('.').map(|part| part.parse().ok()).collect()
+}
+
+/// What a server of this release answers a command whose client named
+/// itself `client` (`VERSION_HEADER`): refused when that is newer, each
+/// read as dot-separated numbers, which this server would answer by its
+/// older rules; none when it may answer, or a release does not read so.
+pub fn outdated(client: Option<&str>) -> Option<Answer> {
+    let newer = |client: &&str| matches!((release(client), release(VERSION)), (Some(client), Some(server)) if client > server);
+    let client = client.filter(newer)?;
+    let fault = Fault {
+        code: Refusal::ServerOutdated,
+        message: format!(
+            "the server runs {BINARY} {VERSION}, older than this client's {client}, and would answer by its older rules"
+        ),
+        fix: format!(
+            "a `serve` whose binary was upgraded restarts on it within {NOTICED} seconds and its drain (`{BINARY} install --help`): run the command again then; else upgrade the server's {BINARY} and restart it, `launchctl kickstart -k user/$(id -u)/{}`",
+            agent::LABEL
+        ),
+    };
+    Some(Answer::refused(vec![fault]))
+}
+
 /// What the store holds, as `doctor` reads it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(flux), derive(schemars::JsonSchema))]
@@ -542,6 +588,8 @@ pub enum Refusal {
     InstallFailed,
     /// `review` waited its `--timeout` and the person did not submit the review: its exit code is its own. The review stays open; once the person submits it, `lightbox feedback <review>` prints it.
     TimedOut,
+    /// The server is an older lightbox than the client that sent the command, and would answer it by older rules: its binary was upgraded and it restarts on the new one within seconds (`lightbox install --help`), or it runs a release apart from the client's. Run the command again once it restarted; `lightbox doctor` names a `serve` of another release than its own.
+    ServerOutdated,
 }
 
 impl Refusal {
@@ -562,7 +610,8 @@ impl Refusal {
             | Refusal::NotFound
             | Refusal::BadReview
             | Refusal::NotServing
-            | Refusal::InstallFailed => ExitCode::new(1),
+            | Refusal::InstallFailed
+            | Refusal::ServerOutdated => ExitCode::new(1),
             Refusal::TimedOut => ExitCode::new(3),
         }
     }
@@ -574,6 +623,7 @@ impl Refusal {
         // Each is the caller's to fix.
         match self {
             Refusal::NotFound => 404,
+            Refusal::ServerOutdated => 409,
             _ => 400,
         }
     }

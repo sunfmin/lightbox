@@ -62,7 +62,12 @@ impl Drop for Scratch {
 /// The binary, to run with `args` in `dir`, git kept from the user's
 /// configuration and from any repo above the scratch directory.
 fn binary(scratch: &Scratch, args: &[&str]) -> Command {
-    let mut command = Command::new(BINARY);
+    binary_at(Path::new(BINARY), scratch, args)
+}
+
+/// As [`binary`], the binary at `program`.
+fn binary_at(program: &Path, scratch: &Scratch, args: &[&str]) -> Command {
+    let mut command = Command::new(program);
     // Its own home: no LaunchAgent this machine has installed is its.
     let home = scratch.0.join("home");
     command.args(args).env(DB, scratch.db()).env("HOME", home);
@@ -643,11 +648,23 @@ impl Served {
 
     /// `method path` with `body`: the status, the content type and the body.
     fn call(&self, method: &str, path: &str, body: &str) -> (u16, String, Vec<u8>) {
+        self.call_with(method, path, "", body)
+    }
+
+    /// `method path` with `body`, `headers` besides, each a line ending in
+    /// CRLF: the status, the content type and the body.
+    fn call_with(
+        &self,
+        method: &str,
+        path: &str,
+        headers: &str,
+        body: &str,
+    ) -> (u16, String, Vec<u8>) {
         use std::io::{Read, Write};
         let address = self.url.trim_start_matches("http://");
         let mut stream = std::net::TcpStream::connect(address).expect("it answers");
         let request = format!(
-            "{method} {path} HTTP/1.0\r\nHost: {address}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+            "{method} {path} HTTP/1.0\r\nHost: {address}\r\nContent-Type: application/json\r\n{headers}Content-Length: {}\r\n\r\n{body}",
             body.len()
         );
         stream.write_all(request.as_bytes()).unwrap();
@@ -2597,4 +2614,143 @@ fn every_command_the_skill_names_is_in_help() {
         .filter(|command| !help.contains(&format!("- `lightbox {command}`:")))
         .collect();
     assert!(missing.is_empty(), "not in `lightbox --help`: {missing:?}");
+}
+
+/// The release this binary is, as `lightbox --version` names it.
+#[cfg(feature = "serve")]
+fn release() -> String {
+    let output = Command::new(BINARY).arg("--version").output().unwrap();
+    let said = String::from_utf8(output.stdout).unwrap();
+    said.trim().trim_start_matches("lightbox ").to_owned()
+}
+
+/// How often `serve` looks whether its binary was replaced, in seconds, as
+/// `lightbox install --help` states it.
+#[cfg(feature = "serve")]
+fn noticed_within() -> u64 {
+    let output = Command::new(BINARY)
+        .args(["install", "--help"])
+        .output()
+        .unwrap();
+    let help = String::from_utf8(output.stdout).unwrap();
+    let (_, after) = help
+        .split_once("looks every ")
+        .expect("install --help states how often serve looks");
+    let seconds = after.split(' ').next().unwrap();
+    seconds.parse().expect("a whole number of seconds")
+}
+
+#[cfg(feature = "serve")]
+#[test]
+fn serve_ends_once_its_binary_is_replaced_and_started_again_answers_from_the_new_one() {
+    let scratch = Scratch::new("replaced");
+    let bin = scratch.0.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let program = bin.join("lightbox");
+    std::fs::copy(BINARY, &program).unwrap();
+    let port = free_port().to_string();
+    let start = || {
+        let command = binary_at(&program, &scratch, &["serve", "--port", &port]);
+        Served::spawn(command).expect("it serves")
+    };
+    let mut served = start();
+    assert_eq!(served.json("/version")["version"], release().as_str());
+
+    // Upgraded as an installer does: the new file written beside it, then
+    // renamed over it.
+    let upgrade = bin.join("lightbox.new");
+    std::fs::copy(BINARY, &upgrade).unwrap();
+    std::fs::rename(&upgrade, &program).unwrap();
+    let replaced = std::time::Instant::now();
+    let bound = std::time::Duration::from_secs(noticed_within() + 3);
+    let status = loop {
+        if let Some(status) = served.child.try_wait().unwrap() {
+            break status;
+        }
+        assert!(
+            replaced.elapsed() < bound,
+            "serve still runs after {bound:?}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    };
+    assert!(status.success(), "it drains and exits 0: {status:?}");
+
+    // Started again from its path, as launchd's KeepAlive does, it is the
+    // new file that runs.
+    let served = start();
+    assert_eq!(served.json("/version")["version"], release().as_str());
+}
+
+#[cfg(feature = "serve")]
+#[test]
+fn a_command_from_a_newer_client_is_refused_naming_both_releases() {
+    let scratch = Scratch::new("newer-client");
+    let served = Served::start(&scratch, &["--listen", "127.0.0.1:0"]).expect("it serves");
+    let ours = release();
+    let doctor = r#"{"command":"doctor"}"#;
+    let newer = "Lightbox-Version: 999.0.0\r\n";
+    let (status, _, body) = served.call_with("POST", "/doctor", newer, doctor);
+    let answer: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(answer["faults"][0]["code"], "server_outdated", "{answer}");
+    assert_eq!(status, 409, "{answer}");
+    let error = answer["error"].as_str().unwrap();
+    assert!(
+        error.contains("999.0.0") && error.contains(&ours),
+        "{answer}"
+    );
+    // Its own release, an older one, or none: answered.
+    let same = format!("Lightbox-Version: {ours}\r\n");
+    for headers in [same.as_str(), "Lightbox-Version: 0.0.1\r\n", ""] {
+        let (status, _, body) = served.call_with("POST", "/doctor", headers, doctor);
+        assert_eq!(status, 200, "{headers}: {}", String::from_utf8_lossy(&body));
+    }
+}
+
+/// A stand-in for a `serve` of another release on loopback at `port`: it
+/// answers its health check, and `/api/version` with `version`.
+#[cfg(feature = "serve")]
+fn old_serve(port: u16, version: &'static str) {
+    let server = tiny_http::Server::http(("127.0.0.1", port)).unwrap();
+    std::thread::spawn(move || {
+        for request in server.incoming_requests() {
+            let body = match request.url() {
+                "/api/version" => serde_json::json!({ "version": version }),
+                _ => serde_json::json!({}),
+            };
+            let _ = request.respond(tiny_http::Response::from_string(body.to_string()));
+        }
+    });
+}
+
+#[cfg(feature = "serve")]
+#[test]
+fn doctor_finds_a_serve_of_another_release_than_its_own() {
+    if std::env::var_os(SERVER).is_some() {
+        // `doctor` reads the server's machine, not this one.
+        return;
+    }
+    let scratch = Scratch::new("old-serve");
+    let port = free_port();
+    // The agent installed, its plist naming the port.
+    let agents = scratch.0.join("home/Library/LaunchAgents");
+    std::fs::create_dir_all(&agents).unwrap();
+    let plist = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>\n<key>Label</key><string>orca-studio.lightbox</string>\n<key>ProgramArguments</key><array><string>{BINARY}</string><string>serve</string><string>--port</string><string>{port}</string></array>\n</dict></plist>\n"
+    );
+    std::fs::write(agents.join("orca-studio.lightbox.plist"), plist).unwrap();
+    old_serve(port, "0.0.1");
+    let (doctor, code) = run(binary(&scratch, &["doctor"]));
+    assert_eq!(code, 0);
+    assert_eq!(doctor["agent"]["version"], "0.0.1", "{doctor}");
+    let ours = release();
+    let findings = doctor["findings"].as_array().unwrap();
+    let outdated = findings.iter().find(|finding| {
+        let finding = finding["finding"].as_str().unwrap();
+        finding.contains("0.0.1") && finding.contains(&ours)
+    });
+    let outdated = outdated.unwrap_or_else(|| panic!("no finding names both releases: {doctor}"));
+    assert!(
+        outdated["fix"].as_str().unwrap().contains("kickstart"),
+        "{doctor}"
+    );
 }
