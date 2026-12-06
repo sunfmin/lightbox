@@ -6,8 +6,8 @@ use std::fmt::Write;
 
 use agent_cli_runtime::{Refusal, Refused};
 use lightbox_core::view::{
-    BatchPage, BatchRow, Batches, Comment, Compared, Comparison, FlowShown, History, Picture,
-    Project, ProjectFlows, Projects, ReviewRow, ScreenState, Shown, Version,
+    BatchPage, BatchRow, Batches, Clashed, Comment, Compared, Comparison, FlowShown, History,
+    Picture, Project, ProjectFlows, Projects, ReviewRow, ScreenState, Shown, Version,
 };
 use lightbox_core::view::{DELIVER, SUBMIT};
 use lightbox_core::{Delivery, Geometry, Verdict};
@@ -383,6 +383,7 @@ fn batch(out: &mut String, view: &BatchPage) -> String {
         worktree = escape(&row.worktree),
         counts = counts(row),
     );
+    clashes(out, &view.clashes, row.id);
     for flow in &view.flows {
         strip(out, flow, Some(row.id));
     }
@@ -400,7 +401,7 @@ fn batch(out: &mut String, view: &BatchPage) -> String {
         };
         let _ = write!(out, "<h2>{}</h2><div class=grid>", escape(name));
         for shown in &directory.images {
-            card(out, shown, row.id);
+            card(out, shown, row.id, "");
         }
         out.push_str("</div>");
     }
@@ -495,8 +496,9 @@ fn verdict(verdict: Option<Verdict>) -> String {
 }
 
 /// One image of batch `batch`: its thumbnail, linked to its comparison
-/// in the batch's review, and its verdict there.
-fn card(out: &mut String, shown: &Shown, batch: i64) {
+/// in the batch's review, and its verdict there; `note`, HTML, before the
+/// verdict.
+fn card(out: &mut String, shown: &Shown, batch: i64, note: &str) {
     let version = &shown.compared.version;
     let _ = write!(
         out,
@@ -511,8 +513,32 @@ fn card(out: &mut String, shown: &Shown, batch: i64) {
         width = version.width,
         height = version.height,
     );
+    out.push_str(note);
     choice(out, shown.image, version);
     out.push_str("</figcaption></figure>");
+}
+
+/// The pictures of batch `batch` that were a clash, first and apart from
+/// the others: each a card, captioned with its variant set and that of
+/// the version it was measured against.
+fn clashes(out: &mut String, clashes: &[Clashed], batch: i64) {
+    if clashes.is_empty() {
+        return;
+    }
+    out.push_str(
+        "<h2>Two pictures at one path</h2><p class=quiet>Each was rendered in another variant set than \
+         the version it is measured against: not a change. Give each variant set a path of its own.</p>\
+         <div class=grid>",
+    );
+    for clashed in clashes {
+        let sets = format!(
+            "<span class=quiet>{variants}, against {against}</span><br>",
+            variants = escape(&values(&clashed.clash.variants)),
+            against = escape(&values(&clashed.clash.against)),
+        );
+        card(out, &clashed.shown, batch, &sets);
+    }
+    out.push_str("</div>");
 }
 
 /// One state of a screen: its representative picture, captioned with the
@@ -785,6 +811,9 @@ fn counts(row: &BatchRow) -> String {
         "{} new · {} changed · {} unchanged",
         row.new, row.changed, row.unchanged
     );
+    if row.clash > 0 {
+        let _ = write!(counts, " · {} clash", row.clash);
+    }
     if let Some(states) = &row.states {
         let _ = write!(
             counts,

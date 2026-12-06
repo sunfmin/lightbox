@@ -26,7 +26,9 @@ use rusqlite::TransactionBehavior::{Deferred, Immediate};
 use sha2::{Digest, Sha256};
 
 // Apart from the imports above, so its place does not hang on the name.
-use lightbox_core::{Added, BINARY, Batch, Fault, Finding, STEPS, Seen, StoreReport, TABLES};
+use lightbox_core::{
+    Added, BINARY, Batch, Clash, Fault, Finding, STEPS, Seen, StoreReport, TABLES,
+};
 use lightbox_core::{Answer, Request};
 
 /// What the process that runs `handle` was given, on its own machine: where
@@ -110,8 +112,17 @@ fn doctor(process: &Process) -> Answer {
     let base = std::env::var("DEV_PORT_BASE").ok();
     let agent = agent::report(lightbox_core::port(base.as_deref()));
     let mut findings = Vec::new();
-    let store = match report(process) {
-        Ok(store) => Some(store),
+    let read = Store::open(BINARY, process.db.as_deref(), STEPS).and_then(|mut store| {
+        Ok((
+            report(process, &mut store)?,
+            alternating(store.connection())?,
+        ))
+    });
+    let store = match read {
+        Ok((store, alternating)) => {
+            findings.extend(alternating);
+            Some(store)
+        }
         Err(refusal) => {
             findings.push(Finding {
                 finding: refusal.message(),
@@ -129,8 +140,7 @@ fn doctor(process: &Process) -> Answer {
 }
 
 /// What the store holds: each table's rows, and the blobs.
-fn report(process: &Process) -> Result<StoreReport, Refusal> {
-    let mut store = Store::open(BINARY, process.db.as_deref(), STEPS)?;
+fn report(process: &Process, store: &mut Store) -> Result<StoreReport, Refusal> {
     let mut tables = BTreeMap::new();
     for table in TABLES {
         let count = store
@@ -163,6 +173,39 @@ fn report(process: &Process) -> Result<StoreReport, Refusal> {
         blobs: blobs_count,
         blob_bytes,
     })
+}
+
+/// Each image whose variant sets, as its latest [`RECENT`] batches a
+/// manifest named it in recorded them, alternate (ADR 0010): a finding
+/// naming its project, its path and those sets.
+///
+/// [`RECENT`]: lightbox_core::RECENT
+fn alternating(connection: &rusqlite::Connection) -> Result<Vec<Finding>, Refusal> {
+    let mut statement = connection
+        .prepare(
+            "SELECT p.origin, i.path, bi.variants FROM (SELECT image, batch, variants,
+                     row_number() OVER (PARTITION BY image ORDER BY batch DESC) AS latest
+                 FROM batch_images WHERE variants IS NOT NULL) bi
+             JOIN images i ON i.id = bi.image JOIN projects p ON p.id = i.project
+             WHERE bi.latest <= ?1 ORDER BY p.origin, i.path, bi.batch",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map([lightbox_core::RECENT], |row| {
+            Ok(((row.get(0)?, row.get(1)?), row.get(2)?))
+        })
+        .map_err(failed)?;
+    let mut sets: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+    for row in rows {
+        let (image, set) = row.map_err(failed)?;
+        sets.entry(image).or_default().push(set);
+    }
+    let alternating = sets
+        .into_iter()
+        .filter(|(_, sets)| lightbox_core::alternates(sets));
+    Ok(alternating
+        .map(|((project, path), sets)| Finding::alternating(&project, &path, &sets))
+        .collect())
 }
 
 /// `db export`: the whole store, as JSON, and the cursor of its changes,
@@ -230,22 +273,40 @@ fn add(process: &Process, batch: Batch, dry_run: bool) -> Result<Answer, Refusal
     let commits = serde_json::Value::from(commits).to_string();
     let mut seen = Vec::new();
     for image in &read {
-        let measured = against(&transaction, &project, &image.path, &commits, &batch)?;
-        let last = measured.as_ref().map_or(0, |(_, _, last)| *last);
-        let pair = measured.as_ref().map(|(seq, sha, _)| (*seq, sha.as_str()));
-        let Some((outcome, version)) = lightbox_core::change(pair, last, &image.sha256) else {
+        let measured = against(&transaction, &project, &image.path, &commits, &batch, id)?;
+        let last = measured.as_ref().map_or(0, |measured| measured.last);
+        let pair = measured
+            .as_ref()
+            .map(|measured| (measured.seq, measured.sha256.as_str()));
+        let variants = image
+            .shot
+            .map(|shot| lightbox_core::shot::variant_key(&shot.variants));
+        let rendered = measured
+            .as_ref()
+            .and_then(|measured| measured.rendered.clone());
+        let apart = lightbox_core::apart(rendered.as_deref(), variants.as_deref());
+        let Some((outcome, version)) = lightbox_core::change(pair, last, &image.sha256, apart)
+        else {
             return Err(Refusal::Store {
                 message: format!("{} has as many versions as the store can count", image.path),
             });
+        };
+        let clash = match (outcome, rendered, image.shot) {
+            (lightbox_core::Change::Clash, Some(rendered), Some(shot)) => Some(Clash {
+                against: variant_set(&rendered, id, &image.path)?,
+                variants: shot.variants.clone(),
+            }),
+            _ => None,
         };
         seen.push(Seen {
             path: image.path.clone(),
             outcome,
             version,
-            against: measured.map(|(seq, _, _)| seq),
+            against: measured.map(|measured| measured.seq),
             sha256: image.sha256.clone(),
             width: image.width,
             height: image.height,
+            clash,
         });
     }
     if !dry_run {
@@ -260,21 +321,59 @@ fn add(process: &Process, batch: Batch, dry_run: bool) -> Result<Answer, Refusal
     }))
 }
 
+/// The version an image is measured against, and the image's latest.
+struct Measured {
+    seq: i64,
+    sha256: String,
+    /// The variant set it was rendered in, as [`rendered_in`] reads it.
+    rendered: Option<String>,
+    /// The image's latest version's `seq`.
+    last: i64,
+}
+
+/// The variant set the version `against` (an SQL expression of its row's
+/// id) was rendered in, as seen by the batch `batch` (one of its id), as
+/// an SQL expression: what the latest batch before it that saw that
+/// version recorded (ADR 0010), as `variant_key` writes it; null when no
+/// manifest named it there.
+pub(crate) fn rendered_in(against: &str, batch: &str) -> String {
+    format!(
+        "(SELECT seen.variants FROM batch_images seen
+             WHERE seen.version = {against} AND seen.batch < {batch}
+             ORDER BY seen.batch DESC LIMIT 1)"
+    )
+}
+
+/// A variant set batch `batch` read from the store, as `variant_key` wrote
+/// it, for the image at `path`.
+pub(crate) fn variant_set(
+    key: &str,
+    batch: i64,
+    path: &str,
+) -> Result<BTreeMap<String, String>, Refusal> {
+    serde_json::from_str(key).map_err(|error| Refusal::Store {
+        message: format!("batch {batch} read the variant `{key}` of {path}: {error}"),
+    })
+}
+
 /// The version `batch` measures the image at `path` of `project` against
-/// (ADR 0006), `(seq, sha256)`, and the image's latest version's `seq`:
-/// the version the latest batch at one of `commits` (a JSON array) saw;
-/// with none, the latest of its worktree and branch; with none, the
-/// latest. None for an image the store has no version of.
+/// (ADR 0006), and the image's latest version's `seq`: the version the
+/// latest batch at one of `commits` (a JSON array) saw; with none, the
+/// latest of its worktree and branch; with none, the latest. None for an
+/// image the store has no version of. `id` is the batch's own id.
 fn against(
     transaction: &rusqlite::Transaction<'_>,
     project: &str,
     path: &str,
     commits: &str,
     batch: &Batch,
-) -> Result<Option<(i64, String, i64)>, Refusal> {
+    id: i64,
+) -> Result<Option<Measured>, Refusal> {
     transaction
         .query_row(
-            "SELECT coalesce(s.seq, v.seq), coalesce(s.sha256, v.sha256), v.seq FROM versions v
+            &format!(
+                "SELECT coalesce(s.seq, v.seq), coalesce(s.sha256, v.sha256), {}, v.seq
+             FROM versions v
              JOIN images i ON i.id = v.image JOIN projects p ON p.id = i.project
              LEFT JOIN versions s ON s.id = (SELECT bi.version FROM batch_images bi
                  JOIN batches b ON b.id = bi.batch WHERE bi.image = i.id
@@ -283,8 +382,17 @@ fn against(
                  ORDER BY b.commit_sha IN (SELECT value FROM json_each(?3)) DESC, b.id DESC
                  LIMIT 1)
              WHERE p.origin = ?1 AND i.path = ?2 ORDER BY v.seq DESC LIMIT 1",
-            rusqlite::params![project, path, commits, batch.worktree, batch.branch],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                rendered_in("coalesce(s.id, v.id)", "?6")
+            ),
+            rusqlite::params![project, path, commits, batch.worktree, batch.branch, id],
+            |row| {
+                Ok(Measured {
+                    seq: row.get(0)?,
+                    sha256: row.get(1)?,
+                    rendered: row.get(2)?,
+                    last: row.get(3)?,
+                })
+            },
         )
         .optional()
         .map_err(failed)

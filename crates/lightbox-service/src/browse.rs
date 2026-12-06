@@ -7,9 +7,9 @@ use std::collections::BTreeMap;
 use agent_cli_runtime::Refusal;
 use agent_cli_runtime::db::Store;
 use lightbox_core::view::{
-    BatchPage, BatchRow, Batches, Comment, Compared, Comparison, Directory, FlowShown, History,
-    Latest, Picture, Project, ProjectFlows, ProjectRow, Projects, ReviewRow, Screen, ScreenState,
-    Shown, StepShown, Tally, Variant, Version, directory, in_flows, representative,
+    BatchPage, BatchRow, Batches, Clashed, Comment, Compared, Comparison, Directory, FlowShown,
+    History, Latest, Picture, Project, ProjectFlows, ProjectRow, Projects, ReviewRow, Screen,
+    ScreenState, Shown, StepShown, Tally, Variant, Version, directory, in_flows, representative,
 };
 use lightbox_core::{
     BINARY, Change, Delivery, Flow, STEPS, State, Step, Verdict, baseline, together,
@@ -17,7 +17,7 @@ use lightbox_core::{
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::review::geometry_at;
-use crate::{Process, blobs, failed, io};
+use crate::{Process, blobs, failed, io, rendered_in, variant_set};
 
 /// The store, opened and migrated.
 pub(crate) fn open(process: &Process) -> Result<Store, Refusal> {
@@ -73,6 +73,9 @@ struct Pictured {
     seq: i64,
     project: i64,
     shot: Option<(String, String, String)>,
+    /// The variant set the version it was measured against was rendered
+    /// in, as `rendered_in` reads it.
+    rendered: Option<String>,
 }
 
 /// Batch `id`'s page: the images a manifest named by screen and state,
@@ -84,9 +87,20 @@ pub fn batch(process: &Process, id: i64, all: bool) -> Result<Option<BatchPage>,
         return Ok(None);
     };
     let mut directories: BTreeMap<String, Vec<Shown>> = BTreeMap::new();
-    let (states, others) = grouped(batch_images(connection, id)?);
+    let (clashed, rows) = clashed(batch_images(connection, id)?);
+    let (states, others) = grouped(rows);
     let first = states.values().flatten().map(|(_, row)| row);
-    let project_id = first.chain(&others).map(|row| row.project).next();
+    let project_id = first
+        .chain(&others)
+        .chain(&clashed)
+        .map(|row| row.project)
+        .next();
+    let mut clashes = Vec::new();
+    for row in clashed {
+        if let Some(clashed) = clash(connection, id, row)? {
+            clashes.push(clashed);
+        }
+    }
     let mut folded = 0;
     for row in others {
         if row.outcome == Change::Unchanged && !all {
@@ -151,6 +165,7 @@ pub fn batch(process: &Process, id: i64, all: bool) -> Result<Option<BatchPage>,
         all,
         flows,
         screens,
+        clashes,
         directories,
         folded,
         reviews,
@@ -318,13 +333,14 @@ fn latest(
 /// Batch `id`'s images, by path.
 fn batch_images(connection: &Connection, id: i64) -> Result<Vec<Pictured>, Refusal> {
     let mut statement = connection
-        .prepare(
+        .prepare(&format!(
             "SELECT bi.image, i.path, bi.outcome, v.seq, i.project, bi.screen, bi.state,
-                    bi.variants
+                    bi.variants, {}
              FROM batch_images bi JOIN images i ON i.id = bi.image
              JOIN versions v ON v.id = bi.version
              WHERE bi.batch = ?1 ORDER BY i.path",
-        )
+            rendered_in("bi.against", "bi.batch")
+        ))
         .map_err(failed)?;
     let rows = statement
         .query_map([id], |row| {
@@ -341,11 +357,35 @@ fn batch_images(connection: &Connection, id: i64) -> Result<Vec<Pictured>, Refus
                     .zip(state)
                     .zip(variants)
                     .map(|((screen, state), variants)| (screen, state, variants)),
+                rendered: row.get(8)?,
                 path,
             })
         })
         .map_err(failed)?;
     rows.collect::<Result<_, _>>().map_err(failed)
+}
+
+/// `rows` split: those that were a clash (ADR 0010), shown apart; the others.
+fn clashed(rows: Vec<Pictured>) -> (Vec<Pictured>, Vec<Pictured>) {
+    rows.into_iter()
+        .partition(|row| row.outcome == Change::Clash)
+}
+
+/// `row`, a clash of batch `id`, with its variant set and that of the
+/// version it was measured against; none when the store holds no such
+/// version.
+fn clash(connection: &Connection, id: i64, mut row: Pictured) -> Result<Option<Clashed>, Refusal> {
+    let set = |key: Option<&str>, path: &str| {
+        key.map(|key| variant_set(key, id, path))
+            .transpose()
+            .map(Option::unwrap_or_default)
+    };
+    let variants = row.shot.take().map(|(_, _, variants)| variants);
+    let clash = lightbox_core::Clash {
+        against: set(row.rendered.as_deref(), &row.path)?,
+        variants: set(variants.as_deref(), &row.path)?,
+    };
+    Ok(shown(connection, row)?.map(|shown| Clashed { clash, shown }))
 }
 
 /// The outcome in column `column` of `row`.
@@ -568,7 +608,7 @@ fn batch_rows(connection: &Connection, filter: &str, value: i64) -> Result<Vec<B
         .prepare(&format!(
             "SELECT b.id, b.worktree, b.branch, b.commit_sha, b.created_at, b.submitter,
                     sum(bi.outcome = 'new'), sum(bi.outcome = 'changed'),
-                    sum(bi.outcome = 'unchanged')
+                    sum(bi.outcome = 'unchanged'), sum(bi.outcome = 'clash')
              FROM batches b JOIN batch_images bi ON bi.batch = b.id
              JOIN images i ON i.id = bi.image
              WHERE {filter} GROUP BY b.id ORDER BY b.id DESC"
@@ -586,6 +626,7 @@ fn batch_rows(connection: &Connection, filter: &str, value: i64) -> Result<Vec<B
                 new: row.get(6)?,
                 changed: row.get(7)?,
                 unchanged: row.get(8)?,
+                clash: row.get(9)?,
                 states: None,
             })
         })
@@ -600,7 +641,8 @@ fn batch_rows(connection: &Connection, filter: &str, value: i64) -> Result<Vec<B
 /// What batch `id` did to the screens' states its pictures show; none
 /// when no manifest named one of them.
 fn tally(connection: &Connection, id: i64) -> Result<Option<Tally>, Refusal> {
-    let (states, _) = grouped(batch_images(connection, id)?);
+    let (_, rows) = clashed(batch_images(connection, id)?);
+    let (states, _) = grouped(rows);
     let mut tallied: Option<Tally> = None;
     for rows in states.values() {
         if let Some(outcome) = together(rows.iter().map(|(_, row)| row.outcome)) {

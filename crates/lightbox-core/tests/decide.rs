@@ -2,8 +2,8 @@
 //! worked by hand.
 
 use lightbox_core::{
-    Answer, Change, Fault, Refusal, baseline, change, dimensions, is_image, is_page, media_type,
-    port, project,
+    Answer, Change, Fault, Refusal, alternates, apart, baseline, change, dimensions, is_image,
+    is_page, media_type, port, project,
 };
 
 #[test]
@@ -32,21 +32,55 @@ fn an_origin_s_project_drops_scheme_user_port_and_dot_git() {
 
 #[test]
 fn a_new_version_only_when_the_content_differs_from_the_one_measured_against() {
-    assert_eq!(change(None, 0, "aa"), Some((Change::New, 1)));
+    assert_eq!(change(None, 0, "aa", false), Some((Change::New, 1)));
     assert_eq!(
-        change(Some((3, "aa")), 3, "aa"),
+        change(Some((3, "aa")), 3, "aa", false),
         Some((Change::Unchanged, 3))
     );
-    assert_eq!(change(Some((3, "aa")), 3, "bb"), Some((Change::Changed, 4)));
+    assert_eq!(
+        change(Some((3, "aa")), 3, "bb", false),
+        Some((Change::Changed, 4))
+    );
     // Measured against an earlier version than the latest, another
     // branch's: unchanged is that version, and a change comes after the
     // latest.
     assert_eq!(
-        change(Some((1, "aa")), 5, "aa"),
+        change(Some((1, "aa")), 5, "aa", false),
         Some((Change::Unchanged, 1))
     );
-    assert_eq!(change(Some((1, "aa")), 5, "bb"), Some((Change::Changed, 6)));
-    assert_eq!(change(Some((1, "aa")), i64::MAX, "bb"), None);
+    assert_eq!(
+        change(Some((1, "aa")), 5, "bb", false),
+        Some((Change::Changed, 6))
+    );
+    assert_eq!(change(Some((1, "aa")), i64::MAX, "bb", false), None);
+}
+
+#[test]
+fn a_new_version_of_another_variant_set_is_a_clash_and_only_one_named_by_two_manifests() {
+    let (a, b) = (r#"{"device":"a"}"#, r#"{"device":"b"}"#);
+    assert!(apart(Some(a), Some(b)));
+    assert!(!apart(Some(a), Some(a)));
+    // A picture no manifest named, then or now, behaves as before.
+    assert!(!apart(None, Some(a)) && !apart(Some(a), None) && !apart(None, None));
+    assert_eq!(
+        change(Some((3, "aa")), 3, "bb", true),
+        Some((Change::Clash, 4))
+    );
+    // The same content is the same picture, whatever its manifest says.
+    assert_eq!(
+        change(Some((3, "aa")), 3, "aa", true),
+        Some((Change::Unchanged, 3))
+    );
+    assert_eq!(change(None, 0, "aa", true), Some((Change::New, 1)));
+}
+
+#[test]
+fn variant_sets_alternate_when_they_move_twice_not_once() {
+    let sets = |sets: &[&str]| sets.iter().map(|set| set.to_string()).collect::<Vec<_>>();
+    assert!(alternates(&sets(&["a", "b", "a"])));
+    assert!(alternates(&sets(&["a", "a", "b", "b", "c"])));
+    assert!(!alternates(&sets(&["a", "a", "b", "b"])));
+    assert!(!alternates(&sets(&["a"])) && !alternates(&[]));
 }
 
 #[test]
