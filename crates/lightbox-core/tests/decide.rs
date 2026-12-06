@@ -314,6 +314,7 @@ fn a_review_goes_to_the_first_checkout_of_its_project_else_nowhere_with_why() {
     ));
     let text = body(12);
     assert!(text.contains("`lightbox feedback 12`") && text.contains("`lightbox done <id>"));
+    assert!(text.contains("`lightbox done --summary 12"), "{text}");
 
     let undelivered = Delivery::Undelivered {
         reason: String::from("why"),

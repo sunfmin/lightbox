@@ -25,7 +25,10 @@ pub mod view;
 pub use agent::AgentReport;
 pub use delivery::Delivery;
 pub use image::{dimensions, is_image, media_type};
-pub use review::{Geometry, Judged, Marked, Remark, Review, State, Submitted, Unread, Verdict};
+pub use review::{
+    Doable, Geometry, Judged, Marked, MarkedSummary, Remark, Review, State, Submitted, Summary,
+    Unread, Verdict,
+};
 pub use view::{baseline, is_page, port};
 
 /// The binary's name, as its messages write it.
@@ -132,6 +135,14 @@ pub const STEPS: &[&str] = &[
          SELECT id, batch, summary, submitted_at, delivery, issue, reason FROM reviews;
      DROP TABLE reviews;
      ALTER TABLE reviews_next RENAME TO reviews;",
+    // A review's summary is read and done on its own, as a comment is: a
+    // review with no comment still reaches the agent. One whose comments
+    // an agent has read already carried its summary with them.
+    "ALTER TABLE reviews ADD COLUMN summary_state TEXT NOT NULL DEFAULT 'unread'
+         CHECK (summary_state IN ('unread', 'read', 'done'));
+     ALTER TABLE reviews ADD COLUMN summary_note TEXT;
+     UPDATE reviews SET summary_state = 'read'
+         WHERE EXISTS (SELECT 1 FROM comments c WHERE c.review = reviews.id AND c.state != 'unread');",
 ];
 
 /// The store's tables, as `doctor` counts them.
@@ -160,11 +171,12 @@ pub enum Request {
     Add { batch: Batch, dry_run: bool },
     /// `lightbox submit <review>`: a review the person made, a write.
     Submit { review: Review },
-    /// `lightbox feedback [<review>]`: the unread comments, of every
-    /// review or of one, printed and marked read.
+    /// `lightbox feedback [<review>]`: the unread comments and summaries,
+    /// of every review or of one, printed and marked read.
     Feedback { review: Option<i64> },
-    /// `lightbox done <id> [--note <text>]`: a comment marked done.
-    Done { id: i64, note: Option<String> },
+    /// `lightbox done <id> | --summary <review> [--note <text>]`: a
+    /// comment, or a review's summary, marked done.
+    Done { done: Doable, note: Option<String> },
     /// `lightbox deliver <review>`: a submitted review not yet delivered
     /// delivered again, a write.
     Deliver { review: i64 },
@@ -227,12 +239,18 @@ pub enum Answer {
     Added(Added),
     /// `submit`'s answer.
     Submitted(Submitted),
-    /// `feedback`'s answer: each comment that was unread.
-    Feedback { feedback: Vec<Unread> },
+    /// `feedback`'s answer: each comment that was unread, and each
+    /// review's summary that was.
+    Feedback {
+        feedback: Vec<Unread>,
+        summaries: Vec<Summary>,
+    },
     /// A review an agent waits for, not yet submitted, and its batch.
     Waiting(Waiting),
     /// `done`'s answer.
     Marked(Marked),
+    /// `done --summary`'s answer.
+    MarkedSummary(MarkedSummary),
     /// `deliver`'s answer.
     Redelivered(delivery::Redelivered),
     /// `install`'s answer: the agent's label and plist, whether it is

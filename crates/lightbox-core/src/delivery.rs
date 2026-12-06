@@ -100,10 +100,14 @@ pub fn body(review: i64) -> String {
     format!(
         "A person reviewed screenshots in lightbox; review {review} holds what they said.\n\n\
          1. Run `{BINARY} feedback {review}`: it prints each comment of the review not read yet \
-         (its image, version, place, text, verdict and the summary) and marks it read.\n\
-         2. Act on each comment.\n\
-         3. For each, run `{BINARY} done <id> --note \"<what you did>\"`, `<id>` the comment's `id`.\n\n\
-         Acceptance: every comment `{BINARY} feedback {review}` printed is marked done with its note."
+         (its image, version, place, text and verdict), and the review's summary, what the person \
+         said of the whole review, if not read yet, and marks them read. A review may have a \
+         summary and no comment.\n\
+         2. Act on each comment, and on the summary.\n\
+         3. For each comment, run `{BINARY} done <id> --note \"<what you did>\"`, `<id>` the \
+         comment's `id`; for the summary, `{BINARY} done --summary {review} --note \"<what you did>\"`.\n\n\
+         Acceptance: every comment and the summary `{BINARY} feedback {review}` printed are marked \
+         done with their notes."
     )
 }
 

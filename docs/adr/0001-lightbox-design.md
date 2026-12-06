@@ -16,7 +16,7 @@ lightbox shows a person the screenshots AI agents generate, lets them annotate a
 - Two ways feedback reaches agents, and only these:
   - Blocking: `lightbox review <file|dir…>` adds, opens the review page for that batch, waits until the person submits (with a timeout and its own exit code), prints the feedback JSON.
   - Non-blocking: each review the person submits on the browse page becomes ONE factorium issue on the checkout whose origin matches the project (`factorium checkout list`), its body only pointing at `lightbox feedback <review-id>`; the feedback lives in the db, not copied into the issue. No matching checkout: the review is marked undelivered, visible in the UI.
-- Feedback states: unread → read (`lightbox feedback` prints unread and marks them read) → done (`lightbox done <id> [note]`); the UI shows each comment's state and the agent's note on the next round.
+- Feedback states: unread → read (`lightbox feedback` prints unread and marks them read) → done (`lightbox done <id> [note]`); the UI shows each comment's state and the agent's note on the next round. A review's summary has these states too (`lightbox done --summary <review>`): one with no comment still reaches the agent.
 - Running: as a LaunchAgent, `lightbox install`, and `lightbox open`: ADR 0002.
 
 Prior art for the review UI: Argos (github.com/argos-ci/argos, MIT) — point/region comments, approve/reject, baseline comparison.

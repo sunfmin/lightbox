@@ -1,12 +1,13 @@
 //! What the store does with reviews: `submit` keeps one the person made
-//! and delivers it, `feedback` prints the unread comments and marks them read, and `done`
-//! marks one done with the agent's note.
+//! and delivers it, `feedback` prints the unread comments and summaries and marks them
+//! read, and `done` marks one done with the agent's note.
 
 use agent_cli_runtime::Refusal;
 use agent_cli_runtime::db::Store;
 use lightbox_core::review::{faults, inside};
 use lightbox_core::{
-    Answer, Fault, Geometry, Marked, Review, State, Submitted, Unread, Verdict, Waiting,
+    Answer, Doable, Fault, Geometry, Marked, MarkedSummary, Review, State, Submitted, Summary,
+    Unread, Verdict, Waiting,
 };
 use rusqlite::TransactionBehavior::Immediate;
 use rusqlite::{OptionalExtension, Transaction, params};
@@ -128,7 +129,8 @@ pub fn open_awaited(process: &Process, batch: i64) -> Result<Answer, Refusal> {
 }
 
 /// `review`'s wait: `review` not yet submitted, waiting still; once it is,
-/// its unread comments, as `feedback` prints them and marks them read.
+/// its unread comments and summary, as `feedback` prints them and marks
+/// them read.
 pub fn awaited(process: &Process, review: i64) -> Result<Answer, Refusal> {
     let row: Option<(Option<i64>, Option<i64>)> = open(process)?
         .connection()
@@ -153,7 +155,8 @@ pub fn awaited(process: &Process, review: i64) -> Result<Answer, Refusal> {
 }
 
 /// `feedback`: the unread comments of `review`, or of every review, the
-/// first first, marked read in the transaction that reads them.
+/// first first, and each submitted review's unread summary that says
+/// anything, marked read in the transaction that reads them.
 pub fn feedback(process: &Process, review: Option<i64>) -> Result<Answer, Refusal> {
     let mut store = open(process)?;
     let transaction = locked(&mut store)?;
@@ -167,7 +170,7 @@ pub fn feedback(process: &Process, review: Option<i64>) -> Result<Answer, Refusa
         let mut statement = transaction
             .prepare(
                 "SELECT c.id, c.review, p.origin, i.path, v.seq, c.x, c.y, c.width, c.height,
-                        c.text, vd.verdict, r.summary
+                        c.text, vd.verdict
                  FROM comments c JOIN reviews r ON r.id = c.review
                  JOIN versions v ON v.id = c.version JOIN images i ON i.id = v.image
                  JOIN projects p ON p.id = i.project
@@ -187,7 +190,26 @@ pub fn feedback(process: &Process, review: Option<i64>) -> Result<Answer, Refusa
                     geometry: geometry_at(row, 5)?,
                     text: row.get(9)?,
                     verdict: verdict.as_deref().and_then(Verdict::parse),
-                    summary: row.get(11)?,
+                })
+            })
+            .map_err(failed)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(failed)?
+    };
+    // A summary is unread from its submit; an empty one is marked read
+    // unprinted, as nothing is there to act on.
+    let unread =
+        "summary_state = 'unread' AND submitted_at IS NOT NULL AND (?1 IS NULL OR id = ?1)";
+    let summaries = {
+        let mut statement = transaction
+            .prepare(&format!(
+                "SELECT id, summary FROM reviews WHERE {unread} AND trim(summary) != '' ORDER BY id"
+            ))
+            .map_err(failed)?;
+        let rows = statement
+            .query_map([review], |row| {
+                Ok(Summary {
+                    review: row.get(0)?,
+                    summary: row.get(1)?,
                 })
             })
             .map_err(failed)?;
@@ -200,29 +222,53 @@ pub fn feedback(process: &Process, review: Option<i64>) -> Result<Answer, Refusa
             [review],
         )
         .map_err(failed)?;
+    transaction
+        .execute(
+            &format!("UPDATE reviews SET summary_state = 'read' WHERE {unread}"),
+            [review],
+        )
+        .map_err(failed)?;
     transaction.commit().map_err(failed)?;
-    Ok(Answer::Feedback { feedback })
+    Ok(Answer::Feedback {
+        feedback,
+        summaries,
+    })
 }
 
-/// `done`: comment `id` marked done, with the agent's `note`.
-pub fn done(process: &Process, id: i64, note: Option<String>) -> Result<Answer, Refusal> {
+/// `done`: the comment, or the submitted review's summary, `done` names
+/// marked done, with the agent's `note`.
+pub fn done(process: &Process, done: Doable, note: Option<String>) -> Result<Answer, Refusal> {
+    let (update, id, named) = match done {
+        Doable::Comment(id) => (
+            "UPDATE comments SET state = 'done', note = ?2 WHERE id = ?1",
+            id,
+            "comment",
+        ),
+        Doable::Summary(id) => (
+            "UPDATE reviews SET summary_state = 'done', summary_note = ?2
+             WHERE id = ?1 AND submitted_at IS NOT NULL",
+            id,
+            "submitted review",
+        ),
+    };
     let mut store = open(process)?;
     let changed = store
         .connection()
-        .execute(
-            "UPDATE comments SET state = 'done', note = ?2 WHERE id = ?1",
-            params![id, note],
-        )
+        .execute(update, params![id, note])
         .map_err(failed)?;
     if changed == 0 {
-        let fault = Fault::not_found(&format!("comment {id}"));
+        let fault = Fault::not_found(&format!("{named} {id}"));
         return Ok(Answer::refused(vec![fault]));
     }
-    Ok(Answer::Marked(Marked {
-        id,
-        state: State::Done,
-        note,
-    }))
+    let state = State::Done;
+    Ok(match done {
+        Doable::Comment(id) => Answer::Marked(Marked { id, state, note }),
+        Doable::Summary(review) => Answer::MarkedSummary(MarkedSummary {
+            review,
+            state,
+            note,
+        }),
+    })
 }
 
 /// The geometry of a comment whose columns `x`, `y`, `width` and
