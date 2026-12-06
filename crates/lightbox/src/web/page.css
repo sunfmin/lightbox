@@ -48,7 +48,7 @@
   --step: 200px;
   --step-wide: 280px;
   --field-lines: 3;
-  --compare-height: 82vh;
+  --compare-height: 720px;
   --column: 72ch;
 }
 @media (prefers-color-scheme: dark) {
@@ -130,12 +130,13 @@ figcaption { font-size: var(--size-small); margin-top: var(--space-2); overflow-
 figcaption select { margin-top: var(--space-1); }
 .path { font-family: var(--code); }
 .grid + p, .strip + p { margin-top: var(--space-4); }
-.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--thumb), 1fr)); gap: var(--space-4); }
-.pair figure img { max-height: none; }
-canvas { max-width: 100%; border: var(--hairline) solid var(--rule); border-radius: var(--radius); }
+/* A comparison: the baseline, this version and their overlay side by side,
+   each at most a laptop window tall, so all three are at one scale. */
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--thumb), 1fr)); gap: var(--space-5) var(--space-4); align-items: start; margin-top: var(--space-4); }
+.pair img, .pair canvas { display: block; max-width: 100%; max-height: var(--compare-height); width: auto; height: auto; }
+.pair canvas { outline: var(--hairline) solid var(--rule); }
 section#review { margin-top: var(--space-5); border-top: var(--hairline) solid var(--rule); }
-.annotate { position: relative; display: inline-block; max-width: 100%; cursor: crosshair; touch-action: none; user-select: none; }
-.annotate img { display: block; max-width: 100%; height: auto; border: var(--hairline) solid var(--rule); }
+.annotate { position: relative; display: inline-block; max-width: 100%; vertical-align: top; cursor: crosshair; touch-action: none; user-select: none; }
 .mark {
   position: absolute; font-size: var(--size-small); line-height: var(--space-4); color: var(--on-hue);
   background: var(--pencil); border-radius: var(--radius-mark); padding: 0 var(--space-1); pointer-events: none;

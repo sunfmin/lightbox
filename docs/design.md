@@ -22,7 +22,7 @@ A 4 px step (4, 8, 12, 16, 24, 32, 48). The page uses the full window, its gutte
 
 ## Layout
 
-Lists are full-width tables, counts in words ("8 changed, 1 clash", "1 variant"). A batch is a grid of pictures as wide as the window allows, a flow a strip of its steps in order, each row level. A comparison sets the baseline, this version and their overlay side by side at one scale, as tall as the window, so a change is seen without scrolling.
+Lists are full-width tables, counts in words ("8 changed, 1 clash", "1 variant"). A batch is a grid of pictures as wide as the window allows, a flow a strip of its steps in order, each row level. A comparison sets the baseline, this version and their overlay side by side at one scale, at most a laptop window tall, so a change is seen without scrolling.
 
 ## Tone
 

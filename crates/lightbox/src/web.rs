@@ -638,7 +638,8 @@ fn history(out: &mut String, view: &History) -> String {
         let _ = write!(
             out,
             "<figure><a href=/images/{image}/versions/{seq}><img loading=lazy src=/blobs/{sha} alt=\"\"></a>\
-             <figcaption>v{seq} · {time} · <a href=/batches/{batch}>#{batch}</a> · {against}</figcaption></figure>",
+             <figcaption><b>v{seq}</b> <span class=quiet>from batch</span> <a href=/batches/{batch}>#{batch}</a><span class=quiet>, {against}</span><br>\
+             <span class=quiet>{time}</span></figcaption></figure>",
             image = view.image,
             seq = version.seq,
             sha = version.sha256,
@@ -671,7 +672,7 @@ fn comparison(out: &mut String, view: &Comparison) -> String {
             let _ = write!(
                 out,
                 "<div class=pair>{}</div>",
-                figure(version, "this version", Some(view))
+                figure(version, "This version", Some(view))
             );
         }
         Some(baseline) => {
@@ -682,14 +683,13 @@ fn comparison(out: &mut String, view: &Comparison) -> String {
             let _ = write!(
                 out,
                 "<p class=quiet>Its baseline is v{base}, {why}.</p>\
-                 <div class=pair>{old}{new}</div>\
-                 <h2>Overlaid</h2><p class=quiet><output for=diff></output> The pixels that differ are red.</p>\
-                 <canvas id=diff data-base=/blobs/{base_sha} data-new=/blobs/{sha}></canvas>",
+                 <div class=pair>{old}{new}<figure><canvas id=diff data-base=/blobs/{base_sha} data-new=/blobs/{sha}></canvas>\
+                 <figcaption><b>Overlaid</b><br><span class=quiet>The pixels that differ, in the pencil. <output for=diff></output></span></figcaption></figure></div>",
                 base = baseline.seq,
-                old = figure(baseline, &format!("baseline, v{}", baseline.seq), None),
+                old = figure(baseline, &format!("Baseline, v{}", baseline.seq), None),
                 new = figure(
                     version,
-                    &format!("this version, v{}", version.seq),
+                    &format!("This version, v{}", version.seq),
                     Some(view)
                 ),
                 base_sha = baseline.sha256,
@@ -797,7 +797,7 @@ fn figure(version: &Version, caption: &str, view: Option<&Comparison>) -> String
         image.push_str("</div>");
     }
     format!(
-        "<figure>{image}<figcaption>{caption} · {width}×{height} · {time}</figcaption></figure>",
+        "<figure>{image}<figcaption><b>{caption}</b><br><span class=quiet>{width}×{height}, {time}</span></figcaption></figure>",
         caption = escape(caption),
         width = version.width,
         height = version.height,

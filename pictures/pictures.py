@@ -312,8 +312,13 @@ def shoot(browser, url: str, width: int, appearance: str, draft, path: Path) -> 
     page.set_viewport_size({"width": width, "height": 900})
     if page.query_selector("canvas[data-new]"):
         page.wait_for_function("document.querySelector('output[for=diff]').textContent !== ''")
+    # The whole page, the window made as tall as it: Chromium leaves a
+    # full-page shot's part below the window unpainted past a canvas.
+    tall = page.evaluate("document.documentElement.scrollHeight")
+    page.set_viewport_size({"width": width, "height": max(tall, 900)})
+    page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))")
     path.parent.mkdir(parents=True, exist_ok=True)
-    page.screenshot(path=str(path), full_page=True, animations="disabled", caret="hide")
+    page.screenshot(path=str(path), animations="disabled", caret="hide")
     context.close()
 
 
