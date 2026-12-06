@@ -1045,6 +1045,44 @@ fn serve_answers_every_blob_on_kept_connections_opened_at_once() {
     }
 }
 
+/// The heads that end a connection: one that asks to close is answered,
+/// then closed, past 1 KiB of headers as well; one with a chunked body is
+/// closed unanswered.
+#[cfg(feature = "serve")]
+#[test]
+fn serve_closes_a_connection_asked_to_and_one_with_a_chunked_body_unanswered() {
+    use std::io::{Read, Write};
+    let scratch = Scratch::new("heads");
+    let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
+    let address = served.url.trim_start_matches("http://");
+    // All the server sends for `request` on an HTTP/1.1 connection of its
+    // own, up to its close; none if it is still open after 5 s.
+    let sent = |request: &str| -> Option<String> {
+        let mut stream = std::net::TcpStream::connect(address).expect("it answers");
+        stream
+            .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+            .unwrap();
+        stream.write_all(request.as_bytes()).unwrap();
+        let mut answer = Vec::new();
+        stream.read_to_end(&mut answer).ok()?;
+        Some(String::from_utf8_lossy(&answer).into_owned())
+    };
+    let missing = "/api/batches/999999999";
+    for padding in [0, 2 * 1024] {
+        let request = format!(
+            "GET {missing} HTTP/1.1\r\nHost: {address}\r\nX-Padding: {}\r\nConnection: close\r\n\r\n",
+            "x".repeat(padding)
+        );
+        let answer = sent(&request).expect("closed once answered");
+        assert!(answer.starts_with("HTTP/1.1 404 "), "{padding}: {answer}");
+        assert!(answer.contains("Connection: close\r\n"), "{answer}");
+    }
+    let chunked = format!(
+        "POST /api/submit HTTP/1.1\r\nHost: {address}\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n0\r\n\r\n"
+    );
+    assert_eq!(sent(&chunked).as_deref(), Some(""));
+}
+
 #[cfg(feature = "serve")]
 impl Drop for Served {
     /// Sent SIGTERM, it drains and exits as it would under launchd, so
