@@ -1,0 +1,10 @@
+{
+  "tree": "a73feba2debcb84bcd77eb4d1ced92a1d858250b+fbe2827f0b083fe8",
+  "lines": 120,
+  "serves": "lightbox#39",
+  "considered": "agent-cli-runtime's Server drain on SIGTERM (reused: serve raises SIGTERM instead of a stop of its own), its Authenticator header hook (reused to read Lightbox-Version instead of a field in every Request), service::agent::answers' probe (factored into one get shared with version), and the existing Served/binary test helpers (extended, not copied)",
+  "reviewer": "codex:01a249eb-4b23-7560-b5c7-905bdf3557e1:default",
+  "author": "claude-code:b51e1bcc-2305-566d-9fce-5b78a57e4640:opus",
+  "cut": "In crates/lightbox-core/src/lib.rs, compare the two parsed releases directly in outdated and delete the new newer wrapper. In crates/lightbox/src/serve.rs, log and raise SIGTERM in the watch loop’s replacement branch, then return and delete replaced. In crates/lightbox/tests/binary.rs, let the existing binary command builder accept an executable path so the restart test can drop the argument and environment copying, and reuse tiny_http in old_serve to remove the handwritten HTTP parser and response framing.",
+  "answer": "Made every cut: newer folded into outdated, replaced folded into the watch loop, binary_at lets the restart test drop the copying, old_serve answers through tiny_http."
+}
