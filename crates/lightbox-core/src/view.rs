@@ -139,23 +139,14 @@ pub struct Tally {
 }
 
 impl Tally {
-    /// This tally with one more `outcome`.
-    pub fn with(self, outcome: Change) -> Tally {
-        let one = |count: u32| count.saturating_add(1);
-        match outcome {
-            Change::New => Tally {
-                new: one(self.new),
-                ..self
-            },
-            Change::Changed => Tally {
-                changed: one(self.changed),
-                ..self
-            },
-            Change::Unchanged => Tally {
-                unchanged: one(self.unchanged),
-                ..self
-            },
-        }
+    /// Counts one more `outcome`.
+    pub fn add(&mut self, outcome: Change) {
+        let count = match outcome {
+            Change::New => &mut self.new,
+            Change::Changed => &mut self.changed,
+            Change::Unchanged => &mut self.unchanged,
+        };
+        *count = count.saturating_add(1);
     }
 }
 
@@ -215,17 +206,15 @@ pub struct Variant {
 /// [`variant_key`](crate::shot::variant_key): the first of those tied, 0
 /// for none.
 pub fn representative(variants: &[Variant], used: &BTreeMap<String, u32>) -> usize {
-    let mut best: Option<(usize, u32)> = None;
-    for (index, variant) in variants.iter().enumerate() {
-        let count = used
-            .get(&crate::shot::variant_key(&variant.variant))
+    let count = |variant: &Variant| {
+        used.get(&crate::shot::variant_key(&variant.variant))
             .copied()
-            .unwrap_or(0);
-        if best.is_none_or(|(_, most)| count > most) {
-            best = Some((index, count));
-        }
-    }
-    best.map_or(0, |(index, _)| index)
+    };
+    let most = variants
+        .iter()
+        .enumerate()
+        .min_by_key(|(_, variant)| std::cmp::Reverse(count(variant)));
+    most.map_or(0, |(index, _)| index)
 }
 
 /// One directory of a batch's page, its images by path.

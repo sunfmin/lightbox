@@ -352,11 +352,11 @@ fn a_review_goes_to_the_first_checkout_of_its_project_else_nowhere_with_why() {
 fn a_state_is_new_or_unchanged_only_when_each_picture_is_else_changed() {
     use Change::{Changed, New, Unchanged};
     use lightbox_core::together;
-    assert_eq!(together(&[]), None);
-    assert_eq!(together(&[New, New]), Some(New));
-    assert_eq!(together(&[Unchanged, Unchanged]), Some(Unchanged));
-    assert_eq!(together(&[New, Unchanged]), Some(Changed));
-    assert_eq!(together(&[Unchanged, Changed]), Some(Changed));
+    assert_eq!(together([]), None);
+    assert_eq!(together([New, New]), Some(New));
+    assert_eq!(together([Unchanged, Unchanged]), Some(Unchanged));
+    assert_eq!(together([New, Unchanged]), Some(Changed));
+    assert_eq!(together([Unchanged, Changed]), Some(Changed));
 }
 
 #[test]

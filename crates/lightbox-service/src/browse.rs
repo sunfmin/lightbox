@@ -82,17 +82,11 @@ pub fn batch(process: &Process, id: i64, all: bool) -> Result<Option<BatchPage>,
         return Ok(None);
     };
     let mut directories: BTreeMap<String, Vec<Shown>> = BTreeMap::new();
-    let mut states: BTreeMap<(String, String), Vec<(String, Pictured)>> = BTreeMap::new();
-    let (mut folded, mut project_id) = (0, None);
-    for row in batch_images(connection, id)? {
-        project_id = Some(row.project);
-        if let Some((screen, state, variant)) = row.shot.clone() {
-            states
-                .entry((screen, state))
-                .or_default()
-                .push((variant, row));
-            continue;
-        }
+    let (states, others) = grouped(batch_images(connection, id)?);
+    let first = states.values().flatten().map(|(_, row)| row);
+    let project_id = first.chain(&others).map(|row| row.project).next();
+    let mut folded = 0;
+    for row in others {
         if row.outcome == Change::Unchanged && !all {
             folded += 1;
             continue;
@@ -111,8 +105,7 @@ pub fn batch(process: &Process, id: i64, all: bool) -> Result<Option<BatchPage>,
     let used = used(connection, project_id)?;
     let mut screens: Vec<Screen> = Vec::new();
     for ((screen, state), rows) in states {
-        let outcomes: Vec<Change> = rows.iter().map(|(_, row)| row.outcome).collect();
-        let Some(outcome) = together(&outcomes) else {
+        let Some(outcome) = together(rows.iter().map(|(_, row)| row.outcome)) else {
             continue;
         };
         if outcome == Change::Unchanged && !all {
@@ -451,29 +444,34 @@ fn batch_rows(connection: &Connection, filter: &str, value: i64) -> Result<Vec<B
 /// What batch `id` did to the screens' states its pictures show; none
 /// when no manifest named one of them.
 fn tally(connection: &Connection, id: i64) -> Result<Option<Tally>, Refusal> {
-    let mut statement = connection
-        .prepare(
-            "SELECT screen, state, outcome FROM batch_images
-             WHERE batch = ?1 AND screen IS NOT NULL ORDER BY screen, state",
-        )
-        .map_err(failed)?;
-    let rows = statement
-        .query_map([id], |row| {
-            Ok(((row.get(0)?, row.get(1)?), outcome_at(row, 2)?))
-        })
-        .map_err(failed)?;
-    let rows: Vec<((String, String), Change)> = rows.collect::<Result<_, _>>().map_err(failed)?;
-    let mut states: BTreeMap<(String, String), Vec<Change>> = BTreeMap::new();
-    for (state, outcome) in rows {
-        states.entry(state).or_default().push(outcome);
-    }
-    let mut tallied = None;
-    for outcomes in states.values() {
-        if let Some(outcome) = together(outcomes) {
-            tallied = Some(tallied.unwrap_or(Tally::default()).with(outcome));
+    let (states, _) = grouped(batch_images(connection, id)?);
+    let mut tallied: Option<Tally> = None;
+    for rows in states.values() {
+        if let Some(outcome) = together(rows.iter().map(|(_, row)| row.outcome)) {
+            tallied.get_or_insert_default().add(outcome);
         }
     }
     Ok(tallied)
+}
+
+/// A screen's state, and each of its pictures with its variant.
+type States = BTreeMap<(String, String), Vec<(String, Pictured)>>;
+
+/// `rows` split: those a manifest named, by screen and state; the others.
+fn grouped(rows: Vec<Pictured>) -> (States, Vec<Pictured>) {
+    let (mut states, mut others) = (States::new(), Vec::new());
+    for mut row in rows {
+        match row.shot.take() {
+            Some((screen, state, variant)) => {
+                states
+                    .entry((screen, state))
+                    .or_default()
+                    .push((variant, row));
+            }
+            None => others.push(row),
+        }
+    }
+    (states, others)
 }
 
 /// Image `id`'s versions, the first first, each with the batch that made

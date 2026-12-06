@@ -77,27 +77,16 @@ pub fn variant_key(variant: &BTreeMap<String, String>) -> String {
 }
 
 /// What a batch did to a screen's state, from what it did to each of its
-/// pictures: new when each was new, unchanged when each was unchanged,
-/// else changed; none for no picture.
-pub fn together(outcomes: &[Change]) -> Option<Change> {
-    let (mut new, mut unchanged, mut any) = (true, true, false);
-    for outcome in outcomes {
-        any = true;
-        match outcome {
-            Change::New => unchanged = false,
-            Change::Unchanged => new = false,
-            Change::Changed => {
-                new = false;
-                unchanged = false;
-            }
-        }
-    }
-    match (any, new, unchanged) {
-        (false, _, _) => None,
-        (true, true, _) => Some(Change::New),
-        (true, _, true) => Some(Change::Unchanged),
-        _ => Some(Change::Changed),
-    }
+/// pictures: what it did to each when that is one thing, else changed;
+/// none for no picture.
+pub fn together(outcomes: impl IntoIterator<Item = Change>) -> Option<Change> {
+    let mut outcomes = outcomes.into_iter();
+    let first = outcomes.next()?;
+    Some(if outcomes.all(|outcome| outcome == first) {
+        first
+    } else {
+        Change::Changed
+    })
 }
 
 impl Fault {

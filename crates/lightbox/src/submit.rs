@@ -130,11 +130,10 @@ impl Manifests {
 
     /// The manifest in `dir`, read the first time it is asked for.
     fn manifest(&mut self, dir: &Path) -> Option<&Manifest> {
-        if !self.read.contains_key(dir) {
-            let manifest = parsed(&dir.join(MANIFEST), &mut self.faults);
-            self.read.insert(dir.to_path_buf(), manifest);
-        }
-        self.read.get(dir).and_then(Option::as_ref)
+        let faults = &mut self.faults;
+        let read = self.read.entry(dir.to_path_buf());
+        read.or_insert_with(|| parsed(&dir.join(MANIFEST), faults))
+            .as_ref()
     }
 }
 
@@ -142,25 +141,19 @@ impl Manifests {
 /// read, does not parse or is wrong is a fault.
 fn parsed(file: &Path, faults: &mut Vec<Fault>) -> Option<Manifest> {
     let bytes = match std::fs::read(file) {
-        Ok(bytes) => bytes,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
-        Err(error) => {
-            faults.push(Fault::bad_manifest(format!("{}: {error}", shown(file))));
-            return None;
-        }
+        bytes => bytes.map_err(|error| error.to_string()),
     };
-    match serde_json::from_slice::<Manifest>(&bytes) {
-        Ok(manifest) => {
-            let wrong = manifest.faults(&shown(file));
-            let right = wrong.is_empty();
-            faults.extend(wrong);
-            right.then_some(manifest)
-        }
-        Err(error) => {
-            faults.push(Fault::bad_manifest(format!("{}: {error}", shown(file))));
-            None
-        }
-    }
+    let manifest = bytes.and_then(|bytes| {
+        serde_json::from_slice::<Manifest>(&bytes).map_err(|error| error.to_string())
+    });
+    let wrong = match &manifest {
+        Ok(manifest) => manifest.faults(&shown(file)),
+        Err(error) => vec![Fault::bad_manifest(format!("{}: {error}", shown(file)))],
+    };
+    let right = wrong.is_empty();
+    faults.extend(wrong);
+    manifest.ok().filter(|_| right)
 }
 
 /// Adds the image files at `path` to `files`, each by its whole path:
