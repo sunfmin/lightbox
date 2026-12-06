@@ -12,8 +12,10 @@ It builds a fixture store with a built `lightbox` (`cargo build -p lightbox
 with manifests and flows, a clash, a folder batch, a review delivered and one
 undelivered, comments and a note. It serves the store, pictures each page, and
 writes the pictures with their manifest (`lightbox add --help`) under `--out`,
-for `lightbox add --submitter "<issue>" pictures/out`. The person's way through
-the pages is `lightbox.flows.json` at the repo's root. Every time in the store
+then hands them to the `lightbox` on the PATH, the person's own store, as one
+batch (`keep`): without one there, or when it refuses, one line on stderr says
+so and the run ends as it would. The person's way through the pages is
+`lightbox.flows.json` at the repo's root. Every time in the store
 is fixed and every fixture picture drawn from fixed HTML, so a run of unchanged
 pages writes nearly the same bytes: a few edge pixels of a page may differ.
 
@@ -68,7 +70,40 @@ def main() -> None:
             browser.close()
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
+    keep(out)
     print(json.dumps({"pictures": str(out), "pages": len(pages)}))
+
+
+# Who submits the batch `keep` adds, as the store records it.
+SUBMITTER = "lightbox pictures.py"
+
+
+def keep(out: Path) -> None:
+    """The pictures under `out` added to the `lightbox` on the PATH as one
+    batch, as rollmind's and imealagent's render tests keep theirs: its
+    absence or its refusal is one line on stderr, never the run's failure."""
+    lightbox = shutil.which("lightbox")
+    if lightbox is None:
+        print(f"pictures: no lightbox on the PATH; the pictures stay only in {out}", file=sys.stderr)
+        return
+    try:
+        done = subprocess.run([lightbox, "add", "--submitter", SUBMITTER, str(out)], capture_output=True, text=True)
+    except OSError as error:
+        print(f"pictures: lightbox did not keep {out}: {error}", file=sys.stderr)
+        return
+    said = " ".join((done.stdout + done.stderr).split())[:300]
+    if done.returncode != 0:
+        print(f"pictures: lightbox did not keep {out}: {said}", file=sys.stderr)
+        return
+    try:
+        answer = json.loads(done.stdout)
+        outcomes = {}
+        for image in answer["images"]:
+            outcomes[image["outcome"]] = outcomes.get(image["outcome"], 0) + 1
+        counts = ", ".join(f"{n} {outcome}" for outcome, n in sorted(outcomes.items()))
+        print(f"pictures: lightbox batch {answer['batch']} of {out}: {counts}", file=sys.stderr)
+    except (ValueError, KeyError, TypeError):
+        print(f"pictures: lightbox added {out}, answering: {said}", file=sys.stderr)
 
 
 class Fixture:
