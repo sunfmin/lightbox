@@ -1,9 +1,10 @@
 //! `lightbox serve`: one loopback address for a person's browser and for
-//! the commands. The runtime's server answers the commands, and the pages
-//! are answered beside it, each on a loopback port of its own; the address
-//! `serve` listens on hands each connection whole to one of them, by its
-//! first request (`lightbox_core::is_page`). The runtime's server is left
-//! as it is: `/healthz`, `/readyz` and the drain on SIGTERM are its own.
+//! the commands. The runtime's server answers the commands, on a loopback
+//! port of its own; the address `serve` listens on hands each connection
+//! whole to it, or answers it as the pages on the connection's own thread,
+//! by its first request (`lightbox_core::is_page`). The runtime's server is
+//! left as it is: `/healthz`, `/readyz` and the drain on SIGTERM are its
+//! own.
 //!
 //! An upgrade reaches it without a person (ADR 0008): it watches the
 //! binary it was started from, and once that is replaced it sends itself
@@ -45,14 +46,9 @@ pub fn serve(process: service::Process, address: SocketAddr) -> Result<(), Answe
     // On loopback, as `bind` would: guarded only to read each client's
     // release.
     let commands = agent_cli_runtime::serve::Server::guarded("127.0.0.1:0", Releases)?;
-    let pages =
-        tiny_http::Server::http("127.0.0.1:0").map_err(|error| failed(io::Error::other(error)))?;
     let to = Relay {
         commands: commands.address(),
-        pages: pages
-            .server_addr()
-            .to_ip()
-            .ok_or_else(|| failed(io::Error::other("no IP")))?,
+        pages: process.clone(),
     };
     let serving = format!("http://{}", front.local_addr().map_err(failed)?);
     let _ = write!(
@@ -60,15 +56,9 @@ pub fn serve(process: service::Process, address: SocketAddr) -> Result<(), Answe
         "{}",
         json(&Answer::Serving { serving })
     );
-    let browsing = process.clone();
-    thread::spawn(move || {
-        for request in pages.incoming_requests() {
-            let process = browsing.clone();
-            thread::spawn(move || web::answer(&process, request));
-        }
-    });
     thread::spawn(move || {
         for client in front.incoming().flatten() {
+            let to = to.clone();
             thread::spawn(move || to.relay(client));
         }
     });
@@ -148,23 +138,23 @@ fn inode(_: &std::fs::Metadata) -> u64 {
     0
 }
 
-/// Where a connection is handed: the commands' server, or the pages'.
-#[derive(Clone, Copy)]
+/// Where a connection is handed: the commands' server, or the pages,
+/// answered from this store.
+#[derive(Clone)]
 struct Relay {
     commands: SocketAddr,
-    pages: SocketAddr,
+    pages: service::Process,
 }
 
 impl Relay {
-    /// Hands `client` whole to the server its first request is for, each
-    /// way's bytes copied until that way ends.
+    /// Answers `client` as the pages if its first request is a page's;
+    /// else hands it whole to the commands' server, each way's bytes
+    /// copied until that way ends.
     fn relay(self, client: TcpStream) {
-        let to = if lightbox_core::is_page(&head(&client)) {
-            self.pages
-        } else {
-            self.commands
-        };
-        let Ok(server) = TcpStream::connect(to) else {
+        if lightbox_core::is_page(&head(&client)) {
+            return web::converse(&self.pages, client);
+        }
+        let Ok(server) = TcpStream::connect(self.commands) else {
             return;
         };
         let (Ok(mut from_client), Ok(mut to_server)) = (client.try_clone(), server.try_clone())
