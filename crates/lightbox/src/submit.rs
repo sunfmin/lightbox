@@ -170,11 +170,10 @@ fn flows(file: &Path, faults: &mut Vec<Fault>) -> Vec<Flow> {
         serde_json::from_slice::<FlowFile>(&bytes).map_err(|error| error.to_string())
     });
     match read {
+        // A fault refuses the batch before it is sent.
         Ok(read) => {
-            let wrong = read.faults(&shown(file));
-            let right = wrong.is_empty();
-            faults.extend(wrong);
-            if right { read.flows } else { Vec::new() }
+            faults.extend(read.faults(&shown(file)));
+            read.flows
         }
         Err(error) => {
             faults.push(Fault::bad_flows(format!("{}: {error}", shown(file))));

@@ -158,9 +158,8 @@ pub fn batch(process: &Process, id: i64, all: bool) -> Result<Option<BatchPage>,
 }
 
 /// The screen state `state` of batch `id`, `outcome` what the batch did
-/// to it: each of its `rows`' pictures in its variant, ordered by the
-/// variant, and the one the project's images were rendered in most, by
-/// `used`.
+/// to it: each of its `rows`' pictures in its variant, and the one the
+/// project's images were rendered in most, by `used`.
 fn screen_state(
     connection: &Connection,
     id: i64,
@@ -169,6 +168,21 @@ fn screen_state(
     rows: Vec<(String, Pictured)>,
     used: &BTreeMap<String, u32>,
 ) -> Result<ScreenState, Refusal> {
+    let variants = variants(connection, id, rows)?;
+    Ok(ScreenState {
+        state,
+        outcome,
+        representative: representative(&variants, used),
+        variants,
+    })
+}
+
+/// Each of batch `id`'s `rows` in its variant, ordered by the variant.
+fn variants(
+    connection: &Connection,
+    id: i64,
+    rows: Vec<(String, Pictured)>,
+) -> Result<Vec<Variant>, Refusal> {
     let mut variants = Vec::new();
     for (variant, row) in rows {
         let variant = serde_json::from_str(&variant).map_err(|error| Refusal::Store {
@@ -186,12 +200,7 @@ fn screen_state(
             .cmp(&b.variant)
             .then(a.shown.path.cmp(&b.shown.path))
     });
-    Ok(ScreenState {
-        state,
-        outcome,
-        representative: representative(&variants, used),
-        variants,
-    })
+    Ok(variants)
 }
 
 /// Project `id`'s flows page: the flows of the latest batch on `branch`
@@ -259,10 +268,7 @@ fn shown_flows(
         for step in flow.steps {
             steps.push(StepShown {
                 picture: picture(&step)?,
-                name: step.name,
-                description: step.description,
-                screen: step.screen,
-                state: step.state,
+                step,
             });
         }
         flows.push(FlowShown {
@@ -303,10 +309,9 @@ fn latest(
     let Some(rows) = states.remove(&key) else {
         return Ok(None);
     };
-    let outcome = together(rows.iter().map(|(_, row)| row.outcome)).unwrap_or(Change::Unchanged);
-    let state = screen_state(connection, batch, step.state.clone(), outcome, rows, used)?;
-    let representative = state.representative;
-    let variant = state.variants.into_iter().nth(representative);
+    let variants = variants(connection, batch, rows)?;
+    let representative = representative(&variants, used);
+    let variant = variants.into_iter().nth(representative);
     Ok(variant.map(|variant| Latest { batch, variant }))
 }
 

@@ -200,10 +200,8 @@ pub struct FlowShown {
 /// One step of a flow, and its picture.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StepShown {
-    pub name: String,
-    pub description: String,
-    pub screen: String,
-    pub state: String,
+    #[serde(flatten)]
+    pub step: crate::Step,
     #[serde(flatten)]
     pub picture: Picture,
 }

@@ -295,20 +295,20 @@ fn strip(out: &mut String, flow: &FlowShown, batch: Option<i64>) {
         let _ = write!(
             out,
             "<li class=\"step{marked}\"><p><b>{name}</b> <span class=quiet>{screen} · {state}</span><br>{description}</p>",
-            name = escape(&step.name),
-            screen = escape(&step.screen),
-            state = escape(&step.state),
-            description = escape(&step.description),
+            name = escape(&step.step.name),
+            screen = escape(&step.step.screen),
+            state = escape(&step.step.state),
+            description = escape(&step.step.description),
         );
-        match (&step.picture, batch) {
-            (Picture::Rendered { rendered }, Some(batch)) => screen_state(out, rendered, batch),
-            (Picture::Rendered { rendered }, None) => {
-                if let Some(variant) = rendered.variants.get(rendered.representative) {
-                    earlier(out, &variant.shown, variant.shown.compared.version.batch);
+        // Only a batch's page has a step it rendered.
+        match &step.picture {
+            Picture::Rendered { rendered } => {
+                if let Some(batch) = batch {
+                    screen_state(out, rendered, batch);
                 }
             }
-            (Picture::Latest { latest }, _) => earlier(out, &latest.variant.shown, latest.batch),
-            (Picture::Gap, _) => {
+            Picture::Latest { latest } => earlier(out, &latest.variant.shown, latest.batch),
+            Picture::Gap => {
                 out.push_str(
                     "<figure><figcaption>No picture of this step yet.</figcaption></figure>",
                 );
