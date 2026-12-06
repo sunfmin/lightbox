@@ -1,0 +1,10 @@
+{
+  "tree": "96746d26afea0464c773c6c48c32030f7163e56f+9be878d4500e82e2",
+  "lines": 88,
+  "serves": "lightbox#31",
+  "considered": "reusing the comments table and Marked/done for summaries (rejected: a summary has no version or geometry, and would copy reviews.summary); keeping summary on each comment (rejected: printed more than once)",
+  "reviewer": "codex:01a248db-f6f1-7450-b42a-d9e78b689730:default",
+  "author": "claude-code:edc609f8-a199-5690-bbf4-2c5a9fcb875f:opus",
+  "cut": "In crates/lightbox-service/src/review.rs, replace the summary SELECT and read-state UPDATE with one UPDATE … RETURNING id, summary, then filter blank summaries and sort by review ID before committing. This keeps blank summaries marked read and preserves feedback order.",
+  "answer": "made it: one UPDATE ... RETURNING, blank summaries filtered and sorted by review in Rust; growth 93 -> 88, the rest is the summary's own state, request variant, answer type, CLI flag and help"
+}

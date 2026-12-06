@@ -195,15 +195,21 @@ pub fn feedback(process: &Process, review: Option<i64>) -> Result<Answer, Refusa
             .map_err(failed)?;
         rows.collect::<Result<Vec<_>, _>>().map_err(failed)?
     };
-    // A summary is unread from its submit; an empty one is marked read
-    // unprinted, as nothing is there to act on.
-    let unread =
-        "summary_state = 'unread' AND submitted_at IS NOT NULL AND (?1 IS NULL OR id = ?1)";
-    let summaries = {
+    transaction
+        .execute(
+            "UPDATE comments SET state = 'read'
+             WHERE state = 'unread' AND (?1 IS NULL OR review = ?1)",
+            [review],
+        )
+        .map_err(failed)?;
+    // Each submitted review's unread summary, marked read; an empty one is
+    // not printed, as nothing is there to act on.
+    let mut summaries = {
         let mut statement = transaction
-            .prepare(&format!(
-                "SELECT id, summary FROM reviews WHERE {unread} AND trim(summary) != '' ORDER BY id"
-            ))
+            .prepare(
+                "UPDATE reviews SET summary_state = 'read' WHERE summary_state = 'unread'
+                 AND submitted_at IS NOT NULL AND (?1 IS NULL OR id = ?1) RETURNING id, summary",
+            )
             .map_err(failed)?;
         let rows = statement
             .query_map([review], |row| {
@@ -215,19 +221,8 @@ pub fn feedback(process: &Process, review: Option<i64>) -> Result<Answer, Refusa
             .map_err(failed)?;
         rows.collect::<Result<Vec<_>, _>>().map_err(failed)?
     };
-    transaction
-        .execute(
-            "UPDATE comments SET state = 'read'
-             WHERE state = 'unread' AND (?1 IS NULL OR review = ?1)",
-            [review],
-        )
-        .map_err(failed)?;
-    transaction
-        .execute(
-            &format!("UPDATE reviews SET summary_state = 'read' WHERE {unread}"),
-            [review],
-        )
-        .map_err(failed)?;
+    summaries.retain(|said| !said.summary.trim().is_empty());
+    summaries.sort_by_key(|said| said.review);
     transaction.commit().map_err(failed)?;
     Ok(Answer::Feedback {
         feedback,
