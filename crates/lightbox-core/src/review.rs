@@ -104,8 +104,8 @@ pub fn inside(geometry: Geometry, width: u32, height: u32) -> bool {
     }
 }
 
-/// A comment's state: unread until `feedback` prints it, read, then done
-/// once an agent says so.
+/// A comment's state, or a review summary's: unread until `feedback`
+/// prints it, read, then done once an agent says so.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
@@ -239,7 +239,8 @@ impl Fault {
 }
 
 /// One unread comment, as `feedback` prints it: where it is, what it says,
-/// its version's verdict, and its review's summary.
+/// and its version's verdict. Its review's summary is printed on its own,
+/// a `Summary`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
@@ -255,7 +256,28 @@ pub struct Unread {
     pub text: String,
     /// The verdict of the version in the review, if it has one.
     pub verdict: Option<Verdict>,
+}
+
+/// One review's unread summary, as `feedback` prints it beside the
+/// comments: what the person said of the whole review, a comment or none.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct Summary {
+    /// The review, as `done --summary` takes it.
+    pub review: i64,
     pub summary: String,
+}
+
+/// What `done` marks: a comment, or a review's summary.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum Doable {
+    /// The comment of this id.
+    Comment(i64),
+    /// The summary of the review of this id.
+    Summary(i64),
 }
 
 /// `submit`'s answer: the review's id, each comment's, and where the
@@ -275,6 +297,17 @@ pub struct Submitted {
 #[serde(deny_unknown_fields)]
 pub struct Marked {
     pub id: i64,
+    pub state: State,
+    pub note: Option<String>,
+}
+
+/// `done --summary`'s answer: the review, its summary's state, and the
+/// agent's note.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct MarkedSummary {
+    pub review: i64,
     pub state: State,
     pub note: Option<String>,
 }

@@ -867,6 +867,54 @@ fn submit_refuses_a_review_of_no_version_or_one_it_cannot_take_naming_each() {
     );
 }
 
+#[test]
+fn a_review_of_a_summary_alone_prints_it_once_and_it_is_marked_done_with_a_note() {
+    let scratch = Scratch::new("summary-alone");
+    let said = "做的都是些什么？整体的功能都在哪里呢？";
+    let review = serde_json::json!({
+        "kind": "lightbox.review", "version": 1,
+        "batch": null, "summary": said, "images": [],
+    });
+    let (submitted, code) = submit(binary(&scratch, &["submit", "-"]), &review);
+    assert_eq!(code, 0, "{submitted}");
+    assert_eq!(submitted["comments"], serde_json::json!([]), "{submitted}");
+    let id = submitted["review"].to_string();
+
+    let (feedback, code) = run(binary(&scratch, &["feedback", &id]));
+    let printed = serde_json::json!({"feedback": [], "summaries": [
+        {"review": submitted["review"], "summary": said},
+    ]});
+    assert_eq!((&feedback, code), (&printed, 0));
+    let (again, code) = run(binary(&scratch, &["feedback", &id]));
+    let none = serde_json::json!({"feedback": [], "summaries": []});
+    assert_eq!((&again, code), (&none, 0));
+
+    let marking = ["done", "--summary", &id, "--note", "listed the features"];
+    let (marked, code) = run(binary(&scratch, &marking));
+    let done = serde_json::json!({
+        "review": submitted["review"], "state": "done", "note": "listed the features",
+    });
+    assert_eq!((&marked, code), (&done, 0));
+    let (marked, code) = run(binary(
+        &scratch,
+        &["done", "--summary", &i64::MAX.to_string()],
+    ));
+    assert_eq!(
+        (&marked["faults"][0]["code"], code),
+        (&"not_found".into(), 1)
+    );
+    let (refused, code) = run(binary(&scratch, &["done", "1", "--summary", &id]));
+    let usage = (&refused["faults"][0]["code"], code);
+    assert_eq!(usage, (&"usage".into(), 2), "{refused}");
+
+    let help = Command::new(BINARY)
+        .args(["feedback", "--help"])
+        .output()
+        .unwrap();
+    let help = String::from_utf8(help.stdout).unwrap();
+    assert!(help.contains("lightbox done --summary <review>"), "{help}");
+}
+
 /// Stand-ins for the CLIs `install`, `open` and `doctor` run, in
 /// `scratch/bin`, each recording its arguments as a line of
 /// `scratch/calls`: `launchctl`, whose `print` succeeds while a bootstrap
@@ -1072,16 +1120,26 @@ fn a_review_submitted_to_the_server_is_read_once_marked_done_and_its_pass_is_the
     let expected = serde_json::json!([
         {"id": ids[0], "review": submitted["review"], "project": project, "path": "shots/a.png",
          "version": 3, "geometry": point, "text": "the corner is clipped",
-         "verdict": "needs_change", "summary": "two things to fix"},
+         "verdict": "needs_change"},
         {"id": ids[1], "review": submitted["review"], "project": project, "path": "shots/a.png",
          "version": 3, "geometry": region, "text": "this card overlaps",
-         "verdict": "needs_change", "summary": "two things to fix"},
+         "verdict": "needs_change"},
     ]);
     assert_eq!(feedback["feedback"], expected);
+    let summary =
+        serde_json::json!([{"review": submitted["review"], "summary": "two things to fix"}]);
+    assert_eq!(feedback["summaries"], summary);
+    let none = serde_json::json!({"feedback": [], "summaries": []});
     let (again, code) = run(local(&["feedback", &review]));
-    assert_eq!((&again, code), (&serde_json::json!({"feedback": []}), 0));
+    assert_eq!((&again, code), (&none, 0));
+    // Every review's: the pass before has a summary and no comment.
     let (all, code) = run(local(&["feedback"]));
-    assert_eq!((&all, code), (&serde_json::json!({"feedback": []}), 0));
+    let first = serde_json::json!({"feedback": [], "summaries": [
+        {"review": passed["review"], "summary": "the first is right"},
+    ]});
+    assert_eq!((&all, code), (&first, 0));
+    let (all, code) = run(local(&["feedback"]));
+    assert_eq!((&all, code), (&none, 0));
 
     // `done` marks one done with a note; the next round shows both.
     let id = ids[0].to_string();
@@ -1268,6 +1326,10 @@ fn each_review_is_one_issue_on_its_checkout_else_undelivered_with_the_reason() {
         "{body}"
     );
     assert!(body.contains("`lightbox done <id>"), "{body}");
+    assert!(
+        body.contains(&format!("`lightbox done --summary {review}")),
+        "{body}"
+    );
     assert!(
         !body.contains("the corner is clipped") && !body.contains("fix it"),
         "{body}"
@@ -1792,7 +1854,10 @@ fn review_adds_opens_the_batch_page_waits_for_the_submit_and_prints_its_feedback
     let review = waiting["waiting"].to_string();
     let mut again = binary(&scratch, &["feedback", &review]);
     again.env_remove(SERVER);
-    assert_eq!(run(again), (serde_json::json!({"feedback": []}), 0));
+    assert_eq!(
+        run(again),
+        (serde_json::json!({"feedback": [], "summaries": []}), 0)
+    );
 }
 
 #[cfg(feature = "serve")]

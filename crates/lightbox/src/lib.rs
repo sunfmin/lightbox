@@ -21,7 +21,7 @@ use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, error::ErrorKind}
 // Apart from the imports above, so its place does not hang on the name.
 #[cfg(feature = "remote")]
 use lightbox_core::SERVER;
-use lightbox_core::{Answer, Refusal, Request};
+use lightbox_core::{Answer, Doable, Refusal, Request};
 #[cfg(feature = "local")]
 use lightbox_service as service;
 
@@ -117,7 +117,7 @@ enum Command {
     ///
     /// It adds the paths as `lightbox add` does, and opens a review of that batch, which the person submits on the batch's page. It shows that page as `lightbox open --batch` does, in Orca when `orca` is on the `PATH`: the server's page with `--server`, else `serve`'s at `DEV_PORT_BASE` plus 95, refused when nothing answers there (`not_serving`) or with no port base (`no_port`), before anything is added. Before it waits it writes one JSON line on stderr, `{"waiting": <review>, "batch": <id>, "url": "<page>", "orca": <bool>}`.
     ///
-    /// Once the person submits, it answers that review's unread comments as `lightbox feedback <review>` does, `{"feedback": […]}`, marks them read, and exits 0. Past `--timeout` it exits {const:TIMED_OUT}, `timed_out`, its error naming the review: the review stays open, and once the person submits it `lightbox feedback <review>` prints it. Such a review, and any other of its batch, is never delivered as an issue.
+    /// Once the person submits, it answers that review's unread comments and summary as `lightbox feedback <review>` does, `{"feedback": […], "summaries": […]}`, marks them read, and exits 0. Past `--timeout` it exits {const:TIMED_OUT}, `timed_out`, its error naming the review: the review stays open, and once the person submits it `lightbox feedback <review>` prints it. Such a review, and any other of its batch, is never delivered as an issue.
     ///
     /// It refuses what `add` refuses, as `add` does, and a `--timeout` that is not a whole number of seconds, minutes or hours (`usage`).
     #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
@@ -132,25 +132,32 @@ enum Command {
         #[arg(long, env = "LIGHTBOX_SUBMITTER", verbatim_doc_comment)]
         submitter: Option<String>,
     },
-    /// Prints the unread comments of every review, or of one, and marks them read: a write.
+    /// Prints the unread comments and summaries of every review, or of one, and marks them read: a write.
     ///
-    /// It answers `{"feedback": [{"id": <comment>, "review": <id>, "project": "<host/owner/repo>", "path": "<from the repo's root>", "version": <n>, "geometry": <geometry>, "text": "…", "verdict": "pass" | "needs_change" | null, "summary": "…"}]}`, the first first: `geometry` is where on version `version` the comment is, `{"shape": "point", "x": <px>, "y": <px>}` or `{"shape": "region", "x", "y", "width", "height"}`, in the image's pixels from its top left corner; `verdict` is that version's in the review, and `summary` the review's.
+    /// It answers `{"feedback": [{"id": <comment>, "review": <id>, "project": "<host/owner/repo>", "path": "<from the repo's root>", "version": <n>, "geometry": <geometry>, "text": "…", "verdict": "pass" | "needs_change" | null}], "summaries": [{"review": <id>, "summary": "…"}]}`, the first first: `geometry` is where on version `version` the comment is, `{"shape": "point", "x": <px>, "y": <px>}` or `{"shape": "region", "x", "y", "width", "height"}`, in the image's pixels from its top left corner; `verdict` is that version's in the review. `summaries` holds what the person said of each whole review, once per review, whether or not it has comments: a review may have a summary and no comment, and its summary is then all it says. An empty summary is not printed.
     ///
-    /// A comment it printed is read and never printed again: a second run answers `{"feedback": []}`. Once one is dealt with, mark it done with `lightbox done <id> --note <what you did>`. It refuses a review the store does not hold (`not_found`). It reads the store of the machine `handle` runs on.
+    /// A comment or summary it printed is read and never printed again: a second run answers `{"feedback": [], "summaries": []}`. Once one is dealt with, mark it done: a comment with `lightbox done <id> --note <what you did>`, a summary with `lightbox done --summary <review> --note <what you did>`. It refuses a review the store does not hold (`not_found`). It reads the store of the machine `handle` runs on.
     #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
     Feedback {
         /// The review whose comments to print, as `feedback` answers it; else every review's.
         #[arg(verbatim_doc_comment)]
         review: Option<i64>,
     },
-    /// Marks a comment done, with what the agent did about it: a write.
+    /// Marks a comment, or a review's summary, done, with what the agent did about it: a write.
     ///
-    /// It answers `{"id": <comment>, "state": "done", "note": "…" | null}`. The comparison page shows each comment's state and note beside it, on its version and every later one, so the person sees them on the image's next round. Marking one again replaces its note. It refuses a comment the store does not hold (`not_found`). It writes the store of the machine `handle` runs on.
+    /// It answers `{"id": <comment>, "state": "done", "note": "…" | null}`; with `--summary <review>`, `{"review": <id>, "state": "done", "note": "…" | null}`. The comparison page shows each comment's state and note beside it, on its version and every later one, so the person sees them on the image's next round. Marking one again replaces its note. It refuses a comment, or a submitted review, the store does not hold (`not_found`). It writes the store of the machine `handle` runs on.
     #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
     Done {
         /// The comment, its `id` in what `lightbox feedback` answered.
-        #[arg(verbatim_doc_comment)]
-        id: i64,
+        #[arg(
+            required_unless_present = "summary",
+            conflicts_with = "summary",
+            verbatim_doc_comment
+        )]
+        id: Option<i64>,
+        /// The review whose summary to mark, its `review` in what `lightbox feedback` answered under `summaries`, in place of a comment.
+        #[arg(long, value_name = "REVIEW", verbatim_doc_comment)]
+        summary: Option<i64>,
         /// What the agent did about it, for the person to read.
         #[arg(long, verbatim_doc_comment)]
         note: Option<String>,
@@ -405,7 +412,15 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
             return Printed::Answer(answer);
         }
         Command::Feedback { review } => Request::Feedback { review },
-        Command::Done { id, note } => Request::Done { id, note },
+        Command::Done { id, summary, note } => {
+            let done = match (id, summary) {
+                (_, Some(review)) => Doable::Summary(review),
+                (Some(id), None) => Doable::Comment(id),
+                // clap requires one of them.
+                (None, None) => unreachable!("`done` without a comment or `--summary`"),
+            };
+            Request::Done { done, note }
+        }
         Command::Deliver { review } => Request::Deliver { review },
         Command::Submit { review } => {
             match agent_cli_runtime::input::read::<lightbox_core::Review>(&review) {
