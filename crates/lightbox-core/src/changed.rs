@@ -10,16 +10,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::{State, Verdict};
 
-/// A kind of thing lightbox's writes change: the name its changes give
-/// it, and the id of one, as text.
-pub trait Thing {
-    /// The kind, as `lightbox changes --kind` takes it.
-    const KIND: &'static str;
-
-    /// This one's id, as its changes name it.
-    fn id(&self) -> String;
-}
-
 /// A batch: what one `add` submitted, and whether a `lightbox review`
 /// awaits its review.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,12 +28,9 @@ pub struct Batch {
     pub awaited: bool,
 }
 
-impl Thing for Batch {
-    const KIND: &'static str = "batch";
-
-    fn id(&self) -> String {
-        self.id.to_string()
-    }
+impl Batch {
+    /// The kind of thing it is, as its changes name it.
+    pub const KIND: &'static str = "batch";
 }
 
 /// A version of an image: the one a batch made, new or changed. Its id is
@@ -65,12 +52,9 @@ pub struct Version {
     pub height: u32,
 }
 
-impl Thing for Version {
-    const KIND: &'static str = "version";
-
-    fn id(&self) -> String {
-        self.id.to_string()
-    }
+impl Version {
+    /// The kind of thing it is, as its changes name it.
+    pub const KIND: &'static str = "version";
 }
 
 /// A review: opened by `lightbox review` or submitted, where it was
@@ -95,15 +79,13 @@ pub struct Review {
     pub summary_note: Option<String>,
 }
 
-impl Thing for Review {
-    const KIND: &'static str = "review";
-
-    fn id(&self) -> String {
-        self.id.to_string()
-    }
+impl Review {
+    /// The kind of thing it is, as its changes name it.
+    pub const KIND: &'static str = "review";
 }
 
-/// A verdict a review gave a version. Its id is `<review>:<version>`.
+/// A verdict a review gave a version. Its changes name it
+/// `<review>:<version>`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
@@ -114,12 +96,9 @@ pub struct Judgement {
     pub verdict: Verdict,
 }
 
-impl Thing for Judgement {
-    const KIND: &'static str = "verdict";
-
-    fn id(&self) -> String {
-        format!("{}:{}", self.review, self.version)
-    }
+impl Judgement {
+    /// The kind of thing it is, as its changes name it.
+    pub const KIND: &'static str = "verdict";
 }
 
 /// A comment a review made on a version, at a point (`width` and
@@ -141,10 +120,7 @@ pub struct Comment {
     pub note: Option<String>,
 }
 
-impl Thing for Comment {
-    const KIND: &'static str = "comment";
-
-    fn id(&self) -> String {
-        self.id.to_string()
-    }
+impl Comment {
+    /// The kind of thing it is, as its changes name it.
+    pub const KIND: &'static str = "comment";
 }

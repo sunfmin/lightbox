@@ -5,7 +5,7 @@
 use agent_cli_runtime::Refusal;
 use agent_cli_runtime::changes::{Edit, Log};
 use agent_cli_runtime::db::Store;
-use lightbox_core::changed::{Batch, Comment, Review as ReviewRow};
+use lightbox_core::changed::{Batch, Comment, Judgement, Review as ReviewRow};
 use lightbox_core::review::{faults, inside};
 use lightbox_core::{
     Answer, Doable, Fault, Geometry, Marked, MarkedSummary, Review, State, Submitted, Summary,
@@ -59,7 +59,8 @@ pub fn submit(process: &Process, review: Review) -> Result<Answer, Refusal> {
     if !faults.is_empty() {
         return Ok(Answer::refused(faults));
     }
-    let (id, mut edits) = written(&transaction, review.batch, &review.summary, Some(now()))?;
+    let (id, opened) = written(&transaction, review.batch, &review.summary, Some(now()))?;
+    let mut edits: Vec<Edit> = opened.into_iter().collect();
     let mut comments = Vec::new();
     for (judged, version) in review.images.iter().zip(versions) {
         if let Some(verdict) = judged.verdict {
@@ -69,7 +70,13 @@ pub fn submit(process: &Process, review: Review) -> Result<Answer, Refusal> {
                     params![id, version, verdict.as_str()],
                 )
                 .map_err(failed)?;
-            edits.extend(changed::judged(id, version, verdict)?);
+            let judgement = Judgement {
+                review: id,
+                version,
+                verdict,
+            };
+            let named = format!("{id}:{version}");
+            edits.push(Edit::of(Judgement::KIND, named, None, Some(&judgement))?);
         }
         for remark in &judged.comments {
             let (x, y, size) = remark.geometry.parts();
@@ -108,7 +115,7 @@ fn written(
     batch: Option<i64>,
     summary: &str,
     submitted_at: Option<i64>,
-) -> Result<(i64, Vec<Edit>), Refusal> {
+) -> Result<(i64, Option<Edit>), Refusal> {
     let opened: Option<i64> = transaction
         .query_row(
             "SELECT id FROM reviews WHERE batch = ?1 AND submitted_at IS NULL",
@@ -124,16 +131,14 @@ fn written(
     let id: i64 = transaction
         .query_row(
             "INSERT INTO reviews (id, batch, summary, submitted_at, delivery)
-             VALUES ((SELECT id FROM reviews WHERE batch = ?1 AND submitted_at IS NULL),
-                     ?1, ?2, ?3, 'pending')
+             VALUES (?4, ?1, ?2, ?3, 'pending')
              ON CONFLICT (id) DO UPDATE SET summary = ?2, submitted_at = ?3 RETURNING id",
-            params![batch, summary, submitted_at],
+            params![batch, summary, submitted_at, opened],
             |row| row.get(0),
         )
         .map_err(failed)?;
     let after = changed::read(transaction, id)?;
-    let edit = changed::edit(before.as_ref(), after.as_ref())?;
-    Ok((id, edit.into_iter().collect()))
+    Ok((id, changed::edit(id, before.as_ref(), after.as_ref())?))
 }
 
 /// `review`'s first call, `batch` just added: marks it awaited, so no

@@ -68,8 +68,7 @@ pub fn deliver(process: &Process, review: i64) -> Result<Option<Redelivered>, Re
             params![review, state, issue, reason],
         )
         .map_err(failed)?;
-    let edits: Vec<_> = kept.after(&transaction)?.into_iter().collect();
-    transaction.append(&edits)?;
+    transaction.append(kept.after(&transaction)?.as_slice())?;
     transaction.commit().map_err(failed)?;
     let changed = delivery != was;
     Ok(Some(Redelivered {

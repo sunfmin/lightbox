@@ -4,7 +4,7 @@
 
 use agent_cli_runtime::Refusal;
 use agent_cli_runtime::changes::Edit;
-use lightbox_core::changed::{Batch, Comment, Judgement, Review, Thing, Version};
+use lightbox_core::changed::{Batch, Comment, Review, Version};
 use rusqlite::{Connection, OptionalExtension};
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -14,12 +14,15 @@ use crate::failed;
 
 /// A thing a write reads from its row, by its id: the query answers the
 /// row as one JSON object, its fields the thing's.
-pub trait Row: Thing + Serialize + DeserializeOwned + JsonSchema + PartialEq {
+pub trait Row: Serialize + DeserializeOwned + JsonSchema + PartialEq {
+    /// Its kind, as its changes name it.
+    const KIND: &'static str;
     /// The query, of the one parameter `?1`, the thing's id.
     const QUERY: &'static str;
 }
 
 impl Row for Batch {
+    const KIND: &'static str = Batch::KIND;
     const QUERY: &'static str = "SELECT json_object('id', b.id, 'project', p.origin,
             'worktree', b.worktree, 'branch', b.branch, 'commit', b.commit_sha,
             'submitter', b.submitter, 'created_at', b.created_at,
@@ -30,6 +33,7 @@ impl Row for Batch {
 }
 
 impl Row for Version {
+    const KIND: &'static str = Version::KIND;
     const QUERY: &'static str = "SELECT json_object('id', v.id, 'image', i.id,
             'project', p.origin, 'path', i.path, 'seq', v.seq, 'sha256', v.sha256,
             'width', v.width, 'height', v.height)
@@ -38,6 +42,7 @@ impl Row for Version {
 }
 
 impl Row for Review {
+    const KIND: &'static str = Review::KIND;
     const QUERY: &'static str = "SELECT json_object('id', id, 'batch', batch,
             'summary', summary, 'submitted_at', submitted_at, 'delivery', delivery,
             'issue', issue, 'reason', reason, 'summary_state', summary_state,
@@ -46,6 +51,7 @@ impl Row for Review {
 }
 
 impl Row for Comment {
+    const KIND: &'static str = Comment::KIND;
     const QUERY: &'static str = "SELECT json_object('id', id, 'review', review,
             'version', version, 'x', x, 'y', y, 'width', width, 'height', height,
             'text', text, 'state', state, 'note', note)
@@ -67,18 +73,12 @@ pub fn read<T: Row>(connection: &Connection, id: i64) -> Result<Option<T>, Refus
     .transpose()
 }
 
-/// The change of a thing from `from` to `to`, none for one created or
+/// The change of thing `id` from `from` to `to`, none for one created or
 /// deleted; none when the write left it as it was.
-pub fn edit<T: Thing + Serialize + JsonSchema + PartialEq>(
-    from: Option<&T>,
-    to: Option<&T>,
-) -> Result<Option<Edit>, Refusal> {
+pub fn edit<T: Row>(id: i64, from: Option<&T>, to: Option<&T>) -> Result<Option<Edit>, Refusal> {
     if from == to {
         return Ok(None);
     }
-    let Some(id) = to.or(from).map(Thing::id) else {
-        return Ok(None);
-    };
     Edit::of(T::KIND, id, from, to).map(Some)
 }
 
@@ -102,26 +102,11 @@ impl<T: Row> Tracked<T> {
     /// if the write made one.
     pub fn after(self, connection: &Connection) -> Result<Option<Edit>, Refusal> {
         let after = read::<T>(connection, self.id)?;
-        edit(self.before.as_ref(), after.as_ref())
+        edit(self.id, self.before.as_ref(), after.as_ref())
     }
 }
 
 /// A thing a write created: its change, from nothing.
 pub fn created<T: Row>(connection: &Connection, id: i64) -> Result<Option<Edit>, Refusal> {
     Tracked::<T> { id, before: None }.after(connection)
-}
-
-/// The verdict review `review` gave version `version`, created: a verdict
-/// is named by both, so it reads apart.
-pub fn judged(
-    review: i64,
-    version: i64,
-    verdict: lightbox_core::Verdict,
-) -> Result<Option<Edit>, Refusal> {
-    let judgement = Judgement {
-        review,
-        version,
-        verdict,
-    };
-    edit(None, Some(&judgement))
 }
