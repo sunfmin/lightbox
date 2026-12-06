@@ -133,15 +133,13 @@ pub struct BatchRow {
     pub states: Option<Tally>,
 }
 
-/// How many a batch made new, changed and saw unchanged, and how many were
-/// a clash, left out for none.
+/// How many a batch made new, changed and saw unchanged; a clash is counted
+/// apart, in [`BatchRow`]'s `clash`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Tally {
     pub new: u32,
     pub changed: u32,
     pub unchanged: u32,
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub clash: u32,
 }
 
 /// Whether `count` is none, a count left out of a page.
@@ -150,13 +148,13 @@ fn is_zero(count: &u32) -> bool {
 }
 
 impl Tally {
-    /// Counts one more `outcome`.
+    /// Counts one more `outcome`; a clash is none of these.
     pub fn add(&mut self, outcome: Change) {
         let count = match outcome {
             Change::New => &mut self.new,
             Change::Changed => &mut self.changed,
             Change::Unchanged => &mut self.unchanged,
-            Change::Clash => &mut self.clash,
+            Change::Clash => return,
         };
         *count = count.saturating_add(1);
     }

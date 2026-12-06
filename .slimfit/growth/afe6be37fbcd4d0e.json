@@ -1,0 +1,10 @@
+{
+  "tree": "b388ef00f1f34a4205f005c493db8e2a158f78f2+e4789f3ad341f0b4",
+  "lines": 229,
+  "serves": "lightbox#47",
+  "considered": "reusing Change::Changed with a side field (rejected: the issue asks the outcome not be changed); reusing the browse grouping by directory for clashes (clashes need both variant sets); keeping stored outcomes as ADR 0006 did (the owner's batches 49/52 would still read 373 changed)",
+  "reviewer": "codex:01a24ade-72fc-7203-a0a1-3d23167b2ccf:default",
+  "author": "claude-code:e6ec9aee-3337-5b72-8815-b6c7638bb0e2:opus",
+  "cut": "In crates/lightbox-service/src/lib.rs, return the baseline’s variants from `against` using `RENDERED_IN` and delete `rendered_in`; open the doctor store once and pass the connection to `report` and `alternating`. In crates/lightbox-core/src/lib.rs, use `windows(2)` and stop at the second unequal pair in `alternates`. In crates/lightbox-core/src/view.rs, drop `Tally::clash` and skip clashes in `Tally::add`, keeping the separate `BatchRow::clash` count because browse already excludes clashes from state tallies. Repository access was unavailable, so these cuts are based on the supplied diff.",
+  "answer": "Made all four: against() now reads the variant set in its own query through rendered_in(), now one SQL builder shared with browse, and the separate query fn is gone; doctor opens the store once and passes it to report and alternating; alternates uses windows(2) and nth(1); Tally::clash dropped, Tally::add skips a clash, BatchRow::clash kept. Net -16 lines."
+}

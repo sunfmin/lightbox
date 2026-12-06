@@ -17,7 +17,7 @@ use lightbox_core::{
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::review::geometry_at;
-use crate::{Process, RENDERED_IN, blobs, failed, io, variant_set};
+use crate::{Process, blobs, failed, io, rendered_in, variant_set};
 
 /// The store, opened and migrated.
 pub(crate) fn open(process: &Process) -> Result<Store, Refusal> {
@@ -74,7 +74,7 @@ struct Pictured {
     project: i64,
     shot: Option<(String, String, String)>,
     /// The variant set the version it was measured against was rendered
-    /// in, as `RENDERED_IN` reads it.
+    /// in, as `rendered_in` reads it.
     rendered: Option<String>,
 }
 
@@ -335,10 +335,11 @@ fn batch_images(connection: &Connection, id: i64) -> Result<Vec<Pictured>, Refus
     let mut statement = connection
         .prepare(&format!(
             "SELECT bi.image, i.path, bi.outcome, v.seq, i.project, bi.screen, bi.state,
-                    bi.variants, {RENDERED_IN}
+                    bi.variants, {}
              FROM batch_images bi JOIN images i ON i.id = bi.image
              JOIN versions v ON v.id = bi.version
-             WHERE bi.batch = ?1 ORDER BY i.path"
+             WHERE bi.batch = ?1 ORDER BY i.path",
+            rendered_in("bi.against", "bi.batch")
         ))
         .map_err(failed)?;
     let rows = statement

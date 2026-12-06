@@ -576,15 +576,10 @@ pub const RECENT: u32 = 10;
 /// renderers writing one path do; one move is a renderer's change of its
 /// own (ADR 0010).
 pub fn alternates(sets: &[String]) -> bool {
-    let mut moves = 0;
-    let mut last: Option<&String> = None;
-    for set in sets {
-        if last.is_some_and(|last| last != set) {
-            moves += 1;
-        }
-        last = Some(set);
-    }
-    moves >= 2
+    let mut moves = sets
+        .windows(2)
+        .filter(|pair| matches!(pair, [from, to] if from != to));
+    moves.nth(1).is_some()
 }
 
 /// The version after `seq`; none past `i64::MAX`.
