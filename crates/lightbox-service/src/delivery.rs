@@ -8,17 +8,21 @@ use std::io::Write;
 use std::process::{Command, Output, Stdio};
 
 use agent_cli_runtime::Refusal;
+use agent_cli_runtime::changes::Log;
 use lightbox_core::Delivery;
 use lightbox_core::agent::TRACKER;
 use lightbox_core::delivery::{Checkout, Redelivered, Route, body, duplicates, route, title};
+use rusqlite::TransactionBehavior::Immediate;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::browse::open;
+use crate::changed::Tracked;
 use crate::{Process, failed};
 
 /// Delivers review `review`, submitted, unless it is delivered already,
 /// and keeps where it went: as an issue, to the `lightbox review` that
-/// waits for it, or nowhere with the reason; and whether that changed.
+/// waits for it, or nowhere with the reason, with the review's change
+/// when it changed; and whether it did.
 /// None when the store holds no such review.
 pub fn deliver(process: &Process, review: i64) -> Result<Option<Redelivered>, Refusal> {
     let read = {
@@ -53,13 +57,19 @@ pub fn deliver(process: &Process, review: i64) -> Result<Option<Redelivered>, Re
     };
     let (state, issue, reason) = delivery.parts();
     let mut store = open(process)?;
-    store
+    let mut transaction = store
         .connection()
+        .transaction_with_behavior(Immediate)
+        .map_err(failed)?;
+    let kept = Tracked::<lightbox_core::changed::Review>::before(&transaction, review)?;
+    transaction
         .execute(
             "UPDATE reviews SET delivery = ?2, issue = ?3, reason = ?4 WHERE id = ?1",
             params![review, state, issue, reason],
         )
         .map_err(failed)?;
+    transaction.append(kept.after(&transaction)?.as_slice())?;
+    transaction.commit().map_err(failed)?;
     let changed = delivery != was;
     Ok(Some(Redelivered {
         review,

@@ -7,8 +7,13 @@ publish.workspace = true
 
 [dependencies]
 lightbox-core = { path = "../lightbox-core" }
-# What the CLI a review is delivered through answers, read.
+# What the CLI a review is delivered through answers, read; and each
+# thing a write changed, read from its row as JSON.
 serde_json.workspace = true
+serde.workspace = true
+# The bound of what a change holds: its JSON Schema masks its personal
+# fields.
+schemars.workspace = true
 
 # Its store, its jobs and its streams: the client build has none of them.
 [dependencies.agent-cli-runtime]

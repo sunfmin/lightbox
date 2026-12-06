@@ -440,6 +440,8 @@ dependencies = [
  "agent-cli-runtime",
  "lightbox-core",
  "rusqlite",
+ "schemars",
+ "serde",
  "serde_json",
  "sha2",
 ]

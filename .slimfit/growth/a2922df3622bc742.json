@@ -1,0 +1,10 @@
+{
+  "tree": "b6f0b8fe7517ff7ee813d26e568092e5c7b1f316+d1fba762150c532c",
+  "lines": 320,
+  "serves": "lightbox#44",
+  "considered": "a generic before/after read of each changed row (one SQL json_object per kind, deserialized into lightbox_core::changed) in place of a hand-built type per write; the runtime's Changes and Edit are reused whole, no table or stream of lightbox's own; the skeleton's changes command and help copied in shape",
+  "reviewer": "codex:01a24aa7-4a3f-71c0-8cd5-ca2030aeb4b1:default",
+  "author": "claude-code:5c76a565-b91e-5a1b-9029-fffbc4da6f50:opus",
+  "cut": "In crates/lightbox-core/src/changed.rs and crates/lightbox-service/src/changed.rs, delete Thing and its five impls, put the four SQL-backed kind names on Row, and pass the IDs already held by Tracked and written into edit. In crates/lightbox-service/src/review.rs, append the verdict directly with Edit::of, bind the already-selected open review ID into the upsert, and return Option<Edit> from written so open_awaited can extend its existing vector without a second allocation. In crates/lightbox-service/src/delivery.rs, pass the optional edit to append with Option::as_slice instead of collecting a vector.",
+  "answer": "Made each: Thing and its impls are gone, Row carries KIND and edit takes the id Tracked and written hold; the verdict is appended with Edit::of; the open review's id is bound into the upsert; written answers Option<Edit>; deliver appends Option::as_slice. KIND itself stays an inherent const of each type in lightbox-core, as the skeleton's Entry::KIND, because the issue asks for a type per changed thing with a KIND there. The rest is the tests of the real binary the issue asks for (about 190 lines)."
+}

@@ -72,7 +72,7 @@ fn post(process: &Process, body: &mut dyn std::io::Read) -> Answered {
     use lightbox_core::Request::{Deliver, Submit};
     let answer = match serde_json::from_slice(&bytes) {
         Ok(request @ (Submit { .. } | Deliver { .. })) => {
-            lightbox_service::handle(process, request)
+            lightbox_service::answer(process, request)
         }
         Ok(_) => lightbox_core::Answer::usage(String::from(
             "only `submit` and `deliver` are answered here",

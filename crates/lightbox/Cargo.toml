@@ -31,10 +31,12 @@ serde = { workspace = true, optional = true }
 # replaced: the runtime's, at its version.
 signal-hook = { version = "0.3", optional = true }
 
-# The runtime's refusals, transports and `job` command: never its store, which
-# only `lightbox-service` takes, so the client build has none.
+# The runtime's refusals, transports and `changes` command: never its store,
+# which only `lightbox-service` takes, so the client build has none.
 [dependencies.agent-cli-runtime]
 workspace = true
 features = [
     "input",
+    "changes-command",
+    "stream",
 ]

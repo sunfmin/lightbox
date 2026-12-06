@@ -3,7 +3,9 @@
 //! read, and `done` marks one done with the agent's note.
 
 use agent_cli_runtime::Refusal;
+use agent_cli_runtime::changes::{Edit, Log};
 use agent_cli_runtime::db::Store;
+use lightbox_core::changed::{Batch, Comment, Judgement, Review as ReviewRow};
 use lightbox_core::review::{faults, inside};
 use lightbox_core::{
     Answer, Doable, Fault, Geometry, Marked, MarkedSummary, Review, State, Submitted, Summary,
@@ -13,18 +15,19 @@ use rusqlite::TransactionBehavior::Immediate;
 use rusqlite::{OptionalExtension, Transaction, params};
 
 use crate::browse::open;
+use crate::changed::{self, Tracked};
 use crate::delivery::deliver;
 use crate::{Process, failed, now};
 
 /// `submit`: `review` checked whole, then its row, its verdicts and its
-/// comments written in one transaction.
+/// comments written in one transaction, with their changes.
 pub fn submit(process: &Process, review: Review) -> Result<Answer, Refusal> {
     let mut faults = faults(&review);
     if !faults.is_empty() {
         return Ok(Answer::refused(faults));
     }
     let mut store = open(process)?;
-    let transaction = locked(&mut store)?;
+    let mut transaction = locked(&mut store)?;
     if let Some(batch) = review.batch
         && !exists(&transaction, "SELECT 1 FROM batches WHERE id = ?1", batch)?
     {
@@ -56,7 +59,8 @@ pub fn submit(process: &Process, review: Review) -> Result<Answer, Refusal> {
     if !faults.is_empty() {
         return Ok(Answer::refused(faults));
     }
-    let id = written(&transaction, review.batch, &review.summary, Some(now()))?;
+    let (id, opened) = written(&transaction, review.batch, &review.summary, Some(now()))?;
+    let mut edits: Vec<Edit> = opened.into_iter().collect();
     let mut comments = Vec::new();
     for (judged, version) in review.images.iter().zip(versions) {
         if let Some(verdict) = judged.verdict {
@@ -66,6 +70,13 @@ pub fn submit(process: &Process, review: Review) -> Result<Answer, Refusal> {
                     params![id, version, verdict.as_str()],
                 )
                 .map_err(failed)?;
+            let judgement = Judgement {
+                review: id,
+                version,
+                verdict,
+            };
+            let named = format!("{id}:{version}");
+            edits.push(Edit::of(Judgement::KIND, named, None, Some(&judgement))?);
         }
         for remark in &judged.comments {
             let (x, y, size) = remark.geometry.parts();
@@ -77,9 +88,12 @@ pub fn submit(process: &Process, review: Review) -> Result<Answer, Refusal> {
                     params![id, version, x, y, width, height, remark.text],
                 )
                 .map_err(failed)?;
-            comments.push(transaction.last_insert_rowid());
+            let comment = transaction.last_insert_rowid();
+            edits.extend(changed::created::<Comment>(&transaction, comment)?);
+            comments.push(comment);
         }
     }
+    transaction.append(&edits)?;
     transaction.commit().map_err(failed)?;
     // Delivered once it is in the store, outside its lock: the issue is
     // filed by another process.
@@ -94,36 +108,53 @@ pub fn submit(process: &Process, review: Review) -> Result<Answer, Refusal> {
 
 /// The review of `batch`, written in `transaction`: its row a `lightbox
 /// review` opened, if still unsubmitted, else a new one; submitted at
-/// `submitted_at`, or, with none, opened for an agent to wait on. Its id.
-/// Where it goes is `deliver`'s, from its batch.
+/// `submitted_at`, or, with none, opened for an agent to wait on. Its id,
+/// and its change. Where it goes is `deliver`'s, from its batch.
 fn written(
     transaction: &Transaction<'_>,
     batch: Option<i64>,
     summary: &str,
     submitted_at: Option<i64>,
-) -> Result<i64, Refusal> {
-    transaction
+) -> Result<(i64, Option<Edit>), Refusal> {
+    let opened: Option<i64> = transaction
         .query_row(
-            "INSERT INTO reviews (id, batch, summary, submitted_at, delivery)
-             VALUES ((SELECT id FROM reviews WHERE batch = ?1 AND submitted_at IS NULL),
-                     ?1, ?2, ?3, 'pending')
-             ON CONFLICT (id) DO UPDATE SET summary = ?2, submitted_at = ?3 RETURNING id",
-            params![batch, summary, submitted_at],
+            "SELECT id FROM reviews WHERE batch = ?1 AND submitted_at IS NULL",
+            [batch],
             |row| row.get(0),
         )
-        .map_err(failed)
+        .optional()
+        .map_err(failed)?;
+    let before = match opened {
+        Some(opened) => changed::read::<ReviewRow>(transaction, opened)?,
+        None => None,
+    };
+    let id: i64 = transaction
+        .query_row(
+            "INSERT INTO reviews (id, batch, summary, submitted_at, delivery)
+             VALUES (?4, ?1, ?2, ?3, 'pending')
+             ON CONFLICT (id) DO UPDATE SET summary = ?2, submitted_at = ?3 RETURNING id",
+            params![batch, summary, submitted_at, opened],
+            |row| row.get(0),
+        )
+        .map_err(failed)?;
+    let after = changed::read(transaction, id)?;
+    Ok((id, changed::edit(id, before.as_ref(), after.as_ref())?))
 }
 
 /// `review`'s first call, `batch` just added: marks it awaited, so no
 /// review of it is delivered as an issue, and opens its review, not yet
-/// submitted, which a timeout can name.
+/// submitted, which a timeout can name. Both changes are appended.
 pub fn open_awaited(process: &Process, batch: i64) -> Result<Answer, Refusal> {
     let mut store = open(process)?;
-    let transaction = locked(&mut store)?;
+    let mut transaction = locked(&mut store)?;
+    let awaited = Tracked::<Batch>::before(&transaction, batch)?;
     transaction
         .execute("UPDATE batches SET awaited = 1 WHERE id = ?1", [batch])
         .map_err(failed)?;
-    let waiting = written(&transaction, Some(batch), "", None)?;
+    let mut edits: Vec<Edit> = awaited.after(&transaction)?.into_iter().collect();
+    let (waiting, opened) = written(&transaction, Some(batch), "", None)?;
+    edits.extend(opened);
+    transaction.append(&edits)?;
     transaction.commit().map_err(failed)?;
     Ok(Answer::Waiting(Waiting { waiting, batch }))
 }
@@ -156,10 +187,11 @@ pub fn awaited(process: &Process, review: i64) -> Result<Answer, Refusal> {
 
 /// `feedback`: the unread comments of `review`, or of every review, the
 /// first first, and each submitted review's unread summary that says
-/// anything, marked read in the transaction that reads them.
+/// anything, marked read in the transaction that reads them, each
+/// comment's and summary's change with them.
 pub fn feedback(process: &Process, review: Option<i64>) -> Result<Answer, Refusal> {
     let mut store = open(process)?;
-    let transaction = locked(&mut store)?;
+    let mut transaction = locked(&mut store)?;
     if let Some(review) = review
         && !exists(&transaction, "SELECT 1 FROM reviews WHERE id = ?1", review)?
     {
@@ -195,6 +227,26 @@ pub fn feedback(process: &Process, review: Option<i64>) -> Result<Answer, Refusa
             .map_err(failed)?;
         rows.collect::<Result<Vec<_>, _>>().map_err(failed)?
     };
+    let mut comments_read = Vec::new();
+    for unread in &feedback {
+        comments_read.push(Tracked::<Comment>::before(&transaction, unread.id)?);
+    }
+    let summarized: Vec<i64> = {
+        let mut statement = transaction
+            .prepare(
+                "SELECT id FROM reviews WHERE summary_state = 'unread'
+                 AND submitted_at IS NOT NULL AND (?1 IS NULL OR id = ?1)",
+            )
+            .map_err(failed)?;
+        let rows = statement
+            .query_map([review], |row| row.get(0))
+            .map_err(failed)?;
+        rows.collect::<Result<_, _>>().map_err(failed)?
+    };
+    let mut summaries_read = Vec::new();
+    for id in summarized {
+        summaries_read.push(Tracked::<ReviewRow>::before(&transaction, id)?);
+    }
     transaction
         .execute(
             "UPDATE comments SET state = 'read'
@@ -223,6 +275,14 @@ pub fn feedback(process: &Process, review: Option<i64>) -> Result<Answer, Refusa
     };
     summaries.retain(|said| !said.summary.trim().is_empty());
     summaries.sort_by_key(|said| said.review);
+    let mut edits = Vec::new();
+    for comment in comments_read {
+        edits.extend(comment.after(&transaction)?);
+    }
+    for summary in summaries_read {
+        edits.extend(summary.after(&transaction)?);
+    }
+    transaction.append(&edits)?;
     transaction.commit().map_err(failed)?;
     Ok(Answer::Feedback {
         feedback,
@@ -231,7 +291,8 @@ pub fn feedback(process: &Process, review: Option<i64>) -> Result<Answer, Refusa
 }
 
 /// `done`: the comment, or the submitted review's summary, `done` names
-/// marked done, with the agent's `note`.
+/// marked done, with the agent's `note`, and its change appended unless it
+/// was so already.
 pub fn done(process: &Process, done: Doable, note: Option<String>) -> Result<Answer, Refusal> {
     let (update, id, named) = match done {
         Doable::Comment(id) => (
@@ -247,14 +308,27 @@ pub fn done(process: &Process, done: Doable, note: Option<String>) -> Result<Ans
         ),
     };
     let mut store = open(process)?;
-    let changed = store
-        .connection()
+    let mut transaction = locked(&mut store)?;
+    let (comment, summary) = match done {
+        Doable::Comment(id) => (Some(Tracked::<Comment>::before(&transaction, id)?), None),
+        Doable::Summary(id) => (None, Some(Tracked::<ReviewRow>::before(&transaction, id)?)),
+    };
+    let marked = transaction
         .execute(update, params![id, note])
         .map_err(failed)?;
-    if changed == 0 {
+    if marked == 0 {
         let fault = Fault::not_found(&format!("{named} {id}"));
         return Ok(Answer::refused(vec![fault]));
     }
+    let mut edits = Vec::new();
+    if let Some(comment) = comment {
+        edits.extend(comment.after(&transaction)?);
+    }
+    if let Some(summary) = summary {
+        edits.extend(summary.after(&transaction)?);
+    }
+    transaction.append(&edits)?;
+    transaction.commit().map_err(failed)?;
     let state = State::Done;
     Ok(match done {
         Doable::Comment(id) => Answer::Marked(Marked { id, state, note }),
