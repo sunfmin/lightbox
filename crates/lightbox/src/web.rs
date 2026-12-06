@@ -206,17 +206,20 @@ fn html(view: &View) -> String {
 
 /// The first page, every project: its title.
 fn projects(out: &mut String, view: &Projects) -> String {
-    out.push_str("<nav>lightbox</nav><h1>Projects</h1>");
+    out.push_str("<nav><b>lightbox</b></nav><h1>Projects</h1>");
     if view.projects.is_empty() {
         out.push_str(
-            "<p class=quiet>No images yet: <code>lightbox add</code> records a render's.</p>",
+            "<p class=quiet>No pictures yet: <code>lightbox add &lt;dir&gt;</code>, run in a repo, records a render's.</p>",
         );
+        return String::from("Projects");
     }
-    out.push_str("<table><tr><th>Project<th>Images<th>Batches<th>Latest</tr>");
+    out.push_str(
+        "<div class=rows><table><tr><th>Project<th class=count>Images<th class=count>Batches<th>Latest batch</tr>",
+    );
     for row in &view.projects {
         let _ = write!(
             out,
-            "<tr><td><a href=/projects/{id}>{name}</a><td>{images}<td>{batches}<td>{latest}</tr>",
+            "<tr><td><a href=/projects/{id}>{name}</a><td class=count>{images}<td class=count>{batches}<td>{latest}</tr>",
             id = row.project.id,
             name = escape(&row.project.project),
             images = row.images,
@@ -224,7 +227,7 @@ fn projects(out: &mut String, view: &Projects) -> String {
             latest = row.latest.map(time).unwrap_or_default(),
         );
     }
-    out.push_str("</table>");
+    out.push_str("</table></div>");
     String::from("Projects")
 }
 
@@ -233,11 +236,13 @@ fn batches(out: &mut String, view: &Batches) -> String {
     nav(out, Some(&view.project), &[]);
     let _ = write!(
         out,
-        "<h1>{}</h1><p><a href=/projects/{}/flows>Flows</a></p><table>",
+        "<h1>{}</h1><p><a href=/projects/{}/flows>Its flows</a> <span class=quiet>each step's latest picture</span></p>",
         escape(&view.project.project),
         view.project.id
     );
-    out.push_str("<tr><th>Batch<th>Submitted<th>Branch<th>By<th>Images</tr>");
+    out.push_str(
+        "<div class=rows><table><tr><th>Batch<th>Submitted<th>Branch<th>By<th>What it did</tr>",
+    );
     for row in &view.batches {
         let _ = write!(
             out,
@@ -249,7 +254,7 @@ fn batches(out: &mut String, view: &Batches) -> String {
             counts = counts(row),
         );
     }
-    out.push_str("</table>");
+    out.push_str("</table></div>");
     view.project.project.clone()
 }
 
@@ -825,24 +830,42 @@ fn nav(out: &mut String, project: Option<&Project>, after: &[(&str, Option<&str>
     out.push_str("</nav>");
 }
 
-/// What a batch did: how many images it made new, changed and saw
-/// unchanged, and, when a manifest named any, how many screens' states.
+/// What a batch did, in words: how many images it made new, changed and
+/// saw unchanged, and its clashes, those it had none of left out; and,
+/// when a manifest named any, as many of screens' states.
 fn counts(row: &BatchRow) -> String {
-    let mut counts = format!(
-        "{} new · {} changed · {} unchanged",
-        row.new, row.changed, row.unchanged
-    );
-    if row.clash > 0 {
-        let _ = write!(counts, " · {} clash", row.clash);
-    }
+    let clashes = if row.clash == 1 { "clash" } else { "clashes" };
+    let images = [
+        (row.new, "new"),
+        (row.changed, "changed"),
+        (row.unchanged, "unchanged"),
+        (row.clash, clashes),
+    ];
+    let mut counts = said(&images, "no images");
     if let Some(states) = &row.states {
-        let _ = write!(
-            counts,
-            "; states: {} new · {} changed · {} unchanged",
-            states.new, states.changed, states.unchanged
-        );
+        let states = [
+            (states.new, "new"),
+            (states.changed, "changed"),
+            (states.unchanged, "unchanged"),
+        ];
+        let _ = write!(counts, "; screen states: {}", said(&states, "none"));
     }
     counts
+}
+
+/// Each count of `counts` past none, as "8 changed, 1 clash"; `none` when
+/// every one is none.
+fn said(counts: &[(u32, &str)], none: &str) -> String {
+    let said: Vec<String> = counts
+        .iter()
+        .filter(|(count, _)| *count > 0)
+        .map(|(count, word)| format!("{count} {word}"))
+        .collect();
+    if said.is_empty() {
+        none.to_owned()
+    } else {
+        said.join(", ")
+    }
 }
 
 /// A time in seconds since the epoch, which the script writes in the
