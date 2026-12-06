@@ -1,0 +1,10 @@
+{
+  "tree": "6a4cd219cfbd1485d17d7028d3895715d51cc189+e1ce14767b4f05c4",
+  "lines": 81,
+  "serves": "lightbox#48",
+  "considered": "view::representative (kept, reused as shown_as's fallback); browse::latest's own representative pick (deleted: latest now answers every variant and shown_flows picks once per flow); web::screen_state and web::earlier (reused, given the flow's variant instead of a new figure)",
+  "reviewer": "codex:01a24ae8-1c4b-7540-8f5f-0611aa4b89d8:default",
+  "author": "claude-code:6e94894c-6ed0-55c7-a012-37babccc28ad:opus",
+  "cut": "In crates/lightbox-core/src/view.rs, store the last step index alongside each variant’s count to deduplicate within a step, then use reversed iteration with max_by_key to preserve first-seen ties. In crates/lightbox/src/web.rs, build the fallback badge from the variant screen_state already resolves or the variant Latest already carries, removing the extra Picture match and rendered-variant lookup. In crates/lightbox/src/web/page.css, fold display: block into the existing gap figure rule.",
+  "answer": "Made all three: common dedupes within a step by the last step index and picks with reversed max_by_key; screen_state and earlier build the badge from the variant each already holds (the Picture match gone); the gap rule holds display: block. 94 -> 81 lines; tests 60/60, Flux 1147 checked, browser positions unchanged."
+}

@@ -11,7 +11,7 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, sans-serif; }
-main { max-width: 1200px; margin: 0 auto; padding: 16px; }
+main { padding: 16px; }
 a { color: var(--link); text-decoration: none; }
 a:hover { text-decoration: underline; }
 nav { color: var(--quiet); margin-bottom: 8px; overflow-wrap: anywhere; }
@@ -48,9 +48,15 @@ section#review { margin-top: 24px; border-top: 1px solid var(--line); }
 textarea { width: 100%; font: inherit; background: var(--card); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
 details summary { cursor: pointer; color: var(--link); }
 details table th, details table td { padding: 4px 8px 4px 0; font-size: 12px; }
-.strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(200px, 240px); gap: 16px; overflow-x: auto; list-style: none; padding: 0 0 8px; margin: 0; counter-reset: step; }
-.strip > li { counter-increment: step; }
-.strip > li > p { font-size: 13px; margin: 0 0 6px; overflow-wrap: anywhere; }
+/* A strip's steps share its three rows (text, picture, caption) through
+   subgrid, so each row is level across the steps however their text wraps. */
+.strip { display: grid; grid-auto-flow: column; grid-template-rows: auto auto auto; grid-auto-columns: minmax(200px, 240px); gap: 6px 16px; overflow-x: auto; list-style: none; padding: 0 0 8px; margin: 0; counter-reset: step; }
+.strip > li { counter-increment: step; display: grid; grid-row: span 3; grid-template-rows: subgrid; }
+.strip > li > p { font-size: 13px; margin: 0; overflow-wrap: anywhere; }
+.strip > li > figure { display: grid; grid-row: span 2; grid-template-rows: subgrid; }
+.strip > li > figure img { max-height: none; aspect-ratio: 9 / 16; object-fit: contain; }
+.strip > li > figure figcaption { margin-top: 0; }
+.badge.other { background: #7c3aed; }
 .strip > li > p::before { content: counter(step) ". "; font-weight: bold; }
 .strip > li.marked > figure { border: 2px solid var(--changed); }
-.strip > li.gap > figure { border-style: dashed; min-height: 120px; color: var(--quiet); }
+.strip > li.gap > figure { display: block; border-style: dashed; min-height: 120px; color: var(--quiet); }

@@ -9,7 +9,8 @@ use agent_cli_runtime::db::Store;
 use lightbox_core::view::{
     BatchPage, BatchRow, Batches, Clashed, Comment, Compared, Comparison, Directory, FlowShown,
     History, Latest, Picture, Project, ProjectFlows, ProjectRow, Projects, ReviewRow, Screen,
-    ScreenState, Shown, StepShown, Tally, Variant, Version, directory, in_flows, representative,
+    ScreenState, Shown, StepShown, Tally, Variant, Version, common, directory, in_flows,
+    representative, shown_as,
 };
 use lightbox_core::{
     BINARY, Change, Delivery, Flow, STEPS, State, Step, Verdict, baseline, together,
@@ -148,15 +149,12 @@ pub fn batch(process: &Process, id: i64, all: bool) -> Result<Option<BatchPage>,
         .into_iter()
         .map(|(directory, images)| Directory { directory, images })
         .collect();
-    let flows = shown_flows(declared, |step| {
+    let flows = shown_flows(declared, &used, |step| {
         let key = (step.screen.clone(), step.state.clone());
         if let Some(state) = rendered.get(&key) {
-            return Ok(Picture::Rendered {
-                rendered: state.clone(),
-            });
+            return Ok(Found::Rendered(state.clone()));
         }
-        let latest = latest(connection, project_id, step, None, id, &used)?;
-        Ok(latest.map_or(Picture::Gap, |latest| Picture::Latest { latest }))
+        latest(connection, project_id, step, None, id)
     })?;
     let reviews = reviews(connection, "r.batch = ?1", [id])?;
     Ok(Some(BatchPage {
@@ -243,9 +241,8 @@ pub fn flows(process: &Process, id: i64, branch: &str) -> Result<Option<ProjectF
         None => Vec::new(),
     };
     let used = used(connection, id)?;
-    let flows = shown_flows(declared, |step| {
-        let latest = latest(connection, id, step, Some(branch), i64::MAX, &used)?;
-        Ok(latest.map_or(Picture::Gap, |latest| Picture::Latest { latest }))
+    let flows = shown_flows(declared, &used, |step| {
+        latest(connection, id, step, Some(branch), i64::MAX)
     })?;
     Ok(Some(ProjectFlows {
         project,
@@ -272,40 +269,83 @@ fn declared(connection: &Connection, id: i64) -> Result<Vec<Flow>, Refusal> {
     })
 }
 
-/// `declared`, each step with the picture `picture` gives it.
+/// What was found of a step's screen state, before its flow's variant
+/// picks the picture shown.
+enum Found {
+    /// The batch rendered it.
+    Rendered(ScreenState),
+    /// Batch `.0`, the latest that rendered it, in each of its variants.
+    Latest(i64, Vec<Variant>),
+    /// No batch rendered it.
+    Gap,
+}
+
+impl Found {
+    fn variants(&self) -> &[Variant] {
+        match self {
+            Found::Rendered(state) => &state.variants,
+            Found::Latest(_, variants) => variants,
+            Found::Gap => &[],
+        }
+    }
+}
+
+/// `declared`, each step with its picture of what `find` finds of it, in
+/// its flow's common variant where it has it.
 fn shown_flows(
     declared: Vec<Flow>,
-    mut picture: impl FnMut(&Step) -> Result<Picture, Refusal>,
+    used: &BTreeMap<String, u32>,
+    mut find: impl FnMut(&Step) -> Result<Found, Refusal>,
 ) -> Result<Vec<FlowShown>, Refusal> {
     let mut flows = Vec::new();
     for flow in declared {
-        let mut steps = Vec::new();
+        let mut found = Vec::new();
         for step in flow.steps {
-            steps.push(StepShown {
-                picture: picture(&step)?,
-                step,
-            });
+            found.push((find(&step)?, step));
         }
+        let variant = common(found.iter().map(|(found, _)| found.variants()), used);
+        let steps = found
+            .into_iter()
+            .map(|(found, step)| {
+                let picture = match found {
+                    Found::Rendered(mut state) => {
+                        state.representative = shown_as(&state.variants, variant.as_ref(), used);
+                        Picture::Rendered { rendered: state }
+                    }
+                    Found::Latest(batch, variants) => {
+                        let at = shown_as(&variants, variant.as_ref(), used);
+                        match variants.into_iter().nth(at) {
+                            Some(variant) => Picture::Latest {
+                                latest: Latest { batch, variant },
+                            },
+                            None => Picture::Gap,
+                        }
+                    }
+                    Found::Gap => Picture::Gap,
+                };
+                StepShown { step, picture }
+            })
+            .collect();
         flows.push(FlowShown {
             name: flow.name,
             description: flow.description,
+            variant,
             steps,
         });
     }
     Ok(flows)
 }
 
-/// The latest picture of `step`'s screen state in project `project`: the
-/// representative variant of the latest batch, up to batch `upto` and on
-/// `branch` when one is named, that rendered it; none when none did.
+/// What of `step`'s screen state in project `project` the latest batch,
+/// up to batch `upto` and on `branch` when one is named, rendered: each
+/// of its variants; a gap when none did.
 fn latest(
     connection: &Connection,
     project: i64,
     step: &Step,
     branch: Option<&str>,
     upto: i64,
-    used: &BTreeMap<String, u32>,
-) -> Result<Option<Latest>, Refusal> {
+) -> Result<Found, Refusal> {
     let batch: Option<i64> = connection
         .query_row(
             "SELECT max(bi.batch) FROM batch_images bi JOIN images i ON i.id = bi.image
@@ -317,17 +357,14 @@ fn latest(
         )
         .map_err(failed)?;
     let Some(batch) = batch else {
-        return Ok(None);
+        return Ok(Found::Gap);
     };
     let (mut states, _) = grouped(batch_images(connection, batch)?);
     let key = (step.screen.clone(), step.state.clone());
     let Some(rows) = states.remove(&key) else {
-        return Ok(None);
+        return Ok(Found::Gap);
     };
-    let variants = variants(connection, batch, rows)?;
-    let representative = representative(&variants, used);
-    let variant = variants.into_iter().nth(representative);
-    Ok(variant.map(|variant| Latest { batch, variant }))
+    Ok(Found::Latest(batch, variants(connection, batch, rows)?))
 }
 
 /// Batch `id`'s images, by path.

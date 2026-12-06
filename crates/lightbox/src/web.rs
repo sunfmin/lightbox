@@ -7,7 +7,7 @@ use std::fmt::Write;
 use agent_cli_runtime::{Refusal, Refused};
 use lightbox_core::view::{
     BatchPage, BatchRow, Batches, Clashed, Comment, Compared, Comparison, FlowShown, History,
-    Picture, Project, ProjectFlows, Projects, ReviewRow, ScreenState, Shown, Version,
+    Picture, Project, ProjectFlows, Projects, ReviewRow, ScreenState, Shown, Variant, Version,
 };
 use lightbox_core::view::{DELIVER, SUBMIT};
 use lightbox_core::{Delivery, Geometry, Verdict};
@@ -34,6 +34,9 @@ enum View {
 
 /// An answer: its status, its content type and its body.
 type Answered = (u16, &'static str, Vec<u8>);
+
+/// A variant's dimensions by name.
+type Variants = std::collections::BTreeMap<String, String>;
 
 /// Answers `request`, a browser's, from `process`'s store.
 pub fn answer(process: &Process, mut request: tiny_http::Request) {
@@ -304,14 +307,15 @@ fn strip(out: &mut String, flow: &FlowShown, batch: Option<i64>) {
             state = escape(&step.step.state),
             description = escape(&step.step.description),
         );
+        let common = flow.variant.as_ref();
         // Only a batch's page has a step it rendered.
         match &step.picture {
             Picture::Rendered { rendered } => {
                 if let Some(batch) = batch {
-                    screen_state(out, rendered, batch);
+                    screen_state(out, rendered, batch, common);
                 }
             }
-            Picture::Latest { latest } => earlier(out, &latest.variant.shown, latest.batch),
+            Picture::Latest { latest } => earlier(out, &latest.variant, latest.batch, common),
             Picture::Gap => {
                 out.push_str(
                     "<figure><figcaption>No picture of this step yet.</figcaption></figure>",
@@ -323,14 +327,29 @@ fn strip(out: &mut String, flow: &FlowShown, batch: Option<i64>) {
     out.push_str("</ol>");
 }
 
+/// A picture in `shown`, a variant other than its flow's `common`: a
+/// badge naming it, to open its caption; empty when it is the flow's.
+fn other(shown: &Variants, common: Option<&Variants>) -> String {
+    match common {
+        Some(common) if shown != common => format!(
+            "<span class=\"badge other\" title=\"not the flow's variant, {common}\">{shown}</span> ",
+            common = escape(&values(common)),
+            shown = escape(&values(shown)),
+        ),
+        _ => String::new(),
+    }
+}
+
 /// A picture batch `batch` rendered, shown on another batch's page or on
-/// the flows page.
-fn earlier(out: &mut String, shown: &Shown, batch: i64) {
+/// the flows page, labelled when not in its flow's `common` variant.
+fn earlier(out: &mut String, variant: &Variant, batch: i64, common: Option<&Variants>) {
+    let shown = &variant.shown;
     let version = &shown.compared.version;
+    let label = other(&variant.variant, common);
     let _ = write!(
         out,
         "<figure><a href=/images/{image}/versions/{seq}><img loading=lazy src=/blobs/{sha} alt=\"\"></a>\
-         <figcaption>v{seq} of <a href=/batches/{batch}>#{batch}</a></figcaption></figure>",
+         <figcaption>{label}v{seq} of <a href=/batches/{batch}>#{batch}</a></figcaption></figure>",
         image = shown.image,
         seq = version.seq,
         sha = version.sha256,
@@ -390,7 +409,7 @@ fn batch(out: &mut String, view: &BatchPage) -> String {
     for screen in &view.screens {
         let _ = write!(out, "<h2>{}</h2><div class=grid>", escape(&screen.screen));
         for state in &screen.states {
-            screen_state(out, state, row.id);
+            screen_state(out, state, row.id, None);
         }
         out.push_str("</div>");
     }
@@ -543,16 +562,18 @@ fn clashes(out: &mut String, clashes: &[Clashed], batch: i64) {
 
 /// One state of a screen: its representative picture, captioned with the
 /// state, and every variant in a matrix that opens on a click, each with
-/// what the batch did to it and its verdict.
-fn screen_state(out: &mut String, state: &ScreenState, batch: i64) {
+/// what the batch did to it and its verdict; labelled when a flow's step
+/// not in its flow's `common` variant.
+fn screen_state(out: &mut String, state: &ScreenState, batch: i64, common: Option<&Variants>) {
     let Some(shown) = state.variants.get(state.representative) else {
         return;
     };
+    let label = other(&shown.variant, common);
     let version = &shown.shown.compared.version;
     let _ = write!(
         out,
         "<figure><a href=/images/{image}/versions/{seq}?batch={batch}><img loading=lazy src=/blobs/{sha} alt=\"\"></a>\
-         <figcaption><span class=\"badge {outcome}\">{outcome}</span> {state} \
+         <figcaption>{label}<span class=\"badge {outcome}\">{outcome}</span> {state} \
          <span class=quiet>{variant}</span><details><summary>{count} variants</summary><table><tr>",
         image = shown.shown.image,
         seq = version.seq,
@@ -595,7 +616,7 @@ fn screen_state(out: &mut String, state: &ScreenState, batch: i64) {
 }
 
 /// A variant's values, in its dimensions' order, as a caption names them.
-fn values(variant: &std::collections::BTreeMap<String, String>) -> String {
+fn values(variant: &Variants) -> String {
     let values: Vec<&str> = variant.values().map(String::as_str).collect();
     values.join(" · ")
 }

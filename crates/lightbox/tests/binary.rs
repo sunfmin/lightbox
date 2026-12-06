@@ -1510,6 +1510,118 @@ fn a_batch_with_a_flow_file_opens_with_each_flow_s_steps_in_order_a_gap_and_a_ch
     );
 }
 
+#[cfg(feature = "serve")]
+#[test]
+fn each_step_of_a_flow_shows_the_flow_s_common_variant_where_it_has_it_another_labelled() {
+    let scratch = Scratch::new("common");
+    let name = unique("common");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    let local = |paths: &[&Path]| {
+        let mut command = binary(&scratch, &["add"]);
+        command.args(paths).env_remove(SERVER);
+        let (answer, code) = run(command);
+        assert_eq!(code, 0, "{answer}");
+        answer
+    };
+    // An earlier batch rendered five pictures in `zh`: the variant the
+    // project uses most, not the one the flow below has most.
+    let earlier = dir.join("earlier");
+    let mut named = Vec::new();
+    for state in ["a", "b", "c", "d", "e"] {
+        let path = format!("zh/home-{state}.png");
+        write(&earlier, &path, &png(4, 4, &format!("{name}-{state}")));
+        named.push((path, "home", state, "zh"));
+    }
+    manifest(&earlier, &named);
+    local(&[&earlier]);
+    // The flow's steps: the first in `en` and `zh`, the next two in `en`
+    // alone, the last in `zh` alone; `en` is the flow's common variant.
+    let out = dir.join("out");
+    let shots = [
+        ("start", &["en", "zh"][..]),
+        ("list", &["en"][..]),
+        ("detail", &["en"][..]),
+        ("done", &["zh"][..]),
+    ];
+    let mut named = Vec::new();
+    for (state, languages) in shots {
+        for language in languages {
+            let path = format!("{language}/app-{state}.png");
+            write(&out, &path, &png(4, 4, &format!("{name}-{path}")));
+            named.push((path, "app", state, *language));
+        }
+    }
+    manifest(&out, &named);
+    let long = "One line of what the step does, then a second one, and a third: \
+                a description long enough to wrap to three lines at any width.";
+    let steps: Vec<serde_json::Value> = shots
+        .iter()
+        .enumerate()
+        .map(|(at, (state, _))| {
+            let description = if at % 2 == 0 { "In one line." } else { long };
+            serde_json::json!({"name": state, "description": description, "screen": "app", "state": state})
+        })
+        .collect();
+    let flows = serde_json::json!({"kind": "lightbox.flows", "version": 1, "flows": [
+        {"name": "Use it", "description": "A person goes through the app", "steps": steps},
+    ]});
+    write(&dir, "lightbox.flows.json", flows.to_string().as_bytes());
+    let batch = local(&[&out]);
+    // A later batch renders none of the flow's steps: each is the latest.
+    write(
+        &earlier,
+        "zh/home-a.png",
+        &png(4, 4, &format!("{name}-a-2")),
+    );
+    local(&[&earlier.join("zh/home-a.png")]);
+    let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
+
+    let languages = |flow: &serde_json::Value, picture: &str| -> Vec<String> {
+        let steps = flow["steps"].as_array().expect("its steps");
+        steps
+            .iter()
+            .map(|step| {
+                let variant = match picture {
+                    "rendered" => {
+                        let state = &step["rendered"];
+                        let at = state["representative"].as_u64().unwrap() as usize;
+                        state["variants"][at]["variant"].clone()
+                    }
+                    _ => step["latest"]["variant"].clone(),
+                };
+                variant["language"].as_str().unwrap().to_owned()
+            })
+            .collect()
+    };
+    let page = served.json(&format!("/batches/{}", batch["batch"]));
+    let flow = &page["flows"][0];
+    assert_eq!(
+        languages(flow, "rendered"),
+        ["en", "en", "en", "zh"],
+        "{page}"
+    );
+    assert_eq!(flow["variant"]["language"], "en", "{page}");
+    let project = &page["project"]["id"];
+    let latest = served.json(&format!("/projects/{project}/flows?branch=main"));
+    let flow = &latest["flows"][0];
+    assert_eq!(
+        languages(flow, "latest"),
+        ["en", "en", "en", "zh"],
+        "{latest}"
+    );
+    assert_eq!(flow["variant"]["language"], "en", "{latest}");
+
+    // The page labels the one step not in the flow's variant, once.
+    for path in [
+        format!("/batches/{}", batch["batch"]),
+        format!("/projects/{project}/flows?branch=main"),
+    ] {
+        let html = served.page(&path);
+        assert_eq!(html.matches("class=\"badge other\"").count(), 1, "{html}");
+    }
+}
+
 #[test]
 fn a_flow_file_add_cannot_read_is_refused_naming_it() {
     let scratch = Scratch::new("badflows");

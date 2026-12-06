@@ -209,7 +209,59 @@ pub struct ProjectFlows {
 pub struct FlowShown {
     pub name: String,
     pub description: String,
+    /// The variant each step is shown in where it has a picture in it,
+    /// so the strip compares like with like: [`common`] of its steps'.
+    /// None when no step has a picture.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variant: Option<BTreeMap<String, String>>,
     pub steps: Vec<StepShown>,
+}
+
+/// The variant most of a flow's steps have a picture in, each step's
+/// `variants` counted once; of those tied, the one most `used`, by its
+/// [`variant_key`](crate::shot::variant_key), then the first; none when
+/// no step has a picture.
+pub fn common<'a>(
+    steps: impl IntoIterator<Item = &'a [Variant]>,
+    used: &BTreeMap<String, u32>,
+) -> Option<BTreeMap<String, String>> {
+    // By key, in the order first met: the variant, the steps having it,
+    // and the last of them counted.
+    let mut seen: Vec<(String, &BTreeMap<String, String>, u32, usize)> = Vec::new();
+    for (at, variants) in steps.into_iter().enumerate() {
+        for variant in variants {
+            let key = crate::shot::variant_key(&variant.variant);
+            match seen.iter_mut().find(|(seen, ..)| *seen == key) {
+                Some((_, _, steps, last)) if *last != at => {
+                    *steps = steps.saturating_add(1);
+                    *last = at;
+                }
+                Some(_) => {}
+                None => seen.push((key, &variant.variant, 1, at)),
+            }
+        }
+    }
+    // Reversed, so the last of those tied that `max_by_key` takes is the
+    // first met.
+    seen.iter()
+        .rev()
+        .max_by_key(|(key, _, steps, _)| (*steps, used.get(key).copied().unwrap_or(0)))
+        .map(|(_, variant, ..)| (*variant).clone())
+}
+
+/// The index in `variants` of the one shown for a step: the first in the
+/// variant `common` where it has one, else its [`representative`].
+pub fn shown_as(
+    variants: &[Variant],
+    common: Option<&BTreeMap<String, String>>,
+    used: &BTreeMap<String, u32>,
+) -> usize {
+    let found = common.and_then(|common| {
+        variants
+            .iter()
+            .position(|variant| variant.variant == *common)
+    });
+    found.unwrap_or_else(|| representative(variants, used))
 }
 
 /// One step of a flow, and its picture.
@@ -229,8 +281,9 @@ pub enum Picture {
     /// The batch rendered the step's screen state: its pictures, as a
     /// state of a screen is shown, its `outcome` what the batch did to it.
     Rendered { rendered: ScreenState },
-    /// The batch did not: the latest picture of it, by the representative
-    /// variant of the latest batch that rendered it.
+    /// The batch did not: the latest picture of it, of the latest batch
+    /// that rendered it, in its flow's variant where it has it, else the
+    /// representative one ([`shown_as`]).
     Latest { latest: Latest },
     /// No batch rendered it.
     Gap,
@@ -269,7 +322,8 @@ pub struct ScreenState {
     pub outcome: Change,
     /// The variant shown for the state, by its index in `variants`: the
     /// one whose variant the project's images were rendered in most, the
-    /// first of those tied.
+    /// first of those tied; for a flow's step, its flow's variant where it
+    /// has it ([`shown_as`]).
     pub representative: usize,
     /// Every variant, ordered by its dimensions' values.
     pub variants: Vec<Variant>,
