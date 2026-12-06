@@ -218,14 +218,13 @@ fn inbox(out: &mut String, view: &Inbox) -> String {
     );
     if view.inbox.is_empty() {
         out.push_str(
-            "<p>Nothing waits for you: every picture's latest version has your verdict.</p>\
-             <p><a href=/projects>Every project</a> <span class=quiet>its batches, flows and pictures</span></p>",
+            "<p>Nothing waits for you: every picture's latest version has your verdict.</p>",
         );
         return title;
     }
     out.push_str(
         "<p class=quiet>Each project with pictures no review judged yet, those an agent waits on first, \
-         then the one waiting longest. <a href=/projects>Every project</a></p>\
+         then the one waiting longest.</p>\
          <div class=rows><table><tr><th>Project<th>Waiting<th>The longest for</tr>",
     );
     for row in &view.inbox {
@@ -245,11 +244,11 @@ fn inbox(out: &mut String, view: &Inbox) -> String {
         };
         let _ = write!(
             out,
-            "<tr><td><a href={page}>{name}</a>{awaited}<td>{counts}<td>{since}</tr>",
+            "<tr><td><a href={page}>{name}</a>{awaited}<td>{counts}<td class=ago>{since}</tr>",
             page = escape(&row.page),
             name = escape(&row.project.project),
             counts = said(&pending, "no picture"),
-            since = row.since.map(ago).unwrap_or_default(),
+            since = row.since.map(time).unwrap_or_default(),
         );
     }
     out.push_str("</table></div>");
@@ -1020,12 +1019,6 @@ fn plural(count: usize, one: &str) -> String {
         1 => format!("1 {one}"),
         _ => format!("{count} {one}s"),
     }
-}
-
-/// How long ago a time in seconds since the epoch was, which the script
-/// writes from the reader's clock, the time itself its title.
-fn ago(seconds: i64) -> String {
-    format!("<time data-epoch={seconds} data-ago>{seconds}</time>")
 }
 
 /// A time in seconds since the epoch, which the script writes in the

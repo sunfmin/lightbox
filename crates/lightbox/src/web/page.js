@@ -1,5 +1,5 @@
-// Each time in the reader's own zone; one marked `data-ago` as how long
-// ago it was, by the reader's clock, the time itself its title.
+// Each time in the reader's own zone; one in a cell marked `ago` as how
+// long ago it was, by the reader's clock, the time itself its title.
 const ago = (seconds) => {
   const units = [["day", 86400], ["hour", 3600], ["minute", 60]];
   for (const [unit, size] of units) {
@@ -10,7 +10,7 @@ const ago = (seconds) => {
 };
 for (const time of document.querySelectorAll("time[data-epoch]")) {
   const at = new Date(Number(time.dataset.epoch) * 1000);
-  if (time.hasAttribute("data-ago")) {
+  if (time.closest(".ago")) {
     time.title = at.toLocaleString();
     time.textContent = ago(Math.max(0, (Date.now() - at) / 1000));
   } else time.textContent = at.toLocaleString();
@@ -93,9 +93,7 @@ const post = async (path, request, said, failed, done = () => {}) => {
 const zoom = document.querySelector("button.zoom");
 if (zoom) {
   const pairs = document.querySelectorAll(".pair");
-  let actual = false;
-  const show = (now) => {
-    actual = now;
+  const show = (actual) => {
     for (const pair of pairs) pair.classList.toggle("actual", actual);
     zoom.setAttribute("aria-pressed", String(actual));
   };
@@ -103,7 +101,7 @@ if (zoom) {
     show(localStorage.getItem("lightbox-zoom") === "actual");
   } catch {}
   zoom.addEventListener("click", () => {
-    show(!actual);
+    show(zoom.getAttribute("aria-pressed") !== "true");
     try {
       localStorage.setItem("lightbox-zoom", actual ? "actual" : "fit");
     } catch {}
@@ -382,7 +380,7 @@ if (section) {
   const said = section.querySelector("output.said");
   section.querySelector("button.submit").addEventListener("click", async () => {
     const images = Object.values(draft.images).filter((one) => one.verdict || one.comments.length);
-    const reviews = new Map();
+    const reviews = new Map(inbox ? [] : [[draft.batch, []]]);
     for (const { batch: made, ...one } of images) {
       const of = inbox ? made : draft.batch;
       if (!reviews.has(of)) reviews.set(of, []);
@@ -392,7 +390,6 @@ if (section) {
       said.textContent = "Give a picture a verdict or a comment first.";
       return;
     }
-    if (!reviews.size) reviews.set(draft.batch, []);
     said.textContent = "Submitting…";
     for (const [of, judged] of reviews) {
       const review = { batch: of, summary: draft.summary, images: judged };

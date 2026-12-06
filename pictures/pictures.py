@@ -282,8 +282,7 @@ esac
         self.screen(shots / "tides.png", "tides", "list", "en", "light", 2)
         self.screen(shots / "home.png", "home", "signed-in", "en", "light", 1)
         seventh = self.run(["add", "--submitter", "compass agent", str(shots)], cwd=compass)
-        self.fix_times()
-        self.await_review(seventh["batch"])
+        self.fix_times(awaited=seventh["batch"])
 
         draft = {"batch": None, "summary": "Closer; one more pass on the header.",
                  "images": {f"{signed_in}:3": {"image": signed_in, "version": 3, "verdict": "needs_change", "comments": [
@@ -323,23 +322,18 @@ esac
         export = self.run(["db", "export"])["tables"]
         return {"https://" + row["origin"]: row["id"] for row in export["projects"]}
 
-    def await_review(self, batch: int) -> None:
-        """Batch `batch` awaited, its review open, as `lightbox review`
-        leaves it while it waits for the person."""
-        store = sqlite3.connect(self.env["LIGHTBOX_DB"])
-        store.execute("UPDATE batches SET awaited = 1 WHERE id = ?", (batch,))
-        store.execute("INSERT INTO reviews (batch, summary, submitted_at, delivery) VALUES (?, '', NULL, 'pending')",
-                      (batch,))
-        store.commit()
-        store.close()
-
-    def fix_times(self) -> None:
+    def fix_times(self, awaited: int) -> None:
         """Every time the store holds, fixed: a batch an hour after the one
-        before it, a review twenty minutes after its batch."""
+        before it, a review twenty minutes after its batch; and batch
+        `awaited` awaited, its review open, as `lightbox review` leaves it
+        while it waits for the person."""
         store = sqlite3.connect(self.env["LIGHTBOX_DB"])
         store.execute(f"UPDATE batches SET created_at = {EPOCH} + 3600 * id")
         store.execute("UPDATE reviews SET submitted_at = 1200 + (SELECT created_at FROM batches b WHERE b.id = batch)"
                       " WHERE submitted_at IS NOT NULL")
+        store.execute("UPDATE batches SET awaited = 1 WHERE id = ?", (awaited,))
+        store.execute("INSERT INTO reviews (batch, summary, submitted_at, delivery) VALUES (?, '', NULL, 'pending')",
+                      (awaited,))
         store.commit()
         store.close()
 

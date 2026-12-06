@@ -1,0 +1,10 @@
+{
+  "tree": "8196caa4f83645d891fceeae3e2f3049e89593a3+350d1ff05a1938a8",
+  "lines": 71,
+  "serves": "lightbox#57",
+  "considered": "browse::inbox and project_inbox reused as is (the page and the command answer from one query); the comparison page's pair markup and its annotate script generalized rather than copied for the inbox; the existing inbox test, kept apart",
+  "reviewer": "codex:01a24bd8-71b9-7411-8373-c050f38d58e9:default",
+  "author": "claude-code:39636aed-0bf8-52ee-83d7-0a10ae15c7a0:opus",
+  "cut": "In crates/lightbox/src/web.rs, keep the shared Projects link in the inbox nav and drop both copies from the body, and reuse time() inside a cell marked for relative display instead of adding ago(); in crates/lightbox/src/web/page.js, read zoom state from the button’s existing aria-pressed attribute and initialize the submission map with the empty review for non-inbox pages so the later fallback can go; in crates/lightbox/tests/binary.rs, extend the existing inbox test with the root route, rendering, ordering, and removal assertions so both tests share the server, repositories, and awaited review setup; in pictures/pictures.py, insert the awaited review at the end of fix_times() using its existing database connection and transaction.",
+  "answer": "Done: body links dropped (nav keeps every project), ago() replaced by time() in a cell marked ago, zoom reads aria-pressed, the map starts with the non-inbox review and the fallback is gone, the awaited review is written in fix_times(). Not done: merging the tests; the existing one follows one project's images through folding, needs change and a timed-out review, while this one needs three projects with distinct waits to show the order (awaited, then longest), so merging would tangle two stories into one test without removing setup either needs."
+}
