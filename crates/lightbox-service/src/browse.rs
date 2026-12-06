@@ -758,13 +758,12 @@ fn pending_images(
     connection: &Connection,
     project: Option<i64>,
 ) -> Result<Vec<(i64, PendingImage)>, Refusal> {
-    let mut by_image: BTreeMap<i64, (Of, Vec<Version>)> = BTreeMap::new();
+    let mut by_image: BTreeMap<Of, Vec<Version>> = BTreeMap::new();
     for (of, version) in versions_of(connection, None, project)? {
-        let entry = by_image.entry(of.0).or_insert_with(|| (of, Vec::new()));
-        entry.1.push(version);
+        by_image.entry(of).or_default().push(version);
     }
     let mut images = Vec::new();
-    for ((image, project, path), versions) in by_image.into_values() {
+    for ((image, project, path), versions) in by_image {
         let (Some((why, since)), Some(latest)) = (pending(&versions), versions.last()) else {
             continue;
         };
@@ -817,22 +816,29 @@ fn awaited(connection: &Connection, project: Option<i64>) -> Result<Vec<(i64, Aw
 pub fn inbox(process: &Process) -> Result<Inbox, Refusal> {
     let mut store = open(process)?;
     let connection = store.connection();
-    let mut rows: BTreeMap<i64, Inboxed> = BTreeMap::new();
+    // By project: how many wait, since when, and the reviews awaited.
+    let mut waiting: BTreeMap<i64, (Pendings, Option<i64>, Vec<Awaited>)> = BTreeMap::new();
     for (id, image) in pending_images(connection, None)? {
-        if let Some(row) = inboxed(connection, &mut rows, id)? {
-            row.pending.add(image.pending);
-            row.since = Some(
-                row.since
-                    .map_or(image.since, |since| since.min(image.since)),
-            );
-        }
+        let (pending, since, _) = waiting.entry(id).or_default();
+        pending.add(image.pending);
+        *since = Some(since.map_or(image.since, |since| since.min(image.since)));
     }
     for (id, awaited) in awaited(connection, None)? {
-        if let Some(row) = inboxed(connection, &mut rows, id)? {
-            row.awaited.push(awaited);
+        waiting.entry(id).or_default().2.push(awaited);
+    }
+    let mut inbox = Vec::new();
+    for (id, (pending, since, awaited)) in waiting {
+        if let Some(project) = project(connection, id)? {
+            let page = inbox_page(id);
+            inbox.push(Inboxed {
+                project,
+                pending,
+                since,
+                awaited,
+                page,
+            });
         }
     }
-    let mut inbox: Vec<Inboxed> = rows.into_values().collect();
     inbox.sort_by_key(|row| {
         (
             row.awaited.is_empty(),
@@ -841,31 +847,6 @@ pub fn inbox(process: &Process) -> Result<Inbox, Refusal> {
         )
     });
     Ok(Inbox { inbox })
-}
-
-/// Project `id`'s row of `rows`, made empty when it has none yet; none
-/// when the store holds no such project.
-fn inboxed<'a>(
-    connection: &Connection,
-    rows: &'a mut BTreeMap<i64, Inboxed>,
-    id: i64,
-) -> Result<Option<&'a mut Inboxed>, Refusal> {
-    use std::collections::btree_map::Entry;
-    match rows.entry(id) {
-        Entry::Occupied(row) => Ok(Some(row.into_mut())),
-        Entry::Vacant(row) => {
-            let Some(project) = project(connection, id)? else {
-                return Ok(None);
-            };
-            Ok(Some(row.insert(Inboxed {
-                project,
-                pending: Pendings::default(),
-                since: None,
-                awaited: Vec::new(),
-                page: inbox_page(id),
-            })))
-        }
-    }
 }
 
 /// Project `id`'s inbox page: the reviews agents wait on, and each image

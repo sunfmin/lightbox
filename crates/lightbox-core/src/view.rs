@@ -90,33 +90,28 @@ pub enum Pending {
 /// version has none, since the first of the versions after the latest one
 /// judged; a version judged needs change waits for the next version.
 pub fn pending(versions: &[Version]) -> Option<(Pending, i64)> {
-    // The versions passed, and when the first version after the latest
-    // one judged was made: none while the latest is judged.
-    let mut passed: Vec<i64> = Vec::new();
+    // Whether a version passed, and when the first version after the
+    // latest one judged was made: none while the latest is judged. A loop,
+    // not an iterator chain: Flux cannot check `rev().take_while()`.
+    let mut passed = false;
     let mut since: Option<i64> = None;
     for version in versions {
         match version.verdict {
             Some(verdict) => {
                 since = None;
-                if verdict == Verdict::Pass {
-                    passed.push(version.seq);
-                }
+                passed |= verdict == Verdict::Pass;
             }
             None if since.is_none() => since = Some(version.created_at),
             None => {}
         }
     }
     let since = since?;
-    let latest = versions.last()?;
-    // A baseline is a version passed whenever one was: `baseline` takes the
-    // latest pass before the latest version, which every pass is.
-    let why = match (
-        baseline(latest.seq, latest.previous, &passed),
-        passed.is_empty(),
-    ) {
-        (None, _) => Pending::New,
-        (Some(_), false) => Pending::Changed,
-        (Some(_), true) => Pending::Unjudged,
+    // Its baseline, as `baseline` takes it: the latest pass, every one
+    // before it; else the version it was measured against.
+    let why = match (passed, versions.last()?.previous) {
+        (true, _) => Pending::Changed,
+        (false, Some(_)) => Pending::Unjudged,
+        (false, None) => Pending::New,
     };
     Some((why, since))
 }

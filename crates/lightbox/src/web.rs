@@ -265,10 +265,9 @@ fn batches(out: &mut String, view: &Batches) -> String {
 fn project_inbox(out: &mut String, view: &ProjectInbox) -> String {
     let title = String::from("inbox");
     nav(out, Some(&view.project), &[(&title, None)]);
-    let _ = write!(
-        out,
+    out.push_str(
         "<h1>Waiting for your verdict</h1><p class=quiet>Each image whose latest version no review judged, \
-         the one waiting longest first. A verdict, pass or needs change, on its page takes it off.</p>"
+         the one waiting longest first. A verdict, pass or needs change, on its page takes it off.</p>",
     );
     if !view.awaited.is_empty() {
         out.push_str("<h2>An agent waits</h2><ol class=reviews>");
