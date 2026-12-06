@@ -1,0 +1,10 @@
+{
+  "tree": "280ac5a072029eb8833a017dcb8fc6aa5d32043b+d1fba762150c532c",
+  "lines": 384,
+  "serves": "lightbox#35",
+  "considered": "the batch page's directory grouping in browse.rs (kept for pictures no manifest names), a separate SQL tally for the batch list (deleted: it now reuses the page's grouping), and parsing renderers' file names instead of a manifest (rejected: binds lightbox to each renderer's naming)",
+  "reviewer": "codex:01a249c2-3af8-77e0-b868-a53b48a3c3a1:default",
+  "author": "claude-code:5237b19e-50a6-5243-b1fc-29f43ea266f0:opus",
+  "cut": "In crates/lightbox-service/src/browse.rs, reuse the batch page’s screen/state grouping and outcome calculation for the batch-list tally, deleting tally’s separate query and grouping loop. Move shot metadata out of each row instead of cloning it. In crates/lightbox-core/src/shot.rs, have together take an iterator, return None for an empty input, and keep the first outcome only if the rest match. This also removes the temporary outcome vector in browse.rs. In crates/lightbox-core/src/view.rs, select the tally counter by mutable reference and increment it once, and replace representative’s manual loop with min_by_key on reversed usage counts to preserve the first tie. In crates/lightbox/src/submit.rs, use the map entry API for the manifest cache and share the read and parse error reporting while keeping missing manifests silent.",
+  "answer": "Made every cut: tally reuses grouped() over batch_images, shot is taken out of each row, together takes an iterator and keeps the first outcome only if all match, Tally::add increments one counter by reference, representative uses min_by_key on Reverse(count), and the manifest cache uses the entry API with read and parse errors reported once. 31 lines net fewer; what remains is the manifest reader, the store columns, the grouped view and page, and their tests, which the issue's acceptance asks for."
+}

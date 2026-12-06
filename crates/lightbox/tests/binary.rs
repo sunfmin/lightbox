@@ -785,6 +785,9 @@ fn serve_shows_batches_by_directory_changed_only_each_history_and_its_baseline()
     // By default only what changed, by directory; the unchanged folded.
     let page = served.json(&format!("/batches/{}", second["batch"]));
     assert_eq!(page["folded"], 2, "{page}");
+    // With no manifest, no screens and no states: the view as it was.
+    assert!(page.get("screens").is_none(), "{page}");
+    assert!(batches["batches"][0].get("states").is_none(), "{batches}");
     let directories = page["directories"].as_array().unwrap();
     assert_eq!(directories.len(), 1, "{page}");
     assert_eq!(directories[0]["directory"], "shots");
@@ -842,6 +845,202 @@ fn serve_shows_batches_by_directory_changed_only_each_history_and_its_baseline()
     let (status, _, body) = served.call("POST", "/doctor", r#"{"command":"doctor"}"#);
     let doctor: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!((status, &doctor["findings"]), (200, &serde_json::json!([])));
+}
+
+/// Writes a manifest at `dir/lightbox.json` naming each of `images`,
+/// `(path, screen, state, language)`.
+#[cfg(feature = "serve")]
+fn manifest(dir: &Path, images: &[(String, &str, &str, &str)]) {
+    let images: serde_json::Map<String, serde_json::Value> = images
+        .iter()
+        .map(|(path, screen, state, language)| {
+            let shot = serde_json::json!({
+                "screen": screen, "state": state, "variants": {"language": language, "appearance": "light"}
+            });
+            (path.clone(), shot)
+        })
+        .collect();
+    let manifest = serde_json::json!({"kind": "lightbox.manifest", "version": 1, "images": images});
+    write(dir, "lightbox.json", manifest.to_string().as_bytes());
+}
+
+#[cfg(feature = "serve")]
+#[test]
+fn a_batch_with_a_manifest_is_grouped_by_screen_then_state_one_variant_shown() {
+    let scratch = Scratch::new("screens");
+    let name = unique("screens");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    let local = |paths: &[&Path]| {
+        let mut command = binary(&scratch, &["add"]);
+        command.args(paths).env_remove(SERVER);
+        let (answer, code) = run(command);
+        assert_eq!(code, 0, "{answer}");
+        answer
+    };
+    // An earlier batch rendered two pictures in `zh`: the variant the
+    // project uses most.
+    let earlier = dir.join("earlier");
+    let mut named = Vec::new();
+    for state in ["a", "b"] {
+        let path = format!("zh/home-{state}.png");
+        write(
+            &earlier,
+            &path,
+            &png(4, 4, &format!("{name}-earlier-{state}")),
+        );
+        named.push((path, "home", state, "zh"));
+    }
+    manifest(&earlier, &named);
+    local(&[&earlier]);
+    // 2 screens × 2 states × 3 variants, the language a directory of each.
+    let out = dir.join("out");
+    let mut named = Vec::new();
+    for screen in ["people", "photo"] {
+        for state in ["empty", "failed"] {
+            for language in ["ar", "en", "zh"] {
+                let path = format!("{language}/{screen}-{state}.png");
+                let salt = format!("{name}-{screen}-{state}-{language}");
+                write(&out, &path, &png(4, 4, &salt));
+                named.push((path, screen, state, language));
+            }
+        }
+    }
+    manifest(&out, &named);
+    // One picture no manifest names stays by its directory.
+    write(
+        &out,
+        "loose/other.png",
+        &png(4, 4, &format!("{name}-loose")),
+    );
+    let first = local(&[&out]);
+    let again = local(&[&out]);
+    let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
+
+    let page = served.json(&format!("/batches/{}", first["batch"]));
+    let screens = page["screens"].as_array().expect("its screens");
+    let names: Vec<&str> = screens
+        .iter()
+        .map(|screen| screen["screen"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["people", "photo"], "{page}");
+    let mut states = 0;
+    for screen in screens {
+        let names: Vec<&str> = screen["states"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|state| state["state"].as_str().unwrap())
+            .collect();
+        assert_eq!(names, ["empty", "failed"], "{page}");
+        for state in screen["states"].as_array().unwrap() {
+            states += 1;
+            assert_eq!(state["outcome"], "new", "{state}");
+            let variants = state["variants"].as_array().unwrap();
+            let languages: Vec<&str> = variants
+                .iter()
+                .map(|variant| variant["variant"]["language"].as_str().unwrap())
+                .collect();
+            assert_eq!(languages, ["ar", "en", "zh"], "{state}");
+            assert!(variants.iter().all(|variant| variant["outcome"] == "new"));
+            // `zh`: rendered for 6 of the project's images, the others 4.
+            assert_eq!(state["representative"], 2, "{state}");
+        }
+    }
+    assert_eq!(states, 4);
+    let directories = page["directories"].as_array().unwrap();
+    assert_eq!(directories.len(), 1, "{page}");
+    assert_eq!(directories[0]["images"][0]["path"], "out/loose/other.png");
+
+    // Counted by state as well as by picture.
+    let batches = served.json(&format!("/projects/{}", page["project"]["id"]));
+    let row = batches["batches"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == first["batch"])
+        .expect("the batch");
+    assert_eq!(row["new"], 13, "{row}");
+    assert_eq!(
+        row["states"],
+        serde_json::json!({"new": 4, "changed": 0, "unchanged": 0})
+    );
+
+    // Added again unchanged, every state is folded, shown with all.
+    let unchanged = served.json(&format!("/batches/{}", again["batch"]));
+    assert!(unchanged.get("screens").is_none(), "{unchanged}");
+    assert_eq!(unchanged["folded"], 13, "{unchanged}");
+    let all = served.json(&format!("/batches/{}?all=1", again["batch"]));
+    let states: Vec<&serde_json::Value> = all["screens"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|screen| screen["states"].as_array().unwrap())
+        .collect();
+    assert_eq!(states.len(), 4, "{all}");
+    assert!(states.iter().all(|state| state["outcome"] == "unchanged"));
+
+    // The page draws the same: each state's representative, the others in
+    // a matrix that opens on a click.
+    let html = served.page(&format!("/batches/{}", first["batch"]));
+    assert_eq!(html.matches("<details>").count(), 4, "{html}");
+    assert!(
+        html.contains("3 variants") && html.contains("states: 4 new"),
+        "{html}"
+    );
+    assert!(html.contains("<h2>out/loose</h2>"), "{html}");
+}
+
+#[test]
+fn a_manifest_add_cannot_read_is_refused_naming_it() {
+    let scratch = Scratch::new("manifest");
+    let name = unique("manifest");
+    let dir = repo(
+        &scratch,
+        "repo",
+        Some(&format!("https://example.test/t/{name}")),
+    );
+    let out = dir.join("out");
+    write(&out, "a.png", &png(4, 4, &format!("{name}-a")));
+    write(&out, "lightbox.json", br#"{"kind": "lightbox.manifest", "version": 1, "images": {"a.png": {"screen": "", "state": "s"}}}"#);
+    let (answer, code) = add(&scratch, &[&out], &[]);
+    assert_eq!(
+        (code, &answer["faults"][0]["code"]),
+        (1, &"bad_manifest".into()),
+        "{answer}"
+    );
+    assert!(
+        answer["error"].as_str().unwrap().contains("lightbox.json"),
+        "{answer}"
+    );
+    // Two manifests naming one image.
+    write(&out, "lightbox.json", br#"{"kind": "lightbox.manifest", "version": 1, "images": {"a.png": {"screen": "s", "state": "s"}}}"#);
+    write(&dir, "lightbox.json", br#"{"kind": "lightbox.manifest", "version": 1, "images": {"out/a.png": {"screen": "s", "state": "s"}}}"#);
+    let (answer, code) = add(&scratch, &[&out], &[]);
+    assert_eq!(
+        (code, &answer["faults"][0]["code"]),
+        (1, &"bad_manifest".into()),
+        "{answer}"
+    );
+}
+
+#[test]
+fn add_s_help_describes_the_manifest() {
+    let output = Command::new(BINARY)
+        .args(["add", "--help"])
+        .output()
+        .unwrap();
+    let help = String::from_utf8(output.stdout).unwrap();
+    for word in [
+        "lightbox.json",
+        "\"kind\": \"lightbox.manifest\"",
+        "\"screen\"",
+        "\"state\"",
+        "\"variants\"",
+        "bad_manifest",
+    ] {
+        assert!(help.contains(word), "no {word} in {help}");
+    }
 }
 
 #[cfg(feature = "serve")]

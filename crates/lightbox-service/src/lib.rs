@@ -158,6 +158,8 @@ struct Read<'a> {
     width: u32,
     height: u32,
     bytes: &'a [u8],
+    /// What it shows, as its manifest said.
+    shot: Option<&'a lightbox_core::Shot>,
 }
 
 /// `add`: each image hashed and sized, then one transaction reads each
@@ -181,6 +183,7 @@ fn add(process: &Process, batch: Batch, dry_run: bool) -> Result<Answer, Refusal
                 width,
                 height,
                 bytes: &image.file.bytes,
+                shot: image.shot.as_ref(),
             }),
             None => faults.push(Fault::bad_image(&image.path)),
         }
@@ -320,8 +323,9 @@ fn persist(
             .map_err(failed)?;
         transaction
             .execute(
-                "INSERT INTO batch_images (batch, image, version, outcome, against)
-                 SELECT ?1, ?2, v.id, ?4, a.id FROM versions v
+                "INSERT INTO batch_images
+                     (batch, image, version, outcome, against, screen, state, variants)
+                 SELECT ?1, ?2, v.id, ?4, a.id, ?6, ?7, ?8 FROM versions v
                  LEFT JOIN versions a ON a.image = ?2 AND a.seq = ?5
                  WHERE v.image = ?2 AND v.seq = ?3",
                 rusqlite::params![
@@ -329,7 +333,12 @@ fn persist(
                     image_id,
                     seen.version,
                     seen.outcome.as_str(),
-                    seen.against
+                    seen.against,
+                    image.shot.map(|shot| &shot.screen),
+                    image.shot.map(|shot| &shot.state),
+                    image
+                        .shot
+                        .map(|shot| lightbox_core::shot::variant_key(&shot.variants)),
                 ],
             )
             .map_err(failed)?;

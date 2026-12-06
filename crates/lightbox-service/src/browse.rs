@@ -8,9 +8,10 @@ use agent_cli_runtime::Refusal;
 use agent_cli_runtime::db::Store;
 use lightbox_core::view::{
     BatchPage, BatchRow, Batches, Comment, Compared, Comparison, Directory, History, Project,
-    ProjectRow, Projects, ReviewRow, Shown, Version, directory,
+    ProjectRow, Projects, ReviewRow, Screen, ScreenState, Shown, Tally, Variant, Version,
+    directory, representative,
 };
-use lightbox_core::{BINARY, Change, Delivery, STEPS, State, Verdict, baseline};
+use lightbox_core::{BINARY, Change, Delivery, STEPS, State, Verdict, baseline, together};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::review::geometry_at;
@@ -61,52 +62,39 @@ pub fn batches(process: &Process, id: i64) -> Result<Option<Batches>, Refusal> {
     Ok(Some(Batches { project, batches }))
 }
 
-/// Batch `id`'s page: its images by directory, those unchanged in it only
-/// with `all`.
+/// One image of a batch, as its row says: the image, its path, what the
+/// batch did to it, the version it saw, its project, and what it shows.
+struct Pictured {
+    image: i64,
+    path: String,
+    outcome: Change,
+    seq: i64,
+    project: i64,
+    shot: Option<(String, String, String)>,
+}
+
+/// Batch `id`'s page: the images a manifest named by screen and state,
+/// the others by directory, those unchanged in it only with `all`.
 pub fn batch(process: &Process, id: i64, all: bool) -> Result<Option<BatchPage>, Refusal> {
     let mut store = open(process)?;
     let connection = store.connection();
     let Some(batch) = batch_rows(connection, "b.id = ?1", id)?.pop() else {
         return Ok(None);
     };
-    let mut statement = connection
-        .prepare(
-            "SELECT bi.image, i.path, bi.outcome, v.seq, i.project
-             FROM batch_images bi JOIN images i ON i.id = bi.image
-             JOIN versions v ON v.id = bi.version
-             WHERE bi.batch = ?1 ORDER BY i.path",
-        )
-        .map_err(failed)?;
-    let rows = statement
-        .query_map([id], |row| {
-            let outcome: String = row.get(2)?;
-            Ok((row.get(0)?, row.get(1)?, outcome, row.get(3)?, row.get(4)?))
-        })
-        .map_err(failed)?;
-    let rows: Vec<(i64, String, String, i64, i64)> =
-        rows.collect::<Result<_, _>>().map_err(failed)?;
     let mut directories: BTreeMap<String, Vec<Shown>> = BTreeMap::new();
-    let (mut folded, mut project_id) = (0, None);
-    for (image, path, outcome, seq, project) in rows {
-        project_id = Some(project);
-        let outcome = Change::parse(&outcome).ok_or_else(|| Refusal::Store {
-            message: format!("batch {id} saw {path} as `{outcome}`, no outcome lightbox knows"),
-        })?;
-        if outcome == Change::Unchanged && !all {
+    let (states, others) = grouped(batch_images(connection, id)?);
+    let first = states.values().flatten().map(|(_, row)| row);
+    let project_id = first.chain(&others).map(|row| row.project).next();
+    let mut folded = 0;
+    for row in others {
+        if row.outcome == Change::Unchanged && !all {
             folded += 1;
             continue;
         }
-        let Some(compared) = compared(connection, image, seq)? else {
-            continue;
-        };
-        let shown = Shown {
-            image,
-            path,
-            outcome,
-            compared,
-        };
-        let directory = directory(&shown.path).to_owned();
-        directories.entry(directory).or_default().push(shown);
+        if let Some(shown) = shown(connection, row)? {
+            let directory = directory(&shown.path).to_owned();
+            directories.entry(directory).or_default().push(shown);
+        }
     }
     let Some(project_id) = project_id else {
         return Ok(None);
@@ -114,6 +102,47 @@ pub fn batch(process: &Process, id: i64, all: bool) -> Result<Option<BatchPage>,
     let Some(project) = project(connection, project_id)? else {
         return Ok(None);
     };
+    let used = used(connection, project_id)?;
+    let mut screens: Vec<Screen> = Vec::new();
+    for ((screen, state), rows) in states {
+        let Some(outcome) = together(rows.iter().map(|(_, row)| row.outcome)) else {
+            continue;
+        };
+        if outcome == Change::Unchanged && !all {
+            folded += u32::try_from(rows.len()).unwrap_or(u32::MAX);
+            continue;
+        }
+        let mut variants = Vec::new();
+        for (variant, row) in rows {
+            let variant = serde_json::from_str(&variant).map_err(|error| Refusal::Store {
+                message: format!(
+                    "batch {id} recorded the variant `{variant}` of {}: {error}",
+                    row.path
+                ),
+            })?;
+            if let Some(shown) = shown(connection, row)? {
+                variants.push(Variant { variant, shown });
+            }
+        }
+        variants.sort_by(|a, b| {
+            a.variant
+                .cmp(&b.variant)
+                .then(a.shown.path.cmp(&b.shown.path))
+        });
+        let state = ScreenState {
+            state,
+            outcome,
+            representative: representative(&variants, &used),
+            variants,
+        };
+        match screens.last_mut() {
+            Some(last) if last.screen == screen => last.states.push(state),
+            _ => screens.push(Screen {
+                screen,
+                states: vec![state],
+            }),
+        }
+    }
     let directories = directories
         .into_iter()
         .map(|(directory, images)| Directory { directory, images })
@@ -123,10 +152,81 @@ pub fn batch(process: &Process, id: i64, all: bool) -> Result<Option<BatchPage>,
         project,
         batch,
         all,
+        screens,
         directories,
         folded,
         reviews,
     }))
+}
+
+/// Batch `id`'s images, by path.
+fn batch_images(connection: &Connection, id: i64) -> Result<Vec<Pictured>, Refusal> {
+    let mut statement = connection
+        .prepare(
+            "SELECT bi.image, i.path, bi.outcome, v.seq, i.project, bi.screen, bi.state,
+                    bi.variants
+             FROM batch_images bi JOIN images i ON i.id = bi.image
+             JOIN versions v ON v.id = bi.version
+             WHERE bi.batch = ?1 ORDER BY i.path",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map([id], |row| {
+            let path: String = row.get(1)?;
+            let screen: Option<String> = row.get(5)?;
+            let state: Option<String> = row.get(6)?;
+            let variants: Option<String> = row.get(7)?;
+            Ok(Pictured {
+                image: row.get(0)?,
+                outcome: outcome_at(row, 2)?,
+                seq: row.get(3)?,
+                project: row.get(4)?,
+                shot: screen
+                    .zip(state)
+                    .zip(variants)
+                    .map(|((screen, state), variants)| (screen, state, variants)),
+                path,
+            })
+        })
+        .map_err(failed)?;
+    rows.collect::<Result<_, _>>().map_err(failed)
+}
+
+/// The outcome in column `column` of `row`.
+fn outcome_at(row: &Row<'_>, column: usize) -> rusqlite::Result<Change> {
+    let outcome: String = row.get(column)?;
+    Change::parse(&outcome).ok_or_else(|| {
+        let message = format!("an image's outcome, `{outcome}`");
+        rusqlite::Error::InvalidColumnType(column, message, rusqlite::types::Type::Text)
+    })
+}
+
+/// `row`'s image as the batch saw it; none when the store holds no such
+/// version.
+fn shown(connection: &Connection, row: Pictured) -> Result<Option<Shown>, Refusal> {
+    let compared = compared(connection, row.image, row.seq)?;
+    Ok(compared.map(|compared| Shown {
+        image: row.image,
+        path: row.path,
+        outcome: row.outcome,
+        compared,
+    }))
+}
+
+/// How many of project `id`'s images were rendered in each variant, by
+/// its [`variant_key`](lightbox_core::shot::variant_key).
+fn used(connection: &Connection, id: i64) -> Result<BTreeMap<String, u32>, Refusal> {
+    let mut statement = connection
+        .prepare(
+            "SELECT bi.variants, count(DISTINCT bi.image) FROM batch_images bi
+             JOIN images i ON i.id = bi.image
+             WHERE i.project = ?1 AND bi.variants IS NOT NULL GROUP BY bi.variants",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map([id], |row| Ok((row.get(0)?, row.get(1)?)))
+        .map_err(failed)?;
+    rows.collect::<Result<_, _>>().map_err(failed)
 }
 
 /// Image `id`'s history: every version, the latest first.
@@ -330,10 +430,48 @@ fn batch_rows(connection: &Connection, filter: &str, value: i64) -> Result<Vec<B
                 new: row.get(6)?,
                 changed: row.get(7)?,
                 unchanged: row.get(8)?,
+                states: None,
             })
         })
         .map_err(failed)?;
-    rows.collect::<Result<_, _>>().map_err(failed)
+    let mut batches: Vec<BatchRow> = rows.collect::<Result<_, _>>().map_err(failed)?;
+    for batch in &mut batches {
+        batch.states = tally(connection, batch.id)?;
+    }
+    Ok(batches)
+}
+
+/// What batch `id` did to the screens' states its pictures show; none
+/// when no manifest named one of them.
+fn tally(connection: &Connection, id: i64) -> Result<Option<Tally>, Refusal> {
+    let (states, _) = grouped(batch_images(connection, id)?);
+    let mut tallied: Option<Tally> = None;
+    for rows in states.values() {
+        if let Some(outcome) = together(rows.iter().map(|(_, row)| row.outcome)) {
+            tallied.get_or_insert_default().add(outcome);
+        }
+    }
+    Ok(tallied)
+}
+
+/// A screen's state, and each of its pictures with its variant.
+type States = BTreeMap<(String, String), Vec<(String, Pictured)>>;
+
+/// `rows` split: those a manifest named, by screen and state; the others.
+fn grouped(rows: Vec<Pictured>) -> (States, Vec<Pictured>) {
+    let (mut states, mut others) = (States::new(), Vec::new());
+    for mut row in rows {
+        match row.shot.take() {
+            Some((screen, state, variant)) => {
+                states
+                    .entry((screen, state))
+                    .or_default()
+                    .push((variant, row));
+            }
+            None => others.push(row),
+        }
+    }
+    (states, others)
 }
 
 /// Image `id`'s versions, the first first, each with the batch that made
