@@ -63,7 +63,9 @@ impl Drop for Scratch {
 /// configuration and from any repo above the scratch directory.
 fn binary(scratch: &Scratch, args: &[&str]) -> Command {
     let mut command = Command::new(BINARY);
-    command.args(args).env(DB, scratch.db());
+    // Its own home: no LaunchAgent this machine has installed is its.
+    let home = scratch.0.join("home");
+    command.args(args).env(DB, scratch.db()).env("HOME", home);
     isolated(&mut command, scratch);
     command
 }
@@ -1577,6 +1579,14 @@ fn install_writes_the_plist_and_reloads_the_agent_and_off_removes_it() {
     let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
     let delivered = serde_json::json!({"state": "delivered", "issue": "shots#41"});
     assert_eq!((status, &answer["delivery"]), (200, &delivered), "{answer}");
+    if local {
+        // Serving: no finding, its port read from its plist, whatever
+        // DEV_PORT_BASE the shell has.
+        let (doctor, _) = run(stand_ins.binary(&scratch, &["doctor"], None));
+        assert_eq!(doctor["findings"], serde_json::json!([]), "{doctor}");
+        assert_eq!(doctor["agent"]["url"], served.url.as_str(), "{doctor}");
+    }
+    stand_ins.take();
 
     let (answer, code) = run(stand_ins.binary(&scratch, &["install", "--off"], None));
     let expected = serde_json::json!({

@@ -65,6 +65,13 @@ fn escaped(text: &str) -> String {
         .replace('>', "&gt;")
 }
 
+/// The port the agent's `serve` takes, from its `arguments`: the one after
+/// `--port`; none where they give none.
+pub fn port(arguments: &[&str]) -> Option<u16> {
+    let mut after = arguments.iter().skip_while(|arg| **arg != "--port");
+    after.nth(1)?.parse().ok()
+}
+
 /// Where `serve` answers on `port`.
 pub fn url(port: u16) -> String {
     format!("http://127.0.0.1:{port}")

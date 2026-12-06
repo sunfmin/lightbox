@@ -141,34 +141,43 @@ pub fn answers(port: u16) -> bool {
     stream.read_exact(&mut head).is_ok() && head.starts_with(b"HTTP/1.1 200")
 }
 
-/// The agent's state: its plist, launchd's, whether `serve` answers at
-/// `port`, the port `serve` takes with no `--port`, and where the plist's
-/// `PATH` finds `factorium`.
+/// The agent's state: its plist, launchd's, whether `serve` answers at the
+/// port its plist gives it, else at `port`, the port `serve` takes with no
+/// `--port`, and where the plist's `PATH` finds `factorium`.
 pub fn report(port: Option<u16>) -> AgentReport {
     let plist = plist();
+    let read = read(&plist).unwrap_or_default();
+    let arguments = read["ProgramArguments"].as_array().into_iter().flatten();
+    let arguments: Vec<&str> = arguments.filter_map(serde_json::Value::as_str).collect();
+    let port = agent::port(&arguments).or(port);
+    let path = read["EnvironmentVariables"]["PATH"].as_str();
     AgentReport {
         installed: plist.is_file(),
         loaded: domain().is_some_and(|domain| loaded(&service(&domain))),
         url: port.map(agent::url),
         answers: port.is_some_and(answers),
-        factorium: factorium(&plist),
+        factorium: path.and_then(|path| found(path, TRACKER)),
         plist: plist.to_string_lossy().into_owned(),
     }
 }
 
-/// Where the `PATH` the plist at `plist` gives its program, as launchd
-/// reads it (`plutil`, so a plist edited by hand reads too), finds
-/// `factorium` first; none where it gives none or finds none.
-fn factorium(plist: &Path) -> Option<String> {
+/// The plist at `plist`, as launchd reads it (`plutil`, so a plist edited
+/// by hand reads too); none where it cannot be read.
+fn read(plist: &Path) -> Option<serde_json::Value> {
     let output = Command::new("plutil")
-        .args(["-extract", "EnvironmentVariables.PATH", "raw", "-o", "-"])
+        .args(["-convert", "json", "-o", "-"])
         .arg(plist)
         .output()
         .ok()
         .filter(|output| output.status.success())?;
-    let path = String::from_utf8(output.stdout).ok()?;
-    std::env::split_paths(path.trim_end())
-        .map(|dir| dir.join(TRACKER))
+    serde_json::from_slice(&output.stdout).ok()
+}
+
+/// The executable file `program` that `path` finds first, as a shell
+/// looks it up.
+fn found(path: &str, program: &str) -> Option<String> {
+    std::env::split_paths(path)
+        .map(|dir| dir.join(program))
         .find(|file| executable(file))
         .map(|file| file.to_string_lossy().into_owned())
 }
