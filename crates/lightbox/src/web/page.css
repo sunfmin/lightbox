@@ -51,7 +51,7 @@
   --step: var(--thumb);
   --step-wide: 280px;
   --field-lines: 3;
-  --compare-height: 720px;
+  --composer: 280px;
   --column: 72ch;
 }
 @media (prefers-color-scheme: dark) {
@@ -135,9 +135,14 @@ figcaption select { margin-top: var(--space-1); }
 .path { font-family: var(--code); }
 .grid + p, .strip + p { margin-top: var(--space-4); }
 /* A comparison: the baseline, this version and their overlay side by side,
-   each at most a laptop window tall, so all three are at one scale. */
-.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--thumb), 1fr)); gap: var(--space-5) var(--space-4); align-items: start; margin-top: var(--space-4); }
-.pair img, .pair canvas { display: block; max-width: 100%; max-height: var(--compare-height); width: auto; height: auto; }
+   each fitted to its column's width and never cut to a height, so the page
+   scrolls down for a tall one; or each at its actual pixels, its column
+   scrolled sideways. */
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--thumb), 1fr)); gap: var(--space-5) var(--space-4); align-items: start; margin-top: var(--space-2); }
+.pair img, .pair canvas { display: block; max-width: 100%; max-height: none; width: auto; height: auto; }
+.pair.actual > figure { overflow-x: auto; }
+.pair.actual img, .pair.actual canvas, .pair.actual .annotate { max-width: none; }
+button.zoom[aria-pressed=true] { background: var(--ink); color: var(--table); border-color: var(--ink); }
 .pair canvas { outline: var(--hairline) solid var(--rule); }
 /* The review: a sheet laid on the table at the page's foot, its column
    kept to a reading width. */
@@ -166,6 +171,17 @@ button.submit:hover { background: var(--pencil); border-color: var(--pencil); }
 .draft button { font-size: var(--size-small); padding: 0 var(--space-2); }
 output { color: var(--quiet); }
 .annotate { position: relative; display: inline-block; max-width: 100%; vertical-align: top; cursor: crosshair; touch-action: none; user-select: none; }
+/* A drafted mark's number opens its comment again. */
+.mark .tag { font: inherit; color: inherit; background: none; border: 0; border-radius: 0; padding: 0; pointer-events: auto; }
+/* The comment being written, in a box laid beside its mark. */
+.composer {
+  position: absolute; width: var(--composer); max-width: 100%; padding: var(--space-2);
+  background: var(--sheet); border: var(--stroke) solid var(--pencil); border-radius: var(--radius);
+  cursor: auto; user-select: text; touch-action: auto;
+}
+.composer textarea { margin: 0 0 var(--space-2); }
+.composer p { display: flex; gap: var(--space-2); margin: 0; }
+.composer button[type=submit] { background: var(--ink); color: var(--table); border-color: var(--ink); }
 .mark {
   position: absolute; font-size: var(--size-small); line-height: var(--space-4); color: var(--on-hue);
   background: var(--pencil); border-radius: var(--radius-mark); padding: 0 var(--space-1); pointer-events: none;
