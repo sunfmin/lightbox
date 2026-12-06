@@ -799,6 +799,17 @@ fn help_openapi_has_each_path_help_api_lists_and_no_other() {
     let schemas = &openapi["components"]["schemas"];
     assert!(schemas["Request"]["oneOf"].is_array());
     assert!(schemas["Answer"]["anyOf"].is_array());
+    // A served batch's images are bounded together, not only each one and
+    // their count: the bound is the API's, so its OpenAPI says it.
+    let together = format!(
+        "The body's files are at most {} bytes together.",
+        256 * 1024 * 1024
+    );
+    for path in ["/add", "/review"] {
+        let body = &openapi["paths"][path]["post"]["requestBody"]["content"];
+        let schema = &body["multipart/form-data"]["schema"];
+        assert_eq!(schema["description"], together.as_str(), "{path}");
+    }
 }
 
 /// `lightbox serve` with `args`, its store the scratch's own whatever
