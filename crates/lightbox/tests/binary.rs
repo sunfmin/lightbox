@@ -1511,6 +1511,26 @@ fn install_writes_the_plist_and_reloads_the_agent_and_off_removes_it() {
     assert_eq!(read, expected);
     assert!(log.parent().unwrap().is_dir(), "its log's directory");
 
+    let local = std::env::var_os(SERVER).is_none();
+    if local {
+        // Its PATH finds no `factorium`: no review would be delivered.
+        let (doctor, _) = run(stand_ins.binary(&scratch, &["doctor"], base));
+        assert_eq!(doctor["agent"]["factorium"], serde_json::Value::Null);
+        let finding = &doctor["findings"][1];
+        let said = (finding["finding"].as_str(), finding["fix"].as_str());
+        assert!(said.0.unwrap().contains("finds no `factorium`"), "{doctor}");
+        assert!(said.1.unwrap().contains("lightbox install"), "{doctor}");
+    }
+    stand_ins.take();
+    let name = unique("install");
+    let dir = repo(
+        &scratch,
+        "repo",
+        Some(&format!("https://example.test/t/{name}")),
+    );
+    let checkouts = serde_json::json!([{"name": "shots", "path": dir, "base": "main"}]);
+    let factorium = tracker(&scratch, &checkouts).join("factorium");
+
     // Run again, it boots the loaded agent out, waits until launchd has let
     // it go, and loads it anew.
     let (answer, code) = run(stand_ins.binary(&scratch, &["install"], base));
@@ -1520,8 +1540,9 @@ fn install_writes_the_plist_and_reloads_the_agent_and_off_removes_it() {
     let expected = [bootout.clone(), print.clone(), print, bootstrap];
     assert_eq!(calls, expected);
 
-    if std::env::var_os(SERVER).is_none() {
-        // Loaded, and nothing answers: a finding, its fix the log.
+    if local {
+        // Loaded, and nothing answers: a finding, its fix the log; its PATH
+        // finds `factorium` now.
         let (doctor, _) = run(stand_ins.binary(&scratch, &["doctor"], base));
         let agent = &doctor["agent"];
         let read = (&agent["installed"], &agent["loaded"], &agent["answers"]);
@@ -1530,10 +1551,32 @@ fn install_writes_the_plist_and_reloads_the_agent_and_off_removes_it() {
             (&true.into(), &true.into(), &false.into()),
             "{doctor}"
         );
-        let fix = doctor["findings"][0]["fix"].as_str().unwrap();
-        assert!(fix.contains("serve.log"), "{doctor}");
+        assert_eq!(agent["factorium"], factorium.to_str().unwrap());
+        let findings = doctor["findings"].as_array().unwrap();
+        assert_eq!(findings.len(), 1, "{doctor}");
+        assert!(findings[0]["fix"].as_str().unwrap().contains("serve.log"));
     }
     stand_ins.take();
+
+    // Its `serve`, as launchd starts it, delivers a review submitted to it.
+    let served = Served::spawn(as_launchd_starts(&plist)).expect("it serves");
+    write(&dir, "shots/a.png", &png(40, 30, &name));
+    let mut add = binary(&scratch, &["add"]);
+    let (added, code) = run({
+        add.env_remove(SERVER).arg(&dir);
+        add
+    });
+    assert_eq!(code, 0, "{added}");
+    let page = served.json(&format!("/batches/{}", added["batch"]));
+    let image = &page["directories"][0]["images"][0]["image"];
+    let review = serde_json::json!({"batch": added["batch"], "summary": "fix it", "images": [
+        {"image": image, "version": 1, "verdict": "needs_change", "comments": []},
+    ]});
+    let body = serde_json::json!({"command": "submit", "review": review}).to_string();
+    let (status, _, answer) = served.call("POST", "/api/submit", &body);
+    let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
+    let delivered = serde_json::json!({"state": "delivered", "issue": "shots#41"});
+    assert_eq!((status, &answer["delivery"]), (200, &delivered), "{answer}");
 
     let (answer, code) = run(stand_ins.binary(&scratch, &["install", "--off"], None));
     let expected = serde_json::json!({
@@ -1546,7 +1589,7 @@ fn install_writes_the_plist_and_reloads_the_agent_and_off_removes_it() {
     assert!(!plist.exists(), "--off removes the plist");
     assert_eq!(stand_ins.take().first(), Some(&bootout));
 
-    if std::env::var_os(SERVER).is_none() {
+    if local {
         // Not installed is the person's choice: no finding.
         let (doctor, _) = run(stand_ins.binary(&scratch, &["doctor"], base));
         let agent = &doctor["agent"];
@@ -1591,79 +1634,6 @@ fn as_launchd_starts(plist: &Path) -> Command {
         command.env(name, value.as_str().unwrap());
     }
     command
-}
-
-#[cfg(feature = "serve")]
-#[test]
-fn the_agent_finds_factorium_on_the_path_install_ran_under_and_doctor_says_when_not() {
-    let scratch = Scratch::new("install-path");
-    let name = unique("install-path");
-    let origin = format!("https://example.test/lightbox-tests/{name}");
-    let dir = repo(&scratch, "repo", Some(&origin));
-    let stand_ins = StandIns::new(&scratch, false);
-    let port = free_port();
-    let base = Some(port - 95);
-    let plist = stand_ins
-        .home
-        .join("Library/LaunchAgents/orca-studio.lightbox.plist");
-    let local = std::env::var_os(SERVER).is_none();
-
-    // Installed from a shell whose PATH holds no `factorium`: the agent's
-    // reviews could not be delivered, and doctor says so.
-    let (answer, code) = run(stand_ins.binary(&scratch, &["install"], base));
-    assert_eq!((&answer["installed"], code), (&true.into(), 0), "{answer}");
-    let path = format!("{}:/usr/bin:/bin", stand_ins.bin.display());
-    let read = launchd_reads(&plist);
-    assert_eq!(read["EnvironmentVariables"]["PATH"], path.as_str());
-    if local {
-        let (doctor, _) = run(stand_ins.binary(&scratch, &["doctor"], base));
-        assert_eq!(doctor["agent"]["factorium"], serde_json::Value::Null);
-        let findings = doctor["findings"].as_array().unwrap();
-        let finding = findings
-            .iter()
-            .find(|finding| finding["finding"].as_str().unwrap().contains("factorium"))
-            .unwrap_or_else(|| panic!("a finding of factorium: {doctor}"));
-        let fix = finding["fix"].as_str().unwrap();
-        assert!(fix.contains("lightbox install"), "{doctor}");
-    }
-
-    // `factorium` on that PATH, installed again, the agent's `serve` as
-    // launchd starts it: doctor finds nothing.
-    let bin = tracker(
-        &scratch,
-        &serde_json::json!([{"name": "shots", "path": dir, "base": "main"}]),
-    );
-    assert_eq!(bin, stand_ins.bin);
-    let (answer, code) = run(stand_ins.binary(&scratch, &["install"], base));
-    assert_eq!((&answer["installed"], code), (&true.into(), 0), "{answer}");
-    let served = Served::spawn(as_launchd_starts(&plist)).expect("it serves");
-    if local {
-        let (doctor, _) = run(stand_ins.binary(&scratch, &["doctor"], base));
-        assert_eq!(doctor["findings"], serde_json::json!([]), "{doctor}");
-        let factorium = bin.join("factorium");
-        assert_eq!(doctor["agent"]["factorium"], factorium.to_str().unwrap());
-    }
-
-    // A review submitted through it is delivered.
-    write(&dir, "shots/a.png", &png(40, 30, &name));
-    let (added, code) = run({
-        let mut add = binary(&scratch, &["add"]);
-        add.env_remove(SERVER).arg(&dir);
-        add
-    });
-    assert_eq!(code, 0, "{added}");
-    let batch = &added["batch"];
-    let page = served.json(&format!("/batches/{batch}"));
-    let image = &page["directories"][0]["images"][0]["image"];
-    let review = serde_json::json!({"batch": batch, "summary": "fix it", "images": [
-        {"image": image, "version": 1, "verdict": "needs_change", "comments": []},
-    ]});
-    let body = serde_json::json!({"command": "submit", "review": review}).to_string();
-    let (status, _, answer) = served.call("POST", "/api/submit", &body);
-    let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
-    assert_eq!(status, 200, "{answer}");
-    let expected = serde_json::json!({"state": "delivered", "issue": "shots#41"});
-    assert_eq!(answer["delivery"], expected, "{answer}");
 }
 
 #[cfg(feature = "serve")]

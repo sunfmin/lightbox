@@ -151,29 +151,24 @@ pub fn report(port: Option<u16>) -> AgentReport {
         loaded: domain().is_some_and(|domain| loaded(&service(&domain))),
         url: port.map(agent::url),
         answers: port.is_some_and(answers),
-        factorium: path(&plist).and_then(|path| found(&path, TRACKER)),
+        factorium: factorium(&plist),
         plist: plist.to_string_lossy().into_owned(),
     }
 }
 
-/// The `PATH` the plist at `plist` gives its program, as launchd reads it
-/// (`plutil`, so a plist edited by hand reads too); none where it gives
-/// none or cannot be read.
-fn path(plist: &Path) -> Option<String> {
+/// Where the `PATH` the plist at `plist` gives its program, as launchd
+/// reads it (`plutil`, so a plist edited by hand reads too), finds
+/// `factorium` first; none where it gives none or finds none.
+fn factorium(plist: &Path) -> Option<String> {
     let output = Command::new("plutil")
         .args(["-extract", "EnvironmentVariables.PATH", "raw", "-o", "-"])
         .arg(plist)
         .output()
-        .ok()?;
+        .ok()
+        .filter(|output| output.status.success())?;
     let path = String::from_utf8(output.stdout).ok()?;
-    output.status.success().then(|| path.trim_end().to_owned())
-}
-
-/// The executable file `program` that `path` finds first, as a shell
-/// looks it up.
-fn found(path: &str, program: &str) -> Option<String> {
-    std::env::split_paths(path)
-        .map(|dir| dir.join(program))
+    std::env::split_paths(path.trim_end())
+        .map(|dir| dir.join(TRACKER))
         .find(|file| executable(file))
         .map(|file| file.to_string_lossy().into_owned())
 }
