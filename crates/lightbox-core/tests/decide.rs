@@ -485,6 +485,13 @@ fn a_flow_s_common_variant_is_the_one_most_steps_have_then_the_most_used_and_eac
         size(common(first_l.iter().map(Vec::as_slice), &unused)),
         Some(String::from("l"))
     );
+    // A step's two pictures in one variant count once: tied in steps and
+    // unused, the first met wins, not the one a step has twice.
+    let twice = [vec![l.clone()], vec![ax3.clone(), ax3.clone()]];
+    assert_eq!(
+        size(common(twice.iter().map(Vec::as_slice), &unused)),
+        Some(String::from("l"))
+    );
     let empty: [Vec<Variant>; 1] = [Vec::new()];
     assert_eq!(common(empty.iter().map(Vec::as_slice), &used), None);
 }
