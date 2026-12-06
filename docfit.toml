@@ -7,3 +7,5 @@ not_issue_refs = ["shots"]
 "README.md" = "readme"
 "skills/lightbox/SKILL.md" = "skill"
 "docs/adr/*.md" = "adr"
+# The pages' design direction: one decision, its tokens in page.css.
+"docs/design.md" = "adr"

@@ -206,17 +206,20 @@ fn html(view: &View) -> String {
 
 /// The first page, every project: its title.
 fn projects(out: &mut String, view: &Projects) -> String {
-    out.push_str("<nav>lightbox</nav><h1>Projects</h1>");
+    out.push_str("<nav><b>lightbox</b></nav><h1>Projects</h1>");
     if view.projects.is_empty() {
         out.push_str(
-            "<p class=quiet>No images yet: <code>lightbox add</code> records a render's.</p>",
+            "<p class=quiet>No pictures yet: <code>lightbox add &lt;dir&gt;</code>, run in a repo, records a render's.</p>",
         );
+        return String::from("Projects");
     }
-    out.push_str("<table><tr><th>Project<th>Images<th>Batches<th>Latest</tr>");
+    out.push_str(
+        "<div class=rows><table><tr><th>Project<th class=count>Images<th class=count>Batches<th>Latest batch</tr>",
+    );
     for row in &view.projects {
         let _ = write!(
             out,
-            "<tr><td><a href=/projects/{id}>{name}</a><td>{images}<td>{batches}<td>{latest}</tr>",
+            "<tr><td><a href=/projects/{id}>{name}</a><td class=count>{images}<td class=count>{batches}<td>{latest}</tr>",
             id = row.project.id,
             name = escape(&row.project.project),
             images = row.images,
@@ -224,7 +227,7 @@ fn projects(out: &mut String, view: &Projects) -> String {
             latest = row.latest.map(time).unwrap_or_default(),
         );
     }
-    out.push_str("</table>");
+    out.push_str("</table></div>");
     String::from("Projects")
 }
 
@@ -233,11 +236,13 @@ fn batches(out: &mut String, view: &Batches) -> String {
     nav(out, Some(&view.project), &[]);
     let _ = write!(
         out,
-        "<h1>{}</h1><p><a href=/projects/{}/flows>Flows</a></p><table>",
+        "<h1>{}</h1><p><a href=/projects/{}/flows>Its flows</a> <span class=quiet>each step's latest picture</span></p>",
         escape(&view.project.project),
         view.project.id
     );
-    out.push_str("<tr><th>Batch<th>Submitted<th>Branch<th>By<th>Images</tr>");
+    out.push_str(
+        "<div class=rows><table><tr><th>Batch<th>Submitted<th>Branch<th>By<th>What it did</tr>",
+    );
     for row in &view.batches {
         let _ = write!(
             out,
@@ -249,7 +254,7 @@ fn batches(out: &mut String, view: &Batches) -> String {
             counts = counts(row),
         );
     }
-    out.push_str("</table>");
+    out.push_str("</table></div>");
     view.project.project.clone()
 }
 
@@ -301,7 +306,7 @@ fn strip(out: &mut String, flow: &FlowShown, batch: Option<i64>) {
         };
         let _ = write!(
             out,
-            "<li class=\"step{marked}\"><p><b>{name}</b> <span class=quiet>{screen} · {state}</span><br>{description}</p>",
+            "<li class=\"step{marked}\"><p><b>{name}</b> <span class=quiet>{screen}, {state}</span><br>{description}</p>",
             name = escape(&step.step.name),
             screen = escape(&step.step.screen),
             state = escape(&step.step.state),
@@ -318,7 +323,7 @@ fn strip(out: &mut String, flow: &FlowShown, batch: Option<i64>) {
             Picture::Latest { latest } => earlier(out, &latest.variant, latest.batch, common),
             Picture::Gap => {
                 out.push_str(
-                    "<figure><figcaption>No picture of this step yet.</figcaption></figure>",
+                    "<figure><figcaption>No picture of this step yet: no render test draws it.</figcaption></figure>",
                 );
             }
         }
@@ -349,7 +354,7 @@ fn earlier(out: &mut String, variant: &Variant, batch: i64, common: Option<&Vari
     let _ = write!(
         out,
         "<figure><a href=/images/{image}/versions/{seq}><img loading=lazy src=/blobs/{sha} alt=\"\"></a>\
-         <figcaption>{label}v{seq} of <a href=/batches/{batch}>#{batch}</a></figcaption></figure>",
+         <figcaption>{label}<span class=quiet>v{seq}, from batch</span> <a href=/batches/{batch}>#{batch}</a></figcaption></figure>",
         image = shown.image,
         seq = version.seq,
         sha = version.sha256,
@@ -387,7 +392,7 @@ fn batch(out: &mut String, view: &BatchPage) -> String {
     nav(out, Some(&view.project), &[(&title, None)]);
     let _ = write!(
         out,
-        "<h1>{title}</h1><p class=quiet>{time} · {by} · {branch} {commit} · <code>{worktree}</code><br>{counts}</p>",
+        "<h1>{title}</h1><p class=quiet>Submitted {time} by {by}, on <code>{branch}</code> at <code>{commit}</code>, from <code>{worktree}</code></p><p>{counts}</p>",
         time = time(row.created_at),
         by = escape(&row.submitter),
         branch = escape(row.branch.as_deref().unwrap_or("(detached)")),
@@ -432,7 +437,7 @@ fn batch(out: &mut String, view: &BatchPage) -> String {
         (false, folded) => {
             let _ = write!(
                 out,
-                "<p class=quiet>{folded} unchanged, folded: <a href=?all=1>show them</a></p>"
+                "<p class=quiet>{folded} unchanged, folded away: <a href=?all=1>show them</a></p>"
             );
         }
     }
@@ -472,7 +477,7 @@ fn submitted(out: &mut String, reviews: &[ReviewRow]) {
         let _ = write!(
             out,
             "<li><span class=\"badge {state}\">{state}</span> {went} \
-             <span class=quiet>review #{id} · {time}</span><br>{summary}</li>",
+             <span class=quiet>review #{id}, {time}</span><br>{summary}</li>",
             state = review.delivery.parts().0,
             id = review.id,
             time = time(review.submitted_at),
@@ -507,8 +512,9 @@ fn choice(out: &mut String, image: i64, version: &Version) {
 fn verdict(verdict: Option<Verdict>) -> String {
     match verdict {
         Some(verdict) => format!(
-            " <span class=\"badge {class}\">{class}</span>",
-            class = verdict.as_str()
+            " <span class=\"badge {class}\">{word}</span>",
+            class = verdict.as_str(),
+            word = verdict.as_str().replace('_', " "),
         ),
         None => String::new(),
     }
@@ -522,8 +528,8 @@ fn card(out: &mut String, shown: &Shown, batch: i64, note: &str) {
     let _ = write!(
         out,
         "<figure><a href=/images/{image}/versions/{seq}?batch={batch}><img loading=lazy src=/blobs/{sha} alt=\"\"></a>\
-         <figcaption><span class=\"badge {outcome}\">{outcome}</span> {path} \
-         <span class=quiet>v{seq} · {width}×{height}</span> <a href=/images/{image}>history</a><br>",
+         <figcaption><span class=\"badge {outcome}\">{outcome}</span> <span class=path>{path}</span><br>\
+         <span class=quiet>v{seq}, {width}×{height}</span> <a href=/images/{image}>history</a><br>",
         image = shown.image,
         seq = version.seq,
         sha = version.sha256,
@@ -551,7 +557,7 @@ fn clashes(out: &mut String, clashes: &[Clashed], batch: i64) {
     );
     for clashed in clashes {
         let sets = format!(
-            "<span class=quiet>{variants}, against {against}</span><br>",
+            "<span class=quiet>Rendered {variants}, measured against {against}</span><br>",
             variants = escape(&values(&clashed.clash.variants)),
             against = escape(&values(&clashed.clash.against)),
         );
@@ -573,15 +579,15 @@ fn screen_state(out: &mut String, state: &ScreenState, batch: i64, common: Optio
     let _ = write!(
         out,
         "<figure><a href=/images/{image}/versions/{seq}?batch={batch}><img loading=lazy src=/blobs/{sha} alt=\"\"></a>\
-         <figcaption>{label}<span class=\"badge {outcome}\">{outcome}</span> {state} \
-         <span class=quiet>{variant}</span><details><summary>{count} variants</summary><table><tr>",
+         <figcaption>{label}<span class=\"badge {outcome}\">{outcome}</span> <b>{state}</b><br>\
+         <span class=quiet>{variant}</span><details><summary>{count}</summary><table><tr>",
         image = shown.shown.image,
         seq = version.seq,
         sha = version.sha256,
         outcome = state.outcome.as_str(),
         state = escape(&state.state),
         variant = escape(&values(&shown.variant)),
-        count = state.variants.len(),
+        count = plural(state.variants.len(), "variant"),
     );
     let dimensions: std::collections::BTreeSet<&String> = state
         .variants
@@ -618,7 +624,7 @@ fn screen_state(out: &mut String, state: &ScreenState, batch: i64, common: Optio
 /// A variant's values, in its dimensions' order, as a caption names them.
 fn values(variant: &Variants) -> String {
     let values: Vec<&str> = variant.values().map(String::as_str).collect();
-    values.join(" · ")
+    values.join(", ")
 }
 
 /// An image's history: its title.
@@ -633,7 +639,8 @@ fn history(out: &mut String, view: &History) -> String {
         let _ = write!(
             out,
             "<figure><a href=/images/{image}/versions/{seq}><img loading=lazy src=/blobs/{sha} alt=\"\"></a>\
-             <figcaption>v{seq} · {time} · <a href=/batches/{batch}>#{batch}</a> · {against}</figcaption></figure>",
+             <figcaption><b>v{seq}</b> <span class=quiet>from batch</span> <a href=/batches/{batch}>#{batch}</a><span class=quiet>, {against}</span><br>\
+             <span class=quiet>{time}</span></figcaption></figure>",
             image = view.image,
             seq = version.seq,
             sha = version.sha256,
@@ -666,7 +673,7 @@ fn comparison(out: &mut String, view: &Comparison) -> String {
             let _ = write!(
                 out,
                 "<div class=pair>{}</div>",
-                figure(version, "this version", Some(view))
+                figure(version, "This version", Some(view))
             );
         }
         Some(baseline) => {
@@ -677,14 +684,13 @@ fn comparison(out: &mut String, view: &Comparison) -> String {
             let _ = write!(
                 out,
                 "<p class=quiet>Its baseline is v{base}, {why}.</p>\
-                 <div class=pair>{old}{new}</div>\
-                 <h2>Overlaid</h2><p class=quiet><output for=diff></output> The pixels that differ are red.</p>\
-                 <canvas id=diff data-base=/blobs/{base_sha} data-new=/blobs/{sha}></canvas>",
+                 <div class=pair>{old}{new}<figure><canvas id=diff data-base=/blobs/{base_sha} data-new=/blobs/{sha}></canvas>\
+                 <figcaption><b>Overlaid</b><br><span class=quiet>The pixels that differ, in the pencil. <output for=diff></output></span></figcaption></figure></div>",
                 base = baseline.seq,
-                old = figure(baseline, &format!("baseline, v{}", baseline.seq), None),
+                old = figure(baseline, &format!("Baseline, v{}", baseline.seq), None),
                 new = figure(
                     version,
-                    &format!("this version, v{}", version.seq),
+                    &format!("This version, v{}", version.seq),
                     Some(view)
                 ),
                 base_sha = baseline.sha256,
@@ -718,9 +724,9 @@ fn review(out: &mut String, view: &Comparison) {
         out.push_str("</ol>");
     }
     submitted(out, &view.reviews);
-    out.push_str("<h3>This review</h3><ol class=draft></ol><p>Verdict: ");
+    out.push_str("<h3>This review</h3><ol class=draft></ol><p><label>Verdict ");
     choice(out, view.image, version);
-    out.push_str("</p>");
+    out.push_str("</label></p>");
     panel(out);
     out.push_str("</section>");
 }
@@ -757,14 +763,14 @@ fn mark(out: &mut String, geometry: Geometry, version: &Version, number: usize) 
 /// the agent's note.
 fn remark(out: &mut String, comment: &Comment) {
     let place = match comment.geometry.parts() {
-        (x, y, None) => format!("({x}, {y})"),
-        (x, y, Some((width, height))) => format!("({x}, {y}) {width}×{height}"),
+        (x, y, None) => format!("at ({x}, {y})"),
+        (x, y, Some((width, height))) => format!("at ({x}, {y}), {width}×{height}"),
     };
     let state = comment.state.as_str();
     let _ = write!(
         out,
         "<li><span class=\"badge {state}\">{state}</span> {text} \
-         <span class=quiet>v{seq} · {place} · review #{review}</span>",
+         <span class=quiet>on v{seq} {place}, review #{review}</span>",
         text = escape(&comment.text),
         seq = comment.version,
         review = comment.review,
@@ -792,7 +798,7 @@ fn figure(version: &Version, caption: &str, view: Option<&Comparison>) -> String
         image.push_str("</div>");
     }
     format!(
-        "<figure>{image}<figcaption>{caption} · {width}×{height} · {time}</figcaption></figure>",
+        "<figure>{image}<figcaption><b>{caption}</b><br><span class=quiet>{width}×{height}, {time}</span></figcaption></figure>",
         caption = escape(caption),
         width = version.width,
         height = version.height,
@@ -825,24 +831,50 @@ fn nav(out: &mut String, project: Option<&Project>, after: &[(&str, Option<&str>
     out.push_str("</nav>");
 }
 
-/// What a batch did: how many images it made new, changed and saw
-/// unchanged, and, when a manifest named any, how many screens' states.
+/// What a batch did, in words: how many images it made new, changed and
+/// saw unchanged, and its clashes, those it had none of left out; and,
+/// when a manifest named any, as many of screens' states.
 fn counts(row: &BatchRow) -> String {
-    let mut counts = format!(
-        "{} new · {} changed · {} unchanged",
-        row.new, row.changed, row.unchanged
-    );
-    if row.clash > 0 {
-        let _ = write!(counts, " · {} clash", row.clash);
-    }
+    let clashes = if row.clash == 1 { "clash" } else { "clashes" };
+    let images = [
+        (row.new, "new"),
+        (row.changed, "changed"),
+        (row.unchanged, "unchanged"),
+        (row.clash, clashes),
+    ];
+    let mut counts = said(&images, "no images");
     if let Some(states) = &row.states {
-        let _ = write!(
-            counts,
-            "; states: {} new · {} changed · {} unchanged",
-            states.new, states.changed, states.unchanged
-        );
+        let states = [
+            (states.new, "new"),
+            (states.changed, "changed"),
+            (states.unchanged, "unchanged"),
+        ];
+        let _ = write!(counts, "; screen states: {}", said(&states, "none"));
     }
     counts
+}
+
+/// Each count of `counts` past none, as "8 changed, 1 clash"; `none` when
+/// every one is none.
+fn said(counts: &[(u32, &str)], none: &str) -> String {
+    let said: Vec<String> = counts
+        .iter()
+        .filter(|(count, _)| *count > 0)
+        .map(|(count, word)| format!("{count} {word}"))
+        .collect();
+    if said.is_empty() {
+        none.to_owned()
+    } else {
+        said.join(", ")
+    }
+}
+
+/// `count` of `one`, its plural an added s: "1 variant", "3 variants".
+fn plural(count: usize, one: &str) -> String {
+    match count {
+        1 => format!("1 {one}"),
+        _ => format!("{count} {one}s"),
+    }
 }
 
 /// A time in seconds since the epoch, which the script writes in the

@@ -17,3 +17,5 @@ target/
 /.claude/skills/rolesmith-rust-cli-coder-hand-in/
 /.claude/skills/rolesmith-rust-cli-coder/
 # rolesmith: end
+pictures/out
+__pycache__/
