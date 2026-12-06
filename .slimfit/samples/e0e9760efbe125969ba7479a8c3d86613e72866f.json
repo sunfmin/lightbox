@@ -1,0 +1,33 @@
+{
+  "tip": "e0e9760efbe125969ba7479a8c3d86613e72866f",
+  "from": "e3acb9952f4cbc677523d97f6972d5c80f047140",
+  "pool": 17,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox/src/web.rs:156:9: delete match arm [\"projects\", project, \"inbox\"] in read",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:137:5: replace read -> Result<Option<View>, Refusal> with Ok(None)",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:146:9: delete match arm [\"\"] in read",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:137:5: replace read -> Result<Option<View>, Refusal> with Ok(Some(Default::default()))",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:215:5: replace inbox -> String with String::new()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:192:5: replace html -> String with String::new()",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
