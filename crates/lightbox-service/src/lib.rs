@@ -275,6 +275,13 @@ fn persist(
     seen: &[Seen],
 ) -> Result<(), Refusal> {
     let created_at = now();
+    // The flows as the repo declared them, as a JSON array; null for none.
+    let flows = (!batch.flows.is_empty())
+        .then(|| serde_json::to_string(&batch.flows))
+        .transpose()
+        .map_err(|error| Refusal::Store {
+            message: format!("the batch's flows could not be written: {error}"),
+        })?;
     transaction
         .execute(
             "INSERT OR IGNORE INTO projects (origin) VALUES (?1)",
@@ -283,15 +290,16 @@ fn persist(
         .map_err(failed)?;
     transaction
         .execute(
-            "INSERT INTO batches (id, worktree, branch, commit_sha, created_at, submitter)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT INTO batches (id, worktree, branch, commit_sha, created_at, submitter, flows)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             rusqlite::params![
                 id,
                 batch.worktree,
                 batch.branch,
                 batch.commit,
                 created_at,
-                batch.submitter
+                batch.submitter,
+                flows,
             ],
         )
         .map_err(failed)?;

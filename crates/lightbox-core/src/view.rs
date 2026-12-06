@@ -150,15 +150,21 @@ impl Tally {
     }
 }
 
-/// A batch's page: the images a manifest named by screen, then state;
-/// the others by directory; by default only those new or changed in it.
+/// A batch's page: the app's flows its repo declared, each step with its
+/// picture; the other images a manifest named by screen, then state; the
+/// others by directory; by default only those new or changed in it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BatchPage {
     pub project: Project,
     pub batch: BatchRow,
     /// Whether the unchanged images are shown too.
     pub all: bool,
-    /// The images a manifest named, by screen; none when it named none.
+    /// The flows, in the order the flow file declares them; none without
+    /// one. Each step is shown whatever the batch did to it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub flows: Vec<FlowShown>,
+    /// The images a manifest named of a screen state no flow's step is,
+    /// by screen; none when it named none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub screens: Vec<Screen>,
     /// The images no manifest named, by directory.
@@ -168,6 +174,67 @@ pub struct BatchPage {
     pub folded: u32,
     /// The reviews of it, the first first.
     pub reviews: Vec<ReviewRow>,
+}
+
+/// A project's flows page: the flows of the latest batch on `branch` that
+/// declared any, each step with the latest picture of it on that branch.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectFlows {
+    pub project: Project,
+    /// The branch whose batches count: the lineage the page follows.
+    pub branch: String,
+    /// The batch whose flows are shown; none when no batch on `branch`
+    /// declared any.
+    pub batch: Option<i64>,
+    pub flows: Vec<FlowShown>,
+}
+
+/// One flow as a page shows it: its steps in order, each with its picture.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FlowShown {
+    pub name: String,
+    pub description: String,
+    pub steps: Vec<StepShown>,
+}
+
+/// One step of a flow, and its picture.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StepShown {
+    #[serde(flatten)]
+    pub step: crate::Step,
+    #[serde(flatten)]
+    pub picture: Picture,
+}
+
+/// A step's picture, under `"picture"`: what the batch rendered of it, the
+/// latest the project has, or a gap.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "picture", rename_all = "snake_case")]
+pub enum Picture {
+    /// The batch rendered the step's screen state: its pictures, as a
+    /// state of a screen is shown, its `outcome` what the batch did to it.
+    Rendered { rendered: ScreenState },
+    /// The batch did not: the latest picture of it, by the representative
+    /// variant of the latest batch that rendered it.
+    Latest { latest: Latest },
+    /// No batch rendered it.
+    Gap,
+}
+
+/// The latest picture of a screen state, and the batch that rendered it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Latest {
+    pub batch: i64,
+    #[serde(flatten)]
+    pub variant: Variant,
+}
+
+/// Whether some step of `flows` is the screen state `screen`, `state`.
+pub fn in_flows(flows: &[crate::Flow], screen: &str, state: &str) -> bool {
+    flows
+        .iter()
+        .flat_map(|flow| &flow.steps)
+        .any(|step| step.screen == screen && step.state == state)
 }
 
 /// One screen of a batch's page, its states by name.

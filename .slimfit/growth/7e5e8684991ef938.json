@@ -1,0 +1,10 @@
+{
+  "tree": "e97fb8369f39427d043df42f0a51f0490b97c66e+452f9c770e49e153",
+  "lines": 416,
+  "serves": "lightbox#36",
+  "considered": "Reused ADR 0007's grouping (grouped, batch_images, screen_state, representative, Shot's reading pattern) for steps, rather than a second picture model; the flow file reader mirrors the manifest reader in submit.rs; stored flows as one JSON column on batches, not flow and step tables.",
+  "reviewer": "codex:01a249e6-8237-7fd0-9c6d-8e44d0474efb:default",
+  "author": "claude-code:5947a231-b4d4-549d-b2ec-c826f61335ef:opus",
+  "cut": "In crates/lightbox-core/src/view.rs and crates/lightbox-service/src/browse.rs, flatten the existing Step into StepShown to preserve the JSON fields and delete their redeclaration and copying. In browse.rs, share variant loading and sorting between the batch view and latest(), then select the representative directly in latest() without computing an outcome or building a ScreenState. In crates/lightbox/src/web.rs, delete the rendered-picture fallback for the project page, whose steps only carry Latest or Gap. In crates/lightbox/src/submit.rs, append the flow validation faults and return the parsed flows directly, since batch() already refuses before submission if any fault was collected.",
+  "answer": "Made all four cuts: StepShown flattens Step; browse.rs shares variants() between screen_state and latest(), which picks the representative directly; web.rs drops the project-page rendered fallback; submit.rs returns the parsed flows and lets the collected faults refuse. What remains is the flow file, its storage, the batch strips, the project flows page and their tests the issue asks for."
+}

@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 
 use agent_cli_runtime::File;
 use lightbox_core::{
-    Answer, Batch, Fault, IMAGE_LIMIT, IMAGE_PART, Image, MANIFEST, Manifest, Shot, is_image,
+    Answer, Batch, FLOWS, Fault, Flow, FlowFile, IMAGE_LIMIT, IMAGE_PART, Image, MANIFEST,
+    Manifest, Shot, is_image,
 };
 
 /// The batch of the images under `paths`, submitted by `submitter`; or the
@@ -65,6 +66,7 @@ pub fn batch(paths: &[PathBuf], submitter: String) -> Result<Batch, Answer> {
             shot,
         });
     }
+    let flows = flows(&root.join(FLOWS), &mut manifests.faults);
     if !manifests.faults.is_empty() {
         return Err(Answer::refused(manifests.faults));
     }
@@ -77,6 +79,7 @@ pub fn batch(paths: &[PathBuf], submitter: String) -> Result<Batch, Answer> {
         ancestors: git::ancestors(&root),
         submitter,
         images,
+        flows,
     })
 }
 
@@ -154,6 +157,29 @@ fn parsed(file: &Path, faults: &mut Vec<Fault>) -> Option<Manifest> {
     let right = wrong.is_empty();
     faults.extend(wrong);
     manifest.ok().filter(|_| right)
+}
+
+/// The flows the flow file at `file` declares; none when there is none.
+/// One that cannot be read, does not parse or is wrong is a fault.
+fn flows(file: &Path, faults: &mut Vec<Fault>) -> Vec<Flow> {
+    let bytes = match std::fs::read(file) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
+        bytes => bytes.map_err(|error| error.to_string()),
+    };
+    let read = bytes.and_then(|bytes| {
+        serde_json::from_slice::<FlowFile>(&bytes).map_err(|error| error.to_string())
+    });
+    match read {
+        // A fault refuses the batch before it is sent.
+        Ok(read) => {
+            faults.extend(read.faults(&shown(file)));
+            read.flows
+        }
+        Err(error) => {
+            faults.push(Fault::bad_flows(format!("{}: {error}", shown(file))));
+            Vec::new()
+        }
+    }
 }
 
 /// Adds the image files at `path` to `files`, each by its whole path:

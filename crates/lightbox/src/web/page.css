@@ -47,3 +47,9 @@ section#review { margin-top: 24px; border-top: 1px solid var(--line); }
 textarea { width: 100%; font: inherit; background: var(--card); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
 details summary { cursor: pointer; color: var(--link); }
 details table th, details table td { padding: 4px 8px 4px 0; font-size: 12px; }
+.strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(200px, 240px); gap: 16px; overflow-x: auto; list-style: none; padding: 0 0 8px; margin: 0; counter-reset: step; }
+.strip > li { counter-increment: step; }
+.strip > li > p { font-size: 13px; margin: 0 0 6px; overflow-wrap: anywhere; }
+.strip > li > p::before { content: counter(step) ". "; font-weight: bold; }
+.strip > li.marked > figure { border: 2px solid var(--changed); }
+.strip > li.gap > figure { border-style: dashed; min-height: 120px; color: var(--quiet); }

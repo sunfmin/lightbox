@@ -804,6 +804,10 @@ fn serve_shows_batches_by_directory_changed_only_each_history_and_its_baseline()
     assert_eq!(page["folded"], 2, "{page}");
     // With no manifest, no screens and no states: the view as it was.
     assert!(page.get("screens").is_none(), "{page}");
+    assert!(
+        page.get("flows").is_none(),
+        "no flow file, no flows: {page}"
+    );
     assert!(batches["batches"][0].get("states").is_none(), "{batches}");
     let directories = page["directories"].as_array().unwrap();
     assert_eq!(directories.len(), 1, "{page}");
@@ -1041,6 +1045,221 @@ fn a_manifest_add_cannot_read_is_refused_naming_it() {
     );
 }
 
+/// A step as a test reads it: its name, its picture, and its outcome or
+/// the batch of its latest picture.
+#[cfg(feature = "serve")]
+type StepRead = (String, String, String);
+
+/// A flow as a test reads it: its name and its steps.
+#[cfg(feature = "serve")]
+type FlowRead = (String, Vec<StepRead>);
+
+/// The steps of each flow `page` shows.
+#[cfg(feature = "serve")]
+fn strips(page: &serde_json::Value) -> Vec<FlowRead> {
+    let flows = page["flows"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no flows in {page}"));
+    flows
+        .iter()
+        .map(|flow| {
+            let steps = flow["steps"].as_array().unwrap().iter().map(|step| {
+                let picture = step["picture"].as_str().unwrap().to_owned();
+                let what = match picture.as_str() {
+                    "rendered" => step["rendered"]["outcome"].as_str().unwrap().to_owned(),
+                    "latest" => format!("#{}", step["latest"]["batch"]),
+                    _ => String::new(),
+                };
+                (step["name"].as_str().unwrap().to_owned(), picture, what)
+            });
+            (flow["name"].as_str().unwrap().to_owned(), steps.collect())
+        })
+        .collect()
+}
+
+#[cfg(feature = "serve")]
+#[test]
+fn a_batch_with_a_flow_file_opens_with_each_flow_s_steps_in_order_a_gap_and_a_change_marked() {
+    let scratch = Scratch::new("flows");
+    let name = unique("flows");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    let local = |paths: &[&Path]| {
+        let mut command = binary(&scratch, &["add"]);
+        command.args(paths).env_remove(SERVER);
+        let (answer, code) = run(command);
+        assert_eq!(code, 0, "{answer}");
+        answer
+    };
+    let out = dir.join("out");
+    let shots = [
+        ("home", "start"),
+        ("home", "signed-in"),
+        ("people", "list"),
+        ("photo", "empty"),
+    ];
+    let named: Vec<(String, &str, &str, &str)> = shots
+        .iter()
+        .map(|(screen, state)| (format!("en/{screen}-{state}.png"), *screen, *state, "en"))
+        .collect();
+    for (path, ..) in &named {
+        write(&out, path, &png(4, 4, &format!("{name}-{path}")));
+    }
+    manifest(&out, &named);
+    let step = |name: &str, screen: &str, state: &str| serde_json::json!({"name": name, "description": format!("{name}, in one line"), "screen": screen, "state": state});
+    let flows = serde_json::json!({"kind": "lightbox.flows", "version": 1, "flows": [
+        {"name": "Sign in", "description": "A person opens the app and signs in",
+         "steps": [step("Open", "home", "start"), step("Signed in", "home", "signed-in")]},
+        {"name": "Move out", "description": "A tenant gives notice and leaves",
+         "steps": [step("Find them", "people", "list"), step("Give notice", "people", "notice")]},
+    ]});
+    write(&dir, "lightbox.flows.json", flows.to_string().as_bytes());
+    let first = local(&[&out]);
+    // On `proving`, one step's picture changes, and so does the state no
+    // flow has.
+    git(&scratch, &dir, &["checkout", "-q", "-b", "proving"]);
+    for path in ["en/home-signed-in.png", "en/photo-empty.png"] {
+        write(&out, path, &png(4, 4, &format!("{name}-{path}-2")));
+    }
+    let second = local(&[&out]);
+    // A batch of one picture: the other steps are the project's latest.
+    let third = local(&[&out.join("en/home-start.png")]);
+    let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
+
+    let page = served.json(&format!("/batches/{}", second["batch"]));
+    let text = |rows: &[(&str, &str, &str)]| -> Vec<StepRead> {
+        rows.iter()
+            .map(|(a, b, c)| ((*a).to_owned(), (*b).to_owned(), (*c).to_owned()))
+            .collect()
+    };
+    assert_eq!(
+        strips(&page),
+        [
+            (
+                String::from("Sign in"),
+                text(&[
+                    ("Open", "rendered", "unchanged"),
+                    ("Signed in", "rendered", "changed")
+                ])
+            ),
+            (
+                String::from("Move out"),
+                text(&[
+                    ("Find them", "rendered", "unchanged"),
+                    ("Give notice", "gap", "")
+                ])
+            ),
+        ],
+        "{page}"
+    );
+    assert_eq!(
+        page["flows"][0]["description"],
+        "A person opens the app and signs in"
+    );
+    assert_eq!(
+        page["flows"][0]["steps"][1]["description"],
+        "Signed in, in one line"
+    );
+    // Then the screen states no flow has, then the pictures no manifest
+    // named; an unchanged step is never folded.
+    let screens = page["screens"].as_array().expect("its screens");
+    assert_eq!(screens.len(), 1, "{page}");
+    assert_eq!(screens[0]["screen"], "photo");
+    assert_eq!(page["folded"], 0, "{page}");
+
+    let third_page = served.json(&format!("/batches/{}", third["batch"]));
+    let sign_in = &strips(&third_page)[0].1;
+    let latest = format!("#{}", second["batch"]);
+    assert_eq!(
+        sign_in,
+        &text(&[
+            ("Open", "rendered", "unchanged"),
+            ("Signed in", "latest", &latest)
+        ]),
+        "{third_page}"
+    );
+
+    // The page draws the same: two strips, the change marked, the gap.
+    let html = served.page(&format!("/batches/{}", second["batch"]));
+    assert_eq!(html.matches("<ol class=strip>").count(), 2, "{html}");
+    assert_eq!(html.matches("class=\"step marked\"").count(), 1, "{html}");
+    assert_eq!(html.matches("class=\"step gap\"").count(), 1, "{html}");
+    let flows_at = html.find("Move out").unwrap();
+    assert!(flows_at < html.find("<h2>photo</h2>").unwrap(), "{html}");
+
+    // The project's flows page: each step's latest picture on `proving`.
+    let project = &page["project"]["id"];
+    let proving = served.json(&format!("/projects/{project}/flows"));
+    assert_eq!(
+        (&proving["branch"], &proving["batch"]),
+        (&"proving".into(), &third["batch"])
+    );
+    let third_id = format!("#{}", third["batch"]);
+    assert_eq!(
+        strips(&proving),
+        [
+            (
+                String::from("Sign in"),
+                text(&[
+                    ("Open", "latest", &third_id),
+                    ("Signed in", "latest", &latest)
+                ])
+            ),
+            (
+                String::from("Move out"),
+                text(&[("Find them", "latest", &latest), ("Give notice", "gap", "")])
+            ),
+        ],
+        "{proving}"
+    );
+    let main = served.json(&format!("/projects/{project}/flows?branch=main"));
+    let first_id = format!("#{}", first["batch"]);
+    assert_eq!(main["batch"], first["batch"], "{main}");
+    assert_eq!(
+        strips(&main)[0].1[1],
+        (String::from("Signed in"), String::from("latest"), first_id)
+    );
+    let html = served.page(&format!("/projects/{project}/flows"));
+    assert_eq!(html.matches("<ol class=strip>").count(), 2, "{html}");
+    assert!(
+        served
+            .page(&format!("/projects/{project}"))
+            .contains("/flows")
+    );
+}
+
+#[test]
+fn a_flow_file_add_cannot_read_is_refused_naming_it() {
+    let scratch = Scratch::new("badflows");
+    let name = unique("badflows");
+    let dir = repo(
+        &scratch,
+        "repo",
+        Some(&format!("https://example.test/t/{name}")),
+    );
+    write(&dir, "a.png", &png(4, 4, &format!("{name}-a")));
+    for flows in [
+        r#"{"kind": "lightbox.flows", "version": 1, "flows": [{"name": "f", "description": "d", "steps": [{"name": "s", "description": "", "screen": "a", "state": "b"}]}]}"#,
+        r#"{"kind": "lightbox.flows", "version": 1, "flows": [{"name": "f", "description": "d", "steps": []}]}"#,
+        r#"{"kind": "lightbox.flows", "version": 1, "flows": "#,
+    ] {
+        write(&dir, "lightbox.flows.json", flows.as_bytes());
+        let (answer, code) = add(&scratch, &[&dir], &[]);
+        assert_eq!(
+            (code, &answer["faults"][0]["code"]),
+            (1, &"bad_flows".into()),
+            "{answer}"
+        );
+        assert!(
+            answer["error"]
+                .as_str()
+                .unwrap()
+                .contains("lightbox.flows.json"),
+            "{answer}"
+        );
+    }
+}
+
 #[test]
 fn add_s_help_describes_the_manifest() {
     let output = Command::new(BINARY)
@@ -1055,6 +1274,11 @@ fn add_s_help_describes_the_manifest() {
         "\"state\"",
         "\"variants\"",
         "bad_manifest",
+        "lightbox.flows.json",
+        "\"kind\": \"lightbox.flows\"",
+        "\"steps\"",
+        "\"description\"",
+        "bad_flows",
     ] {
         assert!(help.contains(word), "no {word} in {help}");
     }

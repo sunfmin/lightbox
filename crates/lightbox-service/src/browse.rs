@@ -7,11 +7,13 @@ use std::collections::BTreeMap;
 use agent_cli_runtime::Refusal;
 use agent_cli_runtime::db::Store;
 use lightbox_core::view::{
-    BatchPage, BatchRow, Batches, Comment, Compared, Comparison, Directory, History, Project,
-    ProjectRow, Projects, ReviewRow, Screen, ScreenState, Shown, Tally, Variant, Version,
-    directory, representative,
+    BatchPage, BatchRow, Batches, Comment, Compared, Comparison, Directory, FlowShown, History,
+    Latest, Picture, Project, ProjectFlows, ProjectRow, Projects, ReviewRow, Screen, ScreenState,
+    Shown, StepShown, Tally, Variant, Version, directory, in_flows, representative,
 };
-use lightbox_core::{BINARY, Change, Delivery, STEPS, State, Verdict, baseline, together};
+use lightbox_core::{
+    BINARY, Change, Delivery, Flow, STEPS, State, Step, Verdict, baseline, together,
+};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::review::geometry_at;
@@ -103,38 +105,23 @@ pub fn batch(process: &Process, id: i64, all: bool) -> Result<Option<BatchPage>,
         return Ok(None);
     };
     let used = used(connection, project_id)?;
+    let declared = declared(connection, id)?;
     let mut screens: Vec<Screen> = Vec::new();
+    let mut rendered: BTreeMap<(String, String), ScreenState> = BTreeMap::new();
     for ((screen, state), rows) in states {
         let Some(outcome) = together(rows.iter().map(|(_, row)| row.outcome)) else {
             continue;
         };
-        if outcome == Change::Unchanged && !all {
+        let stepped = in_flows(&declared, &screen, &state);
+        if outcome == Change::Unchanged && !all && !stepped {
             folded += u32::try_from(rows.len()).unwrap_or(u32::MAX);
             continue;
         }
-        let mut variants = Vec::new();
-        for (variant, row) in rows {
-            let variant = serde_json::from_str(&variant).map_err(|error| Refusal::Store {
-                message: format!(
-                    "batch {id} recorded the variant `{variant}` of {}: {error}",
-                    row.path
-                ),
-            })?;
-            if let Some(shown) = shown(connection, row)? {
-                variants.push(Variant { variant, shown });
-            }
+        let state = screen_state(connection, id, state, outcome, rows, &used)?;
+        if stepped {
+            rendered.insert((screen, state.state.clone()), state);
+            continue;
         }
-        variants.sort_by(|a, b| {
-            a.variant
-                .cmp(&b.variant)
-                .then(a.shown.path.cmp(&b.shown.path))
-        });
-        let state = ScreenState {
-            state,
-            outcome,
-            representative: representative(&variants, &used),
-            variants,
-        };
         match screens.last_mut() {
             Some(last) if last.screen == screen => last.states.push(state),
             _ => screens.push(Screen {
@@ -147,16 +134,185 @@ pub fn batch(process: &Process, id: i64, all: bool) -> Result<Option<BatchPage>,
         .into_iter()
         .map(|(directory, images)| Directory { directory, images })
         .collect();
+    let flows = shown_flows(declared, |step| {
+        let key = (step.screen.clone(), step.state.clone());
+        if let Some(state) = rendered.get(&key) {
+            return Ok(Picture::Rendered {
+                rendered: state.clone(),
+            });
+        }
+        let latest = latest(connection, project_id, step, None, id, &used)?;
+        Ok(latest.map_or(Picture::Gap, |latest| Picture::Latest { latest }))
+    })?;
     let reviews = reviews(connection, "r.batch = ?1", [id])?;
     Ok(Some(BatchPage {
         project,
         batch,
         all,
+        flows,
         screens,
         directories,
         folded,
         reviews,
     }))
+}
+
+/// The screen state `state` of batch `id`, `outcome` what the batch did
+/// to it: each of its `rows`' pictures in its variant, and the one the
+/// project's images were rendered in most, by `used`.
+fn screen_state(
+    connection: &Connection,
+    id: i64,
+    state: String,
+    outcome: Change,
+    rows: Vec<(String, Pictured)>,
+    used: &BTreeMap<String, u32>,
+) -> Result<ScreenState, Refusal> {
+    let variants = variants(connection, id, rows)?;
+    Ok(ScreenState {
+        state,
+        outcome,
+        representative: representative(&variants, used),
+        variants,
+    })
+}
+
+/// Each of batch `id`'s `rows` in its variant, ordered by the variant.
+fn variants(
+    connection: &Connection,
+    id: i64,
+    rows: Vec<(String, Pictured)>,
+) -> Result<Vec<Variant>, Refusal> {
+    let mut variants = Vec::new();
+    for (variant, row) in rows {
+        let variant = serde_json::from_str(&variant).map_err(|error| Refusal::Store {
+            message: format!(
+                "batch {id} recorded the variant `{variant}` of {}: {error}",
+                row.path
+            ),
+        })?;
+        if let Some(shown) = shown(connection, row)? {
+            variants.push(Variant { variant, shown });
+        }
+    }
+    variants.sort_by(|a, b| {
+        a.variant
+            .cmp(&b.variant)
+            .then(a.shown.path.cmp(&b.shown.path))
+    });
+    Ok(variants)
+}
+
+/// Project `id`'s flows page: the flows of the latest batch on `branch`
+/// that declared any, each step with the latest picture of it a batch on
+/// `branch` rendered.
+pub fn flows(process: &Process, id: i64, branch: &str) -> Result<Option<ProjectFlows>, Refusal> {
+    let mut store = open(process)?;
+    let connection = store.connection();
+    let Some(project) = project(connection, id)? else {
+        return Ok(None);
+    };
+    let batch: Option<i64> = connection
+        .query_row(
+            "SELECT b.id FROM batches b WHERE b.flows IS NOT NULL AND b.branch = ?2
+             AND EXISTS (SELECT 1 FROM batch_images bi JOIN images i ON i.id = bi.image
+                         WHERE bi.batch = b.id AND i.project = ?1)
+             ORDER BY b.id DESC LIMIT 1",
+            params![id, branch],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(failed)?;
+    let declared = match batch {
+        Some(batch) => declared(connection, batch)?,
+        None => Vec::new(),
+    };
+    let used = used(connection, id)?;
+    let flows = shown_flows(declared, |step| {
+        let latest = latest(connection, id, step, Some(branch), i64::MAX, &used)?;
+        Ok(latest.map_or(Picture::Gap, |latest| Picture::Latest { latest }))
+    })?;
+    Ok(Some(ProjectFlows {
+        project,
+        branch: branch.to_owned(),
+        batch,
+        flows,
+    }))
+}
+
+/// The flows batch `id` declared; none when its repo declared none.
+fn declared(connection: &Connection, id: i64) -> Result<Vec<Flow>, Refusal> {
+    let flows: Option<String> = connection
+        .query_row("SELECT flows FROM batches WHERE id = ?1", [id], |row| {
+            row.get(0)
+        })
+        .optional()
+        .map_err(failed)?
+        .flatten();
+    let Some(flows) = flows else {
+        return Ok(Vec::new());
+    };
+    serde_json::from_str(&flows).map_err(|error| Refusal::Store {
+        message: format!("batch {id} recorded flows that do not parse: {error}"),
+    })
+}
+
+/// `declared`, each step with the picture `picture` gives it.
+fn shown_flows(
+    declared: Vec<Flow>,
+    mut picture: impl FnMut(&Step) -> Result<Picture, Refusal>,
+) -> Result<Vec<FlowShown>, Refusal> {
+    let mut flows = Vec::new();
+    for flow in declared {
+        let mut steps = Vec::new();
+        for step in flow.steps {
+            steps.push(StepShown {
+                picture: picture(&step)?,
+                step,
+            });
+        }
+        flows.push(FlowShown {
+            name: flow.name,
+            description: flow.description,
+            steps,
+        });
+    }
+    Ok(flows)
+}
+
+/// The latest picture of `step`'s screen state in project `project`: the
+/// representative variant of the latest batch, up to batch `upto` and on
+/// `branch` when one is named, that rendered it; none when none did.
+fn latest(
+    connection: &Connection,
+    project: i64,
+    step: &Step,
+    branch: Option<&str>,
+    upto: i64,
+    used: &BTreeMap<String, u32>,
+) -> Result<Option<Latest>, Refusal> {
+    let batch: Option<i64> = connection
+        .query_row(
+            "SELECT max(bi.batch) FROM batch_images bi JOIN images i ON i.id = bi.image
+             JOIN batches b ON b.id = bi.batch
+             WHERE i.project = ?1 AND bi.screen = ?2 AND bi.state = ?3
+             AND (?4 IS NULL OR b.branch = ?4) AND bi.batch <= ?5",
+            params![project, step.screen, step.state, branch, upto],
+            |row| row.get(0),
+        )
+        .map_err(failed)?;
+    let Some(batch) = batch else {
+        return Ok(None);
+    };
+    let (mut states, _) = grouped(batch_images(connection, batch)?);
+    let key = (step.screen.clone(), step.state.clone());
+    let Some(rows) = states.remove(&key) else {
+        return Ok(None);
+    };
+    let variants = variants(connection, batch, rows)?;
+    let representative = representative(&variants, used);
+    let variant = variants.into_iter().nth(representative);
+    Ok(variant.map(|variant| Latest { batch, variant }))
 }
 
 /// Batch `id`'s images, by path.

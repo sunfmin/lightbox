@@ -378,3 +378,21 @@ fn a_manifest_of_another_kind_or_with_a_blank_screen_is_faulted_once_each() {
     );
     assert!(faults[1].message.contains("a.png"));
 }
+
+#[test]
+fn a_flow_file_of_another_kind_a_twice_named_flow_or_a_blank_step_is_faulted_once_each() {
+    let flows: lightbox_core::FlowFile = serde_json::from_str(
+        r#"{"kind": "lightbox.flows", "version": 1, "flows": [
+            {"name": "a", "description": "d", "steps": [{"name": "s", "description": "d", "screen": "x", "state": "y"}]},
+            {"name": "a", "description": "two\nlines", "steps": [{"name": "s", "description": "d", "screen": " ", "state": "y"}]}]}"#,
+    )
+    .unwrap();
+    let faults = flows.faults("f");
+    let codes: Vec<Refusal> = faults.iter().map(|fault| fault.code).collect();
+    assert_eq!(codes, [Refusal::BadFlows; 3], "{faults:?}");
+    let fine: lightbox_core::FlowFile = serde_json::from_str(
+        r#"{"kind": "lightbox.flows", "version": 1, "flows": [{"name": "a", "description": "d", "steps": [{"name": "s", "description": "d", "screen": "x", "state": "y"}]}]}"#,
+    )
+    .unwrap();
+    assert!(fine.faults("f").is_empty());
+}
