@@ -1,0 +1,40 @@
+{
+  "tree": "ae7c08741d36246ee1785eb2cf83724b5d908a7c+d1fba762150c532c",
+  "picker": "codex:01a24b25-dec1-75b1-98a6-44240ca17434:default",
+  "author": "claude-code:34d72484-d976-5352-8221-cc2749862ca3:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox-core/src/view.rs:235:46: replace match guard *last != at with true in common",
+        "why": "The duplicate belongs to the variant already ahead in step count, so counting it twice leaves the asserted winner unchanged.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:626:5: replace values -> String with String::new()",
+        "why": "The flow HTML test counts badges, so it can still pass with both the fallback variant label and its tooltip value missing.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:838:32: replace == with != in counts",
+        "why": "Swapping the singular and plural clash labels preserves the numeric totals, so it needs an assertion on the rendered wording.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:862:37: replace > with >= in said",
+        "why": "Including zero counts leaves positive counts intact and suppresses the empty summary for all-zero totals.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:875:9: delete match arm 1 in plural",
+        "why": "The flow fixture renders single-variant steps, but its assertions leave the difference between “1 variant” and “1 variants” unchecked.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 186
+}

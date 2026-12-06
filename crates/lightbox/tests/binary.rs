@@ -1279,6 +1279,12 @@ fn two_variant_sets_at_one_path_are_a_clash_not_a_change_shown_apart_and_named_b
         html.contains("1 clash") && html.contains("badge clash"),
         "{html}"
     );
+    // One clash is said in the singular, and the counts it had none of
+    // are left out.
+    assert!(
+        !html.contains("1 clashes") && !html.contains("0 changed") && !html.contains("0 new"),
+        "{html}"
+    );
 
     // doctor names the path whose recent versions alternate variant sets.
     let mut command = binary(&scratch, &["doctor"]);
@@ -1619,7 +1625,19 @@ fn each_step_of_a_flow_shows_the_flow_s_common_variant_where_it_has_it_another_l
     ] {
         let html = served.page(&path);
         assert_eq!(html.matches("class=\"badge other\"").count(), 1, "{html}");
+        // The label names the step's variant and the flow's.
+        assert!(
+            html.contains("title=\"not the flow's variant, light, en\">light, zh</span>"),
+            "{html}"
+        );
     }
+    // A step rendered in one variant says so in the singular.
+    let html = served.page(&format!("/batches/{}", batch["batch"]));
+    assert!(
+        html.contains("<summary>1 variant</summary>")
+            && html.contains("<summary>2 variants</summary>"),
+        "{html}"
+    );
 }
 
 #[test]

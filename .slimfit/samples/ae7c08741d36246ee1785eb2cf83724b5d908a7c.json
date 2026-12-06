@@ -1,0 +1,29 @@
+{
+  "tip": "ae7c08741d36246ee1785eb2cf83724b5d908a7c",
+  "from": "548154c8534ddef31173ba57a815167aedba4d8d",
+  "pool": 57,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox/src/web.rs:338:5: replace other -> String with \"xyzzy\".into()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-core/src/view.rs:230:5: replace common -> Option<BTreeMap<String, String>> with Some(BTreeMap::new())",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:339:25: replace match guard shown != common with false in other",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/browse.rs:85:5: replace batch -> Result<Option<BatchPage>, Refusal> with Ok(None)",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:236:5: replace batches -> String with \"xyzzy\".into()",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
