@@ -13,6 +13,8 @@ use lightbox_core::view::{DELIVER, SUBMIT};
 use lightbox_core::{Delivery, Geometry, Verdict};
 use lightbox_service::{Process, browse};
 
+mod http;
+
 /// Every page's style.
 const STYLE: &str = include_str!("web/page.css");
 
@@ -38,22 +40,16 @@ type Answered = (u16, &'static str, Vec<u8>);
 /// A variant's dimensions by name.
 type Variants = std::collections::BTreeMap<String, String>;
 
-/// Answers `request`, a browser's, from `process`'s store.
-pub fn answer(process: &Process, mut request: tiny_http::Request) {
-    let posted = matches!(request.method(), tiny_http::Method::Post)
-        && [SUBMIT, DELIVER].contains(&request.url());
-    let (status, content_type, body) = if posted {
-        post(process, request.as_reader())
-    } else {
-        answered(process, request.method(), request.url())
-    };
-    let header = tiny_http::Header::from_bytes("Content-Type", content_type)
-        .expect("a content type of ASCII");
-    let response = tiny_http::Response::from_data(body)
-        .with_status_code(status)
-        .with_header(header);
-    // A browser that left has no one to answer.
-    let _ = request.respond(response);
+/// Answers each request `client`, a browser's connection, sends, from
+/// `process`'s store, on this thread.
+pub fn converse(process: &Process, client: std::net::TcpStream) {
+    http::converse(client, |method, url, body| {
+        if method == "POST" && [SUBMIT, DELIVER].contains(&url) {
+            post(process, body)
+        } else {
+            answered(process, method, url)
+        }
+    });
 }
 
 /// The most bytes a submitted review's `Request` may be.
@@ -89,9 +85,8 @@ fn post(process: &Process, body: &mut dyn std::io::Read) -> Answered {
 }
 
 /// What `method url` answers.
-fn answered(process: &Process, method: &tiny_http::Method, url: &str) -> Answered {
-    use tiny_http::Method::{Get, Head};
-    if !matches!(method, Get | Head) {
+fn answered(process: &Process, method: &str, url: &str) -> Answered {
+    if !matches!(method, "GET" | "HEAD") {
         return text(405, "a page is only read: GET it");
     }
     let (path, query) = url.split_once('?').unwrap_or((url, ""));

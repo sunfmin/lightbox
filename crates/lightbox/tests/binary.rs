@@ -936,6 +936,112 @@ impl Served {
     }
 }
 
+/// A browser loading a page's thumbnails: several kept connections opened
+/// at once, each asking for blobs one after the other while the others
+/// stay open; every request answered within a bound, many times over.
+#[cfg(feature = "serve")]
+#[test]
+fn serve_answers_every_blob_on_kept_connections_opened_at_once() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    let scratch = Scratch::new("thumbnails");
+    let name = unique("thumbnails");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    let files: Vec<PathBuf> = (0..5)
+        .map(|n| {
+            write(
+                &dir,
+                &format!("{n}.png"),
+                &png(4, 4, &format!("{name}-{n}")),
+            )
+        })
+        .collect();
+    let paths: Vec<&Path> = files.iter().map(PathBuf::as_path).collect();
+    let (added, code) = add(&scratch, &paths, &[]);
+    assert_eq!(code, 0, "{added}");
+    let blobs: Vec<String> = added["images"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|image| format!("/blobs/{}", image["sha256"].as_str().unwrap()))
+        .collect();
+    // The status of `GET path` of `address` on `reader`'s connection, its
+    // body read; none if it is not answered within the bound.
+    let get = |address: &str,
+               writer: &mut std::net::TcpStream,
+               reader: &mut BufReader<std::net::TcpStream>,
+               path: &str|
+     -> Option<u16> {
+        let request = format!("GET {path} HTTP/1.1\r\nHost: {address}\r\n\r\n");
+        writer.write_all(request.as_bytes()).ok()?;
+        let mut status = String::new();
+        reader.read_line(&mut status).ok()?;
+        let status = status.split(' ').nth(1)?.parse().ok()?;
+        let mut length = 0;
+        loop {
+            let mut line = String::new();
+            reader.read_line(&mut line).ok()?;
+            if line.trim().is_empty() {
+                break;
+            }
+            if let Some((name, value)) = line.split_once(':')
+                && name.eq_ignore_ascii_case("content-length")
+            {
+                length = value.trim().parse().ok()?;
+            }
+        }
+        reader.read_exact(&mut vec![0; length]).ok()?;
+        Some(status)
+    };
+    // A burst on a server just started, its connections more than the
+    // workers it starts with, each time.
+    let (connections, rounds) = (16, 20);
+    for round in 0..rounds {
+        let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
+        let address = served.url.trim_start_matches("http://");
+        let open = std::sync::Barrier::new(connections);
+        let done = std::sync::Barrier::new(connections);
+        let statuses: Vec<Vec<Option<u16>>> = std::thread::scope(|scope| {
+            let threads: Vec<_> = (0..connections)
+                .map(|n| {
+                    let (open, done, blobs, get) = (&open, &done, &blobs, &get);
+                    scope.spawn(move || {
+                        let stream = std::net::TcpStream::connect(address).expect("it answers");
+                        stream
+                            .set_read_timeout(Some(std::time::Duration::from_secs(3)))
+                            .unwrap();
+                        // Each first request sent at once, as a page asks.
+                        open.wait();
+                        let mut writer = stream.try_clone().unwrap();
+                        let mut reader = BufReader::new(stream);
+                        let statuses = (0..3)
+                            .map(|k| {
+                                get(
+                                    address,
+                                    &mut writer,
+                                    &mut reader,
+                                    &blobs[(n + k) % blobs.len()],
+                                )
+                            })
+                            .collect();
+                        // Kept open until every connection is through, as a
+                        // browser keeps them.
+                        done.wait();
+                        statuses
+                    })
+                })
+                .collect();
+            threads.into_iter().map(|t| t.join().unwrap()).collect()
+        });
+        let unanswered = statuses.iter().flatten().filter(|s| s.is_none()).count();
+        assert_eq!(unanswered, 0, "round {round}: {statuses:?}");
+        assert!(
+            statuses.iter().flatten().all(|s| *s == Some(200)),
+            "{statuses:?}"
+        );
+    }
+}
+
 #[cfg(feature = "serve")]
 impl Drop for Served {
     /// Sent SIGTERM, it drains and exits as it would under launchd, so
