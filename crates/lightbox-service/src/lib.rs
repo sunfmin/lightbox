@@ -95,7 +95,7 @@ fn doctor(process: &Process) -> Answer {
             None
         }
     };
-    findings.extend(agent.finding());
+    findings.extend(agent.findings());
     Answer::Doctor {
         findings,
         store,

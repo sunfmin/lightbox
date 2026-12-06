@@ -63,7 +63,9 @@ impl Drop for Scratch {
 /// configuration and from any repo above the scratch directory.
 fn binary(scratch: &Scratch, args: &[&str]) -> Command {
     let mut command = Command::new(BINARY);
-    command.args(args).env(DB, scratch.db());
+    // Its own home: no LaunchAgent this machine has installed is its.
+    let home = scratch.0.join("home");
+    command.args(args).env(DB, scratch.db()).env("HOME", home);
     isolated(&mut command, scratch);
     command
 }
@@ -1487,20 +1489,18 @@ fn install_writes_the_plist_and_reloads_the_agent_and_off_removes_it() {
     assert_eq!(calls.first(), Some(&bootout), "{calls:?}");
     assert_eq!(calls.last(), Some(&bootstrap), "{calls:?}");
 
-    // The plist, as launchd reads it.
-    let output = Command::new("plutil")
-        .args(["-convert", "json", "-o", "-"])
-        .arg(&plist)
-        .output()
-        .unwrap();
-    assert!(output.status.success(), "{output:?}");
-    let read: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    // The plist, as launchd reads it: `serve` runs with the PATH install
+    // ran under.
+    let read = launchd_reads(&plist);
     let log = stand_ins.home.join("Library/Logs/lightbox/serve.log");
     let db = scratch.db();
     let expected = serde_json::json!({
         "Label": "orca-studio.lightbox",
         "LimitLoadToSessionType": "Background",
         "WorkingDirectory": stand_ins.home.to_str().unwrap(),
+        "EnvironmentVariables": {
+            "PATH": format!("{}:/usr/bin:/bin", stand_ins.bin.display()),
+        },
         "ProgramArguments": [
             BINARY, "serve", "--port", port.to_string(), "--db", db.to_str().unwrap(),
         ],
@@ -1513,6 +1513,26 @@ fn install_writes_the_plist_and_reloads_the_agent_and_off_removes_it() {
     assert_eq!(read, expected);
     assert!(log.parent().unwrap().is_dir(), "its log's directory");
 
+    let local = std::env::var_os(SERVER).is_none();
+    if local {
+        // Its PATH finds no `factorium`: no review would be delivered.
+        let (doctor, _) = run(stand_ins.binary(&scratch, &["doctor"], base));
+        assert_eq!(doctor["agent"]["factorium"], serde_json::Value::Null);
+        let finding = &doctor["findings"][1];
+        let said = (finding["finding"].as_str(), finding["fix"].as_str());
+        assert!(said.0.unwrap().contains("finds no `factorium`"), "{doctor}");
+        assert!(said.1.unwrap().contains("lightbox install"), "{doctor}");
+    }
+    stand_ins.take();
+    let name = unique("install");
+    let dir = repo(
+        &scratch,
+        "repo",
+        Some(&format!("https://example.test/t/{name}")),
+    );
+    let checkouts = serde_json::json!([{"name": "shots", "path": dir, "base": "main"}]);
+    let factorium = tracker(&scratch, &checkouts).join("factorium");
+
     // Run again, it boots the loaded agent out, waits until launchd has let
     // it go, and loads it anew.
     let (answer, code) = run(stand_ins.binary(&scratch, &["install"], base));
@@ -1522,8 +1542,9 @@ fn install_writes_the_plist_and_reloads_the_agent_and_off_removes_it() {
     let expected = [bootout.clone(), print.clone(), print, bootstrap];
     assert_eq!(calls, expected);
 
-    if std::env::var_os(SERVER).is_none() {
-        // Loaded, and nothing answers: a finding, its fix the log.
+    if local {
+        // Loaded, and nothing answers: a finding, its fix the log; its PATH
+        // finds `factorium` now.
         let (doctor, _) = run(stand_ins.binary(&scratch, &["doctor"], base));
         let agent = &doctor["agent"];
         let read = (&agent["installed"], &agent["loaded"], &agent["answers"]);
@@ -1532,8 +1553,38 @@ fn install_writes_the_plist_and_reloads_the_agent_and_off_removes_it() {
             (&true.into(), &true.into(), &false.into()),
             "{doctor}"
         );
-        let fix = doctor["findings"][0]["fix"].as_str().unwrap();
-        assert!(fix.contains("serve.log"), "{doctor}");
+        assert_eq!(agent["factorium"], factorium.to_str().unwrap());
+        let findings = doctor["findings"].as_array().unwrap();
+        assert_eq!(findings.len(), 1, "{doctor}");
+        assert!(findings[0]["fix"].as_str().unwrap().contains("serve.log"));
+    }
+    stand_ins.take();
+
+    // Its `serve`, as launchd starts it, delivers a review submitted to it.
+    let served = Served::spawn(as_launchd_starts(&plist)).expect("it serves");
+    write(&dir, "shots/a.png", &png(40, 30, &name));
+    let mut add = binary(&scratch, &["add"]);
+    let (added, code) = run({
+        add.env_remove(SERVER).arg(&dir);
+        add
+    });
+    assert_eq!(code, 0, "{added}");
+    let page = served.json(&format!("/batches/{}", added["batch"]));
+    let image = &page["directories"][0]["images"][0]["image"];
+    let review = serde_json::json!({"batch": added["batch"], "summary": "fix it", "images": [
+        {"image": image, "version": 1, "verdict": "needs_change", "comments": []},
+    ]});
+    let body = serde_json::json!({"command": "submit", "review": review}).to_string();
+    let (status, _, answer) = served.call("POST", "/api/submit", &body);
+    let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
+    let delivered = serde_json::json!({"state": "delivered", "issue": "shots#41"});
+    assert_eq!((status, &answer["delivery"]), (200, &delivered), "{answer}");
+    if local {
+        // Serving: no finding, its port read from its plist, whatever
+        // DEV_PORT_BASE the shell has.
+        let (doctor, _) = run(stand_ins.binary(&scratch, &["doctor"], None));
+        assert_eq!(doctor["findings"], serde_json::json!([]), "{doctor}");
+        assert_eq!(doctor["agent"]["url"], served.url.as_str(), "{doctor}");
     }
     stand_ins.take();
 
@@ -1548,7 +1599,7 @@ fn install_writes_the_plist_and_reloads_the_agent_and_off_removes_it() {
     assert!(!plist.exists(), "--off removes the plist");
     assert_eq!(stand_ins.take().first(), Some(&bootout));
 
-    if std::env::var_os(SERVER).is_none() {
+    if local {
         // Not installed is the person's choice: no finding.
         let (doctor, _) = run(stand_ins.binary(&scratch, &["doctor"], base));
         let agent = &doctor["agent"];
@@ -1558,6 +1609,41 @@ fn install_writes_the_plist_and_reloads_the_agent_and_off_removes_it() {
         );
         assert_eq!(doctor["findings"], serde_json::json!([]), "{doctor}");
     }
+}
+
+/// The plist at `plist`, as launchd reads it.
+#[cfg(feature = "serve")]
+fn launchd_reads(plist: &Path) -> serde_json::Value {
+    let output = Command::new("plutil")
+        .args(["-convert", "json", "-o", "-"])
+        .arg(plist)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+/// The agent's `serve` as launchd starts it from `plist`: its arguments,
+/// its working directory, and only the plist's variables, as `env -i`.
+#[cfg(feature = "serve")]
+fn as_launchd_starts(plist: &Path) -> Command {
+    let read = launchd_reads(plist);
+    let arguments: Vec<&str> = read["ProgramArguments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|arg| arg.as_str().unwrap())
+        .collect();
+    let mut command = Command::new(arguments[0]);
+    command
+        .args(&arguments[1..])
+        .env_clear()
+        .current_dir(read["WorkingDirectory"].as_str().unwrap());
+    let variables = read["EnvironmentVariables"].as_object();
+    for (name, value) in variables.into_iter().flatten() {
+        command.env(name, value.as_str().unwrap());
+    }
+    command
 }
 
 #[cfg(feature = "serve")]
