@@ -68,8 +68,8 @@ fn escaped(text: &str) -> String {
 /// The port the agent's `serve` takes, from its `arguments`: the one after
 /// `--port`; none where they give none.
 pub fn port(arguments: &[&str]) -> Option<u16> {
-    let mut after = arguments.iter().skip_while(|arg| **arg != "--port");
-    after.nth(1)?.parse().ok()
+    let at = arguments.iter().position(|arg| *arg == "--port")?;
+    arguments.get(at.checked_add(1)?)?.parse().ok()
 }
 
 /// Where `serve` answers on `port`.
