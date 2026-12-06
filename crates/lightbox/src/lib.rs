@@ -103,7 +103,7 @@ enum Command {
     ///
     /// It answers `{"batch": <id>, "project": "<host/owner/repo>", "images": [{"path": "<from the repo's root>", "outcome": "new" | "changed" | "unchanged", "version": <n>, "against": <n> | null, "sha256": "…", "width": <px>, "height": <px>}]}`, `version` the one the batch saw, `against` the one it was measured against, null for a new image. With `--dry-run` it reads the store, writes no row and no blob, and answers what the write would, `batch` the id it would take.
     ///
-    /// It refuses, naming each file, files in no git repo (`not_in_repo`) or in a repo without `origin` (`no_origin`), images of more than one worktree (`many_worktrees`), paths that are not there or not images (`not_an_image`), none at all (`no_images`), a file whose header is not an image's (`bad_image`), and a manifest that does not parse, is of another kind or version, leaves a screen, a state or a variant's dimension or value empty, or names an image another manifest names too (`bad_manifest`). Each image is at most 256 MiB; sent to a server, all of a batch's together.
+    /// It refuses, naming each file, files in no git repo (`not_in_repo`) or in a repo without `origin` (`no_origin`), images of more than one worktree (`many_worktrees`), paths that are not there or not images (`not_an_image`), none at all (`no_images`), a file whose header is not an image's (`bad_image`), and a manifest that does not parse, is of another kind or version, leaves a screen, a state or a variant's dimension or value empty, or names an image another manifest names too (`bad_manifest`). Each image is at most 256 MiB; sent to a server, a batch is at most {const:IMAGES} images.
     #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
     Add {
         /// The image files, and the directories that hold them.
@@ -269,6 +269,7 @@ fn help() -> Help {
         .table::<agent_cli_runtime::Refusal>("runtime_refusal")
         .constant("TIMED_OUT", Refusal::TimedOut.exit_code().get())
         .constant("ANCESTORS", lightbox_core::ANCESTORS)
+        .constant("IMAGES", lightbox_core::IMAGES)
 }
 
 /// The HTTP API: every command's path, but those only this binary runs.
@@ -288,6 +289,7 @@ fn api() -> agent_cli_runtime::serve::Api {
         .mut_subcommand("review", |review| review.arg(image));
     agent_cli_runtime::serve::Api::new(&command, &["help", "serve", "install", "open"])
         .files_up_to(lightbox_core::IMAGE_LIMIT)
+        .repeating(lightbox_core::IMAGE_PART, lightbox_core::IMAGES)
 }
 
 /// What the binary prints: Markdown help, or one JSON answer.
