@@ -1,0 +1,22 @@
+{
+  "tree": "da4d46a4d7e1b1e1dad3905cd29e4a049856b291+b2234aa9fe60f35a",
+  "picker": "codex:01a24bed-93cd-7451-9b27-57c9b83354df:default",
+  "author": "claude-code:a2fe1e31-5923-510f-9792-b6f74f270416:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox/src/web.rs:260:5: replace projects -> String with String::new()",
+        "why": "The added test checks the link to /projects and the route’s JSON, leaving the projects page’s HTML and its new navigation unchecked.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:853:5: replace review with ()",
+        "why": "The added test checks the inbox’s review controls and submits directly to the API, so it could miss the standalone comparison losing the review panel used by the shared script.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 117
+}
