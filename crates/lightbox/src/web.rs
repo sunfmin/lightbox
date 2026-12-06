@@ -304,14 +304,17 @@ fn strip(out: &mut String, flow: &FlowShown, batch: Option<i64>) {
             state = escape(&step.step.state),
             description = escape(&step.step.description),
         );
+        let label = other(flow, &step.picture);
         // Only a batch's page has a step it rendered.
         match &step.picture {
             Picture::Rendered { rendered } => {
                 if let Some(batch) = batch {
-                    screen_state(out, rendered, batch);
+                    screen_state(out, rendered, batch, &label);
                 }
             }
-            Picture::Latest { latest } => earlier(out, &latest.variant.shown, latest.batch),
+            Picture::Latest { latest } => {
+                earlier(out, &latest.variant.shown, latest.batch, &label);
+            }
             Picture::Gap => {
                 out.push_str(
                     "<figure><figcaption>No picture of this step yet.</figcaption></figure>",
@@ -323,14 +326,35 @@ fn strip(out: &mut String, flow: &FlowShown, batch: Option<i64>) {
     out.push_str("</ol>");
 }
 
+/// A step's picture shown in a variant other than its flow's: a badge
+/// naming that variant, to open its caption; empty when it is the flow's.
+fn other(flow: &FlowShown, picture: &Picture) -> String {
+    let shown = match picture {
+        Picture::Rendered { rendered } => rendered
+            .variants
+            .get(rendered.representative)
+            .map(|variant| &variant.variant),
+        Picture::Latest { latest } => Some(&latest.variant.variant),
+        Picture::Gap => None,
+    };
+    match (shown, &flow.variant) {
+        (Some(shown), Some(common)) if shown != common => format!(
+            "<span class=\"badge other\" title=\"not the flow's variant, {common}\">{shown}</span> ",
+            common = escape(&values(common)),
+            shown = escape(&values(shown)),
+        ),
+        _ => String::new(),
+    }
+}
+
 /// A picture batch `batch` rendered, shown on another batch's page or on
-/// the flows page.
-fn earlier(out: &mut String, shown: &Shown, batch: i64) {
+/// the flows page, its caption opened by `label`.
+fn earlier(out: &mut String, shown: &Shown, batch: i64, label: &str) {
     let version = &shown.compared.version;
     let _ = write!(
         out,
         "<figure><a href=/images/{image}/versions/{seq}><img loading=lazy src=/blobs/{sha} alt=\"\"></a>\
-         <figcaption>v{seq} of <a href=/batches/{batch}>#{batch}</a></figcaption></figure>",
+         <figcaption>{label}v{seq} of <a href=/batches/{batch}>#{batch}</a></figcaption></figure>",
         image = shown.image,
         seq = version.seq,
         sha = version.sha256,
@@ -389,7 +413,7 @@ fn batch(out: &mut String, view: &BatchPage) -> String {
     for screen in &view.screens {
         let _ = write!(out, "<h2>{}</h2><div class=grid>", escape(&screen.screen));
         for state in &screen.states {
-            screen_state(out, state, row.id);
+            screen_state(out, state, row.id, "");
         }
         out.push_str("</div>");
     }
@@ -517,8 +541,9 @@ fn card(out: &mut String, shown: &Shown, batch: i64) {
 
 /// One state of a screen: its representative picture, captioned with the
 /// state, and every variant in a matrix that opens on a click, each with
-/// what the batch did to it and its verdict.
-fn screen_state(out: &mut String, state: &ScreenState, batch: i64) {
+/// what the batch did to it and its verdict; its caption opened by
+/// `label`.
+fn screen_state(out: &mut String, state: &ScreenState, batch: i64, label: &str) {
     let Some(shown) = state.variants.get(state.representative) else {
         return;
     };
@@ -526,7 +551,7 @@ fn screen_state(out: &mut String, state: &ScreenState, batch: i64) {
     let _ = write!(
         out,
         "<figure><a href=/images/{image}/versions/{seq}?batch={batch}><img loading=lazy src=/blobs/{sha} alt=\"\"></a>\
-         <figcaption><span class=\"badge {outcome}\">{outcome}</span> {state} \
+         <figcaption>{label}<span class=\"badge {outcome}\">{outcome}</span> {state} \
          <span class=quiet>{variant}</span><details><summary>{count} variants</summary><table><tr>",
         image = shown.shown.image,
         seq = version.seq,

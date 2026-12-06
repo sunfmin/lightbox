@@ -396,3 +396,61 @@ fn a_flow_file_of_another_kind_a_twice_named_flow_or_a_blank_step_is_faulted_onc
     .unwrap();
     assert!(fine.faults("f").is_empty());
 }
+
+#[test]
+fn a_flow_s_common_variant_is_the_one_most_steps_have_then_the_most_used_and_each_step_shows_it() {
+    use lightbox_core::view::{Compared, Shown, Variant, Version, common, shown_as};
+    use std::collections::BTreeMap;
+    let variant = |size: &str| Variant {
+        variant: BTreeMap::from([(String::from("size"), String::from(size))]),
+        shown: Shown {
+            image: 1,
+            path: format!("{size}.png"),
+            outcome: Change::New,
+            compared: Compared {
+                version: Version {
+                    seq: 1,
+                    sha256: String::new(),
+                    width: 1,
+                    height: 1,
+                    batch: 1,
+                    created_at: 0,
+                    previous: None,
+                    verdict: None,
+                },
+                baseline: None,
+            },
+        },
+    };
+    let key = |size: &str| format!("{{\"size\":\"{size}\"}}");
+    let (l, ax3) = (variant("l"), variant("ax3"));
+    let size = |found: Option<BTreeMap<String, String>>| found.map(|found| found["size"].clone());
+    // `ax3`, though the project uses it most, is in fewer steps than `l`;
+    // a step's two pictures in one variant count once.
+    let steps = [
+        vec![ax3.clone(), l.clone()],
+        vec![l.clone(), l.clone()],
+        vec![l.clone()],
+        vec![ax3.clone()],
+    ];
+    let used = BTreeMap::from([(key("ax3"), 9), (key("l"), 1)]);
+    let found = common(steps.iter().map(Vec::as_slice), &used);
+    assert_eq!(size(found.clone()), Some(String::from("l")));
+    assert_eq!(shown_as(&steps[0], found.as_ref(), &used), 1);
+    // A step without it shows its own representative.
+    assert_eq!(shown_as(&steps[3], found.as_ref(), &used), 0);
+    // Tied in steps: the one used most, else the first met.
+    let tied = [vec![ax3.clone()], vec![l.clone()]];
+    assert_eq!(
+        size(common(tied.iter().map(Vec::as_slice), &used)),
+        Some(String::from("ax3"))
+    );
+    let unused = BTreeMap::new();
+    let first_l = [vec![l.clone()], vec![ax3.clone()]];
+    assert_eq!(
+        size(common(first_l.iter().map(Vec::as_slice), &unused)),
+        Some(String::from("l"))
+    );
+    let empty: [Vec<Variant>; 1] = [Vec::new()];
+    assert_eq!(common(empty.iter().map(Vec::as_slice), &used), None);
+}
