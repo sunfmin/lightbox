@@ -57,9 +57,13 @@ pub const VERSION_HEADER: &str = "Lightbox-Version";
 /// from was replaced, an upgrade it then restarts on.
 pub const NOTICED: u64 = 2;
 
-/// The most bytes one image may be, read here or sent to a server; a
-/// server takes at most this much of a batch's images together.
+/// The most bytes one image may be, read here or sent to a server.
 pub const IMAGE_LIMIT: u64 = 256 * 1024 * 1024;
+
+/// The most images one batch sends a server, each a part [`IMAGE_PART`]:
+/// a server refuses a body of more, and reads at most this many times
+/// [`IMAGE_LIMIT`] of its images.
+pub const IMAGES: usize = 1000;
 
 /// The most commits `add` sends as its HEAD's ancestors: a batch at a
 /// commit further back is not one its images are measured against.
