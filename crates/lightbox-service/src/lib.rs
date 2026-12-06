@@ -7,17 +7,20 @@
 //! in `blobs/` beside it, a file named by their sha256.
 
 use std::collections::BTreeMap;
-use std::io::Write;
+use std::io::{BufRead, Write};
 
 use std::path::{Path, PathBuf};
 
 pub mod agent;
 pub mod browse;
+mod changed;
 mod delivery;
 mod review;
 
 use agent_cli_runtime::Refusal;
+use agent_cli_runtime::changes::{Changes, Edit, Log};
 use agent_cli_runtime::db::Store;
+use agent_cli_runtime::stream::Events;
 use rusqlite::OptionalExtension;
 use rusqlite::TransactionBehavior::{Deferred, Immediate};
 use sha2::{Digest, Sha256};
@@ -36,7 +39,16 @@ pub struct Process {
 }
 
 /// Answers `request`: the one function every command runs through.
-pub fn handle(process: &Process, request: Request) -> Answer {
+/// A stream command emits on `events`; the others do not. None reads
+/// `input`.
+pub fn handle(
+    process: &Process,
+    request: Request,
+    input: &mut dyn BufRead,
+    events: &mut Events<'_>,
+) -> Answer {
+    // `changes` reads no input: no command does.
+    let _ = input;
     match request {
         Request::Doctor => doctor(process),
         Request::DbExport => export(process).unwrap_or_else(Answer::from),
@@ -65,7 +77,18 @@ pub fn handle(process: &Process, request: Request) -> Answer {
             ))]),
             Err(refusal) => Answer::from(refusal),
         },
+        Request::Changes(command) => match Changes::new(BINARY, process.db.as_deref(), STEPS) {
+            Ok(changes) => changes.answer(command, events),
+            Err(refusal) => refusal.into(),
+        },
     }
+}
+
+/// Answers `request` as [`handle`] does, none of it a stream: what a page
+/// and the commands' own calls run.
+pub fn answer(process: &Process, request: Request) -> Answer {
+    let (input, output) = (&mut std::io::empty(), &mut std::io::sink());
+    handle(process, request, input, &mut Events::to(output))
 }
 
 /// The store's file: `--db`, else as the runtime finds it.
@@ -142,12 +165,14 @@ fn report(process: &Process) -> Result<StoreReport, Refusal> {
     })
 }
 
-/// `db export`: the whole store, as JSON.
+/// `db export`: the whole store, as JSON, and the cursor of its changes,
+/// read with it.
 fn export(process: &Process) -> Result<Answer, Refusal> {
     let export = Store::open(BINARY, process.db.as_deref(), STEPS)?.export()?;
     Ok(Answer::Exported {
         version: export["version"].clone(),
         tables: export["tables"].clone(),
+        cursor: export["cursor"].as_str().unwrap_or_default().to_owned(),
     })
 }
 
@@ -165,8 +190,9 @@ struct Read<'a> {
 /// `add`: each image hashed and sized, then one transaction reads each
 /// one's latest version, the core decides what the batch does to it, each
 /// new version's blob is written, and only then the rows that point at it
-/// are committed. With `dry_run` the same reads and the same decisions,
-/// and no blob and no row.
+/// are committed, with their changes: the batch, and each version it
+/// made. With `dry_run` the same reads and the same decisions, and no
+/// blob, no row and no change.
 fn add(process: &Process, batch: Batch, dry_run: bool) -> Result<Answer, Refusal> {
     let Some(project) = lightbox_core::project(&batch.origin) else {
         let root = batch.worktree.as_str();
@@ -193,7 +219,7 @@ fn add(process: &Process, batch: Batch, dry_run: bool) -> Result<Answer, Refusal
     }
     let blobs = blobs(process)?;
     let mut store = Store::open(BINARY, process.db.as_deref(), STEPS)?;
-    let transaction = write(&mut store, dry_run)?;
+    let mut transaction = write(&mut store, dry_run)?;
     let id: i64 = transaction
         .query_row("SELECT coalesce(max(id), 0) + 1 FROM batches", [], |row| {
             row.get(0)
@@ -223,7 +249,8 @@ fn add(process: &Process, batch: Batch, dry_run: bool) -> Result<Answer, Refusal
         });
     }
     if !dry_run {
-        persist(&transaction, &blobs, id, &project, &batch, &read, &seen)?;
+        let edits = persist(&transaction, &blobs, id, &project, &batch, &read, &seen)?;
+        transaction.append(&edits)?;
         transaction.commit().map_err(failed)?;
     }
     Ok(Answer::Added(Added {
@@ -264,7 +291,8 @@ fn against(
 }
 
 /// Writes batch `id` of `project`: its row, each new version's blob, then
-/// each image's rows, in `transaction`, which the caller commits.
+/// each image's rows, in `transaction`, which the caller commits. Its
+/// changes: the batch created, and each version it made.
 fn persist(
     transaction: &rusqlite::Transaction<'_>,
     blobs: &Path,
@@ -273,8 +301,9 @@ fn persist(
     batch: &Batch,
     read: &[Read<'_>],
     seen: &[Seen],
-) -> Result<(), Refusal> {
+) -> Result<Vec<Edit>, Refusal> {
     let created_at = now();
+    let mut versions = Vec::new();
     // The flows as the repo declared them, as a JSON array; null for none.
     let flows = (!batch.flows.is_empty())
         .then(|| serde_json::to_string(&batch.flows))
@@ -329,6 +358,16 @@ fn persist(
                 rusqlite::params![image_id, seen.version, seen.sha256, seen.width, seen.height],
             )
             .map_err(failed)?;
+        if seen.outcome != lightbox_core::Change::Unchanged {
+            let version: i64 = transaction
+                .query_row(
+                    "SELECT id FROM versions WHERE image = ?1 AND seq = ?2",
+                    rusqlite::params![image_id, seen.version],
+                    |row| row.get(0),
+                )
+                .map_err(failed)?;
+            versions.push(version);
+        }
         transaction
             .execute(
                 "INSERT INTO batch_images
@@ -351,7 +390,18 @@ fn persist(
             )
             .map_err(failed)?;
     }
-    Ok(())
+    let mut edits = Vec::new();
+    edits.extend(changed::created::<lightbox_core::changed::Batch>(
+        transaction,
+        id,
+    )?);
+    for version in versions {
+        edits.extend(changed::created::<lightbox_core::changed::Version>(
+            transaction,
+            version,
+        )?);
+    }
+    Ok(edits)
 }
 
 /// Writes `bytes` as the blob `sha256` in `dir`, unless it is there:

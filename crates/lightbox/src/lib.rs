@@ -15,6 +15,8 @@ use std::{
     process::ExitCode,
 };
 
+use agent_cli_runtime::changes::ChangesCommand;
+use agent_cli_runtime::stream;
 use agent_help::Help;
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, error::ErrorKind};
 
@@ -88,6 +90,11 @@ enum Command {
         verbatim_doc_comment
     )]
     Db(DbCommand),
+    /// Answers what the store's writes changed after a cursor, oldest first, and the cursor to pass next: a stream with `--follow`.
+    ///
+    /// It answers `{"changes": [{"cursor", "at", "kind", "id", "from", "to"}, …], "cursor": "<cursor>"}`: each change is what one write did to one thing, `from` and `to` its JSON before and after, `null` for one created. The kinds: `batch` (one `add` made it; `review` marks it `awaited`), `version` (an image's version a batch made, new or changed), `review` (opened by `review`, submitted, delivered, its summary read or done), `verdict` (a review's verdict on a version, `<review>:<version>` its id) and `comment` (made, read by `feedback`, marked done). A `--dry-run` and a write that left a thing as it was change nothing. `db export` answers the cursor of what it read: `--since` it answers every write after that read, once. A cursor older than the changes the store keeps, 7 days, is refused `cursor_expired`: read the store whole again. With `--follow` it prints each change as `{"event": <change>}` as its write commits, until its reader closes it (`| head -1`) or `--limit` were printed, then the cursor past them (`agent-cli help database`). It reads the store of the machine `handle` runs on.
+    #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
+    Changes(ChangesCommand),
     /// Adds the images under the paths to the store as one batch: a write.
     ///
     /// It takes image files (png, jpg, jpeg, webp, gif) and directories, every image under them but in `.git`. Each image is known by its project, its repo's `origin` URL without scheme, user, port or `.git` (`git@host:a/b.git` and `https://host/a/b` are both `host/a/b`), so every worktree of a repo shares one history, and by its path from the repo's root. The batch records the worktree, its branch and commit, the time and `--submitter`, and sends the commits its HEAD descends from, at most {const:ANCESTORS}. Each image is measured against the version its own code descends from: the one the latest batch at one of those commits saw; with none, the one the latest batch of the same worktree and branch saw; with none, the image's latest version. Another branch's or worktree's pictures never count. `changed` means its content differs from that version's, and makes a new version, numbered after the image's latest; `unchanged` means it is that version's, and makes none. Each version's bytes are kept once, by their sha256, in `blobs/` beside the store, written before the rows that point at them.
@@ -259,7 +266,7 @@ enum Command {
 enum DbCommand {
     /// Answers the whole store as JSON.
     ///
-    /// It answers `{"version": <n>, "tables": {"<table>": [{"<column>": <value>, …}, …]}}`.
+    /// It answers `{"version": <n>, "tables": {"<table>": [{"<column>": <value>, …}, …]}, "cursor": "<cursor>"}`: `lightbox changes --since <cursor>` answers every write after this read.
     #[command(verbatim_doc_comment)]
     Export,
 }
@@ -297,6 +304,7 @@ fn api() -> agent_cli_runtime::serve::Api {
         .mut_subcommand("add", |add| add.arg(image.clone()))
         .mut_subcommand("review", |review| review.arg(image));
     agent_cli_runtime::serve::Api::new(&command, &["help", "serve", "install", "open"])
+        .streams(&["/changes"])
         .files_up_to(lightbox_core::IMAGE_LIMIT)
         .repeating(lightbox_core::IMAGE_PART, lightbox_core::IMAGES)
 }
@@ -306,7 +314,6 @@ enum Printed {
     Help(String),
     Answer(Answer),
     /// What a stream printed line by line, or a server first: its exit code.
-    #[cfg(feature = "serve")]
     Done(u8),
 }
 
@@ -316,7 +323,6 @@ pub fn main(args: impl IntoIterator<Item = OsString>) -> ExitCode {
     let (text, code) = match run(args) {
         Printed::Help(markdown) => (markdown, 0),
         Printed::Answer(answer) => (json(&answer), answer.exit_code().get()),
-        #[cfg(feature = "serve")]
         Printed::Done(code) => (String::new(), code),
     };
     // A reader that closed early (a broken pipe) is a quiet end.
@@ -355,9 +361,33 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
     };
     // Carries a request to `handle` in this process.
     #[cfg(feature = "local")]
-    let local = |request| service::handle(&process, request);
+    let local = |request| service::answer(&process, request);
     #[cfg(not(feature = "local"))]
     let local = |_: Request| Answer::no_server();
+    // Runs a stream command in this process, its lines printed as they come.
+    #[cfg(feature = "local")]
+    let here = |request| {
+        let (input, output) = (&mut io::stdin().lock(), &mut io::stdout());
+        Printed::Done(stream::here(input, output, |input, events| {
+            service::handle(&process, request, input, events)
+        }))
+    };
+    #[cfg(not(feature = "local"))]
+    let here = |_: Request| Printed::Answer(Answer::no_server());
+    // Runs a stream command on the server `--server` names, else `here`.
+    let streamed = |request: Request| {
+        #[cfg(feature = "remote")]
+        if let Some(server) = &cli.global.server {
+            let path = agent_cli_runtime::serve::Api::path(&matches);
+            let release = [(lightbox_core::VERSION_HEADER, VERSION)];
+            let output = &mut io::stdout();
+            let input = io::stdin();
+            return Printed::Done(stream::call_with::<_, Answer>(
+                server, &path, &request, &release, input, output,
+            ));
+        }
+        here(request)
+    };
     // Carries a request to the server `--server` names, else to `local`.
     let transport = |request: Request| {
         #[cfg(feature = "remote")]
@@ -392,6 +422,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
         }
         Command::Doctor => Request::Doctor,
         Command::Db(DbCommand::Export) => Request::DbExport,
+        Command::Changes(command) => return streamed(Request::Changes(command)),
         Command::Add {
             paths,
             submitter,

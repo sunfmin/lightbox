@@ -74,9 +74,9 @@ pub fn serve(process: service::Process, address: SocketAddr) -> Result<(), Answe
     });
     watch();
     // It returns once it is sent SIGTERM and has drained: the process ends.
-    commands.run_as(&api(), move |call, request| {
+    commands.run_streams_as(&api(), move |call, request, input, events| {
         lightbox_core::outdated(call.identity.as_deref())
-            .unwrap_or_else(|| service::handle(&process, request))
+            .unwrap_or_else(|| service::handle(&process, request, input, events))
     });
     Ok(())
 }

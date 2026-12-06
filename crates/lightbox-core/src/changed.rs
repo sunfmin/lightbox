@@ -1,0 +1,150 @@
+//! What lightbox's writes change, each kind of thing as `lightbox
+//! changes` holds it before and after (`agent-cli help database`,
+//! "Changes"): a row of the store, its fields as the store keeps them. A
+//! write appends one change for each thing it created or changed, none for
+//! one it left as it was. None of them holds a field marked personal: a
+//! submitter is the login name of the machine an image was added on, as a
+//! commit names its author.
+
+use serde::{Deserialize, Serialize};
+
+use crate::{State, Verdict};
+
+/// A kind of thing lightbox's writes change: the name its changes give
+/// it, and the id of one, as text.
+pub trait Thing {
+    /// The kind, as `lightbox changes --kind` takes it.
+    const KIND: &'static str;
+
+    /// This one's id, as its changes name it.
+    fn id(&self) -> String;
+}
+
+/// A batch: what one `add` submitted, and whether a `lightbox review`
+/// awaits its review.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct Batch {
+    pub id: i64,
+    /// Its project, as `add` answered it.
+    pub project: String,
+    pub worktree: String,
+    pub branch: Option<String>,
+    pub commit: Option<String>,
+    pub submitter: String,
+    /// When it was added, in seconds since the epoch.
+    pub created_at: i64,
+    pub awaited: bool,
+}
+
+impl Thing for Batch {
+    const KIND: &'static str = "batch";
+
+    fn id(&self) -> String {
+        self.id.to_string()
+    }
+}
+
+/// A version of an image: the one a batch made, new or changed. Its id is
+/// the store's, which a comment and a verdict name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct Version {
+    pub id: i64,
+    /// The image's id, as the pages name it.
+    pub image: i64,
+    pub project: String,
+    /// The image's path in its worktree.
+    pub path: String,
+    /// Its number in the image's history, from 1.
+    pub seq: i64,
+    pub sha256: String,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl Thing for Version {
+    const KIND: &'static str = "version";
+
+    fn id(&self) -> String {
+        self.id.to_string()
+    }
+}
+
+/// A review: opened by `lightbox review` or submitted, where it was
+/// delivered, and its summary's state.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct Review {
+    pub id: i64,
+    pub batch: Option<i64>,
+    pub summary: String,
+    /// When it was submitted, in seconds since the epoch; none while a
+    /// `lightbox review` awaits it.
+    pub submitted_at: Option<i64>,
+    /// `pending`, `delivered` or `undelivered`.
+    pub delivery: String,
+    /// The issue it was delivered as, `<checkout>#<n>`.
+    pub issue: Option<String>,
+    /// Why it was not delivered.
+    pub reason: Option<String>,
+    pub summary_state: State,
+    pub summary_note: Option<String>,
+}
+
+impl Thing for Review {
+    const KIND: &'static str = "review";
+
+    fn id(&self) -> String {
+        self.id.to_string()
+    }
+}
+
+/// A verdict a review gave a version. Its id is `<review>:<version>`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct Judgement {
+    pub review: i64,
+    /// The version's id.
+    pub version: i64,
+    pub verdict: Verdict,
+}
+
+impl Thing for Judgement {
+    const KIND: &'static str = "verdict";
+
+    fn id(&self) -> String {
+        format!("{}:{}", self.review, self.version)
+    }
+}
+
+/// A comment a review made on a version, at a point (`width` and
+/// `height` none) or on a region, and its state.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct Comment {
+    pub id: i64,
+    pub review: i64,
+    /// The version's id.
+    pub version: i64,
+    pub x: i64,
+    pub y: i64,
+    pub width: Option<i64>,
+    pub height: Option<i64>,
+    pub text: String,
+    pub state: State,
+    pub note: Option<String>,
+}
+
+impl Thing for Comment {
+    const KIND: &'static str = "comment";
+
+    fn id(&self) -> String {
+        self.id.to_string()
+    }
+}

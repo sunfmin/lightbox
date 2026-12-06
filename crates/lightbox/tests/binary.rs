@@ -517,6 +517,203 @@ fn dry_run_answers_the_write_and_writes_no_row_and_no_blob() {
     assert_eq!(history(&export(&scratch), &project, "x.png"), [(1, sha)]);
 }
 
+/// Every change `lightbox changes --since <cursor>` answers, each page
+/// read until one answers none.
+fn changes_since(scratch: &Scratch, cursor: &str) -> Vec<serde_json::Value> {
+    let (mut cursor, mut changes) = (cursor.to_owned(), Vec::new());
+    loop {
+        let (page, code) = run(binary(scratch, &["changes", "--since", &cursor]));
+        assert_eq!(code, 0, "{page}");
+        let read = page["changes"].as_array().expect("its changes");
+        if read.is_empty() {
+            return changes;
+        }
+        changes.extend(read.iter().cloned());
+        cursor = page["cursor"].as_str().expect("its cursor").to_owned();
+    }
+}
+
+/// The value at `field` of a change's `to`, else of its `from`.
+fn of<'a>(change: &'a serde_json::Value, field: &str) -> &'a serde_json::Value {
+    match &change["to"] {
+        serde_json::Value::Null => &change["from"][field],
+        to => &to[field],
+    }
+}
+
+#[test]
+fn every_write_appends_its_change_a_dry_run_none_and_changes_since_the_export_s_cursor_answers_them()
+ {
+    let scratch = Scratch::new("changes");
+    let name = unique("changes");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let project = format!("example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    let file = write(&dir, "x.png", &png(4, 4, &name));
+    let exported = export(&scratch);
+    let cursor = exported["cursor"].as_str().expect("the export's cursor");
+    assert!(!cursor.is_empty(), "{exported}");
+
+    let (dry, code) = add(&scratch, &[&file], &["--dry-run"]);
+    assert_eq!(code, 0, "{dry}");
+    let (added, code) = add(&scratch, &[&file], &[]);
+    assert_eq!(code, 0, "{added}");
+    let batch = added["batch"].as_i64().unwrap();
+    let after = export(&scratch);
+    let mut images = rows(&after, "images").iter();
+    let image = images.find(|row| {
+        row["path"] == "x.png" && {
+            let projects = rows(&after, "projects");
+            projects
+                .iter()
+                .any(|p| p["id"] == row["project"] && p["origin"] == project.as_str())
+        }
+    });
+    let image = image.expect("the image")["id"].clone();
+    let mut versions = rows(&after, "versions").iter();
+    let version = versions
+        .find(|row| row["image"] == image)
+        .expect("its version")["id"]
+        .clone();
+
+    // No factorium on its PATH: the review is not delivered, which is a
+    // change all the same.
+    let review = serde_json::json!({
+        "kind": "lightbox.review", "version": 1, "batch": batch, "summary": "one thing",
+        "images": [{"image": image, "version": 1, "verdict": "needs_change",
+            "comments": [{"geometry": {"shape": "point", "x": 1, "y": 1}, "text": "this"}]}],
+    });
+    let mut submitting = binary(&scratch, &["submit", "-"]);
+    submitting.env("PATH", "/usr/bin:/bin");
+    let (submitted, code) = submit(submitting, &review);
+    assert_eq!(code, 0, "{submitted}");
+    let id = submitted["review"].as_i64().unwrap();
+    let comment = submitted["comments"][0].as_i64().unwrap();
+    let (read, code) = run(binary(&scratch, &["feedback", &id.to_string()]));
+    assert_eq!(code, 0, "{read}");
+    for _ in 0..2 {
+        // Marked done again with the same note, it is as it was: no change.
+        let done = ["done", &comment.to_string(), "--note", "fixed"];
+        let (marked, code) = run(binary(&scratch, &done));
+        assert_eq!(code, 0, "{marked}");
+    }
+
+    // The store's own writes, and other tests' on a shared server, are not
+    // this test's: only its batch, versions, review, verdict and comment.
+    let verdict = format!("{id}:{version}");
+    let (batch_id, version_id) = (batch.to_string(), version.to_string());
+    let changes: Vec<serde_json::Value> = changes_since(&scratch, cursor)
+        .into_iter()
+        .filter(|change| match change["kind"].as_str().unwrap() {
+            "batch" => change["id"] == batch_id.as_str(),
+            "version" => of(change, "project") == project.as_str(),
+            "review" => of(change, "batch") == batch,
+            "verdict" => change["id"] == verdict.as_str(),
+            "comment" => of(change, "review") == id,
+            kind => panic!("a kind lightbox has none of: {kind}"),
+        })
+        .collect();
+    let named: Vec<(&str, &str)> = changes
+        .iter()
+        .map(|change| {
+            (
+                change["kind"].as_str().unwrap(),
+                change["id"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    let (review_id, comment_id) = (id.to_string(), comment.to_string());
+    let expected = [
+        ("batch", batch_id.as_str()),
+        ("version", version_id.as_str()),
+        ("review", review_id.as_str()),
+        ("verdict", verdict.as_str()),
+        ("comment", comment_id.as_str()),
+        ("review", review_id.as_str()),
+        ("comment", comment_id.as_str()),
+        ("review", review_id.as_str()),
+        ("comment", comment_id.as_str()),
+    ];
+    assert_eq!(named, expected, "{changes:#?}");
+    let pair = |at: usize, field: &str| {
+        let change = &changes[at];
+        (change["from"][field].clone(), change["to"][field].clone())
+    };
+    let created: Vec<_> = changes[..5].iter().map(|c| c["from"].is_null()).collect();
+    assert_eq!(created, [true; 5], "each made by its write");
+    assert_eq!(
+        pair(0, "project"),
+        (serde_json::Value::Null, project.as_str().into())
+    );
+    assert_eq!(pair(0, "awaited"), (serde_json::Value::Null, false.into()));
+    assert_eq!(
+        pair(5, "delivery"),
+        ("pending".into(), "undelivered".into())
+    );
+    assert_eq!(pair(6, "state"), ("unread".into(), "read".into()));
+    assert_eq!(pair(7, "summary_state"), ("unread".into(), "read".into()));
+    assert_eq!(pair(8, "state"), ("read".into(), "done".into()));
+    assert_eq!(pair(8, "note"), (serde_json::Value::Null, "fixed".into()));
+    assert!(
+        changes
+            .iter()
+            .all(|c| c["cursor"].is_string() && c["at"].is_i64())
+    );
+    assert_eq!(
+        dry["images"], added["images"],
+        "a dry run answers its write"
+    );
+}
+
+#[test]
+fn changes_follow_prints_a_batch_s_change_as_its_add_commits_and_the_manual_lists_it() {
+    use std::io::BufRead;
+    let scratch = Scratch::new("follow");
+    let name = unique("follow");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    let file = write(&dir, "x.png", &png(3, 3, &name));
+    let exported = export(&scratch);
+    let cursor = exported["cursor"].as_str().expect("the export's cursor");
+    let following = ["changes", "--follow", "--kind", "batch", "--since", cursor];
+    let mut follow = binary(&scratch, &following);
+    follow
+        .stdout(std::process::Stdio::piped())
+        .stdin(std::process::Stdio::null());
+    let mut child = follow.spawn().expect("it follows");
+    let stdout = child.stdout.take().unwrap();
+    let (lines, read) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for line in std::io::BufReader::new(stdout).lines() {
+            if lines.send(line.unwrap()).is_err() {
+                return;
+            }
+        }
+    });
+    let (added, code) = add(&scratch, &[&file], &[]);
+    assert_eq!(code, 0, "{added}");
+    let batch = added["batch"].to_string();
+    let event = loop {
+        let line = read
+            .recv_timeout(std::time::Duration::from_secs(30))
+            .expect("a line within 30 s");
+        let line: serde_json::Value = serde_json::from_str(&line).expect("a JSON line");
+        let event = line["event"].clone();
+        assert_eq!(event["kind"], "batch", "{line}");
+        if event["id"] == batch.as_str() {
+            break event;
+        }
+    };
+    let _ = child.kill();
+    let _ = child.wait();
+    assert_eq!(event["from"], serde_json::Value::Null, "{event}");
+    assert_eq!(event["to"]["id"], added["batch"], "{event}");
+
+    let help = Command::new(BINARY).arg("--help").output().unwrap();
+    let help = String::from_utf8(help.stdout).unwrap();
+    assert!(help.contains("- `lightbox changes`: "), "{help}");
+}
+
 #[test]
 fn doctor_shows_the_bytes_the_blobs_take() {
     let scratch = Scratch::new("bytes");

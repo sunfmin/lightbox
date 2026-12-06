@@ -13,10 +13,12 @@ extern crate flux_alloc;
 extern crate flux_core;
 
 use agent_cli_runtime::File;
+use agent_cli_runtime::changes::{self, ChangesCommand};
 use agent_cli_runtime::{Outcome, Refused};
 use serde::{Deserialize, Serialize};
 
 pub mod agent;
+pub mod changed;
 pub mod delivery;
 pub mod flow;
 mod image;
@@ -238,6 +240,9 @@ pub enum Request {
     /// waiting still, or once submitted its unread comments, printed and
     /// marked read as `feedback` prints them.
     Awaited { review: i64 },
+    /// `lightbox changes`: what the store's writes changed after a cursor;
+    /// a stream with `--follow`, its events the changes.
+    Changes(ChangesCommand),
 }
 
 /// What one `add` submits: the worktree its images are in, and them.
@@ -294,11 +299,15 @@ pub enum Answer {
         store: Option<StoreReport>,
         agent: Box<AgentReport>,
     },
-    /// `db export`'s answer: the store's version and each table's rows.
+    /// `db export`'s answer: the store's version, each table's rows, and
+    /// the cursor of its changes, read with them.
     Exported {
         version: serde_json::Value,
         tables: serde_json::Value,
+        cursor: String,
     },
+    /// `changes`'s answer: the changes after its cursor, and the next one.
+    Changes(changes::Page),
     /// `add`'s answer.
     Added(Added),
     /// `submit`'s answer.
@@ -850,6 +859,12 @@ impl From<agent_cli_runtime::Refusal> for Answer {
 impl From<Refused> for Answer {
     fn from(refused: Refused) -> Answer {
         Answer::Runtime(refused)
+    }
+}
+
+impl From<changes::Page> for Answer {
+    fn from(page: changes::Page) -> Answer {
+        Answer::Changes(page)
     }
 }
 
