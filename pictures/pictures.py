@@ -39,12 +39,16 @@ from playwright.sync_api import sync_playwright
 # row, so the pages read the same each run.
 EPOCH = 1793610000
 
+# The reader's clock as each page is pictured: a day past the first batch.
+NOW = EPOCH + 86400
+
 # The windows each page is pictured at, by the `width` variant's value.
 WIDTHS = {"narrow": 390, "wide": 1440}
 APPEARANCES = ("light", "dark")
 
 HARBOR = "https://example.test/fixtures/harbor"
 LEDGER = "https://example.test/fixtures/ledger"
+COMPASS = "https://example.test/fixtures/compass"
 
 
 def main() -> None:
@@ -182,6 +186,7 @@ esac
         action)`, `action` what a person does on the page first (`ACTIONS`)."""
         harbor = self.repo("harbor", HARBOR)
         ledger = self.repo("ledger", LEDGER)
+        compass = self.repo("compass", COMPASS)
         self.tracker([{"name": "harbor", "path": str(harbor), "base": "main"}])
         flows = {"kind": "lightbox.flows", "version": 1, "flows": [
             {"name": "Check today's tide", "description": "A sailor opens Harbor and reads the next high water",
@@ -265,7 +270,19 @@ esac
                clashed)
         self.screen(out / "en-light/settings-default.png", "settings", "default", "en", "dark", 1)
         self.run(["add", "--submitter", "harbor render test", str(out)], cwd=harbor)
-        self.fix_times()
+        # The compass project: a picture passed, then changed, beside a new
+        # one, in a batch an agent waits on (`lightbox review`).
+        shots = compass / "shots"
+        self.screen(shots / "tides.png", "tides", "list", "en", "light", 1)
+        sixth = self.run(["add", "--submitter", "compass agent", str(shots)], cwd=compass)
+        compass_tides = self.images()[(COMPASS, "shots/tides.png")]
+        self.run(["submit", "-"], stdin=json.dumps({
+            "kind": "lightbox.review", "version": 1, "batch": sixth["batch"], "summary": "Good.",
+            "images": [{"image": compass_tides, "version": 1, "verdict": "pass", "comments": []}]}))
+        self.screen(shots / "tides.png", "tides", "list", "en", "light", 2)
+        self.screen(shots / "home.png", "home", "signed-in", "en", "light", 1)
+        seventh = self.run(["add", "--submitter", "compass agent", str(shots)], cwd=compass)
+        self.fix_times(awaited=seventh["batch"])
 
         draft = {"batch": None, "summary": "Closer; one more pass on the header.",
                  "images": {f"{signed_in}:3": {"image": signed_in, "version": 3, "verdict": "needs_change", "comments": [
@@ -273,10 +290,12 @@ esac
                      {"geometry": {"shape": "region", "x": 64, "y": 560, "width": 1076, "height": 360},
                       "text": "This card could be one line"}]}}}
         projects = self.project_ids()
-        harbor_id, ledger_id = projects[HARBOR], projects[LEDGER]
+        harbor_id, ledger_id, compass_id = projects[HARBOR], projects[LEDGER], projects[COMPASS]
         assert first["batch"] < second["batch"] < third["batch"]
         return [
-            ("projects", "listed", "/", None, None),
+            ("inbox", "waiting", "/", None, None),
+            ("inbox", "project", f"/projects/{compass_id}/inbox", None, None),
+            ("projects", "listed", "/projects", None, None),
             ("batches", "several", f"/projects/{harbor_id}", None, None),
             ("batches", "one", f"/projects/{ledger_id}", None, None),
             ("flows", "proving", f"/projects/{harbor_id}/flows", None, None),
@@ -303,13 +322,18 @@ esac
         export = self.run(["db", "export"])["tables"]
         return {"https://" + row["origin"]: row["id"] for row in export["projects"]}
 
-    def fix_times(self) -> None:
+    def fix_times(self, awaited: int) -> None:
         """Every time the store holds, fixed: a batch an hour after the one
-        before it, a review twenty minutes after its batch."""
+        before it, a review twenty minutes after its batch; and batch
+        `awaited` awaited, its review open, as `lightbox review` leaves it
+        while it waits for the person."""
         store = sqlite3.connect(self.env["LIGHTBOX_DB"])
         store.execute(f"UPDATE batches SET created_at = {EPOCH} + 3600 * id")
         store.execute("UPDATE reviews SET submitted_at = 1200 + (SELECT created_at FROM batches b WHERE b.id = batch)"
                       " WHERE submitted_at IS NOT NULL")
+        store.execute("UPDATE batches SET awaited = 1 WHERE id = ?", (awaited,))
+        store.execute("INSERT INTO reviews (batch, summary, submitted_at, delivery) VALUES (?, '', NULL, 'pending')",
+                      (awaited,))
         store.commit()
         store.close()
 
@@ -319,7 +343,8 @@ def picture(browser, fixture: Fixture, pages: list, out: Path) -> None:
     images = {}
     empty = dict(fixture.env, LIGHTBOX_DB=str(fixture.scratch / "empty" / "lightbox.db"))
     with Served(fixture, fixture.env) as served, Served(fixture, empty) as bare:
-        for page, state, path, draft, action in [*pages, ("projects", "empty", "/", None, None)]:
+        bare_pages = [("inbox", "empty", "/", None, None), ("projects", "empty", "/projects", None, None)]
+        for page, state, path, draft, action in [*pages, *bare_pages]:
             url = (bare if state == "empty" else served).url + path
             for width, pixels in WIDTHS.items():
                 for appearance in APPEARANCES:
@@ -362,6 +387,9 @@ def shoot(browser, url: str, width: int, appearance: str, draft, action, path: P
     if draft is not None:
         context.add_init_script(f"localStorage.setItem('lightbox-review-own', {json.dumps(json.dumps(draft))})")
     page = context.new_page()
+    # The reader's clock fixed a day past the fixture's last batch, so a
+    # page saying how long a picture waited reads the same each run.
+    page.clock.set_fixed_time(NOW)
     page.goto(url)
     # Every picture loaded, lazy ones too: the window as tall as the page,
     # so each is in view, then back to its height.
@@ -370,7 +398,8 @@ def shoot(browser, url: str, width: int, appearance: str, draft, action, path: P
     page.wait_for_function("[...document.images].every((image) => image.complete)", timeout=20000)
     page.set_viewport_size({"width": width, "height": 900})
     if page.query_selector("canvas[data-new]"):
-        page.wait_for_function("document.querySelector('output[for=diff]').textContent !== ''")
+        page.wait_for_function("[...document.querySelectorAll('canvas[data-new]')]"
+                               ".every((canvas) => canvas.closest('figure').querySelector('output').textContent !== '')")
     # The whole page, the window made as tall as it: Chromium leaves a
     # full-page shot's part below the window unpainted past a canvas.
     tall = page.evaluate("document.documentElement.scrollHeight")

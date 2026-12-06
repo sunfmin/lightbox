@@ -7,8 +7,8 @@ use std::fmt::Write;
 use agent_cli_runtime::{Refusal, Refused};
 use lightbox_core::view::{
     BatchPage, BatchRow, Batches, Clashed, Comment, Compared, Comparison, FlowShown, History,
-    Pending, Picture, Project, ProjectFlows, ProjectInbox, Projects, ReviewRow, ScreenState, Shown,
-    Variant, Version,
+    Inbox, Pending, Picture, Project, ProjectFlows, ProjectInbox, Projects, ReviewRow, ScreenState,
+    Shown, Variant, Version,
 };
 use lightbox_core::view::{DELIVER, SUBMIT};
 use lightbox_core::{Delivery, Geometry, Verdict};
@@ -27,10 +27,11 @@ const SCRIPT: &str = include_str!("web/page.js");
 #[derive(serde::Serialize)]
 #[serde(untagged)]
 enum View {
+    Inbox(Inbox),
     Projects(Projects),
     Batches(Batches),
     Flows(ProjectFlows),
-    Inbox(ProjectInbox),
+    ProjectInbox(ProjectInbox),
     Batch(BatchPage),
     History(History),
     Comparison(Comparison),
@@ -142,7 +143,8 @@ fn read(process: &Process, path: &str, query: &str) -> Result<Option<View>, Refu
         .map(unescaped)
         .unwrap_or_else(|| LINEAGE.to_owned());
     Ok(match parts.as_slice() {
-        [""] | ["projects"] => Some(View::Projects(browse::projects(process)?)),
+        [""] => Some(View::Inbox(browse::inbox(process)?)),
+        ["projects"] => Some(View::Projects(browse::projects(process)?)),
         ["projects", project] => match id(project) {
             Some(project) => browse::batches(process, project)?.map(View::Batches),
             None => None,
@@ -152,7 +154,7 @@ fn read(process: &Process, path: &str, query: &str) -> Result<Option<View>, Refu
             None => None,
         },
         ["projects", project, "inbox"] => match id(project) {
-            Some(project) => browse::project_inbox(process, project)?.map(View::Inbox),
+            Some(project) => browse::project_inbox(process, project)?.map(View::ProjectInbox),
             None => None,
         },
         ["batches", batch] => match id(batch) {
@@ -189,10 +191,11 @@ fn refused(refusal: Refusal) -> Answered {
 fn html(view: &View) -> String {
     let mut body = String::new();
     let title = match view {
+        View::Inbox(view) => inbox(&mut body, view),
         View::Projects(view) => projects(&mut body, view),
         View::Batches(view) => batches(&mut body, view),
         View::Flows(view) => project_flows(&mut body, view),
-        View::Inbox(view) => project_inbox(&mut body, view),
+        View::ProjectInbox(view) => project_inbox(&mut body, view),
         View::Batch(view) => batch(&mut body, view),
         View::History(view) => history(&mut body, view),
         View::Comparison(view) => comparison(&mut body, view),
@@ -206,9 +209,56 @@ fn html(view: &View) -> String {
     )
 }
 
-/// The first page, every project: its title.
+/// The first page: each project with pictures waiting for the person's
+/// verdict, as `lightbox inbox` answers it (ADR 0011): its title.
+fn inbox(out: &mut String, view: &Inbox) -> String {
+    let title = String::from("Waiting for you");
+    out.push_str(
+        "<nav><b>lightbox</b> / <a href=/projects>every project</a></nav><h1>Waiting for you</h1>",
+    );
+    if view.inbox.is_empty() {
+        out.push_str(
+            "<p>Nothing waits for you: every picture's latest version has your verdict.</p>",
+        );
+        return title;
+    }
+    out.push_str(
+        "<p class=quiet>Each project with pictures no review judged yet, those an agent waits on first, \
+         then the one waiting longest.</p>\
+         <div class=rows><table><tr><th>Project<th>Waiting<th>The longest for</tr>",
+    );
+    for row in &view.inbox {
+        let pending = [
+            (row.pending.new, "new"),
+            (row.pending.changed, "changed"),
+            (row.pending.unjudged, "unjudged"),
+        ];
+        let awaited = match row.awaited.len() {
+            0 => String::new(),
+            1 => String::from("<br><span class=\"badge awaited\">An agent waits</span>"),
+            reviews => {
+                format!(
+                    "<br><span class=\"badge awaited\">An agent waits on {reviews} reviews</span>"
+                )
+            }
+        };
+        let _ = write!(
+            out,
+            "<tr><td><a href={page}>{name}</a>{awaited}<td>{counts}<td class=ago>{since}</tr>",
+            page = escape(&row.page),
+            name = escape(&row.project.project),
+            counts = said(&pending, "no picture"),
+            since = row.since.map(time).unwrap_or_default(),
+        );
+    }
+    out.push_str("</table></div>");
+    title
+}
+
+/// Every project on the machine: its title.
 fn projects(out: &mut String, view: &Projects) -> String {
-    out.push_str("<nav><b>lightbox</b></nav><h1>Projects</h1>");
+    nav(out, None, &[("every project", None)]);
+    out.push_str("<h1>Projects</h1>");
     if view.projects.is_empty() {
         out.push_str(
             "<p class=quiet>No pictures yet: <code>lightbox add &lt;dir&gt;</code>, run in a repo, records a render's.</p>",
@@ -261,13 +311,14 @@ fn batches(out: &mut String, view: &Batches) -> String {
 }
 
 /// A project's inbox: the reviews agents wait on, then each image waiting
-/// for the person's verdict, linked to its comparison: its title.
+/// for the person's verdict as its comparison, to judge and comment on
+/// here, and one review of them: its title.
 fn project_inbox(out: &mut String, view: &ProjectInbox) -> String {
     let title = String::from("inbox");
     nav(out, Some(&view.project), &[(&title, None)]);
     out.push_str(
         "<h1>Waiting for your verdict</h1><p class=quiet>Each image whose latest version no review judged, \
-         the one waiting longest first. A verdict, pass or needs change, on its page takes it off.</p>",
+         the one waiting longest first, beside its baseline. A verdict, pass or needs change, takes it off.</p>",
     );
     if !view.awaited.is_empty() {
         out.push_str("<h2>An agent waits</h2><ol class=reviews>");
@@ -286,23 +337,39 @@ fn project_inbox(out: &mut String, view: &ProjectInbox) -> String {
         out.push_str("<p class=quiet>No image waits.</p>");
         return title;
     }
-    out.push_str("<div class=grid>");
+    let _ = write!(out, "<p class=quiet>{COMMENTING}</p>{ZOOM}");
     for image in &view.images {
         let version = &image.compared.version;
+        let against = match &image.compared.baseline {
+            Some(baseline) => format!("against v{}", baseline.seq),
+            None => String::from("no baseline"),
+        };
         let _ = write!(
             out,
-            "<figure><a href=/images/{id}/versions/{seq}><img loading=lazy src=/blobs/{sha} alt=\"\"></a>\
-             <figcaption><span class=\"badge {why}\">{why}</span> <span class=path>{path}</span><br>\
-             <span class=quiet>v{seq}, waiting since {since}</span> <a href=/images/{id}>history</a></figcaption></figure>",
-            id = image.image,
-            seq = version.seq,
-            sha = version.sha256,
+            "<article class=waiting data-batch={batch}><h2><span class=\"badge {why}\">{why}</span> <span class=path>{path}</span></h2>\
+             <p class=quiet>v{seq} from batch <a href=/batches/{batch}>#{batch}</a>, {against}, waiting since {since}. \
+             <a href=/images/{id}/versions/{seq}>Its page</a>, with every comment on it</p>",
+            batch = version.batch,
             why = pending(image.pending),
             path = escape(&image.path),
+            seq = version.seq,
             since = time(image.since),
+            id = image.image,
         );
+        pair(out, image.image, &image.compared, &[]);
+        out.push_str("<p><label>Verdict ");
+        choice(out, image.image, version);
+        out.push_str("</label></p><ol class=draft></ol></article>");
     }
-    out.push_str("</div>");
+    let _ = write!(
+        out,
+        "<section id=review data-inbox={id}><h2>Your review</h2>\
+         <p class=quiet>A verdict and comments on each picture above, and one summary: each batch's pictures \
+         go as a review of that batch, delivered as one made on its page. <output class=drafted></output></p>",
+        id = view.project.id,
+    );
+    panel(out);
+    out.push_str("</section>");
     title
 }
 
@@ -730,14 +797,7 @@ fn comparison(out: &mut String, view: &Comparison) -> String {
     );
     let _ = write!(out, "<h1>{}</h1>", escape(&title));
     match baseline {
-        None => {
-            out.push_str("<p class=quiet>The first version: it has no baseline.</p>");
-            let _ = write!(
-                out,
-                "{ZOOM}<div class=pair>{}</div>",
-                figure(version, "This version", Some(view))
-            );
-        }
+        None => out.push_str("<p class=quiet>The first version: it has no baseline.</p>"),
         Some(baseline) => {
             let why = match baseline.verdict {
                 Some(Verdict::Pass) => "the latest version marked pass",
@@ -745,24 +805,46 @@ fn comparison(out: &mut String, view: &Comparison) -> String {
             };
             let _ = write!(
                 out,
-                "<p class=quiet>Its baseline is v{base}, {why}.</p>{ZOOM}\
-                 <div class=pair>{old}{new}<figure><canvas id=diff data-base=/blobs/{base_sha} data-new=/blobs/{sha}></canvas>\
-                 <figcaption><b>Overlaid</b><br><span class=quiet>The pixels that differ, in the pencil. <output for=diff></output></span></figcaption></figure></div>",
-                base = baseline.seq,
+                "<p class=quiet>Its baseline is v{base}, {why}.</p>",
+                base = baseline.seq
+            );
+        }
+    }
+    out.push_str(ZOOM);
+    pair(out, view.image, &view.compared, &view.comments);
+    review(out, view);
+    title
+}
+
+/// Image `image`'s version beside its baseline, side by side and
+/// overlaid with the pixels that differ marked; the version is the one to
+/// comment on, marked with those of `comments` made on it.
+fn pair(out: &mut String, image: i64, compared: &Compared, comments: &[Comment]) {
+    let Compared { version, baseline } = compared;
+    let new = figure(
+        version,
+        &format!("This version, v{}", version.seq),
+        Some((image, comments)),
+    );
+    match baseline {
+        None => {
+            let _ = write!(out, "<div class=\"pair alone\">{new}</div>");
+        }
+        Some(baseline) => {
+            let _ = write!(
+                out,
+                "<div class=pair>{old}{new}<figure><canvas class=diff data-base=/blobs/{base_sha} data-new=/blobs/{sha}></canvas>\
+                 <figcaption><b>Overlaid</b><br><span class=quiet>The pixels that differ, in the pencil. <output></output></span></figcaption></figure></div>",
                 old = figure(baseline, &format!("Baseline, v{}", baseline.seq), None),
-                new = figure(
-                    version,
-                    &format!("This version, v{}", version.seq),
-                    Some(view)
-                ),
                 base_sha = baseline.sha256,
                 sha = version.sha256,
             );
         }
     }
-    review(out, view);
-    title
 }
+
+/// How a comment is made on a version's image.
+const COMMENTING: &str = "Drag across this version's image to comment on a region, click it to comment on a point; Escape cancels.";
 
 /// The review of a comparison's version: every comment up to it, with its
 /// state and note; its verdict, and the summary. Its comments are made on
@@ -771,12 +853,7 @@ fn review(out: &mut String, view: &Comparison) {
     let version = &view.compared.version;
     let _ = write!(
         out,
-        "<section id=review data-image={image} data-version={seq} data-width={width} data-height={height}>\
-         <h2>Review</h2><p class=quiet>Drag across this version's image to comment on a region, click it to comment on a point; Escape cancels.</p>",
-        image = view.image,
-        seq = version.seq,
-        width = version.width,
-        height = version.height,
+        "<section id=review><h2>Review</h2><p class=quiet>{COMMENTING}</p>"
     );
     if !view.comments.is_empty() {
         out.push_str("<h3>Comments</h3><ol class=comments>");
@@ -843,16 +920,21 @@ fn remark(out: &mut String, comment: &Comment) {
     out.push_str("</li>");
 }
 
-/// `version`'s image, captioned `caption`; with the comparison `view` it
-/// is the version reviewed, marked with the comments on it, to comment on.
-fn figure(version: &Version, caption: &str, view: Option<&Comparison>) -> String {
+/// `version`'s image, captioned `caption`; with `annotated`, its image's
+/// id and the comments on it, it is the version reviewed, marked with
+/// those on it, to comment on.
+fn figure(version: &Version, caption: &str, annotated: Option<(i64, &[Comment])>) -> String {
     let mut image = format!("<img src=/blobs/{} alt=\"\">", version.sha256);
-    if let Some(view) = view {
+    if let Some((id, comments)) = annotated {
         image = format!(
-            "<div class=annotate><img src=/blobs/{} alt=\"\" draggable=false>",
-            version.sha256
+            "<div class=annotate data-image={id} data-version={seq} data-width={width} data-height={height}>\
+             <img src=/blobs/{sha} alt=\"\" draggable=false>",
+            seq = version.seq,
+            width = version.width,
+            height = version.height,
+            sha = version.sha256,
         );
-        for (number, comment) in view.comments.iter().enumerate() {
+        for (number, comment) in comments.iter().enumerate() {
             if comment.version == version.seq {
                 mark(&mut image, comment.geometry, version, number + 1);
             }
