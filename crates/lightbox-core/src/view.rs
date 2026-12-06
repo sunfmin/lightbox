@@ -2,6 +2,8 @@
 //! and its HTML is drawn from the same value. The baseline an image's
 //! version is compared with is decided here.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::{Change, Delivery, Geometry, State, Verdict};
@@ -121,21 +123,109 @@ pub struct BatchRow {
     pub new: u32,
     pub changed: u32,
     pub unchanged: u32,
+    /// What it did to the screens' states its pictures show, as their
+    /// manifests named them (`lightbox add --help`); none when no
+    /// manifest named one of its pictures.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub states: Option<Tally>,
 }
 
-/// A batch's page: its images by directory, by default only those new or
-/// changed in it.
+/// How many a batch made new, changed and saw unchanged.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tally {
+    pub new: u32,
+    pub changed: u32,
+    pub unchanged: u32,
+}
+
+impl Tally {
+    /// This tally with one more `outcome`.
+    pub fn with(self, outcome: Change) -> Tally {
+        let one = |count: u32| count.saturating_add(1);
+        match outcome {
+            Change::New => Tally {
+                new: one(self.new),
+                ..self
+            },
+            Change::Changed => Tally {
+                changed: one(self.changed),
+                ..self
+            },
+            Change::Unchanged => Tally {
+                unchanged: one(self.unchanged),
+                ..self
+            },
+        }
+    }
+}
+
+/// A batch's page: the images a manifest named by screen, then state;
+/// the others by directory; by default only those new or changed in it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BatchPage {
     pub project: Project,
     pub batch: BatchRow,
     /// Whether the unchanged images are shown too.
     pub all: bool,
+    /// The images a manifest named, by screen; none when it named none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub screens: Vec<Screen>,
+    /// The images no manifest named, by directory.
     pub directories: Vec<Directory>,
-    /// How many unchanged images are folded away; 0 with `all`.
+    /// How many unchanged images are folded away: each no manifest named,
+    /// and each of a state whose every picture is unchanged; 0 with `all`.
     pub folded: u32,
     /// The reviews of it, the first first.
     pub reviews: Vec<ReviewRow>,
+}
+
+/// One screen of a batch's page, its states by name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Screen {
+    pub screen: String,
+    pub states: Vec<ScreenState>,
+}
+
+/// One state of a screen: each variant it was rendered in, and the one
+/// shown for it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScreenState {
+    pub state: String,
+    /// What the batch did to it, from what it did to each variant: new
+    /// when each was new, unchanged when each was unchanged, else changed.
+    pub outcome: Change,
+    /// The variant shown for the state, by its index in `variants`: the
+    /// one whose variant the project's images were rendered in most, the
+    /// first of those tied.
+    pub representative: usize,
+    /// Every variant, ordered by its dimensions' values.
+    pub variants: Vec<Variant>,
+}
+
+/// One picture of a state, in its variant.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Variant {
+    /// Its dimensions by name, such as `{"language": "ar"}`.
+    pub variant: BTreeMap<String, String>,
+    #[serde(flatten)]
+    pub shown: Shown,
+}
+
+/// The index in `variants` of the one most `used`, by its
+/// [`variant_key`](crate::shot::variant_key): the first of those tied, 0
+/// for none.
+pub fn representative(variants: &[Variant], used: &BTreeMap<String, u32>) -> usize {
+    let mut best: Option<(usize, u32)> = None;
+    for (index, variant) in variants.iter().enumerate() {
+        let count = used
+            .get(&crate::shot::variant_key(&variant.variant))
+            .copied()
+            .unwrap_or(0);
+        if best.is_none_or(|(_, most)| count > most) {
+            best = Some((index, count));
+        }
+    }
+    best.map_or(0, |(index, _)| index)
 }
 
 /// One directory of a batch's page, its images by path.

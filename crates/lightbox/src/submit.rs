@@ -8,7 +8,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use agent_cli_runtime::File;
-use lightbox_core::{Answer, Batch, Fault, IMAGE_LIMIT, IMAGE_PART, Image, is_image};
+use lightbox_core::{
+    Answer, Batch, Fault, IMAGE_LIMIT, IMAGE_PART, Image, MANIFEST, Manifest, Shot, is_image,
+};
 
 /// The batch of the images under `paths`, submitted by `submitter`; or the
 /// refusal naming every path that cannot be in it.
@@ -53,17 +55,18 @@ pub fn batch(paths: &[PathBuf], submitter: String) -> Result<Batch, Answer> {
     let Some((root, files)) = found.into_iter().next() else {
         return Err(Answer::refused(vec![Fault::no_images()]));
     };
+    let mut manifests = Manifests::default();
     let mut images = Vec::new();
     for file in files {
-        let relative = file.strip_prefix(&root).unwrap_or(&file);
-        let parts = relative
-            .components()
-            .map(|part| part.as_os_str().to_string_lossy());
-        let path = parts.collect::<Vec<_>>().join("/");
+        let shot = manifests.shot(&root, &file);
         images.push(Image {
-            path,
+            path: slashed(&root, &file),
             file: read(&file)?,
+            shot,
         });
+    }
+    if !manifests.faults.is_empty() {
+        return Err(Answer::refused(manifests.faults));
     }
     images.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(Batch {
@@ -75,6 +78,89 @@ pub fn batch(paths: &[PathBuf], submitter: String) -> Result<Batch, Answer> {
         submitter,
         images,
     })
+}
+
+/// `file`'s path from `dir`, `/` between its parts.
+fn slashed(dir: &Path, file: &Path) -> String {
+    let relative = file.strip_prefix(dir).unwrap_or(file);
+    let parts = relative
+        .components()
+        .map(|part| part.as_os_str().to_string_lossy());
+    parts.collect::<Vec<_>>().join("/")
+}
+
+/// The manifests read so far, each directory's once, and what was wrong
+/// with them.
+#[derive(Default)]
+struct Manifests {
+    /// Each directory's manifest; none where there is none, or it could
+    /// not be read.
+    read: BTreeMap<PathBuf, Option<Manifest>>,
+    faults: Vec<Fault>,
+}
+
+impl Manifests {
+    /// What the image `file` of the worktree at `root` shows: as the one
+    /// manifest that names it says, in its directory or one above it up
+    /// to `root`. One named by two manifests is a fault.
+    fn shot(&mut self, root: &Path, file: &Path) -> Option<Shot> {
+        let mut found: Vec<(PathBuf, Shot)> = Vec::new();
+        for dir in file.ancestors().skip(1) {
+            if !dir.starts_with(root) {
+                break;
+            }
+            let named = self
+                .manifest(dir)
+                .and_then(|manifest| manifest.images.get(&slashed(dir, file)).cloned());
+            if let Some(shot) = named {
+                found.push((dir.join(MANIFEST), shot));
+            }
+        }
+        if found.len() > 1 {
+            let named: Vec<String> = found.iter().map(|(manifest, _)| shown(manifest)).collect();
+            let message = format!(
+                "{} is named by more than one manifest: {}",
+                shown(file),
+                named.join(", ")
+            );
+            self.faults.push(Fault::bad_manifest(message));
+        }
+        found.pop().map(|(_, shot)| shot)
+    }
+
+    /// The manifest in `dir`, read the first time it is asked for.
+    fn manifest(&mut self, dir: &Path) -> Option<&Manifest> {
+        if !self.read.contains_key(dir) {
+            let manifest = parsed(&dir.join(MANIFEST), &mut self.faults);
+            self.read.insert(dir.to_path_buf(), manifest);
+        }
+        self.read.get(dir).and_then(Option::as_ref)
+    }
+}
+
+/// The manifest at `file`; none when there is none. One that cannot be
+/// read, does not parse or is wrong is a fault.
+fn parsed(file: &Path, faults: &mut Vec<Fault>) -> Option<Manifest> {
+    let bytes = match std::fs::read(file) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(error) => {
+            faults.push(Fault::bad_manifest(format!("{}: {error}", shown(file))));
+            return None;
+        }
+    };
+    match serde_json::from_slice::<Manifest>(&bytes) {
+        Ok(manifest) => {
+            let wrong = manifest.faults(&shown(file));
+            let right = wrong.is_empty();
+            faults.extend(wrong);
+            right.then_some(manifest)
+        }
+        Err(error) => {
+            faults.push(Fault::bad_manifest(format!("{}: {error}", shown(file))));
+            None
+        }
+    }
 }
 
 /// Adds the image files at `path` to `files`, each by its whole path:

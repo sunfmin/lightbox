@@ -347,3 +347,31 @@ fn a_review_goes_to_the_first_checkout_of_its_project_else_nowhere_with_why() {
     }
     assert_eq!(Delivery::of("lost", None, None), None);
 }
+
+#[test]
+fn a_state_is_new_or_unchanged_only_when_each_picture_is_else_changed() {
+    use Change::{Changed, New, Unchanged};
+    use lightbox_core::together;
+    assert_eq!(together(&[]), None);
+    assert_eq!(together(&[New, New]), Some(New));
+    assert_eq!(together(&[Unchanged, Unchanged]), Some(Unchanged));
+    assert_eq!(together(&[New, Unchanged]), Some(Changed));
+    assert_eq!(together(&[Unchanged, Changed]), Some(Changed));
+}
+
+#[test]
+fn a_manifest_of_another_kind_or_with_a_blank_screen_is_faulted_once_each() {
+    let manifest: lightbox_core::Manifest = serde_json::from_str(
+        r#"{"kind": "x", "version": 2, "images": {"a.png": {"screen": " ", "state": "s"},
+            "b.png": {"screen": "s", "state": "s", "variants": {"language": "ar"}}}}"#,
+    )
+    .unwrap();
+    let faults = manifest.faults("m");
+    let codes: Vec<Refusal> = faults.iter().map(|fault| fault.code).collect();
+    assert_eq!(
+        codes,
+        [Refusal::BadManifest, Refusal::BadManifest],
+        "{faults:?}"
+    );
+    assert!(faults[1].message.contains("a.png"));
+}

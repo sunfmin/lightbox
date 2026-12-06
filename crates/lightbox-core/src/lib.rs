@@ -20,6 +20,7 @@ pub mod agent;
 pub mod delivery;
 mod image;
 pub mod review;
+pub mod shot;
 pub mod view;
 
 pub use agent::AgentReport;
@@ -29,6 +30,7 @@ pub use review::{
     Doable, Geometry, Judged, Marked, MarkedSummary, Remark, Review, State, Submitted, Summary,
     Unread, Verdict,
 };
+pub use shot::{MANIFEST, Manifest, Shot, together};
 pub use view::{baseline, is_page, port};
 
 /// The binary's name, as its messages write it.
@@ -160,6 +162,12 @@ pub const STEPS: &[&str] = &[
              WHERE v.id = batch_images.version)
      END;
      CREATE INDEX batch_images_image ON batch_images (image, batch);",
+    // What each image of a batch shows, as its renderer's manifest said:
+    // its screen, its state, and its variant as a JSON object, its names
+    // in order; all three null for an image no manifest named.
+    "ALTER TABLE batch_images ADD COLUMN screen TEXT;
+     ALTER TABLE batch_images ADD COLUMN state TEXT;
+     ALTER TABLE batch_images ADD COLUMN variants TEXT;",
 ];
 
 /// The store's tables, as `doctor` counts them.
@@ -239,6 +247,10 @@ pub struct Image {
     pub path: String,
     /// Its bytes, sent as the part `image` when served.
     pub file: File,
+    /// What it shows, as a manifest beside it says; none when none names
+    /// it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shot: Option<Shot>,
 }
 
 /// What a command answers: the one JSON object it prints.
@@ -505,6 +517,8 @@ pub enum Refusal {
     ManyWorktrees,
     /// A file named as an image is not one lightbox can read the size of (a png, jpeg, webp or gif): render it again, or leave it out.
     BadImage,
+    /// A manifest beside the images (`lightbox.json`) is not one `add` reads: it does not parse, is of another kind or version, leaves a screen, state or variant empty, or names an image another manifest names too. Write it as `lightbox add --help` describes it.
+    BadManifest,
     /// `serve` was given no `--port`, or `install` or `open` ran, and `DEV_PORT_BASE` holds no port base: `serve` listens on the base plus 95. Set `DEV_PORT_BASE`, or give `serve` `--port <n>`.
     NoPort,
     /// A review, comment, batch or image version named is not in the store: name one `lightbox serve` shows, or one `lightbox feedback` printed.
@@ -532,6 +546,7 @@ impl Refusal {
             | Refusal::NoOrigin
             | Refusal::ManyWorktrees
             | Refusal::BadImage
+            | Refusal::BadManifest
             | Refusal::NotFound
             | Refusal::BadReview
             | Refusal::NotServing

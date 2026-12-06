@@ -7,7 +7,7 @@ use std::fmt::Write;
 use agent_cli_runtime::{Refusal, Refused};
 use lightbox_core::view::{
     BatchPage, BatchRow, Batches, Comment, Compared, Comparison, History, Project, Projects,
-    ReviewRow, Shown, Version,
+    ReviewRow, ScreenState, Shown, Version,
 };
 use lightbox_core::view::{DELIVER, SUBMIT};
 use lightbox_core::{Delivery, Geometry, Verdict};
@@ -248,6 +248,13 @@ fn batch(out: &mut String, view: &BatchPage) -> String {
         worktree = escape(&row.worktree),
         counts = counts(row),
     );
+    for screen in &view.screens {
+        let _ = write!(out, "<h2>{}</h2><div class=grid>", escape(&screen.screen));
+        for state in &screen.states {
+            screen_state(out, state, row.id);
+        }
+        out.push_str("</div>");
+    }
     for directory in &view.directories {
         let name = match directory.directory.as_str() {
             "" => "(the repo's root)",
@@ -368,6 +375,65 @@ fn card(out: &mut String, shown: &Shown, batch: i64) {
     );
     choice(out, shown.image, version);
     out.push_str("</figcaption></figure>");
+}
+
+/// One state of a screen: its representative picture, captioned with the
+/// state, and every variant in a matrix that opens on a click, each with
+/// what the batch did to it and its verdict.
+fn screen_state(out: &mut String, state: &ScreenState, batch: i64) {
+    let Some(shown) = state.variants.get(state.representative) else {
+        return;
+    };
+    let version = &shown.shown.compared.version;
+    let _ = write!(
+        out,
+        "<figure><a href=/images/{image}/versions/{seq}?batch={batch}><img loading=lazy src=/blobs/{sha} alt=\"\"></a>\
+         <figcaption><span class=\"badge {outcome}\">{outcome}</span> {state} \
+         <span class=quiet>{variant}</span><details><summary>{count} variants</summary><table><tr>",
+        image = shown.shown.image,
+        seq = version.seq,
+        sha = version.sha256,
+        outcome = state.outcome.as_str(),
+        state = escape(&state.state),
+        variant = escape(&values(&shown.variant)),
+        count = state.variants.len(),
+    );
+    let dimensions: std::collections::BTreeSet<&String> = state
+        .variants
+        .iter()
+        .flat_map(|variant| variant.variant.keys())
+        .collect();
+    for dimension in &dimensions {
+        let _ = write!(out, "<th>{}", escape(dimension));
+    }
+    out.push_str("<th><th>Version<th>Verdict</tr>");
+    for variant in &state.variants {
+        out.push_str("<tr>");
+        for dimension in &dimensions {
+            let value = variant.variant.get(*dimension).map_or("", String::as_str);
+            let _ = write!(out, "<td>{}", escape(value));
+        }
+        let shown = &variant.shown;
+        let version = &shown.compared.version;
+        let _ = write!(
+            out,
+            "<td><span class=\"badge {outcome}\">{outcome}</span>\
+             <td><a href=/images/{image}/versions/{seq}?batch={batch} title=\"{path}\">v{seq}</a><td>",
+            outcome = shown.outcome.as_str(),
+            image = shown.image,
+            seq = version.seq,
+            path = escape(&shown.path),
+        );
+        choice(out, shown.image, version);
+        out.push_str("</tr>");
+    }
+    out.push_str("</table></details></figcaption></figure>");
+}
+
+/// A variant's values, in its dimensions' order, as a caption names them.
+fn values(variant: &std::collections::BTreeMap<String, String>) -> String {
+    let values: Vec<&str> = variant.values().map(String::as_str).collect();
+    values.join(" · ")
 }
 
 /// An image's history: its title.
@@ -574,12 +640,21 @@ fn nav(out: &mut String, project: Option<&Project>, after: &[(&str, Option<&str>
     out.push_str("</nav>");
 }
 
-/// What a batch did: how many images it made new, changed and saw unchanged.
+/// What a batch did: how many images it made new, changed and saw
+/// unchanged, and, when a manifest named any, how many screens' states.
 fn counts(row: &BatchRow) -> String {
-    format!(
+    let mut counts = format!(
         "{} new · {} changed · {} unchanged",
         row.new, row.changed, row.unchanged
-    )
+    );
+    if let Some(states) = &row.states {
+        let _ = write!(
+            counts,
+            "; states: {} new · {} changed · {} unchanged",
+            states.new, states.changed, states.unchanged
+        );
+    }
+    counts
 }
 
 /// A time in seconds since the epoch, which the script writes in the
