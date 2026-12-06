@@ -1487,20 +1487,18 @@ fn install_writes_the_plist_and_reloads_the_agent_and_off_removes_it() {
     assert_eq!(calls.first(), Some(&bootout), "{calls:?}");
     assert_eq!(calls.last(), Some(&bootstrap), "{calls:?}");
 
-    // The plist, as launchd reads it.
-    let output = Command::new("plutil")
-        .args(["-convert", "json", "-o", "-"])
-        .arg(&plist)
-        .output()
-        .unwrap();
-    assert!(output.status.success(), "{output:?}");
-    let read: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    // The plist, as launchd reads it: `serve` runs with the PATH install
+    // ran under.
+    let read = launchd_reads(&plist);
     let log = stand_ins.home.join("Library/Logs/lightbox/serve.log");
     let db = scratch.db();
     let expected = serde_json::json!({
         "Label": "orca-studio.lightbox",
         "LimitLoadToSessionType": "Background",
         "WorkingDirectory": stand_ins.home.to_str().unwrap(),
+        "EnvironmentVariables": {
+            "PATH": format!("{}:/usr/bin:/bin", stand_ins.bin.display()),
+        },
         "ProgramArguments": [
             BINARY, "serve", "--port", port.to_string(), "--db", db.to_str().unwrap(),
         ],
@@ -1558,6 +1556,114 @@ fn install_writes_the_plist_and_reloads_the_agent_and_off_removes_it() {
         );
         assert_eq!(doctor["findings"], serde_json::json!([]), "{doctor}");
     }
+}
+
+/// The plist at `plist`, as launchd reads it.
+#[cfg(feature = "serve")]
+fn launchd_reads(plist: &Path) -> serde_json::Value {
+    let output = Command::new("plutil")
+        .args(["-convert", "json", "-o", "-"])
+        .arg(plist)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+/// The agent's `serve` as launchd starts it from `plist`: its arguments,
+/// its working directory, and only the plist's variables, as `env -i`.
+#[cfg(feature = "serve")]
+fn as_launchd_starts(plist: &Path) -> Command {
+    let read = launchd_reads(plist);
+    let arguments: Vec<&str> = read["ProgramArguments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|arg| arg.as_str().unwrap())
+        .collect();
+    let mut command = Command::new(arguments[0]);
+    command
+        .args(&arguments[1..])
+        .env_clear()
+        .current_dir(read["WorkingDirectory"].as_str().unwrap());
+    let variables = read["EnvironmentVariables"].as_object();
+    for (name, value) in variables.into_iter().flatten() {
+        command.env(name, value.as_str().unwrap());
+    }
+    command
+}
+
+#[cfg(feature = "serve")]
+#[test]
+fn the_agent_finds_factorium_on_the_path_install_ran_under_and_doctor_says_when_not() {
+    let scratch = Scratch::new("install-path");
+    let name = unique("install-path");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    let stand_ins = StandIns::new(&scratch, false);
+    let port = free_port();
+    let base = Some(port - 95);
+    let plist = stand_ins
+        .home
+        .join("Library/LaunchAgents/orca-studio.lightbox.plist");
+    let local = std::env::var_os(SERVER).is_none();
+
+    // Installed from a shell whose PATH holds no `factorium`: the agent's
+    // reviews could not be delivered, and doctor says so.
+    let (answer, code) = run(stand_ins.binary(&scratch, &["install"], base));
+    assert_eq!((&answer["installed"], code), (&true.into(), 0), "{answer}");
+    let path = format!("{}:/usr/bin:/bin", stand_ins.bin.display());
+    let read = launchd_reads(&plist);
+    assert_eq!(read["EnvironmentVariables"]["PATH"], path.as_str());
+    if local {
+        let (doctor, _) = run(stand_ins.binary(&scratch, &["doctor"], base));
+        assert_eq!(doctor["agent"]["factorium"], serde_json::Value::Null);
+        let findings = doctor["findings"].as_array().unwrap();
+        let finding = findings
+            .iter()
+            .find(|finding| finding["finding"].as_str().unwrap().contains("factorium"))
+            .unwrap_or_else(|| panic!("a finding of factorium: {doctor}"));
+        let fix = finding["fix"].as_str().unwrap();
+        assert!(fix.contains("lightbox install"), "{doctor}");
+    }
+
+    // `factorium` on that PATH, installed again, the agent's `serve` as
+    // launchd starts it: doctor finds nothing.
+    let bin = tracker(
+        &scratch,
+        &serde_json::json!([{"name": "shots", "path": dir, "base": "main"}]),
+    );
+    assert_eq!(bin, stand_ins.bin);
+    let (answer, code) = run(stand_ins.binary(&scratch, &["install"], base));
+    assert_eq!((&answer["installed"], code), (&true.into(), 0), "{answer}");
+    let served = Served::spawn(as_launchd_starts(&plist)).expect("it serves");
+    if local {
+        let (doctor, _) = run(stand_ins.binary(&scratch, &["doctor"], base));
+        assert_eq!(doctor["findings"], serde_json::json!([]), "{doctor}");
+        let factorium = bin.join("factorium");
+        assert_eq!(doctor["agent"]["factorium"], factorium.to_str().unwrap());
+    }
+
+    // A review submitted through it is delivered.
+    write(&dir, "shots/a.png", &png(40, 30, &name));
+    let (added, code) = run({
+        let mut add = binary(&scratch, &["add"]);
+        add.env_remove(SERVER).arg(&dir);
+        add
+    });
+    assert_eq!(code, 0, "{added}");
+    let batch = &added["batch"];
+    let page = served.json(&format!("/batches/{batch}"));
+    let image = &page["directories"][0]["images"][0]["image"];
+    let review = serde_json::json!({"batch": batch, "summary": "fix it", "images": [
+        {"image": image, "version": 1, "verdict": "needs_change", "comments": []},
+    ]});
+    let body = serde_json::json!({"command": "submit", "review": review}).to_string();
+    let (status, _, answer) = served.call("POST", "/api/submit", &body);
+    let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
+    assert_eq!(status, 200, "{answer}");
+    let expected = serde_json::json!({"state": "delivered", "issue": "shots#41"});
+    assert_eq!(answer["delivery"], expected, "{answer}");
 }
 
 #[cfg(feature = "serve")]
