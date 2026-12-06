@@ -1,6 +1,6 @@
 :root {
   --bg: #fafaf9; --fg: #1c1917; --quiet: #78716c; --line: #e7e5e4; --card: #fff;
-  --link: #2563eb; --new: #16a34a; --changed: #d97706; --unchanged: #a8a29e;
+  --link: #2563eb; --new: #16a34a; --changed: #d97706; --unchanged: #a8a29e; --clash: #dc2626;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -28,6 +28,7 @@ figcaption { font-size: 13px; margin-top: 6px; overflow-wrap: anywhere; }
 .badge.new { background: var(--new); }
 .badge.changed { background: var(--changed); }
 .badge.unchanged { background: var(--unchanged); }
+.badge.clash { background: var(--clash); }
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
 .pair figure img { max-height: none; }
 canvas { max-width: 100%; border: 1px solid var(--line); border-radius: 8px; }

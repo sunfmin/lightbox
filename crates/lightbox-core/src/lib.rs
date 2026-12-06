@@ -195,6 +195,34 @@ pub const STEPS: &[&str] = &[
     // The app's flows as the batch's repo declared them then, a JSON array
     // of flows (`flow::Flow`); null for a repo that declared none.
     "ALTER TABLE batches ADD COLUMN flows TEXT;",
+    // An image is one variant set (ADR 0010): a picture whose variants
+    // differ from those of the version it was measured against is a
+    // `clash`, two pictures at one path, not a change. Rebuilt so `outcome`
+    // may be one; each changed picture stored before whose variants differ
+    // from those the latest batch before it recorded of its `against` is
+    // one too, as `add` decides it now.
+    "CREATE TABLE batch_images_next (
+         batch INTEGER NOT NULL REFERENCES batches (id),
+         image INTEGER NOT NULL REFERENCES images (id),
+         version INTEGER NOT NULL REFERENCES versions (id),
+         outcome TEXT NOT NULL CHECK (outcome IN ('new', 'changed', 'unchanged', 'clash')),
+         against INTEGER REFERENCES versions (id),
+         screen TEXT,
+         state TEXT,
+         variants TEXT,
+         PRIMARY KEY (batch, image)
+     );
+     INSERT INTO batch_images_next
+         SELECT bi.batch, bi.image, bi.version,
+             CASE WHEN bi.outcome = 'changed' AND bi.variants != (SELECT seen.variants
+                 FROM batch_images seen WHERE seen.version = bi.against AND seen.batch < bi.batch
+                 ORDER BY seen.batch DESC LIMIT 1)
+             THEN 'clash' ELSE bi.outcome END,
+             bi.against, bi.screen, bi.state, bi.variants
+         FROM batch_images bi;
+     DROP TABLE batch_images;
+     ALTER TABLE batch_images_next RENAME TO batch_images;
+     CREATE INDEX batch_images_image ON batch_images (image, batch);",
 ];
 
 /// The store's tables, as `doctor` counts them.
@@ -444,6 +472,19 @@ pub struct Seen {
     pub sha256: String,
     pub width: u32,
     pub height: u32,
+    /// With the outcome `clash`, the variant set of the version it was
+    /// measured against and its own; none otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clash: Option<Clash>,
+}
+
+/// Two variant sets at one path (ADR 0010): the one the version an image
+/// was measured against was rendered in, and its own.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+pub struct Clash {
+    pub against: std::collections::BTreeMap<String, String>,
+    pub variants: std::collections::BTreeMap<String, String>,
 }
 
 /// What a batch did to an image's history.
@@ -459,6 +500,10 @@ pub enum Change {
     /// No version: its content is that of the version it was measured
     /// against.
     Unchanged,
+    /// A new version, as changed, of another variant set than the one the
+    /// version it was measured against was rendered in: two pictures
+    /// sharing one path, not a change (ADR 0010).
+    Clash,
 }
 
 impl Change {
@@ -468,6 +513,7 @@ impl Change {
             Change::New => "new",
             Change::Changed => "changed",
             Change::Unchanged => "unchanged",
+            Change::Clash => "clash",
         }
     }
 
@@ -477,6 +523,7 @@ impl Change {
             "new" => Some(Change::New),
             "changed" => Some(Change::Changed),
             "unchanged" => Some(Change::Unchanged),
+            "clash" => Some(Change::Clash),
             _ => None,
         }
     }
@@ -488,15 +535,56 @@ impl Change {
 /// descends from (ADR 0001, "Versions"), none for a new image; `last` is
 /// the image's latest version of any branch, 0 for none. A new version
 /// only when the content differs from `against`'s, numbered after `last`;
-/// an image past `i64::MAX` versions is none. Flux holds it to the store's
-/// numbering: versions count from 1, so the version seen is 1 or past it.
-#[flux_rs::sig(fn(against: Option<(i64{s: 1 <= s}, &str)>, last: i64{l: 0 <= l}, sha256: &str) -> Option<(Change, i64{v: 1 <= v})>)]
-pub fn change(against: Option<(i64, &str)>, last: i64, sha256: &str) -> Option<(Change, i64)> {
+/// an image past `i64::MAX` versions is none. A new version of a variant
+/// set `apart` from `against`'s is a clash, not a change. Flux holds it to
+/// the store's numbering: versions count from 1, so the version seen is 1
+/// or past it.
+#[flux_rs::sig(fn(against: Option<(i64{s: 1 <= s}, &str)>, last: i64{l: 0 <= l}, sha256: &str, apart: bool) -> Option<(Change, i64{v: 1 <= v})>)]
+pub fn change(
+    against: Option<(i64, &str)>,
+    last: i64,
+    sha256: &str,
+    apart: bool,
+) -> Option<(Change, i64)> {
+    let changed = if apart {
+        Change::Clash
+    } else {
+        Change::Changed
+    };
     match against {
         None => Some((Change::New, next(last)?)),
         Some((seq, sha)) if sha == sha256 => Some((Change::Unchanged, seq)),
-        Some(_) => Some((Change::Changed, next(last)?)),
+        Some(_) => Some((changed, next(last)?)),
     }
+}
+
+/// Whether a picture rendered in the variant set `variants` is apart from
+/// the version it is measured against, rendered in `against`, each as
+/// [`shot::variant_key`] writes it: both named by a manifest, and not the
+/// same (ADR 0010). A picture no manifest named, then or now, is apart
+/// from none.
+pub fn apart(against: Option<&str>, variants: Option<&str>) -> bool {
+    matches!((against, variants), (Some(against), Some(variants)) if against != variants)
+}
+
+/// How many of an image's latest batches [`alternates`] reads, `doctor`'s
+/// window.
+pub const RECENT: u32 = 10;
+
+/// Whether an image's variant sets, as its latest batches recorded them,
+/// alternate: they move from one set to another at least twice, as two
+/// renderers writing one path do; one move is a renderer's change of its
+/// own (ADR 0010).
+pub fn alternates(sets: &[String]) -> bool {
+    let mut moves = 0;
+    let mut last: Option<&String> = None;
+    for set in sets {
+        if last.is_some_and(|last| last != set) {
+            moves += 1;
+        }
+        last = Some(set);
+    }
+    moves >= 2
 }
 
 /// The version after `seq`; none past `i64::MAX`.
@@ -549,6 +637,23 @@ pub fn project(origin: &str) -> Option<String> {
 pub struct Finding {
     pub finding: String,
     pub fix: String,
+}
+
+impl Finding {
+    /// The image at `path` of `project` whose latest batches recorded the
+    /// variant sets `sets`, the first first, which [`alternates`]: two
+    /// pictures share its path (ADR 0010).
+    pub fn alternating(project: &str, path: &str, sets: &[String]) -> Finding {
+        Finding {
+            finding: format!(
+                "{project} {path}: its latest batches recorded the variant sets {}, in turn: two pictures share its path, and each add of one is a clash with the other",
+                sets.join(", ")
+            ),
+            fix: String::from(
+                "give each variant set a path of its own in the render test that writes the pictures and their manifest",
+            ),
+        }
+    }
 }
 
 /// One reason a command was refused: its code, what happened, its fix.

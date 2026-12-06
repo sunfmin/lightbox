@@ -123,6 +123,9 @@ pub struct BatchRow {
     pub new: u32,
     pub changed: u32,
     pub unchanged: u32,
+    /// How many of its pictures were a clash (ADR 0010); left out for none.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub clash: u32,
     /// What it did to the screens' states its pictures show, as their
     /// manifests named them (`lightbox add --help`); none when no
     /// manifest named one of its pictures.
@@ -130,12 +133,20 @@ pub struct BatchRow {
     pub states: Option<Tally>,
 }
 
-/// How many a batch made new, changed and saw unchanged.
+/// How many a batch made new, changed and saw unchanged, and how many were
+/// a clash, left out for none.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Tally {
     pub new: u32,
     pub changed: u32,
     pub unchanged: u32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub clash: u32,
+}
+
+/// Whether `count` is none, a count left out of a page.
+fn is_zero(count: &u32) -> bool {
+    *count == 0
 }
 
 impl Tally {
@@ -145,6 +156,7 @@ impl Tally {
             Change::New => &mut self.new,
             Change::Changed => &mut self.changed,
             Change::Unchanged => &mut self.unchanged,
+            Change::Clash => &mut self.clash,
         };
         *count = count.saturating_add(1);
     }
@@ -167,6 +179,11 @@ pub struct BatchPage {
     /// by screen; none when it named none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub screens: Vec<Screen>,
+    /// The pictures that were a clash (ADR 0010), apart from the others and
+    /// never folded: each with its variant set and that of the version it
+    /// was measured against; none when none was.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub clashes: Vec<Clashed>,
     /// The images no manifest named, by directory.
     pub directories: Vec<Directory>,
     /// How many unchanged images are folded away: each no manifest named,
@@ -282,6 +299,16 @@ pub fn representative(variants: &[Variant], used: &BTreeMap<String, u32>) -> usi
         .enumerate()
         .min_by_key(|(_, variant)| std::cmp::Reverse(count(variant)));
     most.map_or(0, |(index, _)| index)
+}
+
+/// A picture that was a clash: its variant set and that of the version it
+/// was measured against, as `add` answered them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Clashed {
+    #[serde(flatten)]
+    pub clash: crate::Clash,
+    #[serde(flatten)]
+    pub shown: Shown,
 }
 
 /// One directory of a batch's page, its images by path.
