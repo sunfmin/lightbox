@@ -41,6 +41,22 @@ agent_help::binary!(BINARY);
 /// The environment variable that names the server, as `--server` does.
 pub const SERVER: &str = "LIGHTBOX_SERVER";
 
+/// The release this build is, as `--version` says it: the one
+/// `packaging/release.sh` stamps, `LIGHTBOX_RELEASE`, else Cargo.toml's
+/// version.
+pub const VERSION: &str = match option_env!("LIGHTBOX_RELEASE") {
+    Some(release) => release,
+    None => env!("CARGO_PKG_VERSION"),
+};
+
+/// The header a client names its release in, on each command it sends a
+/// server.
+pub const VERSION_HEADER: &str = "Lightbox-Version";
+
+/// How often, in seconds, `serve` looks whether the binary it was started
+/// from was replaced, an upgrade it then restarts on.
+pub const NOTICED: u64 = 2;
+
 /// The most bytes one image may be, read here or sent to a server; a
 /// server takes at most this much of a batch's images together.
 pub const IMAGE_LIMIT: u64 = 256 * 1024 * 1024;
@@ -341,6 +357,39 @@ pub fn seconds(text: &str) -> Option<u64> {
     if seconds == 0 { None } else { Some(seconds) }
 }
 
+/// Whether the release `client` names is newer than `server`, each as
+/// dot-separated numbers (`0.1.16`); one either does not name so is not.
+pub fn newer(client: &str, server: &str) -> bool {
+    match (release(client), release(server)) {
+        (Some(client), Some(server)) => client > server,
+        _ => false,
+    }
+}
+
+/// The numbers of `version`, `0.1.16` as `[0, 1, 16]`; none when a part is
+/// not a number.
+fn release(version: &str) -> Option<Vec<u64>> {
+    version.split('.').map(|part| part.parse().ok()).collect()
+}
+
+/// What a server of this release answers a command whose client named
+/// itself `client` (`VERSION_HEADER`): refused when that is newer, which
+/// this server would answer by its older rules; none when it may answer.
+pub fn outdated(client: Option<&str>) -> Option<Answer> {
+    let client = client.filter(|client| newer(client, VERSION))?;
+    let fault = Fault {
+        code: Refusal::ServerOutdated,
+        message: format!(
+            "the server runs {BINARY} {VERSION}, older than this client's {client}, and would answer by its older rules"
+        ),
+        fix: format!(
+            "a `serve` whose binary was upgraded restarts on it within {NOTICED} seconds and its drain (`{BINARY} install --help`): run the command again then; else upgrade the server's {BINARY} and restart it, `launchctl kickstart -k user/$(id -u)/{}`",
+            agent::LABEL
+        ),
+    };
+    Some(Answer::refused(vec![fault]))
+}
+
 /// What the store holds, as `doctor` reads it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(flux), derive(schemars::JsonSchema))]
@@ -531,6 +580,8 @@ pub enum Refusal {
     InstallFailed,
     /// `review` waited its `--timeout` and the person did not submit the review: its exit code is its own. The review stays open; once the person submits it, `lightbox feedback <review>` prints it.
     TimedOut,
+    /// The server is an older lightbox than the client that sent the command, and would answer it by older rules: its binary was upgraded and it restarts on the new one within seconds (`lightbox install --help`), or it runs a release apart from the client's. Run the command again once it restarted; `lightbox doctor` names a `serve` of another release than its own.
+    ServerOutdated,
 }
 
 impl Refusal {
@@ -550,7 +601,8 @@ impl Refusal {
             | Refusal::NotFound
             | Refusal::BadReview
             | Refusal::NotServing
-            | Refusal::InstallFailed => ExitCode::new(1),
+            | Refusal::InstallFailed
+            | Refusal::ServerOutdated => ExitCode::new(1),
             Refusal::TimedOut => ExitCode::new(3),
         }
     }
@@ -562,6 +614,7 @@ impl Refusal {
         // Each is the caller's to fix.
         match self {
             Refusal::NotFound => 404,
+            Refusal::ServerOutdated => 409,
             _ => 400,
         }
     }

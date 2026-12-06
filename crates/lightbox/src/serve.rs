@@ -4,14 +4,21 @@
 //! `serve` listens on hands each connection whole to one of them, by its
 //! first request (`lightbox_core::is_page`). The runtime's server is left
 //! as it is: `/healthz`, `/readyz` and the drain on SIGTERM are its own.
+//!
+//! An upgrade reaches it without a person (ADR 0008): it watches the
+//! binary it was started from, and once that is replaced it sends itself
+//! SIGTERM, drains and exits, and launchd starts the new one. Meanwhile a
+//! command from a newer client is refused, never answered by older rules.
 
 use std::io::{self, Write};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::path::Path;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use agent_cli_runtime::Refusal;
-use lightbox_core::Answer;
+use agent_cli_runtime::serve::{Authenticator, Headers};
+use lightbox_core::{Answer, NOTICED, VERSION_HEADER};
 use lightbox_service as service;
 
 use crate::{api, json, web};
@@ -35,7 +42,9 @@ pub fn serve(process: service::Process, address: SocketAddr) -> Result<(), Answe
         message: error.to_string(),
     };
     let front = TcpListener::bind(address).map_err(failed)?;
-    let commands = agent_cli_runtime::serve::Server::bind("127.0.0.1:0")?;
+    // On loopback, as `bind` would: guarded only to read each client's
+    // release.
+    let commands = agent_cli_runtime::serve::Server::guarded("127.0.0.1:0", Releases)?;
     let pages =
         tiny_http::Server::http("127.0.0.1:0").map_err(|error| failed(io::Error::other(error)))?;
     let to = Relay {
@@ -63,9 +72,85 @@ pub fn serve(process: service::Process, address: SocketAddr) -> Result<(), Answe
             thread::spawn(move || to.relay(client));
         }
     });
+    watch();
     // It returns once it is sent SIGTERM and has drained: the process ends.
-    commands.run(&api(), move |request| service::handle(&process, request));
+    commands.run_as(&api(), move |call, request| {
+        lightbox_core::outdated(call.identity.as_deref())
+            .unwrap_or_else(|| service::handle(&process, request))
+    });
     Ok(())
+}
+
+/// What the commands' server knows of a caller: the release it names in
+/// `VERSION_HEADER`, none for a client that names none. Every caller on
+/// loopback is let in, as the runtime's `Loopback` lets them.
+struct Releases;
+
+impl Authenticator for Releases {
+    type Identity = Option<String>;
+
+    fn open(&self) -> &[&str] {
+        &[]
+    }
+
+    fn anyone(&self) -> Option<String> {
+        None
+    }
+
+    fn authenticate(&self, headers: &Headers<'_>) -> Result<Option<String>, Refusal> {
+        Ok(headers.get(VERSION_HEADER).map(str::to_owned))
+    }
+}
+
+/// Watches, every `NOTICED` seconds, the binary this process was started
+/// from, by the path it was started by (a Homebrew link moves to the new
+/// version); once it is replaced or gone, sends this process SIGTERM, which
+/// the commands' server drains on before `serve` returns. Nothing is
+/// watched where the binary cannot be found.
+fn watch() {
+    let Ok(program) = std::env::current_exe() else {
+        return;
+    };
+    let Some(started) = identity(&program) else {
+        return;
+    };
+    thread::spawn(move || {
+        loop {
+            thread::sleep(Duration::from_secs(NOTICED));
+            if identity(&program) != Some(started) {
+                break;
+            }
+        }
+        replaced(&program);
+    });
+}
+
+/// Logs that `program` was replaced, one JSON line on stderr, and sends
+/// this process SIGTERM.
+fn replaced(program: &Path) {
+    let line = serde_json::json!({ "replaced": program.to_string_lossy(), "draining": true });
+    let _ = writeln!(io::stderr().lock(), "{line}");
+    let _ = signal_hook::low_level::raise(signal_hook::consts::SIGTERM);
+}
+
+/// What tells one file at `path` from another put there: its size, when
+/// it was written, and its inode; none where it is not there.
+fn identity(path: &Path) -> Option<(u64, Option<SystemTime>, u64)> {
+    let meta = std::fs::metadata(path).ok()?;
+    Some((meta.len(), meta.modified().ok(), inode(&meta)))
+}
+
+/// The file's inode and device, as one number to compare.
+#[cfg(unix)]
+fn inode(meta: &std::fs::Metadata) -> u64 {
+    use std::os::unix::fs::MetadataExt;
+    meta.ino() ^ meta.dev().rotate_left(32)
+}
+
+/// No inode to read: its size and time tell it.
+#[cfg(not(unix))]
+fn inode(_: &std::fs::Metadata) -> u64 {
+    0
 }
 
 /// Where a connection is handed: the commands' server, or the pages'.

@@ -127,23 +127,40 @@ pub fn uninstall() -> Answer {
 
 /// Whether `serve` answers its health check on loopback at `port`.
 pub fn answers(port: u16) -> bool {
-    let address = SocketAddr::from(([127, 0, 0, 1], port));
-    let Ok(mut stream) = TcpStream::connect_timeout(&address, PROBE) else {
+    let Some(mut stream) = get(port, "/healthz") else {
         return false;
     };
-    let _ = stream.set_read_timeout(Some(PROBE));
-    let _ = stream.set_write_timeout(Some(PROBE));
-    let request = "GET /healthz HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n";
-    if stream.write_all(request.as_bytes()).is_err() {
-        return false;
-    }
     let mut head = [0u8; 12];
     stream.read_exact(&mut head).is_ok() && head.starts_with(b"HTTP/1.1 200")
 }
 
+/// The release `serve` on loopback at `port` runs, as it answers
+/// `/api/version`; none where it answers none.
+pub fn version(port: u16) -> Option<String> {
+    let mut answer = Vec::new();
+    get(port, "/api/version")?.read_to_end(&mut answer).ok()?;
+    let at = answer.windows(4).position(|end| end == b"\r\n\r\n")?;
+    let body: serde_json::Value = serde_json::from_slice(answer.get(at + 4..)?).ok()?;
+    body["version"].as_str().map(str::to_owned)
+}
+
+/// A connection to loopback at `port` that sent `GET path`, to read its
+/// answer from, each way bounded by the probe's wait; none where nothing
+/// takes it.
+fn get(port: u16, path: &str) -> Option<TcpStream> {
+    let address = SocketAddr::from(([127, 0, 0, 1], port));
+    let mut stream = TcpStream::connect_timeout(&address, PROBE).ok()?;
+    let _ = stream.set_read_timeout(Some(PROBE));
+    let _ = stream.set_write_timeout(Some(PROBE));
+    let request = format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+    stream.write_all(request.as_bytes()).ok()?;
+    Some(stream)
+}
+
 /// The agent's state: its plist, launchd's, whether `serve` answers at the
 /// port its plist gives it, else at `port`, the port `serve` takes with no
-/// `--port`, and where the plist's `PATH` finds `factorium`.
+/// `--port`, and which release, and where the plist's `PATH` finds
+/// `factorium`.
 pub fn report(port: Option<u16>) -> AgentReport {
     let plist = plist();
     let read = read(&plist).unwrap_or_default();
@@ -151,11 +168,13 @@ pub fn report(port: Option<u16>) -> AgentReport {
     let arguments: Vec<&str> = arguments.filter_map(serde_json::Value::as_str).collect();
     let port = agent::port(&arguments).or(port);
     let path = read["EnvironmentVariables"]["PATH"].as_str();
+    let answers = port.is_some_and(answers);
     AgentReport {
         installed: plist.is_file(),
         loaded: domain().is_some_and(|domain| loaded(&service(&domain))),
         url: port.map(agent::url),
-        answers: port.is_some_and(answers),
+        answers,
+        version: port.filter(|_| answers).and_then(version),
         factorium: path.and_then(|path| found(path, TRACKER)),
         plist: plist.to_string_lossy().into_owned(),
     }

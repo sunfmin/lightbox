@@ -20,7 +20,7 @@ What it is built to do besides:
 - On those pages the person comments on a point or a region of an image, gives each image a verdict, pass or needs change, and submits the review with a summary; a pass makes that version the image's baseline. Each review becomes one factorium issue on the checkout of its project's origin, which only points at `lightbox feedback`; one factorium refuses as a maybe duplicate of workers' issues is filed again naming each distinct; one it cannot be is shown undelivered, with why, and `lightbox deliver <review>` (a button beside it) delivers it again.
 - `lightbox review <file|dir…>` adds a batch, opens its page, waits until the person submits its review, and prints its feedback; past `--timeout` it exits with a code of its own.
 - `lightbox feedback [<review>]` prints the comments and review summaries no agent has read yet, and marks them read; `lightbox done <id> --note <text>` marks a comment done, and the person sees its state and the note on the image's next version; `lightbox done --summary <review> --note <text>` marks a summary done.
-- `lightbox install` keeps `serve` running as the LaunchAgent `orca-studio.lightbox` (`--off` removes it), and `lightbox open` shows its pages in Orca, else answers their address.
+- `lightbox install` keeps `serve` running as the LaunchAgent `orca-studio.lightbox` (`--off` removes it), restarted on its own when an upgrade replaces its binary (ADR 0008), and `lightbox open` shows its pages in Orca, else answers their address.
 
 An agent that works with the tool learns from [the skill](skills/lightbox/SKILL.md) when to `add` and go on, when to `review` and wait, and how to act on feedback and mark it `done`; the skill sends it to the help for the rest.
 
