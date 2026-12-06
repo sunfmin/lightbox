@@ -43,6 +43,10 @@ pub const SERVER: &str = "LIGHTBOX_SERVER";
 /// server takes at most this much of a batch's images together.
 pub const IMAGE_LIMIT: u64 = 256 * 1024 * 1024;
 
+/// The most commits `add` sends as its HEAD's ancestors: a batch at a
+/// commit further back is not one its images are measured against.
+pub const ANCESTORS: usize = 500;
+
 /// The name of the multipart part each image of an `add` is sent in.
 pub const IMAGE_PART: &str = "image";
 
@@ -143,6 +147,19 @@ pub const STEPS: &[&str] = &[
      ALTER TABLE reviews ADD COLUMN summary_note TEXT;
      UPDATE reviews SET summary_state = 'read'
          WHERE EXISTS (SELECT 1 FROM comments c WHERE c.review = reviews.id AND c.state != 'unread');",
+    // Each image of a batch records the version it was measured against
+    // (ADR 0001, "Versions"); none for a new image. Before this step a
+    // batch was measured against the image's latest version: a changed one
+    // against the version before it, an unchanged one against its own.
+    // Stored outcomes stay as they were.
+    "ALTER TABLE batch_images ADD COLUMN against INTEGER REFERENCES versions (id);
+     UPDATE batch_images SET against = CASE outcome
+         WHEN 'unchanged' THEN version
+         WHEN 'changed' THEN (SELECT before.id FROM versions v
+             JOIN versions before ON before.image = v.image AND before.seq = v.seq - 1
+             WHERE v.id = batch_images.version)
+     END;
+     CREATE INDEX batch_images_image ON batch_images (image, batch);",
 ];
 
 /// The store's tables, as `doctor` counts them.
@@ -202,6 +219,12 @@ pub struct Batch {
     pub branch: Option<String>,
     /// Its HEAD's commit; none before its first.
     pub commit: Option<String>,
+    /// The commits its HEAD descends from, its own first, at most
+    /// [`ANCESTORS`]: the store measures each image against the latest
+    /// version a batch at one of them recorded. None from a client that
+    /// sends none.
+    #[serde(default)]
+    pub ancestors: Vec<String>,
     /// Who submitted it, as `--submitter` says.
     pub submitter: String,
     /// Each image, by its path in the worktree.
@@ -335,8 +358,13 @@ pub struct Added {
 pub struct Seen {
     pub path: String,
     pub outcome: Change,
-    /// The version the batch saw: the new one, or the latest, unchanged.
+    /// The version the batch saw: the new one, or, unchanged, the one it
+    /// was measured against.
     pub version: i64,
+    /// The version it was measured against: the latest a batch recorded at
+    /// a commit its HEAD descends from, else the latest its worktree and
+    /// branch recorded, else the image's latest; none for a new image.
+    pub against: Option<i64>,
     pub sha256: String,
     pub width: u32,
     pub height: u32,
@@ -349,9 +377,11 @@ pub struct Seen {
 pub enum Change {
     /// Its first version.
     New,
-    /// A version after its latest, whose content differed.
+    /// A new version: its content differs from the version it was
+    /// measured against, the one its batch's code descends from.
     Changed,
-    /// No version: its content is its latest's.
+    /// No version: its content is that of the version it was measured
+    /// against.
     Unchanged,
 }
 
@@ -376,18 +406,20 @@ impl Change {
     }
 }
 
-/// What a batch does to an image whose content hashes to `sha256`, its
-/// latest version `latest` (`seq`, `sha256`), none for a new image: the
-/// change, and the version the batch sees. A new version only when the
-/// content differs; an image past `i64::MAX` versions is none. Flux holds
-/// it to the store's numbering: versions count from 1, so from a latest at
-/// 1 or past it the version seen is too, and a new one is the next.
-#[flux_rs::sig(fn(latest: Option<(i64{s: 1 <= s}, &str)>, sha256: &str) -> Option<(Change, i64{v: 1 <= v})>)]
-pub fn change(latest: Option<(i64, &str)>, sha256: &str) -> Option<(Change, i64)> {
-    match latest {
-        None => Some((Change::New, 1)),
+/// What a batch does to an image whose content hashes to `sha256`: the
+/// change, and the version the batch sees. `against` (`seq`, `sha256`) is
+/// the version the batch is measured against, the one its own code
+/// descends from (ADR 0001, "Versions"), none for a new image; `last` is
+/// the image's latest version of any branch, 0 for none. A new version
+/// only when the content differs from `against`'s, numbered after `last`;
+/// an image past `i64::MAX` versions is none. Flux holds it to the store's
+/// numbering: versions count from 1, so the version seen is 1 or past it.
+#[flux_rs::sig(fn(against: Option<(i64{s: 1 <= s}, &str)>, last: i64{l: 0 <= l}, sha256: &str) -> Option<(Change, i64{v: 1 <= v})>)]
+pub fn change(against: Option<(i64, &str)>, last: i64, sha256: &str) -> Option<(Change, i64)> {
+    match against {
+        None => Some((Change::New, next(last)?)),
         Some((seq, sha)) if sha == sha256 => Some((Change::Unchanged, seq)),
-        Some((seq, _)) => Some((Change::Changed, next(seq)?)),
+        Some(_) => Some((Change::Changed, next(last)?)),
     }
 }
 

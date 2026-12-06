@@ -1,6 +1,7 @@
 //! What `lightbox add` submits, read on the machine it runs on, which may
 //! not be the server's: the image files under the paths it was given, and
-//! from git the worktree they are in, its origin, branch and commit. Only
+//! from git the worktree they are in, its origin, branch, commit and the
+//! commits that commit descends from. Only
 //! [`git`] builds git's command lines.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -70,6 +71,7 @@ pub fn batch(paths: &[PathBuf], submitter: String) -> Result<Batch, Answer> {
         origin: origin.unwrap_or_default(),
         branch: git::branch(&root),
         commit: git::commit(&root),
+        ancestors: git::ancestors(&root),
         submitter,
         images,
     })
@@ -174,5 +176,13 @@ mod git {
     /// The commit HEAD is at in `root`; none before the first.
     pub fn commit(root: &Path) -> Option<String> {
         git(root, &["rev-parse", "--quiet", "--verify", "HEAD"])
+    }
+
+    /// The commits HEAD descends from in `root`, its own first, at most
+    /// [`lightbox_core::ANCESTORS`]; none before the first.
+    pub fn ancestors(root: &Path) -> Vec<String> {
+        let most = format!("--max-count={}", lightbox_core::ANCESTORS);
+        let listed = git(root, &["rev-list", &most, "HEAD"]).unwrap_or_default();
+        listed.lines().map(str::to_owned).collect()
     }
 }

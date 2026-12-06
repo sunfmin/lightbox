@@ -196,20 +196,15 @@ fn add(process: &Process, batch: Batch, dry_run: bool) -> Result<Answer, Refusal
             row.get(0)
         })
         .map_err(failed)?;
+    let mut commits = batch.ancestors.clone();
+    commits.extend(batch.commit.clone());
+    let commits = serde_json::Value::from(commits).to_string();
     let mut seen = Vec::new();
     for image in &read {
-        let latest: Option<(i64, String)> = transaction
-            .query_row(
-                "SELECT v.seq, v.sha256 FROM versions v
-                 JOIN images i ON i.id = v.image JOIN projects p ON p.id = i.project
-                 WHERE p.origin = ?1 AND i.path = ?2 ORDER BY v.seq DESC LIMIT 1",
-                rusqlite::params![project, image.path],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )
-            .optional()
-            .map_err(failed)?;
-        let latest = latest.as_ref().map(|(seq, sha)| (*seq, sha.as_str()));
-        let Some((outcome, version)) = lightbox_core::change(latest, &image.sha256) else {
+        let measured = against(&transaction, &project, &image.path, &commits, &batch)?;
+        let last = measured.as_ref().map_or(0, |(_, _, last)| *last);
+        let pair = measured.as_ref().map(|(seq, sha, _)| (*seq, sha.as_str()));
+        let Some((outcome, version)) = lightbox_core::change(pair, last, &image.sha256) else {
             return Err(Refusal::Store {
                 message: format!("{} has as many versions as the store can count", image.path),
             });
@@ -218,6 +213,7 @@ fn add(process: &Process, batch: Batch, dry_run: bool) -> Result<Answer, Refusal
             path: image.path.clone(),
             outcome,
             version,
+            against: measured.map(|(seq, _, _)| seq),
             sha256: image.sha256.clone(),
             width: image.width,
             height: image.height,
@@ -232,6 +228,36 @@ fn add(process: &Process, batch: Batch, dry_run: bool) -> Result<Answer, Refusal
         project,
         images: seen,
     }))
+}
+
+/// The version `batch` measures the image at `path` of `project` against
+/// (ADR 0006), `(seq, sha256)`, and the image's latest version's `seq`:
+/// the version the latest batch at one of `commits` (a JSON array) saw;
+/// with none, the latest of its worktree and branch; with none, the
+/// latest. None for an image the store has no version of.
+fn against(
+    transaction: &rusqlite::Transaction<'_>,
+    project: &str,
+    path: &str,
+    commits: &str,
+    batch: &Batch,
+) -> Result<Option<(i64, String, i64)>, Refusal> {
+    transaction
+        .query_row(
+            "SELECT coalesce(s.seq, v.seq), coalesce(s.sha256, v.sha256), v.seq FROM versions v
+             JOIN images i ON i.id = v.image JOIN projects p ON p.id = i.project
+             LEFT JOIN versions s ON s.id = (SELECT bi.version FROM batch_images bi
+                 JOIN batches b ON b.id = bi.batch WHERE bi.image = i.id
+                 AND (b.commit_sha IN (SELECT value FROM json_each(?3))
+                      OR (b.worktree = ?4 AND b.branch IS ?5))
+                 ORDER BY b.commit_sha IN (SELECT value FROM json_each(?3)) DESC, b.id DESC
+                 LIMIT 1)
+             WHERE p.origin = ?1 AND i.path = ?2 ORDER BY v.seq DESC LIMIT 1",
+            rusqlite::params![project, path, commits, batch.worktree, batch.branch],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .optional()
+        .map_err(failed)
 }
 
 /// Writes batch `id` of `project`: its row, each new version's blob, then
@@ -294,9 +320,17 @@ fn persist(
             .map_err(failed)?;
         transaction
             .execute(
-                "INSERT INTO batch_images (batch, image, version, outcome)
-                 SELECT ?1, ?2, id, ?4 FROM versions WHERE image = ?2 AND seq = ?3",
-                rusqlite::params![id, image_id, seen.version, seen.outcome.as_str()],
+                "INSERT INTO batch_images (batch, image, version, outcome, against)
+                 SELECT ?1, ?2, v.id, ?4, a.id FROM versions v
+                 LEFT JOIN versions a ON a.image = ?2 AND a.seq = ?5
+                 WHERE v.image = ?2 AND v.seq = ?3",
+                rusqlite::params![
+                    id,
+                    image_id,
+                    seen.version,
+                    seen.outcome.as_str(),
+                    seen.against
+                ],
             )
             .map_err(failed)?;
     }

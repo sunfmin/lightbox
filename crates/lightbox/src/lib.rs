@@ -97,9 +97,9 @@ enum Command {
     Db(DbCommand),
     /// Adds the images under the paths to the store as one batch: a write.
     ///
-    /// It takes image files (png, jpg, jpeg, webp, gif) and directories, every image under them but in `.git`. Each image is known by its project, its repo's `origin` URL without scheme, user, port or `.git` (`git@host:a/b.git` and `https://host/a/b` are both `host/a/b`), so every worktree of a repo shares one history, and by its path from the repo's root. The batch records the worktree, its branch and commit, the time and `--submitter`. An image gets a new version only when its content differs from its latest version's; each version's bytes are kept once, by their sha256, in `blobs/` beside the store, written before the rows that point at them.
+    /// It takes image files (png, jpg, jpeg, webp, gif) and directories, every image under them but in `.git`. Each image is known by its project, its repo's `origin` URL without scheme, user, port or `.git` (`git@host:a/b.git` and `https://host/a/b` are both `host/a/b`), so every worktree of a repo shares one history, and by its path from the repo's root. The batch records the worktree, its branch and commit, the time and `--submitter`, and sends the commits its HEAD descends from, at most {const:ANCESTORS}. Each image is measured against the version its own code descends from: the one the latest batch at one of those commits saw; with none, the one the latest batch of the same worktree and branch saw; with none, the image's latest version. Another branch's or worktree's pictures never count. `changed` means its content differs from that version's, and makes a new version, numbered after the image's latest; `unchanged` means it is that version's, and makes none. Each version's bytes are kept once, by their sha256, in `blobs/` beside the store, written before the rows that point at them.
     ///
-    /// It answers `{"batch": <id>, "project": "<host/owner/repo>", "images": [{"path": "<from the repo's root>", "outcome": "new" | "changed" | "unchanged", "version": <n>, "sha256": "…", "width": <px>, "height": <px>}]}`, `version` the one the batch saw. With `--dry-run` it reads the store, writes no row and no blob, and answers what the write would, `batch` the id it would take.
+    /// It answers `{"batch": <id>, "project": "<host/owner/repo>", "images": [{"path": "<from the repo's root>", "outcome": "new" | "changed" | "unchanged", "version": <n>, "against": <n> | null, "sha256": "…", "width": <px>, "height": <px>}]}`, `version` the one the batch saw, `against` the one it was measured against, null for a new image. With `--dry-run` it reads the store, writes no row and no blob, and answers what the write would, `batch` the id it would take.
     ///
     /// It refuses, naming each file, files in no git repo (`not_in_repo`) or in a repo without `origin` (`no_origin`), images of more than one worktree (`many_worktrees`), paths that are not there or not images (`not_an_image`), none at all (`no_images`), and a file whose header is not an image's (`bad_image`). Each image is at most 256 MiB; sent to a server, all of a batch's together.
     #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
@@ -198,7 +198,7 @@ enum Command {
     /// - `/projects/<id>`: its batches, the latest first.
     /// - `/batches/<id>`: its images by directory, only those new or changed in it; the unchanged are folded, shown with `?all=1`. The page takes a review of the batch: a verdict per image, pass or needs change, and one summary; and lists the reviews of it, each with where it was delivered or why not.
     /// - `/images/<id>`: every version of an image, the latest first, each with its baseline.
-    /// - `/images/<id>/versions/<n>`: version `n` beside its baseline, side by side and overlaid with the pixels that differ marked. The baseline is the latest version marked pass before it; with none, the previous version; the first version has none. Beside it, every comment on it and on the versions before it, each with its state and the agent's note; the reviews of them, each with where it was delivered or why not; and a review of it: a click on the image comments on a point, a drag on a region, with its verdict and the review's summary, submitted by `lightbox submit`.
+    /// - `/images/<id>/versions/<n>`: version `n` beside its baseline, side by side and overlaid with the pixels that differ marked. The baseline is the latest version marked pass before it; with none, the previous version, the one the batch that made it was measured against (`lightbox add --help`); the first version has none. Beside it, every comment on it and on the versions before it, each with its state and the agent's note; the reviews of them, each with where it was delivered or why not; and a review of it: a click on the image comments on a point, a drag on a region, with its verdict and the review's summary, submitted by `lightbox submit`.
     /// - `/blobs/<sha256>`: a version's bytes.
     ///
     /// Anything else is a command: each `POST` of a command's `Request` to its path is answered with its `Answer`, and `lightbox help api` lists the paths.
@@ -266,6 +266,7 @@ fn help() -> Help {
         .table::<Refusal>("refusal")
         .table::<agent_cli_runtime::Refusal>("runtime_refusal")
         .constant("TIMED_OUT", Refusal::TimedOut.exit_code().get())
+        .constant("ANCESTORS", lightbox_core::ANCESTORS)
 }
 
 /// The HTTP API: every command's path, but those only this binary runs.

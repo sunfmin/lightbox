@@ -9,8 +9,8 @@ lightbox shows a person the screenshots AI agents generate, lets them annotate a
 - Store: one SQLite db at the agent-cli default `$XDG_DATA_HOME/lightbox/lightbox.db` (`~/.local/share`), images content-addressed by sha256 in `~/.local/share/lightbox/blobs/` (same content stored once). Every version is kept; `doctor` reports the space used. No gc yet.
 - Identity of an image: project = the git origin URL normalized (e.g. `github.com/sunfmin/todo`), so every worktree of a repo (factorium workers' included) shares one history; plus the path relative to the repo root.
 - Ingest: explicit. `lightbox add <file|dir…>` is called by a render test or agent after it renders. One call = one batch, recording worktree, branch, commit, time and who submitted it.
-- Versions: a new version only when the content hash differs from the image's latest version; otherwise the batch just records that it saw it.
-- Baseline: the latest version the person marked "pass"; with none, the previous version; the first version has none.
+- Versions: a new version only when the content hash differs from the version the batch's code descends from (ADR 0006); else the batch records that it saw it.
+- Baseline: the latest version marked "pass"; else the one the batch was measured against; the first has none.
 - UI: an always-on `lightbox serve` on `127.0.0.1:$DEV_PORT_BASE+95` only (no tailnet/public listen, no login). Grouped project → batch → directory; by default only images new or changed in the batch; each image has a history view; one page for every project on the machine. Baseline vs new side by side and overlaid with the difference highlighted.
 - Annotations (v1): a comment on a point or a rectangle, in image pixel coordinates; a verdict per image (pass / needs change); one summary per review. Not in v1: threads, resolve/reopen, multiple people, @mentions.
 - Two ways feedback reaches agents, and only these:

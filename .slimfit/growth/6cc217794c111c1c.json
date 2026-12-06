@@ -1,0 +1,10 @@
+{
+  "tree": "80fc8f3c37682d149384dcfe8cbbc6dd9382a7c4+5ce7e1a7a99d05da",
+  "lines": 51,
+  "serves": "lightbox#34",
+  "considered": "the existing latest-version query in add (extended, not duplicated); view::baseline's seq-1 fallback (replaced by the recorded against); a core function choosing among candidate batches (rejected: it would read every batch that saw the image)",
+  "reviewer": "codex:01a2496c-84f2-7121-bcf2-ba48c30c73f7:default",
+  "author": "claude-code:1b56d376-5b0a-5da5-b723-a742b3dd61d7:opus",
+  "cut": "In crates/lightbox-service/src/lib.rs, extend the existing latest-version query with a left join to the version seen by the highest-priority matching batch. Rank ancestor matches first and sort by descending batch ID within each priority, using the latest version as the fallback. This replaces the separate lookups and dynamic SQL closure. Serialize the commit list once per batch before the image loop.",
+  "answer": "Done: against() is one query, the latest version left-joined to the version the best-ranked batch saw (ancestor commits first, then same worktree and branch, newest id first), falling back to the latest; the commit list is serialized once per batch. The Against struct and the closure are gone: 33 lines fewer."
+}

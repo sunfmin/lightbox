@@ -31,11 +31,22 @@ fn an_origin_s_project_drops_scheme_user_port_and_dot_git() {
 }
 
 #[test]
-fn a_new_version_only_when_the_content_differs_from_the_latest() {
-    assert_eq!(change(None, "aa"), Some((Change::New, 1)));
-    assert_eq!(change(Some((3, "aa")), "aa"), Some((Change::Unchanged, 3)));
-    assert_eq!(change(Some((3, "aa")), "bb"), Some((Change::Changed, 4)));
-    assert_eq!(change(Some((i64::MAX, "aa")), "bb"), None);
+fn a_new_version_only_when_the_content_differs_from_the_one_measured_against() {
+    assert_eq!(change(None, 0, "aa"), Some((Change::New, 1)));
+    assert_eq!(
+        change(Some((3, "aa")), 3, "aa"),
+        Some((Change::Unchanged, 3))
+    );
+    assert_eq!(change(Some((3, "aa")), 3, "bb"), Some((Change::Changed, 4)));
+    // Measured against an earlier version than the latest, another
+    // branch's: unchanged is that version, and a change comes after the
+    // latest.
+    assert_eq!(
+        change(Some((1, "aa")), 5, "aa"),
+        Some((Change::Unchanged, 1))
+    );
+    assert_eq!(change(Some((1, "aa")), 5, "bb"), Some((Change::Changed, 6)));
+    assert_eq!(change(Some((1, "aa")), i64::MAX, "bb"), None);
 }
 
 #[test]
@@ -108,13 +119,17 @@ fn the_port_is_dev_port_base_plus_95_and_none_without_a_base() {
 }
 
 #[test]
-fn the_baseline_is_the_latest_passed_before_else_the_previous_and_the_first_has_none() {
-    assert_eq!(baseline(1, &[]), None);
-    assert_eq!(baseline(4, &[]), Some(3));
-    assert_eq!(baseline(4, &[1, 2]), Some(2));
+fn the_baseline_is_the_latest_passed_before_else_the_one_measured_against() {
+    assert_eq!(baseline(1, None, &[]), None);
+    assert_eq!(baseline(4, Some(3), &[]), Some(3));
+    // Measured against another branch's earlier version: that one.
+    assert_eq!(baseline(4, Some(1), &[]), Some(1));
+    assert_eq!(baseline(4, Some(3), &[1, 2]), Some(2));
     // A pass of this version or a later one is no baseline of it.
-    assert_eq!(baseline(4, &[1, 4, 6]), Some(1));
-    assert_eq!(baseline(1, &[1]), None);
+    assert_eq!(baseline(4, Some(3), &[1, 4, 6]), Some(1));
+    assert_eq!(baseline(1, None, &[1]), None);
+    // A version measured against itself, or one after it, has none.
+    assert_eq!(baseline(4, Some(4), &[]), None);
 }
 
 #[test]
