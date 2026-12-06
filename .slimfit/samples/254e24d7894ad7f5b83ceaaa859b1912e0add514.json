@@ -1,0 +1,49 @@
+{
+  "tip": "254e24d7894ad7f5b83ceaaa859b1912e0add514",
+  "from": "fb58da4a3b57108a4b52de13b4b3650881bcc9fc",
+  "pool": 39,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox/src/web.rs:63:5: replace post -> Answered with Default::default()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/changed.rs:95:9: replace Tracked<T>::before -> Result<Tracked<T>, Refusal> with Ok(Tracked::from_iter([Default::default()]))",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-service/src/lib.rs:51:5: replace handle -> Answer with Default::default()",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-service/src/review.rs:148:5: replace open_awaited -> Result<Answer, Refusal> with Ok(Default::default())",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-service/src/review.rs:119:5: replace written -> Result<(i64, Option<Edit>), Refusal> with Ok((0, None))",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/review.rs:119:5: replace written -> Result<(i64, Option<Edit>), Refusal> with Ok((1, None))",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/changed.rs:64:5: replace read -> Result<Option<T>, Refusal> with Ok(Some(Default::default()))",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-service/src/delivery.rs:28:5: replace deliver -> Result<Option<Redelivered>, Refusal> with Ok(None)",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/lib.rs:197:5: replace add -> Result<Answer, Refusal> with Ok(Default::default())",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-service/src/changed.rs:79:5: replace edit -> Result<Option<Edit>, Refusal> with Ok(Some(Default::default()))",
+        "outcome": "unviable"
+      }
+    ]
+  }
+}

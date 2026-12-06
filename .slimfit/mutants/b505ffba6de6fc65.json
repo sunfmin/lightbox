@@ -1,0 +1,16 @@
+{
+  "tree": "254e24d7894ad7f5b83ceaaa859b1912e0add514+d1fba762150c532c",
+  "picker": "codex:01a24ab5-9474-7101-abf7-d1c8a1ed406f:default",
+  "author": "claude-code:51aa9fe4-cb1c-5c96-9aab-d2aa9c477dc0:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox/src/serve.rs:40:5: replace serve -> Result<(), Answer> with Ok(())",
+        "why": "The new follow test can run in-process or use an existing server, so it may miss a freshly launched server exiting before it registers `/changes`.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 348
+}
