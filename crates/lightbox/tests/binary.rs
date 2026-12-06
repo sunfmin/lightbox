@@ -1209,6 +1209,91 @@ fn a_batch_with_a_manifest_is_grouped_by_screen_then_state_one_variant_shown() {
     assert!(html.contains("<h2>out/loose</h2>"), "{html}");
 }
 
+#[cfg(feature = "serve")]
+#[test]
+fn two_variant_sets_at_one_path_are_a_clash_not_a_change_shown_apart_and_named_by_doctor() {
+    let scratch = Scratch::new("clash");
+    let name = unique("clash");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    let out = dir.join("out");
+    let path = "out/home-edit.png";
+    // Each add on this process's store: doctor reads it whole.
+    let local = |device: &str, salt: &str| {
+        write(&out, "home-edit.png", &png(4, 4, &format!("{name}-{salt}")));
+        let shot =
+            serde_json::json!({"screen": "home", "state": "edit", "variants": {"device": device}});
+        let manifest = serde_json::json!({"kind": "lightbox.manifest", "version": 1, "images": {"home-edit.png": shot}});
+        write(&out, "lightbox.json", manifest.to_string().as_bytes());
+        let mut command = binary(&scratch, &["add"]);
+        command.arg(&out).env_remove(SERVER);
+        let (answer, code) = run(command);
+        assert_eq!(code, 0, "{answer}");
+        answer
+    };
+    let first = local("a", "a");
+    assert_eq!(outcome(&first, path).0, "new", "{first}");
+    let second = local("b", "b");
+    let third = local("a", "a");
+    for (answer, was, is) in [(&second, "a", "b"), (&third, "b", "a")] {
+        let image = &answer["images"][0];
+        assert_eq!(image["outcome"], "clash", "{answer}");
+        assert_eq!(
+            image["clash"],
+            serde_json::json!({"against": {"device": was}, "variants": {"device": is}}),
+            "{answer}"
+        );
+    }
+    // Rendered again as it was, the same variant set: unchanged, no clash.
+    let again = local("a", "a");
+    assert_eq!(outcome(&again, path).0, "unchanged", "{again}");
+    assert!(again["images"][0].get("clash").is_none(), "{again}");
+
+    // The batch page shows it apart from the changed ones, both variant
+    // sets named; the batch list counts it apart.
+    let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
+    let page = served.json(&format!("/batches/{}", third["batch"]));
+    assert!(page.get("screens").is_none(), "not a changed state: {page}");
+    let clashes = page["clashes"].as_array().expect("its clashes");
+    assert_eq!(clashes.len(), 1, "{page}");
+    assert_eq!(
+        (&clashes[0]["path"], &clashes[0]["outcome"]),
+        (&path.into(), &"clash".into())
+    );
+    assert_eq!(clashes[0]["variants"], serde_json::json!({"device": "a"}));
+    assert_eq!(clashes[0]["against"], serde_json::json!({"device": "b"}));
+    let batches = served.json(&format!("/projects/{}", page["project"]["id"]));
+    let row = batches["batches"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == third["batch"])
+        .expect("the batch");
+    assert_eq!(
+        (&row["clash"], &row["changed"]),
+        (&1.into(), &0.into()),
+        "{row}"
+    );
+    let html = served.page(&format!("/batches/{}", third["batch"]));
+    assert!(
+        html.contains("1 clash") && html.contains("badge clash"),
+        "{html}"
+    );
+
+    // doctor names the path whose recent versions alternate variant sets.
+    let mut command = binary(&scratch, &["doctor"]);
+    command.env_remove(SERVER);
+    let (doctor, code) = run(command);
+    assert_eq!(code, 0, "{doctor}");
+    let findings = doctor["findings"].as_array().unwrap();
+    assert_eq!(findings.len(), 1, "{doctor}");
+    let finding = findings[0]["finding"].as_str().unwrap();
+    assert!(
+        finding.contains(path) && finding.contains("device"),
+        "{doctor}"
+    );
+}
+
 #[test]
 fn a_manifest_add_cannot_read_is_refused_naming_it() {
     let scratch = Scratch::new("manifest");
