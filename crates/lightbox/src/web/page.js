@@ -154,8 +154,8 @@ if (section) {
         const place =
           geometry.shape === "point"
             ? `(${geometry.x}, ${geometry.y})`
-            : `(${geometry.x}, ${geometry.y}) ${geometry.width}×${geometry.height}`;
-        item.textContent = `${comment.text} — ${place} `;
+            : `(${geometry.x}, ${geometry.y}), ${geometry.width}×${geometry.height}`;
+        item.textContent = `${comment.text}, at ${place} `;
         const remove = document.createElement("button");
         remove.type = "button";
         remove.textContent = "remove";

@@ -135,7 +135,32 @@ figcaption select { margin-top: var(--space-1); }
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--thumb), 1fr)); gap: var(--space-5) var(--space-4); align-items: start; margin-top: var(--space-4); }
 .pair img, .pair canvas { display: block; max-width: 100%; max-height: var(--compare-height); width: auto; height: auto; }
 .pair canvas { outline: var(--hairline) solid var(--rule); }
-section#review { margin-top: var(--space-5); border-top: var(--hairline) solid var(--rule); }
+/* The review: a sheet laid on the table at the page's foot, its column
+   kept to a reading width. */
+section#review {
+  margin-top: var(--space-6); padding: var(--space-2) var(--space-5) var(--space-5);
+  background: var(--sheet); border-radius: var(--radius);
+}
+section#review > * { max-width: var(--column); }
+section#review ol { padding-left: var(--space-5); }
+select, textarea, button { font: inherit; color: var(--ink); }
+select {
+  background: var(--table); border: var(--hairline) solid var(--rule); border-radius: var(--radius);
+  padding: var(--space-1) var(--space-2);
+}
+textarea {
+  display: block; width: 100%; background: var(--table); border: var(--hairline) solid var(--rule);
+  border-radius: var(--radius); padding: var(--space-2) var(--space-3); margin: var(--space-3) 0;
+}
+button {
+  background: transparent; border: var(--hairline) solid var(--rule); border-radius: var(--radius);
+  padding: var(--space-1) var(--space-3); cursor: pointer;
+}
+button:hover { border-color: var(--ink); }
+button.submit { background: var(--ink); color: var(--table); border-color: var(--ink); font-weight: var(--weight-section); padding: var(--space-2) var(--space-4); }
+button.submit:hover { background: var(--pencil); border-color: var(--pencil); }
+.draft button { font-size: var(--size-small); padding: 0 var(--space-2); }
+output { color: var(--quiet); }
 .annotate { position: relative; display: inline-block; max-width: 100%; vertical-align: top; cursor: crosshair; touch-action: none; user-select: none; }
 .mark {
   position: absolute; font-size: var(--size-small); line-height: var(--space-4); color: var(--on-hue);
@@ -145,9 +170,8 @@ section#review { margin-top: var(--space-5); border-top: var(--hairline) solid v
 .mark.region { background: var(--pencil-wash); border: var(--stroke) solid var(--pencil); border-radius: var(--radius); color: var(--pencil); }
 .mark.drafted { background: var(--caution); }
 .mark.drafted.region { background: transparent; border-color: var(--caution); color: var(--caution); }
-.comments li, .draft li, .reviews li { margin: var(--space-1) 0; overflow-wrap: anywhere; }
+.comments li, .draft li, .reviews li { margin: var(--space-2) 0; overflow-wrap: anywhere; }
 .note { color: var(--quiet); font-style: italic; }
-textarea { width: 100%; font: inherit; background: var(--sheet); color: var(--ink); border: var(--hairline) solid var(--rule); border-radius: var(--radius); padding: var(--space-2); }
 details summary { cursor: pointer; color: var(--quiet); margin-top: var(--space-1); }
 details table th, details table td { padding: var(--space-1) var(--space-2) var(--space-1) 0; font-size: var(--size-small); }
 /* A strip's steps share its three rows (text, picture, caption) through

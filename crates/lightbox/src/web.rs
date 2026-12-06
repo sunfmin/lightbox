@@ -477,7 +477,7 @@ fn submitted(out: &mut String, reviews: &[ReviewRow]) {
         let _ = write!(
             out,
             "<li><span class=\"badge {state}\">{state}</span> {went} \
-             <span class=quiet>review #{id} · {time}</span><br>{summary}</li>",
+             <span class=quiet>review #{id}, {time}</span><br>{summary}</li>",
             state = review.delivery.parts().0,
             id = review.id,
             time = time(review.submitted_at),
@@ -512,8 +512,9 @@ fn choice(out: &mut String, image: i64, version: &Version) {
 fn verdict(verdict: Option<Verdict>) -> String {
     match verdict {
         Some(verdict) => format!(
-            " <span class=\"badge {class}\">{class}</span>",
-            class = verdict.as_str()
+            " <span class=\"badge {class}\">{word}</span>",
+            class = verdict.as_str(),
+            word = verdict.as_str().replace('_', " "),
         ),
         None => String::new(),
     }
@@ -723,9 +724,9 @@ fn review(out: &mut String, view: &Comparison) {
         out.push_str("</ol>");
     }
     submitted(out, &view.reviews);
-    out.push_str("<h3>This review</h3><ol class=draft></ol><p>Verdict: ");
+    out.push_str("<h3>This review</h3><ol class=draft></ol><p><label>Verdict ");
     choice(out, view.image, version);
-    out.push_str("</p>");
+    out.push_str("</label></p>");
     panel(out);
     out.push_str("</section>");
 }
@@ -762,14 +763,14 @@ fn mark(out: &mut String, geometry: Geometry, version: &Version, number: usize) 
 /// the agent's note.
 fn remark(out: &mut String, comment: &Comment) {
     let place = match comment.geometry.parts() {
-        (x, y, None) => format!("({x}, {y})"),
-        (x, y, Some((width, height))) => format!("({x}, {y}) {width}×{height}"),
+        (x, y, None) => format!("at ({x}, {y})"),
+        (x, y, Some((width, height))) => format!("at ({x}, {y}), {width}×{height}"),
     };
     let state = comment.state.as_str();
     let _ = write!(
         out,
         "<li><span class=\"badge {state}\">{state}</span> {text} \
-         <span class=quiet>v{seq} · {place} · review #{review}</span>",
+         <span class=quiet>on v{seq} {place}, review #{review}</span>",
         text = escape(&comment.text),
         seq = comment.version,
         review = comment.review,
