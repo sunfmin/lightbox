@@ -6,8 +6,8 @@ use std::fmt::Write;
 
 use agent_cli_runtime::{Refusal, Refused};
 use lightbox_core::view::{
-    BatchPage, BatchRow, Batches, Comment, Compared, Comparison, History, Project, Projects,
-    ReviewRow, ScreenState, Shown, Version,
+    BatchPage, BatchRow, Batches, Comment, Compared, Comparison, FlowShown, History, Picture,
+    Project, ProjectFlows, Projects, ReviewRow, ScreenState, Shown, Version,
 };
 use lightbox_core::view::{DELIVER, SUBMIT};
 use lightbox_core::{Delivery, Geometry, Verdict};
@@ -26,6 +26,7 @@ const SCRIPT: &str = include_str!("web/page.js");
 enum View {
     Projects(Projects),
     Batches(Batches),
+    Flows(ProjectFlows),
     Batch(BatchPage),
     History(History),
     Comparison(Comparison),
@@ -110,8 +111,7 @@ fn answered(process: &Process, method: &tiny_http::Method, url: &str) -> Answere
         Some(path) => (true, path),
         None => (false, path),
     };
-    let all = query.split('&').any(|pair| pair == "all=1");
-    match read(process, path, all) {
+    match read(process, path, query) {
         Ok(Some(view)) if api => (
             200,
             "application/json",
@@ -123,14 +123,28 @@ fn answered(process: &Process, method: &tiny_http::Method, url: &str) -> Answere
     }
 }
 
-/// The view at `path`; none when nothing is there.
-fn read(process: &Process, path: &str, all: bool) -> Result<Option<View>, Refusal> {
+/// The branch a project's flows page follows with no `?branch=`: the
+/// lineage factorium proves each change on.
+const LINEAGE: &str = "proving";
+
+/// The view at `path`, with the query `query`; none when nothing is there.
+fn read(process: &Process, path: &str, query: &str) -> Result<Option<View>, Refusal> {
     let parts: Vec<&str> = path.trim_matches('/').split('/').collect();
     let id = |part: &str| part.parse::<i64>().ok();
+    let all = query.split('&').any(|pair| pair == "all=1");
+    let branch = query
+        .split('&')
+        .find_map(|pair| pair.strip_prefix("branch="))
+        .map(unescaped)
+        .unwrap_or_else(|| LINEAGE.to_owned());
     Ok(match parts.as_slice() {
         [""] | ["projects"] => Some(View::Projects(browse::projects(process)?)),
         ["projects", project] => match id(project) {
             Some(project) => browse::batches(process, project)?.map(View::Batches),
+            None => None,
+        },
+        ["projects", project, "flows"] => match id(project) {
+            Some(project) => browse::flows(process, project, &branch)?.map(View::Flows),
             None => None,
         },
         ["batches", batch] => match id(batch) {
@@ -169,6 +183,7 @@ fn html(view: &View) -> String {
     let title = match view {
         View::Projects(view) => projects(&mut body, view),
         View::Batches(view) => batches(&mut body, view),
+        View::Flows(view) => project_flows(&mut body, view),
         View::Batch(view) => batch(&mut body, view),
         View::History(view) => history(&mut body, view),
         View::Comparison(view) => comparison(&mut body, view),
@@ -209,7 +224,12 @@ fn projects(out: &mut String, view: &Projects) -> String {
 /// A project's batches: its title.
 fn batches(out: &mut String, view: &Batches) -> String {
     nav(out, Some(&view.project), &[]);
-    let _ = write!(out, "<h1>{}</h1><table>", escape(&view.project.project));
+    let _ = write!(
+        out,
+        "<h1>{}</h1><p><a href=/projects/{}/flows>Flows</a></p><table>",
+        escape(&view.project.project),
+        view.project.id
+    );
     out.push_str("<tr><th>Batch<th>Submitted<th>Branch<th>By<th>Images</tr>");
     for row in &view.batches {
         let _ = write!(
@@ -224,6 +244,117 @@ fn batches(out: &mut String, view: &Batches) -> String {
     }
     out.push_str("</table>");
     view.project.project.clone()
+}
+
+/// A project's flows, each step with its latest picture on the branch
+/// the page follows: its title.
+fn project_flows(out: &mut String, view: &ProjectFlows) -> String {
+    let title = String::from("flows");
+    nav(out, Some(&view.project), &[(&title, None)]);
+    let _ = write!(
+        out,
+        "<h1>Flows of {project}</h1><p class=quiet>The latest picture of each step on the branch <code>{branch}</code>",
+        project = escape(&view.project.project),
+        branch = escape(&view.branch),
+    );
+    match view.batch {
+        Some(batch) => {
+            let _ = write!(
+                out,
+                ", the flows as <a href=/batches/{batch}>#{batch}</a> declared them.</p>"
+            );
+        }
+        None => out.push_str(": no batch on it declared flows.</p>"),
+    }
+    for flow in &view.flows {
+        strip(out, flow, None);
+    }
+    title
+}
+
+/// One flow: its steps in order, each with its picture; one `batch`
+/// rendered is marked when it made it new or changed it, and takes a
+/// verdict in its review.
+fn strip(out: &mut String, flow: &FlowShown, batch: Option<i64>) {
+    let _ = write!(
+        out,
+        "<h2>{name}</h2><p class=quiet>{description}</p><ol class=strip>",
+        name = escape(&flow.name),
+        description = escape(&flow.description),
+    );
+    for step in &flow.steps {
+        let marked = match &step.picture {
+            Picture::Rendered { rendered }
+                if rendered.outcome != lightbox_core::Change::Unchanged =>
+            {
+                " marked"
+            }
+            Picture::Gap => " gap",
+            _ => "",
+        };
+        let _ = write!(
+            out,
+            "<li class=\"step{marked}\"><p><b>{name}</b> <span class=quiet>{screen} · {state}</span><br>{description}</p>",
+            name = escape(&step.name),
+            screen = escape(&step.screen),
+            state = escape(&step.state),
+            description = escape(&step.description),
+        );
+        match (&step.picture, batch) {
+            (Picture::Rendered { rendered }, Some(batch)) => screen_state(out, rendered, batch),
+            (Picture::Rendered { rendered }, None) => {
+                if let Some(variant) = rendered.variants.get(rendered.representative) {
+                    earlier(out, &variant.shown, variant.shown.compared.version.batch);
+                }
+            }
+            (Picture::Latest { latest }, _) => earlier(out, &latest.variant.shown, latest.batch),
+            (Picture::Gap, _) => {
+                out.push_str(
+                    "<figure><figcaption>No picture of this step yet.</figcaption></figure>",
+                );
+            }
+        }
+        out.push_str("</li>");
+    }
+    out.push_str("</ol>");
+}
+
+/// A picture batch `batch` rendered, shown on another batch's page or on
+/// the flows page.
+fn earlier(out: &mut String, shown: &Shown, batch: i64) {
+    let version = &shown.compared.version;
+    let _ = write!(
+        out,
+        "<figure><a href=/images/{image}/versions/{seq}><img loading=lazy src=/blobs/{sha} alt=\"\"></a>\
+         <figcaption>v{seq} of <a href=/batches/{batch}>#{batch}</a></figcaption></figure>",
+        image = shown.image,
+        seq = version.seq,
+        sha = version.sha256,
+    );
+}
+
+/// `text` from a query, its `+` and `%XX` decoded.
+fn unescaped(text: &str) -> String {
+    let mut bytes = Vec::new();
+    let mut rest = text.as_bytes();
+    while let Some((&byte, after)) = rest.split_first() {
+        let hex = after.get(..2).and_then(|hex| std::str::from_utf8(hex).ok());
+        match (byte, hex.and_then(|hex| u8::from_str_radix(hex, 16).ok())) {
+            (b'%', Some(decoded)) => {
+                bytes.push(decoded);
+                rest = after.get(2..).unwrap_or_default();
+            }
+            (b'+', _) => {
+                bytes.push(b' ');
+                rest = after;
+            }
+            _ => {
+                bytes.push(byte);
+                rest = after;
+            }
+        }
+    }
+    String::from_utf8_lossy(&bytes).into_owned()
 }
 
 /// A batch's images by directory: its title.
@@ -248,6 +379,9 @@ fn batch(out: &mut String, view: &BatchPage) -> String {
         worktree = escape(&row.worktree),
         counts = counts(row),
     );
+    for flow in &view.flows {
+        strip(out, flow, Some(row.id));
+    }
     for screen in &view.screens {
         let _ = write!(out, "<h2>{}</h2><div class=grid>", escape(&screen.screen));
         for state in &screen.states {

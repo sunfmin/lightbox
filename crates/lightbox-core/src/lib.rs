@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod agent;
 pub mod delivery;
+pub mod flow;
 mod image;
 pub mod review;
 pub mod shot;
@@ -25,6 +26,7 @@ pub mod view;
 
 pub use agent::AgentReport;
 pub use delivery::Delivery;
+pub use flow::{FLOWS, Flow, FlowFile, Step};
 pub use image::{dimensions, is_image, media_type};
 pub use review::{
     Doable, Geometry, Judged, Marked, MarkedSummary, Remark, Review, State, Submitted, Summary,
@@ -168,6 +170,9 @@ pub const STEPS: &[&str] = &[
     "ALTER TABLE batch_images ADD COLUMN screen TEXT;
      ALTER TABLE batch_images ADD COLUMN state TEXT;
      ALTER TABLE batch_images ADD COLUMN variants TEXT;",
+    // The app's flows as the batch's repo declared them then, a JSON array
+    // of flows (`flow::Flow`); null for a repo that declared none.
+    "ALTER TABLE batches ADD COLUMN flows TEXT;",
 ];
 
 /// The store's tables, as `doctor` counts them.
@@ -237,6 +242,10 @@ pub struct Batch {
     pub submitter: String,
     /// Each image, by its path in the worktree.
     pub images: Vec<Image>,
+    /// The app's flows, as its repo's flow file declares them; none
+    /// without one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub flows: Vec<Flow>,
 }
 
 /// One image of a batch.
@@ -519,6 +528,8 @@ pub enum Refusal {
     BadImage,
     /// A manifest beside the images (`lightbox.json`) is not one `add` reads: it does not parse, is of another kind or version, leaves a screen, state or variant empty, or names an image another manifest names too. Write it as `lightbox add --help` describes it.
     BadManifest,
+    /// The flow file at the repo's root (`lightbox.flows.json`) is not one `add` reads: it does not parse, is of another kind or version, names a flow twice, has a flow with no step, or leaves a name, description, screen or state empty or of more than one line. Write it as `lightbox add --help` describes it.
+    BadFlows,
     /// `serve` was given no `--port`, or `install` or `open` ran, and `DEV_PORT_BASE` holds no port base: `serve` listens on the base plus 95. Set `DEV_PORT_BASE`, or give `serve` `--port <n>`.
     NoPort,
     /// A review, comment, batch or image version named is not in the store: name one `lightbox serve` shows, or one `lightbox feedback` printed.
@@ -547,6 +558,7 @@ impl Refusal {
             | Refusal::ManyWorktrees
             | Refusal::BadImage
             | Refusal::BadManifest
+            | Refusal::BadFlows
             | Refusal::NotFound
             | Refusal::BadReview
             | Refusal::NotServing
