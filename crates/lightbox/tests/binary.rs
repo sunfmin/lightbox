@@ -1194,7 +1194,10 @@ fn serve_shows_batches_by_directory_changed_only_each_history_and_its_baseline()
     assert!(html.contains("2 unchanged"), "{html}");
     assert!(served.page("/").contains(&project));
     let every = served.page("/projects");
-    assert!(every.contains("<title>Projects · lightbox</title>"), "{every}");
+    assert!(
+        every.contains("<title>Projects · lightbox</title>"),
+        "{every}"
+    );
     assert!(
         every.contains(&format!("<a href=/projects/{}>{project}</a>", row["id"])),
         "{every}"
