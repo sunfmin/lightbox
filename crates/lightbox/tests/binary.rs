@@ -957,7 +957,10 @@ fn serve_answers_every_blob_on_kept_connections_opened_at_once() {
         })
         .collect();
     let paths: Vec<&Path> = files.iter().map(PathBuf::as_path).collect();
-    let (added, code) = add(&scratch, &paths, &[]);
+    // Added to the scratch's own store, the one `Served` serves.
+    let mut command = binary(&scratch, &["add"]);
+    command.args(&paths).env_remove(SERVER);
+    let (added, code) = run(command);
     assert_eq!(code, 0, "{added}");
     let blobs: Vec<String> = added["images"]
         .as_array()
