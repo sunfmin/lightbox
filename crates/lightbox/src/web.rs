@@ -306,7 +306,7 @@ fn strip(out: &mut String, flow: &FlowShown, batch: Option<i64>) {
         };
         let _ = write!(
             out,
-            "<li class=\"step{marked}\"><p><b>{name}</b> <span class=quiet>{screen} · {state}</span><br>{description}</p>",
+            "<li class=\"step{marked}\"><p><b>{name}</b> <span class=quiet>{screen}, {state}</span><br>{description}</p>",
             name = escape(&step.step.name),
             screen = escape(&step.step.screen),
             state = escape(&step.step.state),
@@ -323,7 +323,7 @@ fn strip(out: &mut String, flow: &FlowShown, batch: Option<i64>) {
             Picture::Latest { latest } => earlier(out, &latest.variant, latest.batch, common),
             Picture::Gap => {
                 out.push_str(
-                    "<figure><figcaption>No picture of this step yet.</figcaption></figure>",
+                    "<figure><figcaption>No picture of this step yet: no render test draws it.</figcaption></figure>",
                 );
             }
         }
@@ -354,7 +354,7 @@ fn earlier(out: &mut String, variant: &Variant, batch: i64, common: Option<&Vari
     let _ = write!(
         out,
         "<figure><a href=/images/{image}/versions/{seq}><img loading=lazy src=/blobs/{sha} alt=\"\"></a>\
-         <figcaption>{label}v{seq} of <a href=/batches/{batch}>#{batch}</a></figcaption></figure>",
+         <figcaption>{label}<span class=quiet>v{seq}, from batch</span> <a href=/batches/{batch}>#{batch}</a></figcaption></figure>",
         image = shown.image,
         seq = version.seq,
         sha = version.sha256,
@@ -392,7 +392,7 @@ fn batch(out: &mut String, view: &BatchPage) -> String {
     nav(out, Some(&view.project), &[(&title, None)]);
     let _ = write!(
         out,
-        "<h1>{title}</h1><p class=quiet>{time} · {by} · {branch} {commit} · <code>{worktree}</code><br>{counts}</p>",
+        "<h1>{title}</h1><p class=quiet>Submitted {time} by {by}, on <code>{branch}</code> at <code>{commit}</code>, from <code>{worktree}</code></p><p>{counts}</p>",
         time = time(row.created_at),
         by = escape(&row.submitter),
         branch = escape(row.branch.as_deref().unwrap_or("(detached)")),
@@ -437,7 +437,7 @@ fn batch(out: &mut String, view: &BatchPage) -> String {
         (false, folded) => {
             let _ = write!(
                 out,
-                "<p class=quiet>{folded} unchanged, folded: <a href=?all=1>show them</a></p>"
+                "<p class=quiet>{folded} unchanged, folded away: <a href=?all=1>show them</a></p>"
             );
         }
     }
@@ -527,8 +527,8 @@ fn card(out: &mut String, shown: &Shown, batch: i64, note: &str) {
     let _ = write!(
         out,
         "<figure><a href=/images/{image}/versions/{seq}?batch={batch}><img loading=lazy src=/blobs/{sha} alt=\"\"></a>\
-         <figcaption><span class=\"badge {outcome}\">{outcome}</span> {path} \
-         <span class=quiet>v{seq} · {width}×{height}</span> <a href=/images/{image}>history</a><br>",
+         <figcaption><span class=\"badge {outcome}\">{outcome}</span> <span class=path>{path}</span><br>\
+         <span class=quiet>v{seq}, {width}×{height}</span> <a href=/images/{image}>history</a><br>",
         image = shown.image,
         seq = version.seq,
         sha = version.sha256,
@@ -556,7 +556,7 @@ fn clashes(out: &mut String, clashes: &[Clashed], batch: i64) {
     );
     for clashed in clashes {
         let sets = format!(
-            "<span class=quiet>{variants}, against {against}</span><br>",
+            "<span class=quiet>Rendered {variants}, measured against {against}</span><br>",
             variants = escape(&values(&clashed.clash.variants)),
             against = escape(&values(&clashed.clash.against)),
         );
@@ -578,15 +578,15 @@ fn screen_state(out: &mut String, state: &ScreenState, batch: i64, common: Optio
     let _ = write!(
         out,
         "<figure><a href=/images/{image}/versions/{seq}?batch={batch}><img loading=lazy src=/blobs/{sha} alt=\"\"></a>\
-         <figcaption>{label}<span class=\"badge {outcome}\">{outcome}</span> {state} \
-         <span class=quiet>{variant}</span><details><summary>{count} variants</summary><table><tr>",
+         <figcaption>{label}<span class=\"badge {outcome}\">{outcome}</span> <b>{state}</b><br>\
+         <span class=quiet>{variant}</span><details><summary>{count}</summary><table><tr>",
         image = shown.shown.image,
         seq = version.seq,
         sha = version.sha256,
         outcome = state.outcome.as_str(),
         state = escape(&state.state),
         variant = escape(&values(&shown.variant)),
-        count = state.variants.len(),
+        count = plural(state.variants.len(), "variant"),
     );
     let dimensions: std::collections::BTreeSet<&String> = state
         .variants
@@ -623,7 +623,7 @@ fn screen_state(out: &mut String, state: &ScreenState, batch: i64, common: Optio
 /// A variant's values, in its dimensions' order, as a caption names them.
 fn values(variant: &Variants) -> String {
     let values: Vec<&str> = variant.values().map(String::as_str).collect();
-    values.join(" · ")
+    values.join(", ")
 }
 
 /// An image's history: its title.
@@ -865,6 +865,14 @@ fn said(counts: &[(u32, &str)], none: &str) -> String {
         none.to_owned()
     } else {
         said.join(", ")
+    }
+}
+
+/// `count` of `one`, its plural an added s: "1 variant", "3 variants".
+fn plural(count: usize, one: &str) -> String {
+    match count {
+        1 => format!("1 {one}"),
+        _ => format!("{count} {one}s"),
     }
 }
 

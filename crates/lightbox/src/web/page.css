@@ -46,7 +46,7 @@
   --thumb: 200px;
   --thumb-height: 520px;
   --step: 200px;
-  --step-wide: 240px;
+  --step-wide: 280px;
   --field-lines: 3;
   --compare-height: 82vh;
   --column: 72ch;
@@ -116,13 +116,20 @@ th, td { text-align: left; padding: var(--space-2) var(--space-4) var(--space-2)
 .rows td:last-child, .rows th:last-child { width: 100%; padding-right: 0; }
 th.count, td.count { text-align: right; }
 .rows td:first-child { white-space: normal; overflow-wrap: anywhere; min-width: var(--thumb); }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--thumb), 1fr)); gap: var(--space-4); }
-figure { margin: 0; background: var(--sheet); border: var(--hairline) solid var(--rule); border-radius: var(--radius); padding: var(--space-2); }
+/* Pictures lie on the table as prints: a hairline edge, the caption under
+   them, no card; a grid as many columns wide as the window takes. */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--thumb), 1fr)); gap: var(--space-5) var(--space-4); align-items: start; margin-top: var(--space-3); }
+figure { margin: 0; }
 figure img {
-  display: block; width: 100%; max-height: var(--thumb-height); object-fit: contain;
+  display: block; max-width: 100%; max-height: var(--thumb-height); margin-right: auto;
+  outline: var(--hairline) solid var(--rule);
   background: repeating-conic-gradient(var(--check) 0 25%, transparent 0 50%) 0 0 / var(--check-size) var(--check-size);
 }
-figcaption { font-size: var(--size-small); margin-top: var(--space-2); overflow-wrap: anywhere; }
+figure a:hover img { outline: var(--stroke) solid var(--ink); }
+figcaption { font-size: var(--size-small); margin-top: var(--space-2); overflow-wrap: anywhere; color: var(--ink); }
+figcaption select { margin-top: var(--space-1); }
+.path { font-family: var(--code); }
+.grid + p, .strip + p { margin-top: var(--space-4); }
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--thumb), 1fr)); gap: var(--space-4); }
 .pair figure img { max-height: none; }
 canvas { max-width: 100%; border: var(--hairline) solid var(--rule); border-radius: var(--radius); }
@@ -140,16 +147,18 @@ section#review { margin-top: var(--space-5); border-top: var(--hairline) solid v
 .comments li, .draft li, .reviews li { margin: var(--space-1) 0; overflow-wrap: anywhere; }
 .note { color: var(--quiet); font-style: italic; }
 textarea { width: 100%; font: inherit; background: var(--sheet); color: var(--ink); border: var(--hairline) solid var(--rule); border-radius: var(--radius); padding: var(--space-2); }
-details summary { cursor: pointer; color: var(--quiet); }
+details summary { cursor: pointer; color: var(--quiet); margin-top: var(--space-1); }
 details table th, details table td { padding: var(--space-1) var(--space-2) var(--space-1) 0; font-size: var(--size-small); }
 /* A strip's steps share its three rows (text, picture, caption) through
-   subgrid, so each row is level across the steps however their text wraps. */
-.strip { display: grid; grid-auto-flow: column; grid-template-rows: auto auto auto; grid-auto-columns: minmax(var(--step), var(--step-wide)); gap: var(--space-2) var(--space-4); overflow-x: auto; list-style: none; padding: 0 0 var(--space-2); margin: 0; counter-reset: step; }
+   subgrid, so each row is level across the steps however their text wraps;
+   every picture one box, a phone's shape. */
+.strip { display: grid; grid-auto-flow: column; grid-template-rows: auto auto auto; grid-auto-columns: minmax(var(--step), var(--step-wide)); gap: var(--space-2) var(--space-4); overflow-x: auto; list-style: none; padding: 0 0 var(--space-3); margin: var(--space-3) 0 0; counter-reset: step; }
 .strip > li { counter-increment: step; display: grid; grid-row: span 3; grid-template-rows: subgrid; }
 .strip > li > p { font-size: var(--size-small); margin: 0; overflow-wrap: anywhere; }
-.strip > li > figure { display: grid; grid-row: span 2; grid-template-rows: subgrid; }
-.strip > li > figure img { max-height: none; aspect-ratio: 9 / 16; object-fit: contain; }
-.strip > li > figure figcaption { margin-top: 0; }
 .strip > li > p::before { content: counter(step) ". "; font-weight: var(--weight-title); }
-.strip > li.marked > figure { border: var(--stroke) solid var(--pencil); }
-.strip > li.gap > figure { display: block; border-style: dashed; min-height: var(--thumb); color: var(--quiet); }
+.strip > li > figure { display: grid; grid-row: span 2; grid-template-rows: subgrid; }
+.strip > li > figure img { width: 100%; max-height: none; aspect-ratio: 9 / 16; object-fit: contain; }
+.strip > li > figure figcaption { margin-top: 0; }
+.strip > li.marked > figure img { outline: var(--stroke) solid var(--pencil); }
+.strip > li.gap > figure { display: block; aspect-ratio: 9 / 16; border: var(--hairline) dashed var(--rule); padding: var(--space-3); color: var(--quiet); }
+.strip > li.gap > figure figcaption { color: var(--quiet); }
