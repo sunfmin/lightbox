@@ -1,0 +1,41 @@
+{
+  "tip": "5ada82dbda39351086ba487ef29a40cc8812b0a4",
+  "from": "4af20cf66c8ce199300e3c22c3c4897e6870630d",
+  "pool": 51,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox-core/src/view.rs:65:35: replace match guard 0 < previous && previous < seq with true in baseline",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/lib.rs:245:5: replace against -> Result<Option<(i64, String, i64)>, Refusal> with Ok(Some((0, String::new(), 1)))",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/browse.rs:384:5: replace beside -> Compared with Default::default()",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-service/src/lib.rs:245:5: replace against -> Result<Option<(i64, String, i64)>, Refusal> with Ok(Some((-1, String::new(), 0)))",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/lib.rs:169:5: replace add -> Result<Answer, Refusal> with Ok(Default::default())",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-service/src/lib.rs:245:5: replace against -> Result<Option<(i64, String, i64)>, Refusal> with Ok(Some((-1, \"xyzzy\".into(), 0)))",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-core/src/lib.rs:419:5: replace change -> Option<(Change, i64)> with Some((Default::default(), 0))",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-core/src/view.rs:53:5: replace baseline -> Option<i64> with Some(-1)",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
