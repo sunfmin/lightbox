@@ -8,7 +8,7 @@ pictured in a headless browser at a narrow and a wide window, light and dark.
     uv run pictures/pictures.py [--binary target/debug/lightbox] [--out pictures/out]
 
 It builds a fixture store with a built `lightbox` (`cargo build -p lightbox
---features local,serve,remote` first): two projects of an invented app, batches
+--features local,serve,remote` first): projects of an invented app, batches
 with manifests and flows, a clash, a folder batch, a review delivered and one
 undelivered, comments and a note. It serves the store, pictures each page, and
 writes the pictures with their manifest (`lightbox add --help`) under `--out`,
@@ -55,6 +55,7 @@ APPEARANCES = ("light", "dark")
 HARBOR = "https://example.test/fixtures/harbor"
 LEDGER = "https://example.test/fixtures/ledger"
 COMPASS = "https://example.test/fixtures/compass"
+BEACON = "https://example.test/fixtures/beacon"
 
 
 def main() -> None:
@@ -206,6 +207,7 @@ esac
         harbor = self.repo("harbor", HARBOR)
         ledger = self.repo("ledger", LEDGER)
         compass = self.repo("compass", COMPASS)
+        beacon = self.repo("beacon", BEACON)
         self.tracker([{"name": "harbor", "path": str(harbor), "base": "main"}])
         flows = {"kind": "lightbox.flows", "version": 1, "flows": [
             {"name": "Check today's tide", "description": "A sailor opens Harbor and reads the next high water",
@@ -302,10 +304,12 @@ esac
         self.screen(shots / "tides.png", "tides", "list", "en", "light", 2)
         self.screen(shots / "home.png", "home", "signed-in", "en", "light", 1)
         seventh = self.run(["add", "--submitter", "compass agent", str(shots)], cwd=compass)
+        self.beacon(beacon)
         self.fix_times(awaited=seventh["batch"])
 
         projects = self.project_ids()
         harbor_id, ledger_id, compass_id = projects[HARBOR], projects[LEDGER], projects[COMPASS]
+        beacon_id = projects[BEACON]
         versions = {(row["image"], row["seq"]): row for row in self.run(["db", "export"])["tables"]["versions"]}
 
         def judged(image_id, path, seq, batch, verdict, comments):
@@ -338,9 +342,13 @@ esac
             ("inbox", "unsent", "/", many, None),
             ("inbox", "project", f"/projects/{compass_id}/inbox", None, None),
             ("inbox", "languages", f"/projects/{harbor_id}/inbox", None, None),
+            ("inbox", "with-deleted", f"/projects/{beacon_id}/inbox", None, None),
+            ("deleted", "listed", f"/projects/{beacon_id}/deleted", None, None),
+            ("deleted", "none", f"/projects/{ledger_id}/deleted", None, None),
             ("projects", "listed", "/projects", None, None),
             ("batches", "several", f"/projects/{harbor_id}", None, None),
             ("batches", "one", f"/projects/{ledger_id}", None, None),
+            ("batches", "with-deleted", f"/projects/{beacon_id}", None, None),
             ("flows", "proving", f"/projects/{harbor_id}/flows", None, None),
             ("batch", "changed", f"/batches/{second['batch']}", None, None),
             ("batch", "all", f"/batches/{second['batch']}?all=1", None, None),
@@ -365,6 +373,38 @@ esac
             ("inbox", "drafted", f"/projects/{harbor_id}/inbox", many, None),
             ("comparison", "actual-pixels", f"/images/{signed_in}/versions/3", draft, "actual"),
         ]
+
+    def beacon(self, repo: Path) -> None:
+        """The beacon project: a run of every screen, then one whose tests and
+        flow file dropped a flow, a step, two screen states and a loose
+        picture."""
+        step = lambda name, screen, state: {"name": name, "description": f"The {screen} screen, {state}",
+                                            "screen": screen, "state": state}
+        find = {"name": "Find a light", "description": "A sailor looks up a lighthouse",
+                "steps": [step("Open", "home", "signed-in"), step("Tides", "tides", "list")]}
+        join = {"name": "Join", "description": "A sailor opens the app and signs in",
+                "steps": [step("Welcome", "home", "start"), step("Signed in", "home", "signed-in")]}
+        out = repo / "render"
+
+        def render(states: list, loose: list, flows: list) -> None:
+            shutil.rmtree(out, ignore_errors=True)
+            images = {}
+            for screen, state in states:
+                for language in ("en", "ja"):
+                    path = f"{language}/{screen}-{state}.png"
+                    self.screen(out / path, screen, state, language, "light", 1)
+                    images[path] = {"screen": screen, "state": state, "variants": {"language": language},
+                                    "scale": PHONE_SCALE}
+            for n, name in enumerate(loose):
+                self.screen(out / f"store/{name}.png", "tides", "list", "en", "dark", n + 1)
+            (out / "lightbox.json").write_text(json.dumps({"kind": "lightbox.manifest", "version": 1, "images": images}))
+            (repo / "lightbox.flows.json").write_text(json.dumps({"kind": "lightbox.flows", "version": 1, "flows": flows}))
+            self.git(repo, "commit", "-q", "--allow-empty", "-m", f"{len(states)} states")
+            self.run(["add", "--submitter", "beacon render test", str(out)], cwd=repo)
+
+        render([("home", "start"), ("home", "signed-in"), ("tides", "list"), ("tides", "empty")],
+               ["listing-1", "listing-2"], [find, join])
+        render([("home", "signed-in")], ["listing-1"], [dict(find, steps=find["steps"][:1])])
 
     def images(self) -> dict:
         export = self.run(["db", "export"])["tables"]

@@ -11,6 +11,8 @@ Run `lightbox --help` first: it is the manual, and its only copy. Run `lightbox 
 
 Run `lightbox add <out dir>` from inside the repo's worktree, and go on with your task: it does not wait for the person. Commit your change first: the person's inbox holds only pictures whose commit landed on the project's proving branch, and a batch from a worktree with changes not committed never does (`lightbox inbox --help`). They review the batch in their browser when they choose, and each review they submit becomes one factorium issue on this repo's checkout, whose body says to run `lightbox feedback <review>`. That issue, not your task, is where the feedback is acted on.
 
+Give the directory one suite writes, whole: a picture it no longer holds is listed as deleted once the batch lands (`lightbox deleted --help`), so a run that drew only part of the suite adds `--partial`.
+
 ## When you must wait for the person
 
 When your task cannot go on without the person's judgement, run `lightbox review <out dir>` in place of `add`: it opens the batch's page for them, waits until they submit, and prints the feedback. Past `--timeout` it exits with a code of its own and the review stays open; `lightbox feedback <review>` prints it once they submit.

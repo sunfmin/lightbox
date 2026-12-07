@@ -5,6 +5,7 @@
 use std::fmt::Write;
 
 use agent_cli_runtime::{Refusal, Refused};
+use lightbox_core::deleted::Deleted;
 use lightbox_core::language::DIMENSION;
 use lightbox_core::view::{
     BatchPage, BatchRow, Batches, Clashed, Comment, Compared, Comparison, FlowShown, History,
@@ -15,6 +16,7 @@ use lightbox_core::view::{DELIVER, LANGUAGES, SUBMIT};
 use lightbox_core::{Delivery, Geometry, Languages, Verdict};
 use lightbox_service::{Process, browse};
 
+mod deleted;
 mod http;
 
 /// Every page's style.
@@ -33,6 +35,7 @@ enum View {
     Batches(Batches),
     Flows(ProjectFlows),
     ProjectInbox(ProjectInbox),
+    Deleted(Deleted),
     Batch(BatchPage),
     History(History),
     Comparison(Comparison),
@@ -159,6 +162,10 @@ fn read(process: &Process, path: &str, query: &str) -> Result<Option<View>, Refu
             Some(project) => browse::project_inbox(process, project)?.map(View::ProjectInbox),
             None => None,
         },
+        ["projects", project, "deleted"] => match id(project) {
+            Some(project) => browse::deleted::page(process, project)?.map(View::Deleted),
+            None => None,
+        },
         ["batches", batch] => match id(batch) {
             Some(batch) => browse::batch(process, batch, all)?.map(View::Batch),
             None => None,
@@ -198,6 +205,7 @@ fn html(view: &View) -> String {
         View::Batches(view) => batches(&mut body, view),
         View::Flows(view) => project_flows(&mut body, view),
         View::ProjectInbox(view) => project_inbox(&mut body, view),
+        View::Deleted(view) => deleted::page(&mut body, view),
         View::Batch(view) => batch(&mut body, view),
         View::History(view) => history(&mut body, view),
         View::Comparison(view) => comparison(&mut body, view),
@@ -353,9 +361,10 @@ fn batches(out: &mut String, view: &Batches) -> String {
     nav(out, Some(&view.project), &[]);
     let _ = write!(
         out,
-        "<h1>{name}</h1><p><a href=/projects/{id}/inbox>Its inbox</a> <span class=quiet>what waits for your verdict</span> · <a href=/projects/{id}/flows>Its flows</a> <span class=quiet>each step's latest picture</span></p>",
+        "<h1>{name}</h1><p><a href=/projects/{id}/inbox>Its inbox</a> <span class=quiet>what waits for your verdict</span> · <a href=/projects/{id}/flows>Its flows</a> <span class=quiet>each step's latest picture</span>{deleted}</p>",
         name = escape(&view.project.project),
-        id = view.project.id
+        id = view.project.id,
+        deleted = deleted::link(&view.project, view.deleted, " · "),
     );
     out.push_str(
         "<div class=rows><table><tr><th>Batch<th>Submitted<th>Branch<th>By<th>What it did</tr>",
@@ -391,6 +400,7 @@ fn project_inbox(out: &mut String, view: &ProjectInbox) -> String {
         "<h1>Waiting for your verdict</h1><p class=quiet>Each image whose latest version no review judged, \
          the one waiting longest first, beside its baseline. A verdict, pass or needs change, takes it off.</p>",
     );
+    out.push_str(&deleted::link(&view.project, view.deleted, "<p>"));
     picker(out, &view.languages);
     if !view.awaited.is_empty() {
         out.push_str("<h2>An agent waits</h2><ol class=reviews>");

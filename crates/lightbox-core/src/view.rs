@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::deleted::Count;
 use crate::language::{Languages, speaks};
 use crate::{Change, Delivery, Geometry, State, TextVerdict, Verdict};
 
@@ -167,6 +168,8 @@ pub struct ProjectRow {
 pub struct Batches {
     pub project: Project,
     pub batches: Vec<BatchRow>,
+    /// How much its Deleted page lists.
+    pub deleted: Count,
     /// Its text items (ADR 0013), the latest first, each with its verdict;
     /// left out for none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -276,6 +279,7 @@ pub struct ProjectFlows {
 
 /// One flow as a page shows it: its steps in order, each with its picture.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 pub struct FlowShown {
     pub name: String,
     pub description: String,
@@ -417,6 +421,7 @@ fn pick(
 
 /// One step of a flow, and its picture.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 pub struct StepShown {
     #[serde(flatten)]
     pub step: crate::Step,
@@ -427,6 +432,7 @@ pub struct StepShown {
 /// A step's picture, under `"picture"`: what the batch rendered of it, the
 /// latest the project has, or a gap.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 #[serde(tag = "picture", rename_all = "snake_case")]
 pub enum Picture {
     /// The batch rendered the step's screen state: its pictures, as a
@@ -441,6 +447,7 @@ pub enum Picture {
 
 /// The latest picture of a screen state, and the batch that rendered it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 pub struct Latest {
     pub batch: i64,
     #[serde(flatten)]
@@ -469,6 +476,7 @@ pub struct Screen {
 /// One state of a screen: each variant it was rendered in, and the one
 /// shown for it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 pub struct ScreenState {
     pub state: String,
     /// What the batch did to it, from what it did to each variant: new
@@ -491,6 +499,7 @@ pub struct ScreenState {
 
 /// One picture of a state, in its variant.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 pub struct Variant {
     /// Its dimensions by name, such as `{"language": "ar"}`.
     pub variant: BTreeMap<String, String>,
@@ -518,6 +527,7 @@ pub struct Directory {
 
 /// An image as a batch saw it: the version it saw, and its baseline.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 pub struct Shown {
     pub image: i64,
     pub path: String,
@@ -528,6 +538,7 @@ pub struct Shown {
 
 /// One version of an image.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 pub struct Version {
     pub seq: i64,
     pub sha256: String,
@@ -559,6 +570,7 @@ pub struct History {
 /// A version beside its baseline: the comparison page's, and each entry
 /// of a history.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 pub struct Compared {
     pub version: Version,
     pub baseline: Option<Version>,
@@ -670,6 +682,8 @@ pub struct Awaited {
 pub struct ProjectInbox {
     pub project: Project,
     pub awaited: Vec<Awaited>,
+    /// How much its Deleted page lists.
+    pub deleted: Count,
     /// As [`BatchPage`]'s.
     #[serde(default, skip_serializing_if = "Languages::is_empty")]
     pub languages: Languages,

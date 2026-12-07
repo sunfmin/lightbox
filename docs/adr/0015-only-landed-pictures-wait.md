@@ -1,6 +1,6 @@
 # 0015. Only landed pictures wait
 
-Status: accepted, 2026-12-07. Amends ADR 0011's inbox.
+Status: accepted, 2026-12-07. Amends ADR 0011's inbox; ADR 0016 takes out what is no longer drawn.
 
 ## Decision
 

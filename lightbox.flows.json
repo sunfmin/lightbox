@@ -45,6 +45,14 @@
       ]
     },
     {
+      "name": "Look back at what went",
+      "description": "A person sees which pictures and flows an app's tests no longer draw",
+      "steps": [
+        {"name": "Pick a project", "description": "The project's batches, and how much of it is deleted", "screen": "batches", "state": "with-deleted"},
+        {"name": "Open Deleted", "description": "The flows, then the screens, each with its last picture and what dropped it", "screen": "deleted", "state": "listed"}
+      ]
+    },
+    {
       "name": "Deliver again",
       "description": "A review that reached no issue is sent again",
       "steps": [
