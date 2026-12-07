@@ -1,0 +1,34 @@
+{
+  "tree": "672c3be93272c12895b91feb95ce6f89a1479e44+f6dd414d718b0856",
+  "picker": "codex:01a25101-0a28-7fe2-970f-e11ef5314a39:default",
+  "author": "claude-code:23bc1329-498e-52a3-85fc-36e92447ea80:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox/src/web.rs:1377:37: replace * with / in scaled_down",
+        "why": "Multiplying and dividing agree at scale 1, so the new grid assertion can pass while thumbnail density is wrong for a high-DPI original.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:819:5: replace earlier with ()",
+        "why": "The new batch fixture never renders a variant carried over from an earlier batch, so an omitted strip figure could go unnoticed.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web/cards.rs:37:5: replace one with ()",
+        "why": "The new HTML assertions cover the batch grid and comparison, leaving room for a flow card and its cover picture to disappear.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web/deleted.rs:107:5: replace figure with ()",
+        "why": "A Deleted page can retain its navigation and counts while losing its picture figures, which the thumbnail test never requests.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 161
+}

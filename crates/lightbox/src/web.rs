@@ -1589,4 +1589,26 @@ mod tests {
             assert!(!super::SCRIPT.contains(dialog), "page.js uses {dialog}");
         }
     }
+
+    /// A version drawn at 2 pixels to a point is shown at half its width,
+    /// so its thumbnail packs twice the pixels to a CSS pixel: 832 of its
+    /// 1200, by 2, is 1.3867.
+    #[test]
+    fn a_thumbnail_keeps_the_density_of_its_scale() {
+        let version = super::Version {
+            seq: 1,
+            sha256: String::from("ab"),
+            width: 1200,
+            height: 900,
+            scale: 2,
+            batch: 1,
+            created_at: 0,
+            previous: None,
+            verdict: None,
+        };
+        assert_eq!(
+            super::scaled_down(&version, super::GRID),
+            "srcset=\"/thumbnails/ab/832 1.3867x\""
+        );
+    }
 }
