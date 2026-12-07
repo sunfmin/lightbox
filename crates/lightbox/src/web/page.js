@@ -273,6 +273,36 @@ if (zoom) {
   });
 }
 
+// An inbox's cards (docs/design.md, Layout): which are open, and which
+// fold of a step's other states, kept for this tab while it goes to a
+// comparison and back; a fold's states open in a row of their own.
+const cards = document.querySelectorAll("details.card");
+if (cards.length) {
+  const key = `lightbox-open-${location.pathname}`;
+  const opened = (() => {
+    try {
+      return new Set(JSON.parse(sessionStorage.getItem(key)) ?? []);
+    } catch {
+      return new Set();
+    }
+  })();
+  const name = (fold) => `${fold.closest("details.card").dataset.key}#${fold.dataset.under ?? ""}`;
+  const row = (fold) => fold.closest(".flow").querySelector(`.off[data-under="${fold.dataset.under}"]`);
+  const folds = document.querySelectorAll("details.card, details.fold");
+  for (const fold of folds) {
+    if (opened.has(name(fold))) fold.open = true;
+    if (fold.matches(".fold")) row(fold).hidden = !fold.open;
+    fold.addEventListener("toggle", () => {
+      if (fold.matches(".fold")) row(fold).hidden = !fold.open;
+      if (fold.open) opened.add(name(fold));
+      else opened.delete(name(fold));
+      try {
+        sessionStorage.setItem(key, JSON.stringify([...opened]));
+      } catch {}
+    });
+  }
+}
+
 // What this browser keeps: a key's JSON, nothing when it holds none or
 // storage is closed to the page; a write that fails is lost quietly.
 const kept = {
@@ -898,7 +928,7 @@ const reviewing = (panel) => {
     }
     if (texts.length && !reviews.has(null)) reviews.set(null, []);
     if (!reviews.size) {
-      const batches = [...document.querySelectorAll("article[data-batch]")].map((one) => Number(one.dataset.batch));
+      const batches = [...document.querySelectorAll("main [data-batch]")].map((one) => Number(one.dataset.batch));
       const batch = Number(panel.dataset.batch) || (batches.length ? Math.max(...batches) : null);
       reviews.set(batch, []);
     }

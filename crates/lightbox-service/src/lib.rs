@@ -15,6 +15,7 @@ pub mod agent;
 pub mod browse;
 mod changed;
 mod delivery;
+pub mod inbox;
 mod landed;
 mod language;
 pub mod receipt;
@@ -84,7 +85,7 @@ pub fn handle(
             ))]),
             Err(refusal) => Answer::from(refusal),
         },
-        Request::Inbox => browse::inbox(process).map_or_else(Answer::from, Answer::Inbox),
+        Request::Inbox => inbox::inbox(process).map_or_else(Answer::from, Answer::Inbox),
         Request::Languages { choose } => {
             language::languages(process, choose).unwrap_or_else(Answer::from)
         }
