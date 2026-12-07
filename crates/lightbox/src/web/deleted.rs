@@ -6,7 +6,7 @@ use std::fmt::Write;
 use lightbox_core::deleted::{Count, Deleted, DeletedPicture, Gone, Moment};
 use lightbox_core::view::Project;
 
-use super::{escape, nav, plural, source, strip, time, values};
+use super::{escape, flow, nav, plural, source, time, values};
 
 /// The link to `project`'s Deleted page with its `count`, after `before`;
 /// nothing when nothing is deleted.
@@ -42,9 +42,9 @@ pub fn page(out: &mut String, view: &Deleted) -> String {
     if view.flows.is_empty() && view.screens.is_empty() && view.directories.is_empty() {
         out.push_str("<p class=quiet>Nothing is deleted.</p>");
     }
-    for flow in &view.flows {
-        strip(out, &flow.flow, None);
-        let what = if flow.whole {
+    for gone in &view.flows {
+        flow(out, &gone.flow, None);
+        let what = if gone.whole {
             "The flow is deleted"
         } else {
             "Only these steps are deleted: the flow stays"
@@ -52,7 +52,7 @@ pub fn page(out: &mut String, view: &Deleted) -> String {
         let _ = write!(
             out,
             "<p class=quiet>{what}. {}</p>",
-            when(&flow.gone, "Last declared")
+            when(&gone.gone, "Last declared")
         );
     }
     for screen in &view.screens {
