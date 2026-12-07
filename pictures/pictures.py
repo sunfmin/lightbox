@@ -122,23 +122,11 @@ def keep(out: Path) -> None:
 
 
 def uncommitted(out: Path) -> list[str]:
-    """The paths of the worktree `out` is in that `git status` lists, what
-    is under `out` aside, as `lightbox add` weighs them; none when git
-    cannot say."""
-    root = subprocess.run(["git", "-C", str(out), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
-    if root.returncode != 0:
-        return []
-    top = Path(root.stdout.strip()).resolve()
-    done = subprocess.run(["git", "-C", str(top), "status", "--porcelain=v1", "-z", "--untracked-files=all"],
-                          capture_output=True, text=True)
-    given = out.resolve().relative_to(top).as_posix() if out.resolve().is_relative_to(top) else None
-    paths, entries = [], iter(done.stdout.split("\0"))
-    for entry in entries:
-        if len(entry) > 3:
-            paths.append(entry[3:])
-            if entry[0] in "RC":
-                paths.append(next(entries, ""))
-    return [path for path in paths if path and not (given and (path == given or path.startswith(given + "/")))]
+    """What `git status` lists of the worktree `out` is in, what is under
+    `out` aside, as `lightbox add` weighs it; none when git cannot say."""
+    done = subprocess.run(["git", "-C", str(out), "status", "--porcelain", "--untracked-files=all", "--",
+                           ":/", f":(exclude){out.resolve()}"], capture_output=True, text=True)
+    return done.stdout.splitlines() if done.returncode == 0 else []
 
 
 class Fixture:

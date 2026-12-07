@@ -58,16 +58,9 @@ pub struct Checkout {
 /// The first of `checkouts` whose origin, normalized as a project is, is
 /// `wanted`.
 pub fn checkout_of<'a>(wanted: &str, checkouts: &'a [Checkout]) -> Option<&'a Checkout> {
-    for checkout in checkouts {
-        let theirs = match &checkout.origin {
-            Some(origin) => project(origin),
-            None => None,
-        };
-        if theirs.as_deref() == Some(wanted) {
-            return Some(checkout);
-        }
-    }
-    None
+    checkouts
+        .iter()
+        .find(|checkout| checkout.origin.as_deref().and_then(project).as_deref() == Some(wanted))
 }
 
 /// Where a review goes.

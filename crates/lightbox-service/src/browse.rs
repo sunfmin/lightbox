@@ -862,15 +862,15 @@ fn in_chosen(
         })
         .collect();
     pictures.sort_by(|a, b| a.2.cmp(&b.2).then(a.0.cmp(&b.0)));
-    let (ids, weighed): (Vec<i64>, Vec<_>) = pictures
-        .into_iter()
-        .map(|(image, state, variant)| (image, (state, variant)))
-        .unzip();
+    let weighed: Vec<_> = pictures
+        .iter()
+        .map(|(_, state, variant)| (state.as_ref(), variant))
+        .collect();
     let waits = waiting(&weighed, &chosen);
-    let kept = ids.into_iter().zip(weighed).zip(waits);
+    let kept = pictures.into_iter().zip(waits);
     Ok(kept
         .filter(|(_, waits)| *waits)
-        .map(|((image, (_, variant)), _)| (image, variant))
+        .map(|((image, _, variant), _)| (image, variant))
         .collect())
 }
 

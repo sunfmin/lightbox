@@ -95,19 +95,20 @@ pub fn folds(variant: &BTreeMap<String, String>, chosen: &[String]) -> bool {
 /// state none of whose pictures waits so, its one picture. With none
 /// chosen every one does.
 pub fn waiting<S: Ord>(
-    pictures: &[(Option<S>, BTreeMap<String, String>)],
+    pictures: &[(Option<S>, &BTreeMap<String, String>)],
     chosen: &[String],
 ) -> Vec<bool> {
+    // The states with a picture that waits by its language; then each
+    // other state as its first picture is met.
     let mut shown = std::collections::BTreeSet::new();
     for (state, variant) in pictures {
         if !folds(variant, chosen) {
             shown.insert(state);
         }
     }
-    let mut represented = std::collections::BTreeSet::new();
     let mut waits = Vec::new();
     for (state, variant) in pictures {
-        let first = state.is_some() && !shown.contains(state) && represented.insert(state);
+        let first = state.is_some() && shown.insert(state);
         waits.push(first || !folds(variant, chosen));
     }
     waits
