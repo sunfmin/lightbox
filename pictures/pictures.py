@@ -582,8 +582,11 @@ def open_card(page, others: bool) -> None:
 
 
 def loaded(page) -> None:
-    """Waits until every picture not folded away is loaded."""
+    """Waits until every picture not folded away is loaded, and every
+    overlay drawn: the window as tall as the page, so each is near it."""
     page.wait_for_function("[...document.images].every((image) => image.complete || !image.checkVisibility())", timeout=20000)
+    page.wait_for_function("[...document.querySelectorAll('canvas[data-new]')]"
+                           ".every((canvas) => !canvas.checkVisibility() || (canvas.style.aspectRatio && canvas.width))", timeout=20000)
 
 
 def shoot(browser, url: str, width: int, appearance: str, draft, action, path: Path) -> None:
@@ -606,13 +609,11 @@ def shoot(browser, url: str, width: int, appearance: str, draft, action, path: P
     page.set_viewport_size({"width": width, "height": min(tall, 30000)})
     loaded(page)
     page.set_viewport_size({"width": width, "height": 900})
-    if page.query_selector("canvas[data-new]"):
-        page.wait_for_function("[...document.querySelectorAll('canvas[data-new]')]"
-                               ".every((canvas) => !canvas.checkVisibility() || canvas.closest('figure').querySelector('output').textContent !== '')")
     # The whole page, the window made as tall as it: Chromium leaves a
     # full-page shot's part below the window unpainted past a canvas.
     tall = page.evaluate("document.documentElement.scrollHeight")
     page.set_viewport_size({"width": width, "height": max(tall, 900)})
+    loaded(page)
     if action is not None:
         ACTIONS[action](page)
         loaded(page)

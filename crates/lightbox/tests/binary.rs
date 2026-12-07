@@ -1592,6 +1592,111 @@ fn a_picture_its_manifest_renders_at_scale_3_is_shown_at_a_third_of_its_pixels()
     );
 }
 
+#[cfg(feature = "serve")]
+#[test]
+fn a_picture_is_served_at_a_width_asked_for_its_ratio_kept_and_never_enlarged() {
+    use image::ImageFormat::{Gif, Jpeg, Png, WebP};
+    let scratch = Scratch::new("thumbnails");
+    let name = unique("thumbnails");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    // Left half red, right half blue, in each format `add` takes.
+    let drawn = |width: u32, height: u32, format| {
+        let halves = image::RgbImage::from_fn(width, height, |x, _| match x * 2 < width {
+            true => image::Rgb([255, 0, 0]),
+            false => image::Rgb([0, 0, 255]),
+        });
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        halves.write_to(&mut bytes, format).unwrap();
+        bytes.into_inner()
+    };
+    let wide = [
+        ("wide.png", Png),
+        ("wide.jpg", Jpeg),
+        ("wide.webp", WebP),
+        ("wide.gif", Gif),
+    ];
+    for (file, format) in wide {
+        write(&dir, file, &drawn(1200, 600, format));
+    }
+    // 16 bits a channel, as a simulator's screenshot: 8 are enough.
+    let deep = image::ImageBuffer::from_pixel(1200, 600, image::Rgb([65535u16, 0, 0]));
+    deep.save(dir.join("deep.png")).unwrap();
+    let narrow = drawn(200, 100, Png);
+    write(&dir, "narrow.png", &narrow);
+    // A PNG by its header alone: no decoder reads it.
+    let broken = png(1200, 600, &name);
+    write(&dir, "broken.png", &broken);
+    let mut command = binary(&scratch, &["add"]);
+    command.arg(&dir).env_remove(SERVER);
+    let (added, code) = run(command);
+    assert_eq!(code, 0, "{added}");
+    let sha = |file: &str| {
+        let images = added["images"].as_array().unwrap();
+        let image = images.iter().find(|image| image["path"] == file).unwrap();
+        image["sha256"].as_str().unwrap().to_owned()
+    };
+    let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
+    let at = |sha: &str, width: &str| served.call("GET", &format!("/thumbnails/{sha}/{width}"), "");
+
+    let cache = scratch.0.join("store").join("thumbnails");
+    for (file, _) in wide {
+        let (status, content_type, bytes) = at(&sha(file), "560");
+        assert_eq!(
+            (status, content_type.as_str()),
+            (200, "image/png"),
+            "{file}"
+        );
+        let scaled = image::load_from_memory(&bytes).unwrap().to_rgb8();
+        assert_eq!(scaled.dimensions(), (560, 280), "{file}");
+        let (left, right) = (scaled.get_pixel(100, 140), scaled.get_pixel(460, 140));
+        assert!(left[0] > 240 && left[2] < 15, "{file}: {left:?}");
+        assert!(right[2] > 240 && right[0] < 15, "{file}: {right:?}");
+        // Asked for again, and with the cache deleted under it, the same.
+        assert_eq!(at(&sha(file), "560").2, bytes, "{file}");
+        std::fs::remove_dir_all(&cache).expect("a cache beside the store");
+        assert_eq!(at(&sha(file), "560").2, bytes, "{file}");
+    }
+
+    let scaled = image::load_from_memory(&at(&sha("deep.png"), "560").2).unwrap();
+    assert_eq!(scaled.color(), image::ColorType::Rgb8);
+    assert_eq!(scaled.to_rgb8().get_pixel(1, 1).0, [255, 0, 0]);
+
+    // Never enlarged, and one no decoder reads: each served whole.
+    assert_eq!(at(&sha("narrow.png"), "560").2, narrow);
+    assert_eq!(at(&sha("broken.png"), "560").2, broken);
+
+    // A width outside the set is refused, naming the set.
+    for width in ["561", "0", "wide", "99999999999", ""] {
+        let (status, _, said) = at(&sha("wide.png"), width);
+        let said = String::from_utf8(said).unwrap();
+        assert_eq!(status, 400, "{width}: {said}");
+        assert!(said.contains("280, 560, 832, 1120"), "{width}: {said}");
+    }
+    assert_eq!(at(&"0".repeat(64), "560").0, 404);
+    assert_eq!(at("..%2Flightbox.db", "560").0, 404);
+
+    // A grid shows it scaled down, drawn as large as the whole would be:
+    // 832 pixels for its 1200, 0.6933 of them to a CSS pixel. Its
+    // comparison keeps the whole picture.
+    let page = served.json(&format!("/batches/{}", added["batch"]));
+    let images = page["directories"][0]["images"].as_array().unwrap();
+    let shown = images.iter().find(|one| one["path"] == "wide.png").unwrap();
+    let wide = sha("wide.png");
+    let html = served.page(&format!("/batches/{}", added["batch"]));
+    let scaled = format!("srcset=\"/thumbnails/{wide}/832 0.6933x\"");
+    assert!(html.contains(&scaled), "{html}");
+    assert!(!html.contains(&format!("/blobs/{wide}")), "{html}");
+    let small = format!("src=/blobs/{}", sha("narrow.png"));
+    assert!(html.contains(&small), "{html}");
+    let compared = served.page(&format!("/images/{}/versions/1", shown["image"]));
+    assert!(
+        compared.contains(&format!("src=/blobs/{wide}")),
+        "{compared}"
+    );
+    assert!(!compared.contains("/thumbnails/"), "{compared}");
+}
+
 #[test]
 fn a_manifest_add_cannot_read_is_refused_naming_it() {
     let scratch = Scratch::new("manifest");

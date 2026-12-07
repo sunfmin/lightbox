@@ -28,6 +28,7 @@ pub mod language;
 pub mod review;
 pub mod shot;
 pub mod text;
+pub mod thumbnail;
 pub mod view;
 
 pub use agent::AgentReport;

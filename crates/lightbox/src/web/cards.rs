@@ -8,7 +8,7 @@ use lightbox_core::Change;
 use lightbox_core::card::words;
 use lightbox_core::view::{Card, Gathers, Passes, Picture, Shown, Tally, Version};
 
-use super::{Place, card, escape, places, plural, said, source, strip};
+use super::{COVER, Place, card, escape, places, plural, said, scaled_down, strip};
 
 /// Every card, in the page's order, in a grid as wide as the window.
 pub(super) fn all(out: &mut String, cards: &[Card]) {
@@ -46,7 +46,10 @@ fn one(out: &mut String, gathered: &Card) {
         key = escape(face.name),
         picture = face.picture.map_or_else(
             || String::from("<span class=gap>No picture yet</span>"),
-            |version| format!("<img loading=lazy {} alt=\"\">", source(version)),
+            |version| format!(
+                "<img loading=lazy {} alt=\"\">",
+                scaled_down(version, COVER)
+            ),
         ),
         name = escape(face.name),
         holds = face.holds,

@@ -40,6 +40,14 @@ features = [
 ]
 
 [dev-dependencies]
+# The pictures the thumbnails' test draws and reads back, as
+# `lightbox-service` takes it.
+image = { version = "0.25.10", default-features = false, features = [
+    "gif",
+    "jpeg",
+    "png",
+    "webp",
+] }
 # The tests' stand-in for a `serve` of another release: the runtime's HTTP
 # library, at its version.
 tiny_http = "0.12"

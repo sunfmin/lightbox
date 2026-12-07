@@ -6,7 +6,7 @@ use std::fmt::Write;
 use lightbox_core::deleted::{Count, Deleted, DeletedPicture, Gone, Moment};
 use lightbox_core::view::Project;
 
-use super::{escape, flow, nav, plural, source, time, values};
+use super::{GRID, escape, flow, nav, plural, scaled_down, time, values};
 
 /// The link to `project`'s Deleted page with its `count`, after `before`;
 /// nothing when nothing is deleted.
@@ -110,7 +110,7 @@ fn figure(out: &mut String, picture: &DeletedPicture, name: &str, more: &str) {
          <figcaption>{name}<br><span class=quiet>{when}</span>{more}</figcaption></figure>",
         image = picture.image,
         seq = picture.version.seq,
-        src = source(&picture.version),
+        src = scaled_down(&picture.version, GRID),
         when = when(&picture.gone, "Last drawn"),
     );
 }
