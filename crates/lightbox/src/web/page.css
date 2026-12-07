@@ -107,8 +107,8 @@ p { margin: 0 0 var(--space-2); }
 .badge.new { color: var(--fresh); }
 .badge.changed { color: var(--pencil); }
 .badge.clash, .badge.other { color: var(--other); }
-.badge.pass, .badge.done, .badge.delivered { color: var(--pass); }
-.badge.needs_change, .badge.unread, .badge.undelivered { color: var(--caution); }
+.badge.pass, .badge.done, .badge.delivered, .badge.accept { color: var(--pass); }
+.badge.needs_change, .badge.unread, .badge.undelivered, .badge.ignore { color: var(--caution); }
 
 /* A list: a table as wide as the window, scrolled sideways on a phone. */
 table { border-collapse: collapse; }
@@ -231,4 +231,8 @@ main > .others { margin-top: var(--space-6); }
 article.waiting { margin-top: var(--space-6); }
 article.waiting h2 { margin-top: 0; }
 article.waiting ol.draft { padding-left: var(--space-5); max-width: var(--column); }
+article.text-item { margin-top: var(--space-5); max-width: var(--column); }
+article.text-item h3 { margin: 0; }
+.text-body { white-space: pre-wrap; }
+input.text-note { width: 100%; }
 .badge.awaited { color: var(--pencil); }

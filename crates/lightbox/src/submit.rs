@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 
 use agent_cli_runtime::File;
 use lightbox_core::{
-    Answer, Batch, FLOWS, Fault, Flow, FlowFile, IMAGE_LIMIT, IMAGE_PART, Image, MANIFEST,
-    Manifest, Shot, is_image,
+    About, Answer, Batch, FLOWS, Fault, Flow, FlowFile, IMAGE_LIMIT, IMAGE_PART, Image, MANIFEST,
+    Manifest, Shot, Text, is_image,
 };
 
 /// The batch of the images under `paths`, submitted by `submitter`; or the
@@ -80,6 +80,33 @@ pub fn batch(paths: &[PathBuf], submitter: String) -> Result<Batch, Answer> {
         submitter,
         images,
         flows,
+    })
+}
+
+/// A text item (ADR 0013) of the worktree `dir` is in, submitted by
+/// `submitter`; or the refusal saying why it has no project.
+pub fn text(
+    dir: &Path,
+    submitter: String,
+    (title, body): (String, String),
+    image: Option<About>,
+) -> Result<Text, Answer> {
+    let Some(root) = git::root(dir) else {
+        return Err(Answer::refused(vec![Fault::not_in_repo(&shown(dir))]));
+    };
+    let Some(origin) = git::origin(&root) else {
+        let fault = Fault::no_origin(&shown(dir), &shown(&root));
+        return Err(Answer::refused(vec![fault]));
+    };
+    Ok(Text {
+        worktree: shown(&root),
+        origin,
+        branch: git::branch(&root),
+        commit: git::commit(&root),
+        submitter,
+        title,
+        body,
+        image,
     })
 }
 

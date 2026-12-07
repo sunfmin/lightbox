@@ -134,7 +134,7 @@ if (section) {
   const inbox = section.dataset.inbox;
   const batch = Number(section.dataset.batch || new URLSearchParams(location.search).get("batch")) || null;
   const key = inbox ? `lightbox-review-inbox-${inbox}` : `lightbox-review-${batch ?? "own"}`;
-  const empty = () => ({ batch, summary: "", images: {} });
+  const empty = () => ({ batch, summary: "", images: {}, texts: {} });
   const restore = () => {
     try {
       return JSON.parse(localStorage.getItem(key)) || empty();
@@ -143,6 +143,7 @@ if (section) {
     }
   };
   let draft = restore();
+  draft.texts ??= {};
   const save = () => {
     try {
       localStorage.setItem(key, JSON.stringify(draft));
@@ -162,6 +163,23 @@ if (section) {
     select.value = draft.images[`${image}:${version}`]?.verdict ?? "";
     select.addEventListener("change", () => {
       judged(Number(image), Number(version), select).verdict = select.value || null;
+      save();
+    });
+  }
+
+  // Each text item's verdict and note (ADR 0013), kept as a picture's is.
+  const texted = (id) => (draft.texts[id] ??= { text: Number(id), verdict: null, note: "" });
+  for (const select of document.querySelectorAll("select.text-verdict")) {
+    select.value = draft.texts[select.dataset.text]?.verdict ?? "";
+    select.addEventListener("change", () => {
+      texted(select.dataset.text).verdict = select.value || null;
+      save();
+    });
+  }
+  for (const input of document.querySelectorAll("input.text-note")) {
+    input.value = draft.texts[input.dataset.text]?.note ?? "";
+    input.addEventListener("input", () => {
+      texted(input.dataset.text).note = input.value;
       save();
     });
   }
@@ -403,15 +421,20 @@ if (section) {
       if (!reviews.has(of)) reviews.set(of, []);
       reviews.get(of).push(one);
     }
+    // The text items judged go in one review of no batch (ADR 0013).
+    const texts = Object.values(draft.texts).filter((one) => one.verdict);
+    if (texts.length && !reviews.has(null)) reviews.set(null, []);
     if (!reviews.size && inbox) {
-      said.textContent = "Give a picture a verdict or a comment first.";
+      said.textContent = "Give a picture or a text item a verdict, or a picture a comment, first.";
       return;
     }
     said.textContent = "Submitting…";
     for (const [of, judged] of reviews) {
       const review = { batch: of, summary: draft.summary, images: judged };
+      if (of === null && texts.length) review.texts = texts;
       if (!(await post("/api/submit", { command: "submit", review }, said, "not submitted"))) return;
       for (const one of judged) delete draft.images[`${one.image}:${one.version}`];
+      if (review.texts) for (const one of texts) delete draft.texts[one.text];
       save();
     }
     try {

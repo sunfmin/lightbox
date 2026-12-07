@@ -8,7 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{State, Verdict};
+use crate::{State, TextVerdict, Verdict};
 
 /// A batch: what one `add` submitted, and whether a `lightbox review`
 /// awaits its review.
@@ -138,4 +138,48 @@ pub struct Settings {
 impl Settings {
     /// The kind of thing it is, as its changes name it.
     pub const KIND: &'static str = "settings";
+}
+
+/// A text item `add-text` added (ADR 0013), about the version of the id
+/// `version`, if any.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct Text {
+    pub id: i64,
+    pub project: String,
+    pub title: String,
+    pub body: String,
+    /// The version's id.
+    pub version: Option<i64>,
+    pub worktree: String,
+    pub branch: Option<String>,
+    pub commit: Option<String>,
+    pub submitter: String,
+    /// When it was added, in seconds since the epoch.
+    pub created_at: i64,
+}
+
+impl Text {
+    /// The kind of thing it is, as its changes name it.
+    pub const KIND: &'static str = "text";
+}
+
+/// The verdict a review gave a text item, and its state. Its changes name
+/// it by the item's id: an item is judged once.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct TextJudgement {
+    pub text: i64,
+    pub review: i64,
+    pub verdict: TextVerdict,
+    pub note: String,
+    pub state: State,
+    pub done_note: Option<String>,
+}
+
+impl TextJudgement {
+    /// The kind of thing it is, as its changes name it.
+    pub const KIND: &'static str = "text_verdict";
 }

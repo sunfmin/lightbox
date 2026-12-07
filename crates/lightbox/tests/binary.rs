@@ -2044,7 +2044,7 @@ fn a_review_of_a_summary_alone_prints_it_once_and_it_is_marked_done_with_a_note(
     ]});
     assert_eq!((&feedback, code), (&printed, 0));
     let (again, code) = run(binary(&scratch, &["feedback", &id]));
-    let none = serde_json::json!({"feedback": [], "summaries": []});
+    let none = serde_json::json!({"feedback": [], "summaries": [], "texts": []});
     assert_eq!((&again, code), (&none, 0));
 
     let marking = ["done", "--summary", &id, "--note", "listed the features"];
@@ -2287,7 +2287,7 @@ fn a_review_submitted_to_the_server_is_read_once_marked_done_and_its_pass_is_the
     let summary =
         serde_json::json!([{"review": submitted["review"], "summary": "two things to fix"}]);
     assert_eq!(feedback["summaries"], summary);
-    let none = serde_json::json!({"feedback": [], "summaries": []});
+    let none = serde_json::json!({"feedback": [], "summaries": [], "texts": []});
     let (again, code) = run(local(&["feedback", &review]));
     assert_eq!((&again, code), (&none, 0));
     // Every review's: the pass before has a summary and no comment.
@@ -3016,7 +3016,10 @@ fn review_adds_opens_the_batch_page_waits_for_the_submit_and_prints_its_feedback
     again.env_remove(SERVER);
     assert_eq!(
         run(again),
-        (serde_json::json!({"feedback": [], "summaries": []}), 0)
+        (
+            serde_json::json!({"feedback": [], "summaries": [], "texts": []}),
+            0
+        )
     );
 }
 
@@ -3378,7 +3381,7 @@ fn inbox_lists_each_project_s_images_waiting_for_a_verdict_folded_across_batches
     let entries = inbox();
     assert_eq!(entries.len(), 1, "{entries:?}");
     let entry = &entries[0];
-    let pending = serde_json::json!({"new": 2, "changed": 0, "unjudged": 0});
+    let pending = serde_json::json!({"new": 2, "changed": 0, "unjudged": 0, "text": 0});
     assert_eq!(entry["pending"], pending, "{entry}");
     assert!(entry["since"].is_i64(), "{entry}");
     assert_eq!(entry["awaited"], serde_json::json!([]), "{entry}");
@@ -3417,7 +3420,7 @@ fn inbox_lists_each_project_s_images_waiting_for_a_verdict_folded_across_batches
     add_here(&[&c]);
     let entries = inbox();
     assert_eq!(entries.len(), 1, "two batches fold into one: {entries:?}");
-    let pending = serde_json::json!({"new": 1, "changed": 1, "unjudged": 1});
+    let pending = serde_json::json!({"new": 1, "changed": 1, "unjudged": 1, "text": 0});
     assert_eq!(entries[0]["pending"], pending, "{entries:?}");
     let shown = served.json(&page);
     let waiting: Vec<(&str, &str)> = shown["images"]
@@ -3722,4 +3725,201 @@ fn the_pages_show_each_chosen_language_side_by_side_and_fold_the_others_until_al
     let (answer, _) = local(&["languages", "--every"]);
     assert_eq!(answer["chosen"], serde_json::json!([]), "{answer}");
     assert!(served.json(&inbox).get("folded").is_none());
+}
+
+#[cfg(feature = "serve")]
+#[test]
+fn a_text_item_waits_in_the_inbox_and_its_accept_and_ignore_go_back_as_feedback() {
+    let scratch = Scratch::new("text");
+    let name = unique("text");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let project = origin.trim_start_matches("https://").to_owned();
+    let dir = repo(&scratch, "repo", Some(&origin));
+    let bin = tracker(
+        &scratch,
+        &serde_json::json!([{"name": "shots", "path": dir, "base": "main"}]),
+    );
+    let with_tracker = format!("{}:/usr/bin:/bin", bin.display());
+    let local = |args: &[&str]| {
+        let mut command = binary(&scratch, args);
+        command
+            .env_remove(SERVER)
+            .env("PATH", &with_tracker)
+            .current_dir(&dir);
+        command
+    };
+    let ran = |args: &[&str]| {
+        let (answer, code) = run(local(args));
+        assert_eq!(code, 0, "{args:?}: {answer}");
+        answer
+    };
+    let shot = write(&dir, "shots/export.png", &png(4, 3, &name));
+    let added = ran(&["add", shot.to_str().unwrap()]);
+    assert_eq!(added["images"][0]["version"], 1, "{added}");
+
+    // Added from inside the worktree: one about the picture, one not.
+    let about = ran(&[
+        "add-text",
+        "--title",
+        "The export says how many meals it holds",
+        "--body",
+        "Flow *Export*, step 2:\nthe count is missing.",
+        "--image",
+        "shots/export.png",
+        "--version",
+        "1",
+        "--submitter",
+        "trot-cli",
+    ]);
+    assert_eq!(about["project"], project.as_str(), "{about}");
+    let plain = ran(&["add-text", "--title", "A meal can be renamed"]);
+    let (about_id, plain_id) = (about["text"].clone(), plain["text"].clone());
+    assert_ne!(about_id, plain_id);
+
+    // Refused: a title of two lines, a version the project lacks.
+    let (refused, code) = run(local(&["add-text", "--title", "one\ntwo"]));
+    assert_eq!(
+        (code, &refused["faults"][0]["code"]),
+        (1, &"bad_text".into()),
+        "{refused}"
+    );
+    let missing = [
+        "add-text",
+        "--title",
+        "x",
+        "--image",
+        "shots/export.png",
+        "--version",
+        "9",
+    ];
+    let (refused, code) = run(local(&missing));
+    assert_eq!(
+        (code, &refused["faults"][0]["code"]),
+        (1, &"not_found".into()),
+        "{refused}"
+    );
+
+    // The inbox counts both beside the picture.
+    let entry = |inbox: &serde_json::Value| {
+        let entries = inbox["inbox"].as_array().unwrap();
+        entries
+            .iter()
+            .find(|entry| entry["project"] == project.as_str())
+            .cloned()
+    };
+    let inboxed = entry(&ran(&["inbox"])).expect("the project waits");
+    let pending = serde_json::json!({"new": 1, "changed": 0, "unjudged": 0, "text": 2});
+    assert_eq!(inboxed["pending"], pending, "{inboxed}");
+
+    // Shown on the project's inbox page, to judge, and on its page.
+    let served = Served::spawn(local(&["serve", "--port", "0"])).expect("it serves");
+    let page = inboxed["page"].as_str().unwrap();
+    let shown = served.json(page);
+    let texts = shown["texts"].as_array().unwrap();
+    assert_eq!(texts.len(), 2, "{shown}");
+    assert_eq!(texts[0]["image"]["path"], "shots/export.png", "{shown}");
+    assert_eq!(texts[0]["image"]["seq"], 1, "{shown}");
+    assert_eq!(texts[0]["submitter"], "trot-cli", "{shown}");
+    let html = served.page(page);
+    for part in [
+        "The export says how many meals it holds",
+        "select class=text-verdict",
+        "input class=text-note",
+        "Submit the review",
+    ] {
+        assert!(html.contains(part), "{part}: {html}");
+    }
+    let project_page = format!("/projects/{}", inboxed["id"]);
+    let listed = served.json(&project_page);
+    assert_eq!(listed["texts"].as_array().unwrap().len(), 2, "{listed}");
+    assert!(listed["texts"][0]["verdict"].is_null(), "{listed}");
+    assert!(served.page(&project_page).contains("A meal can be renamed"));
+
+    // Judged on the page: an ignore needs a note.
+    let submit_texts = |texts: serde_json::Value| {
+        let review =
+            serde_json::json!({"batch": null, "summary": "", "images": [], "texts": texts});
+        let body = serde_json::json!({"command": "submit", "review": review}).to_string();
+        let (status, _, answer) = served.call("POST", "/api/submit", &body);
+        (
+            status,
+            serde_json::from_slice::<serde_json::Value>(&answer).unwrap(),
+        )
+    };
+    let (status, refused) = submit_texts(serde_json::json!([
+        {"text": plain_id, "verdict": "ignore", "note": ""},
+    ]));
+    assert_eq!(
+        (status, &refused["faults"][0]["code"]),
+        (400, &"bad_review".into()),
+        "{refused}"
+    );
+    let (status, submitted) = submit_texts(serde_json::json!([
+        {"text": about_id, "verdict": "accept"},
+        {"text": plain_id, "verdict": "ignore", "note": "renaming is not planned"},
+    ]));
+    assert_eq!(status, 200, "{submitted}");
+    let review = submitted["review"].clone();
+    let delivered = serde_json::json!({"state": "delivered", "issue": "shots#41"});
+    assert_eq!(submitted["delivery"], delivered, "{submitted}");
+    let body = std::fs::read_to_string(scratch.0.join("body-1")).unwrap();
+    assert!(
+        body.contains(&format!("`lightbox feedback {review}`")),
+        "{body}"
+    );
+    assert!(body.contains("`lightbox done --text <text>"), "{body}");
+    let (status, again) =
+        submit_texts(serde_json::json!([{"text": about_id, "verdict": "ignore", "note": "no"}]));
+    assert_eq!(
+        (status, &again["faults"][0]["code"]),
+        (400, &"bad_review".into()),
+        "{again}"
+    );
+
+    // Judged, neither waits; the project's page shows each verdict.
+    assert!(entry(&ran(&["inbox"])).is_none_or(|entry| entry["pending"]["text"] == 0));
+    let listed = served.json(&project_page);
+    let verdicts: Vec<(&serde_json::Value, &serde_json::Value)> = listed["texts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|text| (&text["verdict"], &text["note"]))
+        .collect();
+    let (accept, ignore) = ("accept".into(), "ignore".into());
+    let (empty, why) = ("".into(), "renaming is not planned".into());
+    assert_eq!(
+        verdicts,
+        [(&ignore, &why), (&accept, &empty)],
+        "the latest first: {listed}"
+    );
+
+    // `feedback` prints each verdict once; `done --text` closes it.
+    let review_arg = review.to_string();
+    let feedback = ran(&["feedback", &review_arg]);
+    let expected = serde_json::json!([
+        {"text": about_id, "review": review, "project": project, "verdict": "accept", "note": "",
+         "title": "The export says how many meals it holds"},
+        {"text": plain_id, "review": review, "project": project, "verdict": "ignore",
+         "note": "renaming is not planned", "title": "A meal can be renamed"},
+    ]);
+    assert_eq!(feedback["texts"], expected, "{feedback}");
+    let again = ran(&["feedback", &review_arg]);
+    assert_eq!(again["texts"], serde_json::json!([]), "{again}");
+    let about_arg = about_id.to_string();
+    let done = ran(&[
+        "done",
+        "--text",
+        &about_arg,
+        "--note",
+        "a test holds it now",
+    ]);
+    let marked =
+        serde_json::json!({"text": about_id, "state": "done", "note": "a test holds it now"});
+    assert_eq!(done, marked);
+    let (refused, code) = run(local(&["done", "--text", "999999"]));
+    assert_eq!(
+        (code, &refused["faults"][0]["code"]),
+        (1, &"not_found".into()),
+        "{refused}"
+    );
 }

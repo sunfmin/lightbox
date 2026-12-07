@@ -5,11 +5,11 @@
 use agent_cli_runtime::Refusal;
 use agent_cli_runtime::changes::{Edit, Log};
 use agent_cli_runtime::db::Store;
-use lightbox_core::changed::{Batch, Comment, Judgement, Review as ReviewRow};
+use lightbox_core::changed::{Batch, Comment, Judgement, Review as ReviewRow, TextJudgement};
 use lightbox_core::review::{faults, inside};
 use lightbox_core::{
-    Answer, Doable, Fault, Geometry, Marked, MarkedSummary, Review, State, Submitted, Summary,
-    Unread, Verdict, Waiting,
+    Answer, Doable, Fault, Geometry, Marked, MarkedSummary, MarkedText, Review, State, Submitted,
+    Summary, TextRead, TextVerdict, Unread, Verdict, Waiting,
 };
 use rusqlite::TransactionBehavior::Immediate;
 use rusqlite::{OptionalExtension, Transaction, params};
@@ -56,6 +56,20 @@ pub fn submit(process: &Process, review: Review) -> Result<Answer, Refusal> {
         faults.extend(off.map(|_| Fault::outside(&named, width, height)));
         versions.push(id);
     }
+    // Each text item there, and judged by no review before (ADR 0013).
+    for judged in &review.texts {
+        let text = judged.text;
+        if !exists(&transaction, "SELECT 1 FROM texts WHERE id = ?1", text)? {
+            faults.push(Fault::not_found(&format!("text {text}")));
+        } else if exists(
+            &transaction,
+            "SELECT 1 FROM text_verdicts WHERE text = ?1",
+            text,
+        )? {
+            let message = format!("text {text} was judged by a review before");
+            faults.push(Fault::bad_review(message));
+        }
+    }
     if !faults.is_empty() {
         return Ok(Answer::refused(faults));
     }
@@ -92,6 +106,18 @@ pub fn submit(process: &Process, review: Review) -> Result<Answer, Refusal> {
             edits.extend(changed::created::<Comment>(&transaction, comment)?);
             comments.push(comment);
         }
+    }
+    for judged in &review.texts {
+        transaction
+            .execute(
+                "INSERT INTO text_verdicts (text, review, verdict, note) VALUES (?1, ?2, ?3, ?4)",
+                params![judged.text, id, judged.verdict.as_str(), judged.note.trim()],
+            )
+            .map_err(failed)?;
+        edits.extend(changed::created::<TextJudgement>(
+            &transaction,
+            judged.text,
+        )?);
     }
     transaction.append(&edits)?;
     transaction.commit().map_err(failed)?;
@@ -275,7 +301,11 @@ pub fn feedback(process: &Process, review: Option<i64>) -> Result<Answer, Refusa
     };
     summaries.retain(|said| !said.summary.trim().is_empty());
     summaries.sort_by_key(|said| said.review);
+    let (texts, texts_read) = texts_read(&transaction, review)?;
     let mut edits = Vec::new();
+    for text in texts_read {
+        edits.extend(text.after(&transaction)?);
+    }
     for comment in comments_read {
         edits.extend(comment.after(&transaction)?);
     }
@@ -287,12 +317,62 @@ pub fn feedback(process: &Process, review: Option<i64>) -> Result<Answer, Refusa
     Ok(Answer::Feedback {
         feedback,
         summaries,
+        texts,
     })
 }
 
-/// `done`: the comment, or the submitted review's summary, `done` names
-/// marked done, with the agent's `note`, and its change appended unless it
-/// was so already.
+/// The unread text verdicts of `review`, or of every review, the first
+/// item first, marked read in `transaction`; each one's change to read
+/// after.
+fn texts_read(
+    transaction: &Transaction<'_>,
+    review: Option<i64>,
+) -> Result<(Vec<TextRead>, Vec<Tracked<TextJudgement>>), Refusal> {
+    let texts = {
+        let mut statement = transaction
+            .prepare(
+                "SELECT tv.text, tv.review, p.origin, t.title, tv.verdict, tv.note
+                 FROM text_verdicts tv JOIN texts t ON t.id = tv.text
+                 JOIN projects p ON p.id = t.project
+                 WHERE tv.state = 'unread' AND (?1 IS NULL OR tv.review = ?1) ORDER BY tv.text",
+            )
+            .map_err(failed)?;
+        let rows = statement
+            .query_map([review], |row| {
+                let verdict: String = row.get(4)?;
+                let verdict = TextVerdict::parse(&verdict).ok_or_else(|| {
+                    let message = format!("a text item's verdict, `{verdict}`");
+                    rusqlite::Error::InvalidColumnType(4, message, rusqlite::types::Type::Text)
+                })?;
+                Ok(TextRead {
+                    text: row.get(0)?,
+                    review: row.get(1)?,
+                    project: row.get(2)?,
+                    title: row.get(3)?,
+                    verdict,
+                    note: row.get(5)?,
+                })
+            })
+            .map_err(failed)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(failed)?
+    };
+    let mut tracked = Vec::new();
+    for text in &texts {
+        tracked.push(Tracked::<TextJudgement>::before(transaction, text.text)?);
+    }
+    transaction
+        .execute(
+            "UPDATE text_verdicts SET state = 'read'
+             WHERE state = 'unread' AND (?1 IS NULL OR review = ?1)",
+            [review],
+        )
+        .map_err(failed)?;
+    Ok((texts, tracked))
+}
+
+/// `done`: the comment, the submitted review's summary, or the text
+/// item's verdict `done` names marked done, with the agent's `note`, and
+/// its change appended unless it was so already.
 pub fn done(process: &Process, done: Doable, note: Option<String>) -> Result<Answer, Refusal> {
     let (update, id, named) = match done {
         Doable::Comment(id) => (
@@ -306,13 +386,15 @@ pub fn done(process: &Process, done: Doable, note: Option<String>) -> Result<Ans
             id,
             "submitted review",
         ),
+        Doable::Text(id) => (
+            "UPDATE text_verdicts SET state = 'done', done_note = ?2 WHERE text = ?1",
+            id,
+            "judged text",
+        ),
     };
     let mut store = open(process)?;
     let mut transaction = locked(&mut store)?;
-    let (comment, summary) = match done {
-        Doable::Comment(id) => (Some(Tracked::<Comment>::before(&transaction, id)?), None),
-        Doable::Summary(id) => (None, Some(Tracked::<ReviewRow>::before(&transaction, id)?)),
-    };
+    let before = Before::of(&transaction, done)?;
     let marked = transaction
         .execute(update, params![id, note])
         .map_err(failed)?;
@@ -320,13 +402,7 @@ pub fn done(process: &Process, done: Doable, note: Option<String>) -> Result<Ans
         let fault = Fault::not_found(&format!("{named} {id}"));
         return Ok(Answer::refused(vec![fault]));
     }
-    let mut edits = Vec::new();
-    if let Some(comment) = comment {
-        edits.extend(comment.after(&transaction)?);
-    }
-    if let Some(summary) = summary {
-        edits.extend(summary.after(&transaction)?);
-    }
+    let edits: Vec<Edit> = before.after(&transaction)?.into_iter().collect();
     transaction.append(&edits)?;
     transaction.commit().map_err(failed)?;
     let state = State::Done;
@@ -337,7 +413,35 @@ pub fn done(process: &Process, done: Doable, note: Option<String>) -> Result<Ans
             state,
             note,
         }),
+        Doable::Text(text) => Answer::MarkedText(MarkedText { text, state, note }),
     })
+}
+
+/// What `done` marks, read before it does.
+enum Before {
+    Comment(Tracked<Comment>),
+    Summary(Tracked<ReviewRow>),
+    Text(Tracked<TextJudgement>),
+}
+
+impl Before {
+    /// `done`'s thing, as `connection` holds it now.
+    fn of(connection: &rusqlite::Connection, done: Doable) -> Result<Before, Refusal> {
+        Ok(match done {
+            Doable::Comment(id) => Before::Comment(Tracked::before(connection, id)?),
+            Doable::Summary(id) => Before::Summary(Tracked::before(connection, id)?),
+            Doable::Text(id) => Before::Text(Tracked::before(connection, id)?),
+        })
+    }
+
+    /// Its change, once marked.
+    fn after(self, connection: &rusqlite::Connection) -> Result<Option<Edit>, Refusal> {
+        match self {
+            Before::Comment(tracked) => tracked.after(connection),
+            Before::Summary(tracked) => tracked.after(connection),
+            Before::Text(tracked) => tracked.after(connection),
+        }
+    }
 }
 
 /// The geometry of a comment whose columns `x`, `y`, `width` and
