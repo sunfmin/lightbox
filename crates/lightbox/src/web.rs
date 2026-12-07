@@ -8,12 +8,12 @@ use agent_cli_runtime::{Refusal, Refused};
 use lightbox_core::card::words;
 use lightbox_core::deleted::Deleted;
 use lightbox_core::language::DIMENSION;
+use lightbox_core::view::POSTS;
 use lightbox_core::view::{
     BatchPage, BatchRow, Batches, Clashed, Comment, Compared, Comparison, FlowShown, History,
     Inbox, Latest, Pending, PendingImage, Picture, Project, ProjectFlows, ProjectInbox, Projects,
     Receipt, ReviewRow, ScreenState, Shown, TextShown, Variant, Version,
 };
-use lightbox_core::view::{DELIVER, LANGUAGES, SUBMIT, UNDO};
 use lightbox_core::{Change, Delivery, Geometry, Languages, Verdict};
 use lightbox_service::{Process, browse, inbox};
 
@@ -55,7 +55,7 @@ type Variants = std::collections::BTreeMap<String, String>;
 /// `process`'s store, on this thread.
 pub fn converse(process: &Process, client: std::net::TcpStream) {
     http::converse(client, |method, url, body| {
-        if method == "POST" && [SUBMIT, DELIVER, LANGUAGES, UNDO].contains(&url) {
+        if method == "POST" && POSTS.contains(&url) {
             post(process, body)
         } else {
             answered(process, method, url)
@@ -66,9 +66,7 @@ pub fn converse(process: &Process, client: std::net::TcpStream) {
 /// The most bytes a submitted review's `Request` may be.
 const REVIEW_LIMIT: u64 = 1024 * 1024;
 
-/// A review the page submits at [`SUBMIT`], or delivers again at
-/// [`DELIVER`], or undoes at [`UNDO`], or the languages it chooses at
-/// [`LANGUAGES`]: the body, that command's `Request`, answered by the one `handle` with its
+/// What the page posts to one of [`POSTS`]: the body, that command's `Request`, answered by the one `handle` with its
 /// `Answer`, as the command's path answers it.
 fn post(process: &Process, body: &mut dyn std::io::Read) -> Answered {
     use agent_cli_runtime::Outcome;

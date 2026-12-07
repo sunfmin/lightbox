@@ -1,0 +1,10 @@
+{
+  "tree": "f8b91369aee85cfc2e35bf058657236aed817254+19b112a530ed401b",
+  "lines": 175,
+  "serves": "lightbox#87",
+  "considered": "reused submit for the press, the verdict rows and their changes for undo, place() and pending() for what a card passes, post() and finished() in the page; weighed an undo that submits a new review, which has no verdict that means unjudged",
+  "reviewer": "codex:01a2502d-4030-7bf0-b803-4e9b59b5324c:default",
+  "author": "claude-code:f063fda4-67aa-5961-bf48-6f995e940d15:opus",
+  "cut": "In crates/lightbox-service/src/review.rs, map DELETE RETURNING rows directly to the existing judged edits, append them, and use the edit count for the reply, removing the intermediate version vector and second loop. In crates/lightbox-core/src/delivery.rs and crates/lightbox-service/src/delivery.rs, handle non-awaited pass-only reviews directly as NothingToActOn before checkout routing and reuse the existing persistence path, removing Route::Nothing and the extra route argument. In crates/lightbox-core/src/view.rs and crates/lightbox/src/web.rs, share one browser POST path list between request detection and dispatch.",
+  "answer": "Made the first and the third: undo builds its edits from the deleted rows, and view::POSTS is the one list of paths. Kept Route::Nothing: where a review goes is decided in the pure route(), tested and Flux-checked there, and the awaited-first order would otherwise be split across two crates"
+}

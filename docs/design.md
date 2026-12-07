@@ -1,8 +1,8 @@
 # The pages' design: a light table
 
-lightbox's pages are a light table: a person lays out the screenshots agents rendered, sees what changed and marks them up, as a photo editor judges a contact sheet with a grease pencil. They judge many fast, mostly on a wide screen: the pictures dominate, the rest recedes.
+lightbox's pages are a light table: a person lays out the screenshots agents rendered, sees what changed and marks them up, as a photo editor judges a contact sheet with a grease pencil. They judge fast, mostly on a wide screen: the pictures dominate, the rest recedes.
 
-Every value is a custom property in `:root` of `crates/lightbox/src/web/page.css`, its dark appearance below it; no rule or script writes a colour or size of its own.
+Every value is a custom property in `:root` of `crates/lightbox/src/web/page.css`, its dark appearance below it; no rule or script writes its own colour or size.
 
 ## Palette
 

@@ -17,33 +17,22 @@ pub fn port(base: Option<&str>) -> Option<u16> {
     base.checked_add(95)
 }
 
-/// The path the browse pages submit a review to, as `POST`: under `/api`,
-/// where no command's path is.
-pub const SUBMIT: &str = "/api/submit";
-
-/// The path the browse pages deliver a review again at, as `POST`, as
-/// they submit one.
-pub const DELIVER: &str = "/api/deliver";
-
-/// The path the browse pages choose their languages at, as `POST`, as
-/// they submit a review.
-pub const LANGUAGES: &str = "/api/languages";
-
-/// The path the browse pages undo a card looked through at, as `POST`, as
-/// they submit a review.
-pub const UNDO: &str = "/api/undo";
+/// The paths the browse pages `POST` a command's `Request` to: a review
+/// submitted, delivered again or undone, the languages chosen.
+pub const POSTS: [&str; 4] = ["/api/submit", "/api/deliver", "/api/languages", "/api/undo"];
 
 /// Whether a request whose first bytes are `head` is a browser's, for the
 /// pages: a `GET` or `HEAD` of any path but the load balancer's `/healthz`
-/// and `/readyz`, or a `POST` to [`SUBMIT`], [`DELIVER`], [`LANGUAGES`] or
-/// [`UNDO`].
+/// and `/readyz`, or a `POST` to one of [`POSTS`].
 /// Anything else is a command's, for the API.
 pub fn is_page(head: &[u8]) -> bool {
     if let Some(path) = head.strip_prefix(b"POST ") {
-        return posted(path, SUBMIT)
-            || posted(path, DELIVER)
-            || posted(path, LANGUAGES)
-            || posted(path, UNDO);
+        for page in POSTS {
+            if posted(path, page) {
+                return true;
+            }
+        }
+        return false;
     }
     let path = match head.strip_prefix(b"GET ") {
         Some(path) => path,

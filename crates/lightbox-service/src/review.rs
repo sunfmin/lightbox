@@ -146,29 +146,26 @@ pub fn undo(process: &Process, review: i64) -> Result<Answer, Refusal> {
     if let Some(fault) = fault {
         return Ok(Answer::refused(vec![fault]));
     }
-    let passed: Vec<i64> = {
+    let mut edits = Vec::new();
+    {
         let mut statement = transaction
             .prepare("DELETE FROM verdicts WHERE review = ?1 RETURNING version")
             .map_err(failed)?;
-        let rows = statement
-            .query_map([review], |row| row.get(0))
-            .map_err(failed)?;
-        rows.collect::<Result<_, _>>().map_err(failed)?
-    };
-    let mut edits = Vec::new();
-    for &version in &passed {
-        let judgement = Judgement {
-            review,
-            version,
-            verdict: Verdict::Pass,
-        };
-        edits.push(judged(&judgement, true)?);
+        let mut rows = statement.query([review]).map_err(failed)?;
+        while let Some(row) = rows.next().map_err(failed)? {
+            let judgement = Judgement {
+                review,
+                version: row.get(0).map_err(failed)?,
+                verdict: Verdict::Pass,
+            };
+            edits.push(judged(&judgement, true)?);
+        }
     }
     transaction.append(&edits)?;
     transaction.commit().map_err(failed)?;
     Ok(Answer::Undone(Undone {
         undone: review,
-        passes: passed.len(),
+        passes: edits.len(),
     }))
 }
 
