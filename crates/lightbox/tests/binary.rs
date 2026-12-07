@@ -1248,9 +1248,12 @@ fn serve_shows_batches_by_directory_changed_only_each_history_and_its_baseline()
     );
     assert!(compare.contains(&made_in), "{compare}");
     assert!(!history.contains("<aside"), "{history}");
+    // The project list names each draft not sent; the desk gathers them in
+    // its own column, which its script draws.
+    let listed = served.page("/projects");
+    assert!(listed.contains("<div id=unsent></div>"), "{listed}");
     for page in ["/", "/projects"] {
         let html = served.page(page);
-        assert!(html.contains("<div id=unsent></div>"), "{page}: {html}");
         assert!(!html.contains("<aside"), "{page}: {html}");
     }
     let (status, content_type, bytes) = served.call("GET", &format!("/blobs/{sha}"), "");
@@ -4241,6 +4244,13 @@ fn serve_s_first_page_is_the_inbox_awaited_first_then_waiting_longest_each_judge
     let html = served.page("/");
     assert!(html.contains("Nothing waits for you"), "{html}");
     assert!(html.contains("href=/projects>"), "{html}");
+    // It is still the desk: a draft not sent is gathered there, and sent
+    // from there, its receipt over it.
+    assert!(
+        html.contains("<script type=application/json id=laid>"),
+        "{html}"
+    );
+    assert!(html.contains("<dialog class=receipts"), "{html}");
 
     // a's first picture, passed; b's, then a second later a's next
     // version and c's, c's under a `review` past its timeout.

@@ -1,9 +1,10 @@
 // The desk (ADR 0021; docs/design.md, Layout): the list web/desk.rs drew,
 // and beside it the chosen card's flow and one picture, laid here from the
 // view's JSON. Nothing navigates away: a card, a step, a state and a
-// variant are each an address, kept in the history. It runs after
-// page.js, whose helpers it uses: `element`, `button`, `offered`, `crop`,
-// `kept`, `drafted`, `keep`, `counted`, `pressPass` and `undoPass`.
+// variant are each an address, kept in the history. A comment is drawn on
+// the picture, and every project's draft gathered in the review column at
+// the right while anything is not sent (ADR 0014). It runs after page.js,
+// whose helpers it uses.
 (() => {
   const desk = document.querySelector(".desk");
   const laid = document.getElementById("laid");
@@ -24,6 +25,31 @@
   );
   // The cards passed on this page: what each press passed, and its review.
   const passed = new Map();
+  // Every project's draft this browser keeps, by project, each named by
+  // its origin where the desk knows it, as its panel names it.
+  const origins = new Map(view.inbox.map((row) => [row.id, row.project]));
+  const drafts = new Map();
+  const draftOf = (project) => {
+    if (!drafts.has(project)) {
+      const draft = drafted(project, origins.get(project));
+      draft.name = origins.get(project) ?? draft.name;
+      drafts.set(project, draft);
+    }
+    return drafts.get(project);
+  };
+  for (const key of kept.keys()) if (key.startsWith(DRAFT)) draftOf(Number(key.slice(DRAFT.length)));
+  // The desk's short name of a draft's project, else its origin.
+  const nameOf = (draft) => view.desk.find((one) => one.project === draft.project)?.name ?? draft.name;
+  // How many comments `card`'s pictures hold in its project's draft.
+  const notes = ({ project, card }) => {
+    const { images } = draftOf(project.project);
+    return card.passes.reduce((sum, pass) => sum + (images[draftKey(pass)]?.comments.length ?? 0), 0);
+  };
+  // Whether a press of `card` would leave a picture in the review.
+  const holds = ({ project, card }) => {
+    const { images } = draftOf(project.project);
+    return card.passes.some((pass) => held(images[draftKey(pass)]));
+  };
   // Whether a changed picture's baseline is shown beside it (B).
   const BASELINE = "lightbox-desk-baseline";
   let baseline = kept.get(BASELINE) ?? true;
@@ -99,10 +125,15 @@
   // and ticked, the one open marked.
   const mark = () => {
     const count = cards.length - passed.size;
-    left.textContent = `${counted(count, "card")} left`;
-    cards.forEach(({ link }, c) => {
+    if (left) left.textContent = `${counted(count, "card")} left`;
+    cards.forEach((one, c) => {
+      const { link } = one;
       link.classList.toggle("passed", passed.has(c));
       link.querySelector(".tick").textContent = passed.has(c) ? "✓" : "";
+      const words = link.querySelector(".words");
+      const noted = words.querySelector(".noted") ?? words.appendChild(element("span", "noted"));
+      const count = notes(one);
+      noted.textContent = count ? `${counted(count, "comment")} not sent` : "";
       if (at?.c === c) link.setAttribute("aria-current", "true");
       else link.removeAttribute("aria-current");
     });
@@ -184,8 +215,11 @@
       undo.addEventListener("click", () => unpass(at.c));
       acts.append(element("span", "badge pass", "Passed"), undo);
     } else {
+      // A picture commented on is not passed (ADR 0018): the press passes
+      // the rest.
       const noun = card.kind === "directory" ? "these pictures" : `this ${what(card)}`;
-      acts.append(keyed(`Pass ${noun}`, "P", () => pass(at.c), "pass"));
+      const name = holds(cards[at.c]) ? "Pass the rest" : `Pass ${noun}`;
+      acts.append(keyed(name, "P", () => pass(at.c), "pass"));
     }
     header.append(back, words, acts);
     return header;
@@ -278,9 +312,10 @@
       side.append(close);
     }
     if (pic) {
-      const page = element("a", "", "Its page, to comment on it");
+      const page = element("a", "", "Its page, every version and the overlay");
       page.href = `/images/${pic.image}/versions/${pic.version.seq}`;
       side.append(element("p", "path", pic.path), page);
+      side.append(element("p", "quiet hint", "Drag across this version to comment on a region, or click it for a point."));
     }
     return side;
   };
@@ -298,18 +333,51 @@
     const two = baseline && pic.baseline && pic.outcome === "changed" && !unseen(pic);
     const columns = two ? 2 : 1;
     const box = { width: (room.width - (columns - 1) * GAP) / columns, height: room.height - CAPTION };
-    const figure = (version, caption, link) => {
+    const figure = (version, caption, drawn) => {
       const made = element("figure");
-      const frame = element(link ? "a" : "span", "fit");
-      if (link) frame.href = `/images/${pic.image}/versions/${pic.version.seq}`;
+      const frame = element("span", drawn ? "fit annotate" : "fit");
       frame.append(img(version, box));
-      if (link && pic.outline) frame.append(outline(pic));
+      if (drawn) commentable(frame, pic);
       made.append(element("figcaption", "", caption), frame);
       return made;
     };
     if (two) shown.append(figure(pic.baseline, `Baseline, v${pic.baseline.seq}`, false));
-    shown.append(figure(pic.version, `${two ? "This version" : "This version alone"}, v${pic.version.seq}${pic.variant ? `, ${pic.variant}` : ""}`, true));
+    const named = `${two ? "This version" : "This version alone"}, v${pic.version.seq}${pic.variant ? `, ${pic.variant}` : ""}`;
+    shown.append(figure(pic.version, named, true));
     return shown;
+  };
+  // What draws the open picture's comments.
+  let marks = () => {};
+  // This version, commented on in its project's draft: its change
+  // outlined, its comments' marks numbered.
+  const commentable = (frame, pic) => {
+    const { project } = here();
+    Object.assign(frame.dataset, { image: pic.image, version: pic.version.seq, width: pic.version.width, height: pic.version.height });
+    if (pic.outline) frame.append(outline(pic));
+    const draft = () => draftOf(project.project);
+    marks = annotate(frame, {
+      comments: () => draft().images[draftKey({ image: pic.image, version: pic.version.seq })]?.comments ?? [],
+      add: (comment) => {
+        const { version } = pic;
+        const one = (draft().images[draftKey({ image: pic.image, version: version.seq })] ??= {
+          image: pic.image,
+          version: version.seq,
+          verdict: null,
+          comments: [],
+          batch: version.batch,
+          path: pic.path,
+          sha256: version.sha256,
+          width: version.width,
+          height: version.height,
+        });
+        one.comments.push(comment);
+      },
+      saved: (number) => {
+        keep(draft());
+        changed(number && `${draftKey({ image: pic.image, version: pic.version.seq })} ${number}`);
+      },
+    });
+    marks();
   };
   const GAP = 24;
   const CAPTION = 28;
@@ -321,6 +389,7 @@
   // The card open, drawn in the work's place.
   const draw = () => {
     mark();
+    marks = () => {};
     if (at === null) {
       work.replaceChildren();
       return;
@@ -342,12 +411,13 @@
   const pass = async (c) => {
     if (passed.has(c)) return;
     const { project, card } = cards[c];
-    const draft = drafted(project.project);
+    const draft = draftOf(project.project);
     const said = element("p");
     status.replaceChildren(said);
     const done = await pressPass(draft, card.passes, card.name, said);
     if (!done) return;
     keep(draft);
+    gather();
     passed.set(c, done);
     const { states, held, review } = done;
     said.append(element("b", "", card.name), `: ${counted(states.size, card.kind === "directory" ? "picture" : "state")} passed`);
@@ -371,13 +441,223 @@
     if (!done || done.review === null) return;
     const said = element("p");
     status.replaceChildren(said);
-    const draft = drafted(cards[c].project.project);
+    const draft = draftOf(cards[c].project.project);
     if (!(await undoPass(draft, done, said))) return;
     keep(draft);
+    gather();
     passed.delete(c);
     status.replaceChildren();
     go({ c, s: 0, x: 0, v: 0 });
   };
+
+  // The review column (ADR 0014): there only while a draft holds
+  // anything, every project's by project. Each comment a record, its crop
+  // numbered as its mark, its words and flow, a way back to its picture
+  // and a way to remove it; a verdict given on another page, and a text
+  // item judged, a record too. A project's summary folded behind "Add a
+  // summary"; one button, always in view, sends it all.
+  const column = element("aside", "column");
+  column.setAttribute("aria-label", "Your review");
+  column.hidden = true;
+  desk.append(column);
+  const records = element("div", "records");
+  const sendButton = button("Send");
+  sendButton.className = "submit";
+  const sent = element("output", "said");
+  const foot = element("footer");
+  foot.append(sendButton, sent);
+  const heading = element("h2");
+  column.append(element("header"), records, foot);
+  column.firstChild.append(heading);
+  // Why each project's last send failed, said under it until it is sent.
+  const failed = new Map();
+  const holding = () => [...drafts.values()].filter((draft) => tally(draft).total || draft.summary.trim());
+
+  // Where a version of `one` lies on the desk; none when no card shows it.
+  const find = (one) => {
+    for (const [c, { card }] of cards.entries())
+      for (const [s, step] of card.steps.entries())
+        for (const [x, state] of step.states.entries()) {
+          const v = pictures(state).findIndex((pic) => pic.image === one.image && pic.version.seq === one.version);
+          if (v >= 0) return { c, s, x, v };
+        }
+    return null;
+  };
+  // Its card and step, in words.
+  const flowOf = (place) => {
+    const { card } = cards[place.c];
+    return card.kind === "flow" ? `${card.name}, ${card.steps[place.s].name}` : card.name;
+  };
+  // Its picture, its comment `number`'s mark focused: on the desk, else
+  // on its comparison page.
+  const aim = (one, number) => {
+    const place = find(one);
+    if (!place) {
+      location.href = `/images/${one.image}/versions/${one.version}?batch=${one.batch}${number ? `#draft-${number}` : ""}`;
+      return;
+    }
+    go(place);
+    document.getElementById(`draft-${one.image}-${one.version}-${number}`)?.querySelector(".tag").focus();
+  };
+  const remover = (act) => {
+    const made = button("Remove");
+    made.addEventListener("click", act);
+    return made;
+  };
+  // A record: what is shown of it, its words, and where it is.
+  const record = (shown, said, one, removed) => {
+    const made = element("li", "record");
+    const place = one.image ? find(one) : null;
+    const where = element("p", "quiet flow", place ? flowOf(place) : (one.path ?? one.title ?? ""));
+    const actions = element("p", "actions");
+    actions.append(remover(removed));
+    made.append(shown, said, where, actions);
+    return made;
+  };
+  const verdictSaid = { pass: "Pass", needs_change: "Needs change", accept: "Accept", ignore: "Ignore" };
+  const drafting = (draft) => {
+    const save = () => {
+      keep(draft);
+      changed();
+    };
+    const section = element("section", "drafted");
+    section.dataset.project = draft.project;
+    // Its name leads to its inbox page, where it is also written.
+    const title = element("h3");
+    const inbox = element("a", "", nameOf(draft));
+    inbox.href = `/projects/${draft.project}/inbox`;
+    title.append(inbox);
+    section.append(title);
+    for (const why of failed.get(draft.project) ?? []) section.append(element("p", "reason", `Not sent: ${why}`));
+    const list = element("ol");
+    for (const one of Object.values(draft.images)) {
+      one.comments.forEach((comment, index) => {
+        const number = index + 1;
+        const back = button("");
+        back.className = "go";
+        back.setAttribute("aria-label", `Go to comment +${number} on ${one.path}`);
+        back.append(crop(one, comment.geometry), element("span", "number", `+${number}`));
+        back.addEventListener("click", () => aim(one, number));
+        const made = record(back, element("p", "words", comment.text), one, () => {
+          one.comments.splice(index, 1);
+          save();
+        });
+        made.dataset.record = `${draftKey(one)} ${number}`;
+        list.append(made);
+      });
+      if (!one.comments.length && one.verdict) {
+        const back = button("");
+        back.className = "go";
+        back.setAttribute("aria-label", `Go to ${one.path}`);
+        back.append(crop(one, null));
+        back.addEventListener("click", () => aim(one, 0));
+        const said = element("p", "words");
+        said.append(element("span", `badge ${one.verdict}`, verdictSaid[one.verdict]));
+        list.append(record(back, said, one, () => {
+          one.verdict = null;
+          save();
+        }));
+      }
+    }
+    for (const one of Object.values(draft.texts)) {
+      const said = element("p", "words");
+      if (one.verdict) said.append(element("span", `badge ${one.verdict}`, verdictSaid[one.verdict]), " ");
+      said.append(one.note);
+      const made = record(element("span", "go"), said, one, () => {
+        delete draft.texts[one.text];
+        save();
+      });
+      made.classList.add("text");
+      list.append(made);
+    }
+    section.append(list);
+    const fold = element("details", "summary");
+    fold.open = Boolean(draft.summary.trim());
+    const field = element("textarea");
+    Object.assign(field, { rows: 3, value: draft.summary, placeholder: `What ${nameOf(draft)} should know of it all` });
+    field.setAttribute("aria-label", `${nameOf(draft)}'s summary`);
+    field.addEventListener("input", () => {
+      draft.summary = field.value;
+      keep(draft);
+      counts();
+    });
+    fold.append(element("summary", "", "Add a summary"), field);
+    section.append(fold);
+    return section;
+  };
+  // What is not sent, counted on the heading and the button.
+  const counts = () => {
+    const all = holding().map(tally);
+    const total = { comments: 0, verdicts: 0, texts: 0 };
+    for (const one of all) for (const name of Object.keys(total)) total[name] += one[name];
+    const said = words(total) || "the summaries";
+    heading.textContent = `${said[0].toUpperCase()}${said.slice(1)}, not sent yet`;
+    sendButton.textContent = `Send ${said}`;
+  };
+  // The column drawn anew; `fresh`, the record just saved, marked and in
+  // view. Whether it was there or not before, the picture is fitted anew.
+  const gather = (fresh = null) => {
+    const shown = holding();
+    const was = !column.hidden;
+    column.hidden = !shown.length;
+    desk.classList.toggle("noting", shown.length > 0);
+    records.replaceChildren(...shown.map(drafting));
+    if (shown.length) counts();
+    const saved = fresh && records.querySelector(`[data-record="${fresh}"]`);
+    if (saved) {
+      saved.classList.add("fresh");
+      saved.scrollIntoView({ block: "nearest" });
+    }
+    return was !== shown.length > 0;
+  };
+  // A draft changed: the column, the list's counts, the card's head and
+  // the picture's marks follow it.
+  const changed = (fresh = null) => {
+    if (gather(fresh)) draw();
+    else {
+      mark();
+      if (at !== null) work.querySelector(".head")?.replaceWith(head());
+      marks();
+    }
+  };
+
+  // Every draft sent (`sendDraft`), a comment meaning needs change: the
+  // desk gives no verdict of its own. A summary alone goes to the
+  // project's newest batch waiting here. What one project fails to send
+  // stays, with why; the receipts of what was sent open over the desk.
+  const newest = (project) => {
+    const batches = view.desk
+      .filter((one) => one.project === project)
+      .flatMap((one) => one.cards.flatMap((card) => card.steps.flatMap((step) => step.states.flatMap((state) => pictures(state)))))
+      .map((pic) => pic.version.batch);
+    return batches.length ? Math.max(...batches) : null;
+  };
+  sendButton.addEventListener("click", async () => {
+    sendButton.disabled = true;
+    sent.textContent = "Sending…";
+    const reviews = [];
+    const unsent = [];
+    failed.clear();
+    for (const draft of holding()) {
+      for (const one of Object.values(draft.images)) if (one.comments.length && !one.verdict) one.verdict = "needs_change";
+      const done = await sendDraft(draft, newest(draft.project));
+      reviews.push(...done.sent.map(({ review }) => review));
+      unsent.push(...done.unsent.map((one) => ({ ...one, what: `${one.what} of ${nameOf(draft)}` })));
+      if (done.unsent.length) failed.set(draft.project, done.unsent.map(({ why }) => why));
+    }
+    sendButton.disabled = false;
+    sent.textContent = unsent.length ? `${counted(unsent.length, "review")} not sent, still here.` : "";
+    changed();
+    if (reviews.length) await showReceipts(reviews, unsent.map(notSent));
+  });
+  // A draft changed in another tab of this browser: taken as it is now.
+  addEventListener("storage", (event) => {
+    if (!event.key?.startsWith(DRAFT)) return;
+    const project = Number(event.key.slice(DRAFT.length));
+    drafts.delete(project);
+    draftOf(project);
+    changed();
+  });
 
   // The list's links open their card here.
   list.addEventListener("click", (event) => {
@@ -418,5 +698,6 @@
 
   // The place the address names; else, on a wide window, the first card.
   at = read() ?? (narrow.matches || !cards.length ? null : { c: 0, s: 0, x: 0, v: 0 });
+  gather();
   draw();
 })();

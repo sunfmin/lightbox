@@ -1,0 +1,21 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "failed-send-stays",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "When the send fails for one project, its comments stay in the column with why, and the other project's are sent",
+  "seen": "It is",
+  "repro": [
+    "comment on two projects",
+    "send while one project's submit is refused"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

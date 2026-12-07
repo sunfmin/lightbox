@@ -501,6 +501,9 @@ const unsent = (list) => {
   list.append(heading, said, items);
 };
 
+// Whether a version a draft holds (`drafted`) stays out of a pass (ADR
+// 0018): one commented on, or judged needs change.
+const held = (drafted) => Boolean(drafted && (drafted.comments.length || drafted.verdict === "needs_change"));
 // A version's key in a draft.
 const draftKey = ({ image, version }) => `${image}:${version}`;
 // A card passed in one press (ADR 0018): each of `passes` that `draft`, the
@@ -511,21 +514,20 @@ const draftKey = ({ image, version }) => `${image}:${version}`;
 // it was refused.
 const pressPass = async (draft, passes, name, said) => {
   const shown = passes.map((pass) => ({ ...pass, drafted: draft.images[draftKey(pass)] }));
-  const stays = ({ drafted }) => drafted && (drafted.comments.length || drafted.verdict === "needs_change");
-  const held = shown.filter(stays);
-  const passed = shown.filter((pass) => !stays(pass));
+  const holding = shown.filter(({ drafted }) => held(drafted));
+  const passed = shown.filter(({ drafted }) => !held(drafted));
   let review = null;
   if (passed.length) {
     const images = passed.map(({ image, version }) => ({ image, version, verdict: "pass", comments: [] }));
     const request = { command: "submit", review: { batch: null, summary: "", images } };
     if (!(await post("/api/submit", request, said, `${name}: not passed`, (answer) => (review = answer.review)))) return null;
   }
-  for (const { drafted } of held) drafted.verdict = "needs_change";
+  for (const { drafted } of holding) drafted.verdict = "needs_change";
   for (const pass of passed) delete draft.images[draftKey(pass)];
   // A state is passed once none of its pictures stays.
   const states = new Set(passed.map(({ state }) => state));
-  for (const { state } of held) states.delete(state);
-  return { review, passed, held, states };
+  for (const { state } of holding) states.delete(state);
+  return { review, passed, held: holding, states };
 };
 // A press undone (`lightbox undo`): what it passed waits again, and a
 // verdict drafted before is drafted again; whether it was taken.
@@ -533,6 +535,274 @@ const undoPass = async (draft, { review, passed }, said) => {
   if (!(await post("/api/undo", { command: "undo", review }, said, "not undone"))) return false;
   for (const pass of passed) if (pass.drafted) draft.images[draftKey(pass)] ??= pass.drafted;
   return true;
+};
+
+// A comment being written, in a form of its own: Enter or Save gives its
+// words to `keep`, Escape or Cancel calls `leave`; `extra`, buttons after
+// those.
+const writer = ({ className, text, label, placeholder = "", keep, leave, extra = [] }) => {
+  const form = element("form", className);
+  const field = element("textarea");
+  field.name = "text";
+  field.rows = 3;
+  field.value = text;
+  field.placeholder = placeholder;
+  field.setAttribute("aria-label", label);
+  const actions = element("p");
+  const cancel = button("Cancel");
+  actions.append(button("Save", "submit"), cancel, ...extra);
+  form.append(field, actions);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    keep(field.value.trim());
+  });
+  cancel.addEventListener("click", leave);
+  field.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      leave();
+    } else if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      keep(field.value.trim());
+    }
+  });
+  return { form, field };
+};
+
+// A version to comment on (`area`, web.rs `about`'s data on it: a
+// comparison page's, an inbox's each, the desk's picture): a drag a region
+// and a click a point, in the image's own pixels at whatever scale it is
+// shown; each comment written in a box beside its mark, never a browser
+// dialog. `comments()` are its comments in the draft, `add` keeps a new
+// one, and `saved` is told of each change: the number of the comment
+// written, none when one was removed or nothing written. Answers what
+// draws its marks. What it listens to on the document ends once the area
+// has left it.
+const annotate = (area, { comments, add, saved }) => {
+  const width = Number(area.dataset.width);
+  const height = Number(area.dataset.height);
+  const picture = area.querySelector("img");
+  const ending = new AbortController();
+  const gone = () => {
+    if (area.isConnected) return false;
+    ending.abort();
+    return true;
+  };
+  // A press that moves less than this many screen pixels is a click.
+  const still = 4;
+  const pixel = (event) => {
+    const box = picture.getBoundingClientRect();
+    const x = Math.floor(((event.clientX - box.left) / box.width) * width);
+    const y = Math.floor(((event.clientY - box.top) / box.height) * height);
+    return [Math.min(Math.max(x, 0), width - 1), Math.min(Math.max(y, 0), height - 1)];
+  };
+  const region = ([x0, y0], [x1, y1]) => ({
+    shape: "region",
+    x: Math.min(x0, x1),
+    y: Math.min(y0, y1),
+    width: Math.abs(x1 - x0) + 1,
+    height: Math.abs(y1 - y0) + 1,
+  });
+  const percent = (part, whole) => `${(part * 100) / whole}%`;
+  const place = (mark, geometry) => {
+    mark.style.left = percent(geometry.x, width);
+    mark.style.top = percent(geometry.y, height);
+    mark.style.width = geometry.shape === "region" ? percent(geometry.width, width) : "";
+    mark.style.height = geometry.shape === "region" ? percent(geometry.height, height) : "";
+  };
+
+  // The comment being written: its form, its mark's geometry, the index
+  // of the comment edited (null for a new one), and the mark drawn for a
+  // new one.
+  let open = null;
+  const close = () => {
+    open?.form.remove();
+    open?.live?.remove();
+    open = null;
+  };
+  // The written text kept (a new comment, or an edit), the form closed;
+  // nothing typed (or nothing changed) only closes it.
+  const commit = (text = open.form.elements.text.value.trim()) => {
+    const { index } = open;
+    const changed = text && text !== open.text;
+    if (changed && index === null) add({ geometry: open.geometry, text });
+    else if (changed) comments()[index].text = text;
+    close();
+    saved(changed ? (index === null ? comments().length : index + 1) : null);
+  };
+  // The form beside its mark: under it, else over it, else at the
+  // picture's foot, and never past the picture's sides.
+  const position = () => {
+    if (!open) return;
+    const { form, geometry } = open;
+    const gap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--space-2"));
+    const across = picture.clientWidth / width;
+    const down = picture.clientHeight / height;
+    const left = geometry.x * across;
+    const top = geometry.y * down;
+    const bottom = top + (geometry.height ?? 0) * down;
+    let at = bottom + gap;
+    if (at + form.offsetHeight > picture.clientHeight) at = top - gap - form.offsetHeight;
+    if (at < 0) at = Math.max(0, picture.clientHeight - form.offsetHeight);
+    form.style.left = `${Math.max(0, Math.min(left, picture.clientWidth - form.offsetWidth))}px`;
+    form.style.top = `${at}px`;
+  };
+  const resized = new ResizeObserver(position);
+  resized.observe(picture);
+  ending.signal.addEventListener("abort", () => resized.disconnect());
+  const compose = (geometry, index, live = null) => {
+    close();
+    const text = index === null ? "" : comments()[index].text;
+    const extra = [];
+    if (index !== null) {
+      const remove = button("Remove");
+      remove.addEventListener("click", () => {
+        comments().splice(index, 1);
+        close();
+        saved(null);
+      });
+      extra.push(remove);
+    }
+    const placeholder = geometry.shape === "point" ? "A comment on this point" : "A comment on this region";
+    const { form, field } = writer({ className: "composer", text, label: placeholder, placeholder, keep: commit, leave: close, extra });
+    area.append(form);
+    open = { form, geometry, index, text, live };
+    position();
+    field.focus();
+  };
+  // A press outside the form ends it: what was typed is kept, an empty
+  // one is discarded.
+  document.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (!gone() && open && !open.form.contains(event.target)) commit();
+    },
+    { capture: true, signal: ending.signal },
+  );
+
+  // A drag: the pointer held by the image from its press, so a release
+  // anywhere ends it, its box drawn as it moves.
+  let drag = null;
+  const moved = (event) => Math.hypot(event.clientX - drag.x, event.clientY - drag.y) >= still;
+  const abandon = () => {
+    drag?.live.remove();
+    drag = null;
+  };
+  area.addEventListener("pointerdown", (event) => {
+    if (event.target !== picture || event.button !== 0) return;
+    event.preventDefault();
+    area.setPointerCapture(event.pointerId);
+    const live = element("span", "mark live region");
+    drag = { id: event.pointerId, from: pixel(event), x: event.clientX, y: event.clientY, live, far: false };
+  });
+  area.addEventListener("pointermove", (event) => {
+    if (drag?.id !== event.pointerId) return;
+    drag.far ||= moved(event);
+    if (!drag.far) return;
+    place(drag.live, region(drag.from, pixel(event)));
+    if (!drag.live.isConnected) area.append(drag.live);
+  });
+  area.addEventListener("pointerup", (event) => {
+    if (drag?.id !== event.pointerId) return;
+    const { from, live } = drag;
+    const geometry = drag.far || moved(event) ? region(from, pixel(event)) : { shape: "point", x: from[0], y: from[1] };
+    drag = null;
+    live.className = `mark live ${geometry.shape}`;
+    live.textContent = geometry.shape === "point" ? "+" : "";
+    place(live, geometry);
+    area.append(live);
+    compose(geometry, null, live);
+  });
+  area.addEventListener("pointercancel", abandon);
+  document.addEventListener(
+    "keydown",
+    (event) => {
+      if (gone() || event.key !== "Escape") return;
+      if (drag) {
+        area.releasePointerCapture(drag.id);
+        abandon();
+      } else close();
+    },
+    { signal: ending.signal },
+  );
+
+  // Each drafted comment's mark, numbered; its number opens it again.
+  return () => {
+    for (const old of area.querySelectorAll(".mark.drafted")) old.remove();
+    comments().forEach((comment, index) => {
+      const { geometry } = comment;
+      const mark = element("span", `mark drafted ${geometry.shape}`);
+      mark.id = `draft-${area.dataset.image}-${area.dataset.version}-${index + 1}`;
+      place(mark, geometry);
+      const tag = button(`+${index + 1}`);
+      tag.className = "tag";
+      tag.setAttribute("aria-label", `Edit comment ${index + 1}`);
+      tag.addEventListener("click", () => compose(geometry, index));
+      mark.append(tag);
+      area.append(mark);
+    });
+  };
+};
+
+// Where a submitted review went, in a few words.
+const went = ({ review, delivery }) => {
+  if (delivery.state === "delivered")
+    return `review #${review}, ${delivery.issue ? `filed as ${delivery.issue}` : "taken by the agent waiting for it"}`;
+  if (delivery.state === "undelivered") return `review #${review}, not delivered: ${delivery.reason}`;
+  if (delivery.state === "nothing_to_act_on") return `review #${review}, nothing to act on`;
+  return `review #${review}, not delivered yet`;
+};
+
+// What was not sent, said over the receipts of what was.
+const notSent = ({ batch, what, why }) => {
+  const shown = element("article", "receipt unsent");
+  const went = element("p", "went");
+  went.append(element("span", "badge undelivered", "Not sent"), ` ${what}${batch === null ? "" : ` on batch #${batch}`}, still in your review.`);
+  shown.append(went, element("p", "reason", why));
+  return shown;
+};
+
+// `draft` sent as `lightbox submit`'s Requests: one review of each batch
+// its versions were judged in, the text items in one of no batch (ADR
+// 0013), each with the summary; a summary alone goes to `batch`. Each
+// version leaves the draft once its review is in; one refused stays, with
+// the summary, and the others are sent still. Answers what was sent, the
+// versions it judged, and what was not, with why.
+const sendDraft = async (draft, batch) => {
+  const images = Object.values(draft.images).filter((one) => one.verdict || one.comments.length);
+  const texts = Object.values(draft.texts).filter((one) => one.verdict);
+  const reviews = new Map();
+  for (const one of images) {
+    if (!reviews.has(one.batch)) reviews.set(one.batch, []);
+    reviews.get(one.batch).push(one);
+  }
+  if (texts.length && !reviews.has(null)) reviews.set(null, []);
+  if (!reviews.size) reviews.set(batch, []);
+  const sent = [];
+  const left = [];
+  const unsent = [];
+  for (const [batch, judged] of reviews) {
+    const review = {
+      batch,
+      summary: draft.summary,
+      images: judged.map(({ image, version, verdict, comments }) => ({ image, version, verdict, comments })),
+    };
+    const items = batch === null ? texts : [];
+    if (items.length) review.texts = items.map(({ text, verdict, note }) => ({ text, verdict, note }));
+    const why = {};
+    const taken = await post("/api/submit", { command: "submit", review }, why, "not submitted", (answer) => sent.push(answer));
+    if (!taken) {
+      unsent.push({ batch, what: words(tally({ images: judged, texts: items })) || "the summary", why: why.textContent });
+      continue;
+    }
+    left.push(...judged);
+    for (const one of judged) delete draft.images[draftKey(one)];
+    for (const one of items) delete draft.texts[one.text];
+    keep(draft);
+  }
+  if (!unsent.length) draft.summary = "";
+  keep(draft);
+  return { sent, left, unsent };
 };
 
 // The review panel beside a page where a project's pictures are judged
@@ -636,37 +906,6 @@ const reviewing = (panel) => {
     edge.textContent = String(counting.total);
     edge.title = unsentButton.textContent;
     unsentButton.classList.toggle("waiting", counting.total > 0);
-  };
-  // A comment being written, in a form of its own: Enter or Save gives
-  // its words to `keep`, Escape or Cancel calls `leave`; `extra`, buttons
-  // after those.
-  const writer = ({ className, text, label, placeholder = "", keep, leave, extra = [] }) => {
-    const form = element("form", className);
-    const field = element("textarea");
-    field.name = "text";
-    field.rows = 3;
-    field.value = text;
-    field.placeholder = placeholder;
-    field.setAttribute("aria-label", label);
-    const actions = element("p");
-    const cancel = button("Cancel");
-    actions.append(button("Save", "submit"), cancel, ...extra);
-    form.append(field, actions);
-    form.addEventListener("submit", (event) => {
-      event.preventDefault();
-      keep(field.value.trim());
-    });
-    cancel.addEventListener("click", leave);
-    field.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        leave();
-      } else if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
-        event.preventDefault();
-        keep(field.value.trim());
-      }
-    });
-    return { form, field };
   };
   // A record's words, edited in place; nothing written leaves them.
   const edit = (words, done) => {
@@ -796,163 +1035,17 @@ const reviewing = (panel) => {
   });
 
   // Each version to comment on (a comparison page's one, an inbox's
-  // each): a drag a region and a click a point, in the image's own pixels
-  // at whatever scale it is shown; each comment written in a box beside
-  // its mark, never a browser dialog, and a record in the panel once saved.
+  // each): a record in the panel once saved.
   for (const area of document.querySelectorAll(".annotate")) {
-    const width = Number(area.dataset.width);
-    const height = Number(area.dataset.height);
-    const picture = area.querySelector("img");
-    const comments = () => entry(area)?.comments ?? [];
-    // A press that moves less than this many screen pixels is a click.
-    const still = 4;
-    const pixel = (event) => {
-      const box = picture.getBoundingClientRect();
-      const x = Math.floor(((event.clientX - box.left) / box.width) * width);
-      const y = Math.floor(((event.clientY - box.top) / box.height) * height);
-      return [Math.min(Math.max(x, 0), width - 1), Math.min(Math.max(y, 0), height - 1)];
-    };
-    const region = ([x0, y0], [x1, y1]) => ({
-      shape: "region",
-      x: Math.min(x0, x1),
-      y: Math.min(y0, y1),
-      width: Math.abs(x1 - x0) + 1,
-      height: Math.abs(y1 - y0) + 1,
-    });
-    const percent = (part, whole) => `${(part * 100) / whole}%`;
-    const place = (mark, geometry) => {
-      mark.style.left = percent(geometry.x, width);
-      mark.style.top = percent(geometry.y, height);
-      mark.style.width = geometry.shape === "region" ? percent(geometry.width, width) : "";
-      mark.style.height = geometry.shape === "region" ? percent(geometry.height, height) : "";
-    };
-
-    // The comment being written: its form, its mark's geometry, the index
-    // of the comment edited (null for a new one), and the mark drawn for a
-    // new one.
-    let open = null;
-    const close = () => {
-      open?.form.remove();
-      open?.live?.remove();
-      open = null;
-    };
-    // The written text kept (a new comment, or an edit), the form closed;
-    // nothing typed (or nothing changed) only closes it.
-    const commit = (text = open.form.elements.text.value.trim()) => {
-      const { index } = open;
-      const changed = text && text !== open.text;
-      if (changed && index === null) entry(area, true).comments.push({ geometry: open.geometry, text });
-      else if (changed) comments()[index].text = text;
-      close();
-      const one = entry(area);
-      refresh(changed && `comment ${id(one)} ${index === null ? one.comments.length : index + 1}`);
-    };
-    // The form beside its mark: under it, else over it, else at the
-    // picture's foot, and never past the picture's sides.
-    const position = () => {
-      if (!open) return;
-      const { form, geometry } = open;
-      const gap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--space-2"));
-      const across = picture.clientWidth / width;
-      const down = picture.clientHeight / height;
-      const left = geometry.x * across;
-      const top = geometry.y * down;
-      const bottom = top + (geometry.height ?? 0) * down;
-      let at = bottom + gap;
-      if (at + form.offsetHeight > picture.clientHeight) at = top - gap - form.offsetHeight;
-      if (at < 0) at = Math.max(0, picture.clientHeight - form.offsetHeight);
-      form.style.left = `${Math.max(0, Math.min(left, picture.clientWidth - form.offsetWidth))}px`;
-      form.style.top = `${at}px`;
-    };
-    new ResizeObserver(position).observe(picture);
-    const compose = (geometry, index, live = null) => {
-      close();
-      const text = index === null ? "" : comments()[index].text;
-      const extra = [];
-      if (index !== null) {
-        const remove = button("Remove");
-        remove.addEventListener("click", () => {
-          comments().splice(index, 1);
-          close();
-          refresh();
-        });
-        extra.push(remove);
-      }
-      const placeholder = geometry.shape === "point" ? "A comment on this point" : "A comment on this region";
-      const { form, field } = writer({ className: "composer", text, label: placeholder, placeholder, keep: commit, leave: close, extra });
-      area.append(form);
-      open = { form, geometry, index, text, live };
-      position();
-      field.focus();
-    };
-    // A press outside the form ends it: what was typed is kept, an empty
-    // one is discarded.
-    document.addEventListener(
-      "pointerdown",
-      (event) => {
-        if (open && !open.form.contains(event.target)) commit();
-      },
-      true,
+    draws.push(
+      annotate(area, {
+        comments: () => entry(area)?.comments ?? [],
+        add: (comment) => entry(area, true).comments.push(comment),
+        saved: (number) => refresh(number && `comment ${id(area.dataset)} ${number}`),
+      }),
     );
-
-    draws.push(() => {
-      for (const old of area.querySelectorAll(".mark.drafted")) old.remove();
-      comments().forEach((comment, index) => {
-        const { geometry } = comment;
-        const mark = element("span", `mark drafted ${geometry.shape}`);
-        mark.id = `draft-${area.dataset.image}-${area.dataset.version}-${index + 1}`;
-        place(mark, geometry);
-        const tag = button(`+${index + 1}`);
-        tag.className = "tag";
-        tag.setAttribute("aria-label", `Edit comment ${index + 1}`);
-        tag.addEventListener("click", () => compose(geometry, index));
-        mark.append(tag);
-        area.append(mark);
-      });
-    });
-
-    // A drag: the pointer held by the image from its press, so a release
-    // anywhere ends it, its box drawn as it moves.
-    let drag = null;
-    const moved = (event) => Math.hypot(event.clientX - drag.x, event.clientY - drag.y) >= still;
-    const abandon = () => {
-      drag?.live.remove();
-      drag = null;
-    };
-    area.addEventListener("pointerdown", (event) => {
-      if (event.target !== picture || event.button !== 0) return;
-      event.preventDefault();
-      area.setPointerCapture(event.pointerId);
-      const live = element("span", "mark live region");
-      drag = { id: event.pointerId, from: pixel(event), x: event.clientX, y: event.clientY, live, far: false };
-    });
-    area.addEventListener("pointermove", (event) => {
-      if (drag?.id !== event.pointerId) return;
-      drag.far ||= moved(event);
-      if (!drag.far) return;
-      place(drag.live, region(drag.from, pixel(event)));
-      if (!drag.live.isConnected) area.append(drag.live);
-    });
-    area.addEventListener("pointerup", (event) => {
-      if (drag?.id !== event.pointerId) return;
-      const { from, live } = drag;
-      const geometry = drag.far || moved(event) ? region(from, pixel(event)) : { shape: "point", x: from[0], y: from[1] };
-      drag = null;
-      live.className = `mark live ${geometry.shape}`;
-      live.textContent = geometry.shape === "point" ? "+" : "";
-      place(live, geometry);
-      area.append(live);
-      compose(geometry, null, live);
-    });
-    area.addEventListener("pointercancel", abandon);
-    document.addEventListener("keydown", (event) => {
-      if (event.key !== "Escape") return;
-      if (drag) {
-        area.releasePointerCapture(drag.id);
-        abandon();
-      } else close();
-    });
   }
+
 
   // A card looked through (ADR 0018): each version the page showed on it
   // passed at once, in one review of no batch, which files no issue. One
@@ -1010,14 +1103,6 @@ const reviewing = (panel) => {
     look(button);
   });
 
-  // Where a submitted review went, in a few words.
-  const went = ({ review, delivery }) => {
-    if (delivery.state === "delivered")
-      return `review #${review}, ${delivery.issue ? `filed as ${delivery.issue}` : "taken by the agent waiting for it"}`;
-    if (delivery.state === "undelivered") return `review #${review}, not delivered: ${delivery.reason}`;
-    if (delivery.state === "nothing_to_act_on") return `review #${review}, nothing to act on`;
-    return `review #${review}, not delivered yet`;
-  };
 
   // The cards that show one of the versions `judged`, dealt anew: one
   // nothing waits on leaves. Not reached, they stay as they were.
@@ -1032,69 +1117,22 @@ const reviewing = (panel) => {
     } catch {}
   };
 
-  // What was not sent, said over the receipts of what was.
-  const notSent = ({ batch, what, why }) => {
-    const shown = element("article", "receipt unsent");
-    const went = element("p", "went");
-    went.append(element("span", "badge undelivered", "Not sent"), ` ${what}${batch === null ? "" : ` on batch #${batch}`}, still in your review.`);
-    shown.append(went, element("p", "reason", why));
-    return shown;
-  };
-
-  // Submitted as `lightbox submit`'s Request: one review of each batch
-  // the versions were judged in, the text items in one of no batch (ADR
-  // 0013), each with the summary; a summary alone goes to the page's
-  // batch (an inbox's newest waiting). Each version leaves the draft once
-  // its review is in; one refused stays, with the summary, and the others
-  // are sent still. What was sent is then shown over the page.
+  // Submitted as the draft is sent (`sendDraft`); a summary alone goes to
+  // the page's batch (an inbox's newest waiting). What was sent is then
+  // shown over the page.
   const said = panel.querySelector("output.said");
   submitButton.addEventListener("click", async () => {
-    const images = Object.values(draft.images).filter((one) => one.verdict || one.comments.length);
-    const texts = Object.values(draft.texts).filter((one) => one.verdict);
-    if (!images.length && !texts.length && !draft.summary.trim()) {
+    if (!tally(draft).total && !draft.summary.trim()) {
       said.textContent = "Write a summary, or give a picture or a text item a verdict, or a picture a comment.";
       return;
     }
-    const reviews = new Map();
-    for (const one of images) {
-      if (!reviews.has(one.batch)) reviews.set(one.batch, []);
-      reviews.get(one.batch).push(one);
-    }
-    if (texts.length && !reviews.has(null)) reviews.set(null, []);
-    if (!reviews.size) {
-      const batches = [...document.querySelectorAll("main [data-batch]")].map((one) => Number(one.dataset.batch));
-      const batch = Number(panel.dataset.batch) || (batches.length ? Math.max(...batches) : null);
-      reviews.set(batch, []);
-    }
+    const batches = [...document.querySelectorAll("main [data-batch]")].map((one) => Number(one.dataset.batch));
+    const batch = Number(panel.dataset.batch) || (batches.length ? Math.max(...batches) : null);
     said.textContent = "Submitting…";
     submitButton.disabled = true;
-    const sent = [];
-    const left = [];
-    const unsent = [];
-    for (const [batch, judged] of reviews) {
-      const review = {
-        batch,
-        summary: draft.summary,
-        images: judged.map(({ image, version, verdict, comments }) => ({ image, version, verdict, comments })),
-      };
-      const items = batch === null ? texts : [];
-      if (items.length) review.texts = items.map(({ text, verdict, note }) => ({ text, verdict, note }));
-      const why = {};
-      const taken = await post("/api/submit", { command: "submit", review }, why, "not submitted", (answer) => sent.push(answer));
-      if (!taken) {
-        unsent.push({ batch, what: words(tally({ images: judged, texts: items })) || "the summary", why: why.textContent });
-        continue;
-      }
-      left.push(...judged);
-      for (const one of judged) delete draft.images[id(one)];
-      for (const one of items) delete draft.texts[one.text];
-      save();
-    }
+    const { sent, left, unsent } = await sendDraft(draft, batch);
     submitButton.disabled = false;
-    if (!unsent.length) {
-      draft.summary = "";
-      summary.value = "";
-    }
+    if (!unsent.length) summary.value = "";
     refresh();
     said.textContent = [
       ...(sent.length ? [`Submitted: ${sent.map(went).join("; ")}.`] : []),
@@ -1105,6 +1143,7 @@ const reviewing = (panel) => {
     recard(left);
     await showReceipts(sent.map(({ review }) => review), unsent.map(notSent));
   });
+
 
   // The draft changed in another tab of this browser: taken as it is now.
   addEventListener("storage", (event) => {
