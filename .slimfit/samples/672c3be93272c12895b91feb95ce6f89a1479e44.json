@@ -1,0 +1,29 @@
+{
+  "tip": "672c3be93272c12895b91feb95ce6f89a1479e44",
+  "from": "c57dc7f990c19a858b296278e54623f524add87e",
+  "pool": 66,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox-service/src/browse.rs:674:5: replace bytes -> Result<Vec<u8>, Refusal> with Ok(vec![1])",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-core/src/thumbnail.rs:38:20: replace < with == in Width::enough",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:225:5: replace html -> String with \"xyzzy\".into()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/browse.rs:650:5: replace blob -> Result<Option<Vec<u8>>, Refusal> with Ok(Some(vec![1]))",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:1169:5: replace history -> String with \"xyzzy\".into()",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
