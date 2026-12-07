@@ -296,6 +296,10 @@ fn inbox(out: &mut String, view: &Inbox) -> String {
         let pending = [
             (row.cards, if row.cards == 1 { "card" } else { "cards" }),
             (
+                row.clashes,
+                if row.clashes == 1 { "clash" } else { "clashes" },
+            ),
+            (
                 row.pending.text,
                 if row.pending.text == 1 {
                     "text item"

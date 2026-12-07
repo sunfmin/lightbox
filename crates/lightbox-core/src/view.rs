@@ -681,8 +681,10 @@ pub struct Inboxed {
     pub since: Option<i64>,
     pub awaited: Vec<Awaited>,
     /// How many cards its inbox page shows: one per flow, per screen in no
-    /// flow and per directory with a picture waiting, and one per clash.
+    /// flow and per directory with a picture waiting.
     pub cards: u32,
+    /// How many pictures waiting were a clash (ADR 0010), shown apart.
+    pub clashes: u32,
     /// Its inbox page's path on `serve`, [`inbox_page`].
     pub page: String,
 }

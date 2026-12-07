@@ -42,7 +42,10 @@ pub fn inbox(process: &Process) -> Result<Inbox, Refusal> {
         }
         let flows = declared_flows(connection, *id, &landing)?;
         let row = waiting.entry(*id).or_default();
-        row.cards = u32::try_from(dealt(&flows, images).len()).unwrap_or(u32::MAX);
+        let (clashes, cards): (Vec<Place>, Vec<Place>) =
+            (dealt(&flows, images).into_iter()).partition(|place| matches!(place, Place::Clash(_)));
+        row.cards = u32::try_from(cards.len()).unwrap_or(u32::MAX);
+        row.clashes = u32::try_from(clashes.len()).unwrap_or(u32::MAX);
         for image in pendings {
             row.pending.add(image.pending);
             row.since = Some(
@@ -68,6 +71,7 @@ pub fn inbox(process: &Process) -> Result<Inbox, Refusal> {
                 since: row.since,
                 awaited: row.awaited,
                 cards: row.cards,
+                clashes: row.clashes,
                 page: inbox_page(id),
             });
         }
@@ -89,6 +93,7 @@ struct Waiting {
     since: Option<i64>,
     awaited: Vec<Awaited>,
     cards: u32,
+    clashes: u32,
 }
 
 /// Project `id`'s inbox page: the reviews agents wait on, what waits for
@@ -236,9 +241,9 @@ fn place(flows: &[Flow], counted: &Counted) -> Place {
     }
 }
 
-/// The cards of a project that declares `flows`, each place where one of
-/// `counted` waits, in the page's order: flows in the file's, then
-/// screens, then directories, by name, then each clash.
+/// The places of a project that declares `flows` where one of `counted`
+/// waits, in the page's order: its cards, flows in the file's, then
+/// screens, then directories, by name; then each clash, apart.
 fn dealt(flows: &[Flow], counted: &[Counted]) -> BTreeSet<Place> {
     counted
         .iter()
