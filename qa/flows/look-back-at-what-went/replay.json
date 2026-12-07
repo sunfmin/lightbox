@@ -1,0 +1,27 @@
+{
+  "kind": "trot-cli.replay",
+  "version": 1,
+  "commit": "533ac2b10fc251ff314011c404a8f049e9d864dc",
+  "verdict": "red",
+  "findings": [
+    {
+      "id": "deleted-counted",
+      "result": "passed",
+      "commit": "533ac2b10fc251ff314011c404a8f049e9d864dc",
+      "red": null
+    },
+    {
+      "id": "deleted-flow-named",
+      "result": "failed",
+      "commit": "533ac2b10fc251ff314011c404a8f049e9d864dc",
+      "red": "533ac2b10fc251ff314011c404a8f049e9d864dc"
+    },
+    {
+      "id": "dropped-by",
+      "result": "passed",
+      "commit": "533ac2b10fc251ff314011c404a8f049e9d864dc",
+      "red": null
+    }
+  ],
+  "pictures": []
+}
