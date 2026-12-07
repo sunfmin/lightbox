@@ -1,0 +1,29 @@
+{
+  "tip": "bfa5e820c0a7aa47c8c0c17c9ac4fee0ad079b38",
+  "from": "0777c6b9ba507c966c954c5c8b357b52ebdb818d",
+  "pool": 91,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox/src/web/desk.rs:155:5: replace encoded -> String with String::new()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-core/src/desk.rs:110:5: replace named -> (&'static str, &str, &str) with (\"xyzzy\", \"xyzzy\", \"xyzzy\")",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:379:5: replace project_inbox -> String with \"xyzzy\".into()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-core/src/desk.rs:292:25: replace match guard pictured(placed) with false in telling",
+        "outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox/src/web/desk.rs:134:65: replace * with + in crop",
+        "outcome": "killed"
+      }
+    ]
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "tree": "bfa5e820c0a7aa47c8c0c17c9ac4fee0ad079b38+68e6964c7eaad34a",
+  "picker": "codex:01a25181-6812-7ea1-8ba8-59c9fbae0f7f:default",
+  "author": "claude-code:301f8756-72c6-5826-9e93-eb0478d823d6:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox-core/src/desk.rs:200:12: delete ! in drawn",
+        "why": "The new unit fixture leaves beside empty, so it cannot catch a guard that duplicates the representative and loses the requested order of adjacent variants.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-core/src/desk.rs:275:64: replace > with >= in telling",
+        "why": "The largest-change assertion uses unequal pixel counts, leaving open whether the first picture keeps its place when two changes tie.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web/desk.rs:68:25: replace > with >= in project",
+        "why": "The desk assertions check the awaited-review label and card totals, leaving room for a spurious zero-text-items label.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web/desk.rs:134:49: replace * with + in crop",
+        "why": "A cover without a measured change still renders a crop, but the shown assertions never check the fallback crop's width.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 455
+}
