@@ -143,20 +143,18 @@ pub fn flows(runs: &[Run]) -> Vec<GoneFlow> {
 
 /// `declared` without the flows and steps `deleted`.
 pub fn kept(mut declared: Vec<Flow>, deleted: &[GoneFlow]) -> Vec<Flow> {
-    for entry in deleted {
-        let name = &entry.flow.name;
-        if entry.whole {
-            declared.retain(|flow| flow.name != *name);
+    declared.retain_mut(|flow| {
+        for entry in deleted.iter().filter(|entry| entry.flow.name == flow.name) {
+            if entry.whole {
+                return false;
+            }
+            let gone = &entry.flow.steps;
+            (flow.steps).retain(|step| {
+                !(gone.iter()).any(|gone| gone.screen == step.screen && gone.state == step.state)
+            });
         }
-        for flow in declared.iter_mut().filter(|flow| flow.name == *name) {
-            let gone = |step: &Step| {
-                (entry.flow.steps.iter())
-                    .any(|gone| gone.screen == step.screen && gone.state == step.state)
-            };
-            flow.steps.retain(|step| !gone(step));
-        }
-    }
-    declared.retain(|flow| !flow.steps.is_empty());
+        !flow.steps.is_empty()
+    });
     declared
 }
 

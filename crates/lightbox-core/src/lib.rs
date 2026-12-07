@@ -279,38 +279,33 @@ pub const STEPS: &[&str] = &[
      ALTER TABLE batches ADD COLUMN descends TEXT NOT NULL DEFAULT '[]';
      UPDATE batches SET descends = (SELECT json_group_array(b.id) FROM batches b
          WHERE b.id < batches.id);
-     CREATE TEMP TABLE drew AS
+     WITH RECURSIVE drew AS MATERIALIZED (
          SELECT bi.batch, min(i.project) AS project, min(i.path) AS low, max(i.path) AS high,
              group_concat(bi.image ORDER BY bi.image) AS images
-         FROM batch_images bi JOIN images i ON i.id = bi.image GROUP BY bi.batch;
-     CREATE TEMP TABLE spoke AS
-         WITH RECURSIVE cut (batch, project, high, directory) AS (
-             SELECT batch, project, high, rtrim(low, replace(low, '/', '')) FROM drew
-             UNION ALL
-             SELECT batch, project, high, rtrim(rtrim(directory, '/'),
-                 replace(directory, '/', '')) FROM cut
-             WHERE substr(high, 1, length(directory)) != directory
-         )
+         FROM batch_images bi JOIN images i ON i.id = bi.image GROUP BY bi.batch
+     ), cut (batch, project, high, directory) AS (
+         SELECT batch, project, high, rtrim(low, replace(low, '/', '')) FROM drew
+         UNION ALL
+         SELECT batch, project, high, rtrim(rtrim(directory, '/'), replace(directory, '/', ''))
+         FROM cut WHERE substr(high, 1, length(directory)) != directory
+     ), spoke AS MATERIALIZED (
          SELECT batch, project, directory FROM cut
-         WHERE substr(high, 1, length(directory)) = directory;
-     CREATE TEMP TABLE known AS
+         WHERE directory != '' AND substr(high, 1, length(directory)) = directory
+     ), known AS MATERIALIZED (
          SELECT i.id, i.project, i.path, min(bi.batch) AS first, max(bi.batch) AS last
-         FROM batch_images bi JOIN images i ON i.id = bi.image GROUP BY i.id;
-     UPDATE batches SET directories = (SELECT json_array(rtrim(s.directory, '/'))
-         FROM temp.spoke s WHERE s.batch = batches.id)
-     WHERE (SELECT s.directory FROM temp.spoke s WHERE s.batch = batches.id) != ''
-     AND EXISTS (SELECT 1 FROM temp.drew d JOIN temp.drew again ON again.images = d.images
-             JOIN batches b ON b.id = again.batch
-             WHERE d.batch = batches.id AND again.batch > d.batch
+         FROM batch_images bi JOIN images i ON i.id = bi.image GROUP BY i.id
+     )
+     UPDATE batches SET directories = json_array(rtrim(s.directory, '/'))
+     FROM spoke s JOIN drew d ON d.batch = s.batch
+     WHERE s.batch = batches.id
+     AND EXISTS (SELECT 1 FROM drew again JOIN batches b ON b.id = again.batch
+             WHERE again.images = d.images AND again.batch > d.batch
              AND b.submitter = batches.submitter)
-     AND NOT EXISTS (SELECT 1 FROM temp.spoke s JOIN temp.known k ON k.project = s.project
-             WHERE s.batch = batches.id AND k.first < s.batch AND k.last > s.batch
+     AND NOT EXISTS (SELECT 1 FROM known k
+             WHERE k.project = s.project AND k.first < s.batch AND k.last > s.batch
              AND substr(k.path, 1, length(s.directory)) = s.directory
              AND NOT EXISTS (SELECT 1 FROM batch_images bi
-                 WHERE bi.batch = s.batch AND bi.image = k.id));
-     DROP TABLE temp.drew;
-     DROP TABLE temp.spoke;
-     DROP TABLE temp.known;",
+                 WHERE bi.batch = s.batch AND bi.image = k.id));",
 ];
 
 /// The store's tables, as `doctor` counts them.
