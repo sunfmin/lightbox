@@ -1,0 +1,10 @@
+{
+  "tree": "ec64b819c7e00d75d48d8390a7a1f7b921f640b2+65970f0ed9aefd90",
+  "lines": 53,
+  "serves": "lightbox#96",
+  "considered": "reusing the desk's short() and home() for names (reused), and deleting the old panel, trail and select markup in web.rs and the second review column in desk.js (deleted)",
+  "reviewer": "codex:01a25256-b29a-77a0-9067-e1c6e6e26854:default",
+  "author": "claude-code:f41feced-dde5-5fe8-a89a-4742cb9e20b2:opus",
+  "cut": "In crates/lightbox/src/web/page.js and crates/lightbox/src/web/desk.js, share the draft image initializer and the annotation callbacks that read comments, append a comment, and save the draft. Keep the desk’s picture lookup and the comparison’s batch override in their callers. In crates/lightbox/src/web/page.js, remove the second opening of the summary details in summarize, since gather renders them open for the starting project. In crates/lightbox-core/src/card.rs, use the indices returned by home directly in the Home::Step arm and remove the two redundant bounds checks.",
+  "answer": "Made the first two: entry() and commented() are shared in page.js, and summarize no longer opens the details. Not the third: Flux refuses flows[flow] in card::title, possible out-of-bounds access, as home's indices carry no bound."
+}

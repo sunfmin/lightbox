@@ -351,7 +351,7 @@
     const draft = () => column.draftOf(project.project);
     const now = () => draft().images[picKey(pic)]?.verdict ?? null;
     const choose = (verdict) => {
-      entry(draft(), pic).verdict = verdict;
+      entry(draft(), described(pic)).verdict = verdict;
       column.changed(draft(), verdict && `verdict ${picKey(pic)}`);
     };
     const from = element("p", "quiet");
@@ -563,33 +563,24 @@
     made.decoding = "sync";
     return made;
   };
-  // `pic`'s entry in `draft`, made when it has none.
-  const entry = (draft, { image, path, version }) =>
-    (draft.images[picKey({ image, version })] ??= {
-      image,
-      version: version.seq,
-      verdict: null,
-      comments: [],
-      batch: version.batch,
-      path,
-      title: flowOf(at),
-      sha256: version.sha256,
-      width: version.width,
-      height: version.height,
-    });
+  // `pic`, of the card open, as a draft keeps it.
+  const described = ({ image, path, version: { seq, batch, sha256, width, height } }) => ({
+    image,
+    version: seq,
+    batch,
+    path,
+    title: flowOf(at),
+    sha256,
+    width,
+    height,
+  });
   // This version, commented on in its project's draft: its change
   // outlined, its comments' marks numbered.
   const commentable = (frame, pic) => {
     const { project } = here();
     Object.assign(frame.dataset, { image: pic.image, version: pic.version.seq, width: pic.version.width, height: pic.version.height });
     if (pic.outline) frame.append(outline(pic));
-    const draft = () => column.draftOf(project.project);
-    const marks = annotate(frame, {
-      comments: () => draft().images[picKey(pic)]?.comments ?? [],
-      add: (comment) => entry(draft(), pic).comments.push(comment),
-      saved: (number) => column.changed(draft(), number && `comment ${picKey(pic)} ${number}`),
-    });
-    follows.push(marks);
+    follows.push(column.commented(frame, project.project, described(pic)));
   };
   const GAP = 24;
   const CAPTION = 28;

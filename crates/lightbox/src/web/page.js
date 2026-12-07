@@ -760,6 +760,10 @@ const instead = { pass: "needs_change", needs_change: "pass", accept: "ignore", 
 // and `verdict <version>`.
 const textKey = (id) => `text ${id}`;
 
+// What `draft` keeps of the version `about` describes (image, version,
+// batch, path, title, sha256, width, height), made where it has none.
+const entry = (draft, about) => (draft.images[draftKey(about)] ??= { ...about, verdict: null, comments: [] });
+
 // The review column (ADR 0014) beside a page where pictures are judged, the
 // same on each: there only while a draft holds anything, every project's by
 // project. Each comment is a record, its crop numbered as its mark, its
@@ -1037,11 +1041,17 @@ const reviewing = ({ names, title = () => null, aim, reread, home, redraw, sent 
     folding(false);
     redraw(gather());
     open(true);
-    const folded = records.querySelector(`[data-project="${project}"] details.summary`);
-    folded.open = true;
-    folded.querySelector("textarea").focus();
+    records.querySelector(`[data-project="${project}"] textarea[name=summary]`).focus();
   };
-  return { draftOf, gather, changed, summarize };
+  // `area` made to take comments on the version of `project` that `about`
+  // describes: what draws its marks.
+  const commented = (area, project, about) =>
+    annotate(area, {
+      comments: () => draftOf(project).images[draftKey(about)]?.comments ?? [],
+      add: (comment) => entry(draftOf(project), about).comments.push(comment),
+      saved: (number) => changed(draftOf(project), number && `comment ${draftKey(about)} ${number}`),
+    });
+  return { draftOf, gather, changed, summarize, commented };
 };
 
 // A batch's page or a comparison, judged in place: its verdicts' buttons,
@@ -1053,24 +1063,17 @@ const judge = (start) => {
   // A comparison opened from a batch (`?batch=<id>`) judges in that batch.
   const opened = Number(new URLSearchParams(location.search).get("batch")) || null;
   const draft = () => column.draftOf(project);
-  // The draft's entry for the version an element of the page describes
-  // (web.rs `about`), made when `make`.
-  const entry = ({ dataset: about }, make = false) => {
-    const { images } = draft();
-    if (!make) return images[draftKey(about)];
-    return (images[draftKey(about)] ??= {
-      image: Number(about.image),
-      version: Number(about.version),
-      verdict: null,
-      comments: [],
-      batch: opened ?? Number(about.batch),
-      path: about.path,
-      title: about.title,
-      sha256: about.sha256,
-      width: Number(about.width),
-      height: Number(about.height),
-    });
-  };
+  // The version an element of the page describes (web.rs `about`).
+  const described = ({ dataset: { image, version, batch, path, title, sha256, width, height } }) => ({
+    image: Number(image),
+    version: Number(version),
+    batch: opened ?? Number(batch),
+    path,
+    title,
+    sha256,
+    width: Number(width),
+    height: Number(height),
+  });
   // A version's comment `number`'s mark on this page, scrolled to and
   // focused; else its own page, aimed at it there.
   const aim = (one, number) => {
@@ -1098,9 +1101,9 @@ const judge = (start) => {
   for (const choice of document.querySelectorAll(".verdicts[data-image]")) {
     for (const pressed of choice.querySelectorAll("button")) {
       const { verdict } = pressed.dataset;
-      const given = () => entry(choice)?.verdict === verdict;
+      const given = () => draft().images[draftKey(choice.dataset)]?.verdict === verdict;
       pressed.addEventListener("click", () => {
-        const one = entry(choice, true);
+        const one = entry(draft(), described(choice));
         one.verdict = given() ? null : verdict;
         column.changed(draft(), one.verdict && `verdict ${draftKey(one)}`);
       });
@@ -1108,19 +1111,13 @@ const judge = (start) => {
     }
   }
   const area = document.querySelector(".annotate");
-  if (area) {
-    const marks = annotate(area, {
-      comments: () => entry(area)?.comments ?? [],
-      add: (comment) => entry(area, true).comments.push(comment),
-      saved: (number) => column.changed(draft(), number && `comment ${draftKey(area.dataset)} ${number}`),
-    });
-    draws.push(marks);
-  }
+  if (area) draws.push(column.commented(area, project, described(area)));
   column.gather();
   redraw();
   // A record chosen on another page: its mark aimed at here.
   const aimed = /^#draft-(\d+)$/.exec(location.hash);
-  if (aimed && area && entry(area)) aim(entry(area), Number(aimed[1]));
+  const held = aimed && area && draft().images[draftKey(area.dataset)];
+  if (held) aim(held, Number(aimed[1]));
 };
 
 // The way back to the desk: to the card last open there in this tab, which
