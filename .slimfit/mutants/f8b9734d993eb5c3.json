@@ -1,0 +1,34 @@
+{
+  "tree": "f200b658e6b1e9faadd1edc07dcce94d3507bf22+170fc4eb4b52a3a7",
+  "picker": "codex:01a24ec2-6cee-7073-afff-119910c4d97c:default",
+  "author": "claude-code:a5f47ca2-ba80-5bbf-a266-3b6bb2122629:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox/src/web.rs:239:37: replace == with != in inbox",
+        "why": "The test checks the numeric inbox count, so swapping the singular and plural labels could pass.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:374:31: replace && with || in project_inbox",
+        "why": "A project with both visible and folded images would falsely say no image waits in the chosen languages, which a test of the folded JSON alone would miss.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:633:5: replace earlier with ()",
+        "why": "The scale test checks a picture on its comparison page, leaving room for an earlier-batch picture to disappear from a flow strip.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:955:5: replace history -> String with String::new()",
+        "why": "The history JSON can still list every version while the browser loses all its history thumbnails.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 725
+}

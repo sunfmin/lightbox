@@ -1221,6 +1221,12 @@ fn serve_shows_batches_by_directory_changed_only_each_history_and_its_baseline()
     let compare = served.page(&format!("/images/{image}/versions/2"));
     assert!(compare.contains(&format!("/blobs/{sha}")), "{compare}");
     assert!(compare.contains(&format!("/blobs/{base}")), "{compare}");
+    let history = served.page(&format!("/images/{image}"));
+    for (seq, sha) in [(2, sha), (1, base)] {
+        let picture =
+            format!("<a href=/images/{image}/versions/{seq}><img loading=lazy src=/blobs/{sha}");
+        assert!(history.contains(&picture), "{picture}: {history}");
+    }
     let (status, content_type, bytes) = served.call("GET", &format!("/blobs/{sha}"), "");
     assert_eq!((status, content_type.as_str()), (200, "image/png"));
     assert_eq!(bytes, changed);
@@ -3809,6 +3815,7 @@ fn the_pages_show_each_chosen_language_side_by_side_and_fold_the_others_until_al
         html.contains("<summary>4 more in 2 other languages: ar, de</summary>"),
         "{html}"
     );
+    assert!(!html.contains("No image waits"), "five do: {html}");
     assert_eq!(served.json("/")["inbox"][0]["pending"]["new"], 9);
 
     // What is no language is refused and changes nothing; `--every` ends it.
@@ -3908,6 +3915,8 @@ fn a_text_item_waits_in_the_inbox_and_its_accept_and_ignore_go_back_as_feedback(
     // Shown on the project's inbox page, to judge, and on its page.
     let served = Served::spawn(local(&["serve", "--port", "0"])).expect("it serves");
     let page = inboxed["page"].as_str().unwrap();
+    let first = served.page("/");
+    assert!(first.contains("2 text items"), "{first}");
     let shown = served.json(page);
     let texts = shown["texts"].as_array().unwrap();
     assert_eq!(texts.len(), 2, "{shown}");
