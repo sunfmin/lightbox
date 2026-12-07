@@ -79,7 +79,9 @@ def main() -> None:
     if not binary.is_file():
         sys.exit(f"pictures: no binary at {binary}: cargo build -p lightbox --features local,serve,remote")
     with place() as scratch, sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
+        # No tile painted before its pictures are decoded: Chromium else
+        # shows a large one blank, loaded or not, and paints it later.
+        browser = playwright.chromium.launch(args=["--disable-checker-imaging"])
         fixture = Fixture(scratch, binary, browser)
         pages = fixture.build()
         shutil.rmtree(out, ignore_errors=True)
@@ -715,11 +717,48 @@ def loaded(page) -> None:
 TALL = "Math.max(document.documentElement.scrollHeight, ...[...document.querySelectorAll('.desk .list')].map((list) => list.scrollHeight))"
 
 
+# The height of a reader's window, and the least a page is pictured at.
+WINDOW = 900
+
+# Two frames drawn: in the first the page answers what changed (the desk
+# makes its pictures anew when the window's size does), and by the second
+# its overlays are let go or asked for.
+FRAMES = "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))"
+
+
+def resize(page, height: int) -> None:
+    """The window made `height` tall, and the page's answer to it drawn, so
+    what is asked of the page next is asked of what it now shows."""
+    page.set_viewport_size({"width": page.viewport_size["width"], "height": height})
+    page.evaluate(FRAMES)
+
+
+def whole(page) -> None:
+    """The window made as tall as the page, every picture on it loaded, lazy
+    ones too: Chromium leaves a full-page shot's part below the window
+    unpainted past a canvas. A page is never measured shorter than its
+    window, so each round measures from a reader's window up, and a picture
+    has no height until it loads, so rounds go on until two agree."""
+    before = None
+    for _ in range(10):
+        resize(page, WINDOW)
+        height, tall = 0, page.evaluate(TALL)
+        while height < tall <= 30000:
+            height = tall
+            resize(page, height)
+            loaded(page)
+            tall = page.evaluate(TALL)
+        if height == tall == before:
+            return
+        before = height
+    sys.exit(f"pictures: {page.url} has no height of its own: {before} px, then {tall}")
+
+
 def shoot(browser, url: str, width: int, appearance: str, draft, action, path: Path) -> None:
     """`url` pictured whole at `width`, in `appearance`, every picture on it
     loaded; `draft`, a review being written, kept in the browser first, and
     `action` (`ACTIONS`) done on it."""
-    context = browser.new_context(viewport={"width": width, "height": 900}, color_scheme=appearance,
+    context = browser.new_context(viewport={"width": width, "height": WINDOW}, color_scheme=appearance,
                                   timezone_id="UTC", locale="en-GB")
     if draft is not None:
         key = f"lightbox-draft-{draft['project']}"
@@ -729,31 +768,20 @@ def shoot(browser, url: str, width: int, appearance: str, draft, action, path: P
     # page saying how long a picture waited reads the same each run.
     page.clock.set_fixed_time(NOW)
     page.goto(url)
-    # Every picture loaded, lazy ones too: the window as tall as the page,
-    # so each is in view, then back to its height.
-    tall = page.evaluate(TALL)
-    page.set_viewport_size({"width": width, "height": min(tall, 30000)})
-    loaded(page)
-    page.set_viewport_size({"width": width, "height": 900})
-    # The whole page, the window made as tall as it: Chromium leaves a
-    # full-page shot's part below the window unpainted past a canvas.
-    tall = page.evaluate(TALL)
-    page.set_viewport_size({"width": width, "height": max(tall, 900)})
-    loaded(page)
+    whole(page)
     if action is not None:
         ACTIONS[action](page)
-        loaded(page)
-        tall = page.evaluate(TALL)
         # A receipt lies over the window, not the page: pictured as it is in one.
         # One just submitted is of now: its time fixed as every other.
         if page.query_selector("dialog[open]"):
-            tall = 900
             page.wait_for_load_state("networkidle")
             page.evaluate("""(now) => { for (const time of document.querySelectorAll("time"))
                 if (Number(time.dataset.epoch) > now) time.textContent = new Date(now * 1000).toLocaleString(); }""", NOW)
-        page.set_viewport_size({"width": width, "height": max(tall, 900)})
-        loaded(page)
-    page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))")
+            resize(page, WINDOW)
+            loaded(page)
+        else:
+            whole(page)
+    page.evaluate(FRAMES)
     path.parent.mkdir(parents=True, exist_ok=True)
     page.screenshot(path=str(path), animations="disabled", caret="hide")
     context.close()
