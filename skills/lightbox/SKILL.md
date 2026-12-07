@@ -1,6 +1,6 @@
 ---
 name: lightbox
-description: Use when a task renders screenshots for a person to review, or acts on their review: `lightbox add` records them, every version of each, by repo and path, and the person's feedback comes back later as a factorium issue; `lightbox review` waits until the person reviews them and prints what they said; `lightbox feedback` and `lightbox done` read and close what the person said.
+description: Use when a task renders screenshots for a person to review, or acts on their review: `lightbox add` records them, every version of each, by repo and path, and the person's feedback comes back later as a factorium issue; `lightbox review` waits until the person reviews them and prints what they said; `lightbox add-text` adds an expectation for them to accept or ignore; `lightbox feedback` and `lightbox done` read and close what the person said.
 ---
 
 # lightbox
@@ -24,3 +24,7 @@ Deal with each, then run `lightbox done <id> --note "<what you did>"` for a comm
 ## The person's commands
 
 `lightbox install` keeps the browse pages served on this machine, and `lightbox open` shows them (`--batch <id>` one batch's), in Orca when it is there. Both are the person's: when `lightbox review` or `lightbox open` refuses `not_serving`, tell the person to run `lightbox install` rather than install it unasked.
+
+## An expectation no picture shows
+
+When your task records an expectation the person has not agreed to yet, such as "the export says how many meals it holds", run `lightbox add-text --title "<one line>" --body "<why, the flow and step>"` from inside the repo's worktree, with `--image <path> --version <n>` as `lightbox add` answered them when a screenshot shows it. It waits in the person's inbox; their verdict comes back as feedback: `accept` (turn it into a baseline of your own, a test or a render) or `ignore` with their note. Close each with `lightbox done --text <text> --note "<what you did>"`.

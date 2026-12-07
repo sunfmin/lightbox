@@ -25,6 +25,7 @@ mod image;
 pub mod language;
 pub mod review;
 pub mod shot;
+pub mod text;
 pub mod view;
 
 pub use agent::AgentReport;
@@ -37,6 +38,7 @@ pub use review::{
     Unread, Verdict,
 };
 pub use shot::{MANIFEST, Manifest, Shot, together};
+pub use text::{About, MarkedText, Text, TextAdded, TextJudged, TextRead, TextVerdict};
 pub use view::{baseline, is_page, port};
 
 /// The binary's name, as its messages write it.
@@ -233,6 +235,29 @@ pub const STEPS: &[&str] = &[
          languages TEXT NOT NULL
      );
      INSERT INTO settings (id, languages) VALUES (1, '[]');",
+    // A text item (ADR 0013): an expectation an agent wrote, of a project,
+    // about at most one version; and the one verdict a review gave it, read
+    // and done as a comment is.
+    "CREATE TABLE texts (
+         id INTEGER PRIMARY KEY,
+         project INTEGER NOT NULL REFERENCES projects (id),
+         title TEXT NOT NULL,
+         body TEXT NOT NULL,
+         version INTEGER REFERENCES versions (id),
+         worktree TEXT NOT NULL,
+         branch TEXT,
+         commit_sha TEXT,
+         submitter TEXT NOT NULL,
+         created_at INTEGER NOT NULL
+     );
+     CREATE TABLE text_verdicts (
+         text INTEGER PRIMARY KEY REFERENCES texts (id),
+         review INTEGER NOT NULL REFERENCES reviews (id),
+         verdict TEXT NOT NULL CHECK (verdict IN ('accept', 'ignore')),
+         note TEXT NOT NULL,
+         state TEXT NOT NULL DEFAULT 'unread' CHECK (state IN ('unread', 'read', 'done')),
+         done_note TEXT
+     );",
     // Each version's scale, the pixels it was rendered at to a point, as
     // its manifest said; 1 for one no manifest scaled.
     "ALTER TABLE versions ADD COLUMN scale INTEGER NOT NULL DEFAULT 1;",
@@ -249,6 +274,8 @@ pub const TABLES: &[&str] = &[
     "verdicts",
     "comments",
     "settings",
+    "texts",
+    "text_verdicts",
 ];
 
 /// A command, as data: what the binary parsed, and the body of its HTTP call.
@@ -263,6 +290,8 @@ pub enum Request {
     /// `lightbox add <file|dir…>`: one batch, a write, only decided with
     /// `--dry-run`.
     Add { batch: Batch, dry_run: bool },
+    /// `lightbox add-text`: one text item (ADR 0013), a write.
+    AddText { text: Text },
     /// `lightbox submit <review>`: a review the person made, a write.
     Submit { review: Review },
     /// `lightbox feedback [<review>]`: the unread comments and summaries,
@@ -361,11 +390,13 @@ pub enum Answer {
     Added(Added),
     /// `submit`'s answer.
     Submitted(Submitted),
-    /// `feedback`'s answer: each comment that was unread, and each
-    /// review's summary that was.
+    /// `feedback`'s answer: each comment that was unread, each review's
+    /// summary that was, and each text item's verdict that was.
     Feedback {
         feedback: Vec<Unread>,
         summaries: Vec<Summary>,
+        #[serde(default)]
+        texts: Vec<TextRead>,
     },
     /// A review an agent waits for, not yet submitted, and its batch.
     Waiting(Waiting),
@@ -373,6 +404,10 @@ pub enum Answer {
     Marked(Marked),
     /// `done --summary`'s answer.
     MarkedSummary(MarkedSummary),
+    /// `done --text`'s answer.
+    MarkedText(MarkedText),
+    /// `add-text`'s answer.
+    TextAdded(TextAdded),
     /// `deliver`'s answer.
     Redelivered(delivery::Redelivered),
     /// `inbox`'s answer.
@@ -732,6 +767,8 @@ pub enum Refusal {
     TimedOut,
     /// The server is an older lightbox than the client that sent the command, and would answer it by older rules: its binary was upgraded and it restarts on the new one within seconds (`lightbox install --help`), or it runs a release apart from the client's. Run the command again once it restarted; `lightbox doctor` names a `serve` of another release than its own.
     ServerOutdated,
+    /// A text item given to `add-text` has a title that is empty or of more than one line: give `--title` one line.
+    BadText,
 }
 
 impl Refusal {
@@ -751,6 +788,7 @@ impl Refusal {
             | Refusal::BadFlows
             | Refusal::NotFound
             | Refusal::BadReview
+            | Refusal::BadText
             | Refusal::NotServing
             | Refusal::InstallFailed
             | Refusal::ServerOutdated => ExitCode::new(1),

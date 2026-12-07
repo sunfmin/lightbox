@@ -17,6 +17,7 @@ mod changed;
 mod delivery;
 mod language;
 mod review;
+mod text;
 
 use agent_cli_runtime::Refusal;
 use agent_cli_runtime::changes::{Changes, Edit, Log};
@@ -58,6 +59,7 @@ pub fn handle(
         Request::Add { batch, dry_run } => {
             add(process, batch, dry_run).unwrap_or_else(Answer::from)
         }
+        Request::AddText { text } => text::add(process, text).unwrap_or_else(Answer::from),
         Request::Review { batch } => match add(process, batch, false) {
             Ok(Answer::Added(added)) => review::open_awaited(process, added.batch),
             answered => answered,

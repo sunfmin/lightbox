@@ -9,7 +9,7 @@ use lightbox_core::language::DIMENSION;
 use lightbox_core::view::{
     BatchPage, BatchRow, Batches, Clashed, Comment, Compared, Comparison, FlowShown, History,
     Inbox, Pending, PendingImage, Picture, Project, ProjectFlows, ProjectInbox, Projects,
-    ReviewRow, ScreenState, Shown, Variant, Version,
+    ReviewRow, ScreenState, Shown, TextShown, Variant, Version,
 };
 use lightbox_core::view::{DELIVER, LANGUAGES, SUBMIT};
 use lightbox_core::{Delivery, Geometry, Languages, Verdict};
@@ -220,12 +220,12 @@ fn inbox(out: &mut String, view: &Inbox) -> String {
     );
     if view.inbox.is_empty() {
         out.push_str(
-            "<p>Nothing waits for you: every picture's latest version has your verdict.</p>",
+            "<p>Nothing waits for you: every picture's latest version, and every text item, has your verdict.</p>",
         );
         return title;
     }
     out.push_str(
-        "<p class=quiet>Each project with pictures no review judged yet, those an agent waits on first, \
+        "<p class=quiet>Each project with pictures or text items no review judged yet, those an agent waits on first, \
          then the one waiting longest.</p>\
          <div class=rows><table><tr><th>Project<th>Waiting<th>The longest for</tr>",
     );
@@ -234,6 +234,14 @@ fn inbox(out: &mut String, view: &Inbox) -> String {
             (row.pending.new, "new"),
             (row.pending.changed, "changed"),
             (row.pending.unjudged, "unjudged"),
+            (
+                row.pending.text,
+                if row.pending.text == 1 {
+                    "text item"
+                } else {
+                    "text items"
+                },
+            ),
         ];
         let awaited = match row.awaited.len() {
             0 => String::new(),
@@ -309,6 +317,12 @@ fn batches(out: &mut String, view: &Batches) -> String {
         );
     }
     out.push_str("</table></div>");
+    if !view.texts.is_empty() {
+        out.push_str("<h2>Text items</h2>");
+        for text in &view.texts {
+            text_item(out, text, false);
+        }
+    }
     view.project.project.clone()
 }
 
@@ -336,15 +350,28 @@ fn project_inbox(out: &mut String, view: &ProjectInbox) -> String {
         }
         out.push_str("</ol>");
     }
-    if view.images.is_empty() && view.folded.is_empty() {
-        out.push_str("<p class=quiet>No image waits.</p>");
-        return title;
+    if !view.texts.is_empty() {
+        out.push_str(
+            "<h2>Text items</h2><p class=quiet>Expectations an agent wrote: accept one that holds, \
+             ignore one that does not, saying why.</p>",
+        );
+        for text in &view.texts {
+            text_item(out, text, true);
+        }
     }
-    let _ = write!(out, "<p class=quiet>{COMMENTING}</p>{ZOOM}");
+    if view.images.is_empty() && view.folded.is_empty() {
+        if view.texts.is_empty() {
+            out.push_str("<p class=quiet>Nothing waits.</p>");
+            return title;
+        }
+        out.push_str("<p class=quiet>No image waits.</p>");
+    } else {
+        let _ = write!(out, "<p class=quiet>{COMMENTING}</p>{ZOOM}");
+    }
     for image in &view.images {
         waiting(out, image);
     }
-    if view.images.is_empty() {
+    if view.images.is_empty() && !view.folded.is_empty() {
         out.push_str("<p class=quiet>No image waits in the languages you chose.</p>");
     }
     if !view.folded.is_empty() {
@@ -369,6 +396,56 @@ fn project_inbox(out: &mut String, view: &ProjectInbox) -> String {
     panel(out);
     out.push_str("</section>");
     title
+}
+
+/// A text item (ADR 0013): its title, where it came from, the version it is
+/// about, its body as written, and its verdict; with `judging`, the
+/// choice of its verdict and its note in the review being written.
+fn text_item(out: &mut String, text: &TextShown, judging: bool) {
+    let about = match &text.image {
+        Some(image) => format!(
+            ", about <a href=/images/{id}/versions/{seq}>{path} v{seq}</a>",
+            id = image.image,
+            seq = image.seq,
+            path = escape(&image.path),
+        ),
+        None => String::new(),
+    };
+    let commit = text.commit.as_deref().unwrap_or_default();
+    let commit = commit.get(..7).unwrap_or(commit);
+    let _ = write!(
+        out,
+        "<article class=text-item><h3>{title}</h3>\
+         <p class=quiet>By {by} on {branch} {commit}, {when}{about}</p>\
+         <div class=text-body>{body}</div>",
+        title = escape(&text.title),
+        by = escape(&text.submitter),
+        branch = escape(text.branch.as_deref().unwrap_or("(detached)")),
+        commit = escape(commit),
+        when = time(text.created_at),
+        body = escape(&text.body),
+    );
+    if judging {
+        let _ = write!(
+            out,
+            "<p><label>Verdict <select class=text-field data-field=verdict data-text={id}>\
+             <option value=\"\">no verdict</option><option value=accept>accept</option>\
+             <option value=ignore>ignore</option></select></label></p>\
+             <p><input class=text-field data-field=note data-text={id} placeholder=\"Why: an ignore needs it\"></p>",
+            id = text.id,
+        );
+    } else if let Some(verdict) = text.verdict {
+        let note = text.note.as_deref().unwrap_or_default();
+        let _ = write!(
+            out,
+            "<p><span class=\"badge {word}\">{word}</span> {note}</p>",
+            word = verdict.as_str(),
+            note = escape(note),
+        );
+    } else {
+        out.push_str("<p><span class=\"badge new\">waiting</span></p>");
+    }
+    out.push_str("</article>");
 }
 
 /// An image waiting for the person's verdict, as its comparison, to judge

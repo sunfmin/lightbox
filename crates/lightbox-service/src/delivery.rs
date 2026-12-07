@@ -79,7 +79,8 @@ pub fn deliver(process: &Process, review: i64) -> Result<Option<Redelivered>, Re
 }
 
 /// Submitted review `review`'s project, the origin of the first version it
-/// judged, commented on, or its batch saw; whether a `lightbox review`
+/// judged, commented on, or its batch saw, else of the first text item it
+/// judged; whether a `lightbox review`
 /// waits on its batch; and where it went so far. None when the store holds
 /// no such review.
 fn read(
@@ -88,12 +89,15 @@ fn read(
 ) -> Result<Option<(Option<String>, bool, Delivery)>, Refusal> {
     connection
         .query_row(
-            "SELECT (SELECT p.origin FROM projects p JOIN images i ON i.project = p.id
+            "SELECT coalesce((SELECT p.origin FROM projects p JOIN images i ON i.project = p.id
                      JOIN versions v ON v.image = i.id
                      WHERE v.id IN (SELECT version FROM verdicts WHERE review = r.id
                                     UNION SELECT version FROM comments WHERE review = r.id
                                     UNION SELECT version FROM batch_images WHERE batch = r.batch)
                      ORDER BY v.id LIMIT 1),
+                    (SELECT p.origin FROM text_verdicts tv JOIN texts t ON t.id = tv.text
+                     JOIN projects p ON p.id = t.project WHERE tv.review = r.id
+                     ORDER BY t.id LIMIT 1)),
                     coalesce((SELECT awaited FROM batches WHERE id = r.batch), 0),
                     r.delivery, r.issue, r.reason
              FROM reviews r WHERE r.id = ?1 AND r.submitted_at IS NOT NULL",

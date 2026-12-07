@@ -4,7 +4,7 @@
 
 use agent_cli_runtime::Refusal;
 use agent_cli_runtime::changes::Edit;
-use lightbox_core::changed::{Batch, Comment, Review, Settings, Version};
+use lightbox_core::changed::{Batch, Comment, Review, Settings, Text, TextJudgement, Version};
 use rusqlite::{Connection, OptionalExtension};
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -62,6 +62,22 @@ impl Row for Settings {
     const KIND: &'static str = Settings::KIND;
     const QUERY: &'static str =
         "SELECT json_object('id', id, 'languages', json(languages)) FROM settings WHERE id = ?1";
+}
+
+impl Row for Text {
+    const KIND: &'static str = Text::KIND;
+    const QUERY: &'static str = "SELECT json_object('id', t.id, 'project', p.origin,
+            'title', t.title, 'body', t.body, 'version', t.version,
+            'worktree', t.worktree, 'branch', t.branch, 'commit', t.commit_sha,
+            'submitter', t.submitter, 'created_at', t.created_at)
+         FROM texts t JOIN projects p ON p.id = t.project WHERE t.id = ?1";
+}
+
+impl Row for TextJudgement {
+    const KIND: &'static str = TextJudgement::KIND;
+    const QUERY: &'static str = "SELECT json_object('text', text, 'review', review,
+            'verdict', verdict, 'note', note, 'state', state, 'done_note', done_note)
+         FROM text_verdicts WHERE text = ?1";
 }
 
 /// Thing `id` of kind `T`, as the store holds it now; none when it holds

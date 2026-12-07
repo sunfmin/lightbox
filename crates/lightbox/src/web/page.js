@@ -137,7 +137,7 @@ if (section) {
   const inbox = section.dataset.inbox;
   const batch = Number(section.dataset.batch || new URLSearchParams(location.search).get("batch")) || null;
   const key = inbox ? `lightbox-review-inbox-${inbox}` : `lightbox-review-${batch ?? "own"}`;
-  const empty = () => ({ batch, summary: "", images: {} });
+  const empty = () => ({ batch, summary: "", images: {}, texts: {} });
   const restore = () => {
     try {
       return JSON.parse(localStorage.getItem(key)) || empty();
@@ -146,6 +146,7 @@ if (section) {
     }
   };
   let draft = restore();
+  draft.texts ??= {};
   const save = () => {
     try {
       localStorage.setItem(key, JSON.stringify(draft));
@@ -168,6 +169,17 @@ if (section) {
     select.value = draft.images[`${image}:${version}`]?.verdict ?? "";
     select.addEventListener("change", () => {
       judged(Number(image), Number(version), select).verdict = select.value || null;
+      save();
+    });
+  }
+
+  // Each text item's verdict and note (ADR 0013), kept as a picture's is.
+  const texted = (id) => (draft.texts[id] ??= { text: Number(id), verdict: null, note: "" });
+  for (const control of document.querySelectorAll(".text-field")) {
+    const { text, field } = control.dataset;
+    control.value = draft.texts[text]?.[field] ?? "";
+    control.addEventListener("input", () => {
+      texted(text)[field] = control.value || (field === "verdict" ? null : "");
       save();
     });
   }
@@ -417,8 +429,9 @@ if (section) {
   const said = section.querySelector("output.said");
   section.querySelector("button.submit").addEventListener("click", async () => {
     const images = Object.values(draft.images).filter((one) => one.verdict || one.comments.length);
-    if (!images.length && !draft.summary.trim()) {
-      said.textContent = "Write a summary, or give a picture a verdict or a comment.";
+    const texts = Object.values(draft.texts).filter((one) => one.verdict);
+    if (!images.length && !texts.length && !draft.summary.trim()) {
+      said.textContent = "Write a summary, or give a picture or a text item a verdict, or a picture a comment.";
       return;
     }
     const reviews = new Map(inbox ? [] : [[draft.batch, []]]);
@@ -427,6 +440,8 @@ if (section) {
       if (!reviews.has(of)) reviews.set(of, []);
       reviews.get(of).push(one);
     }
+    // The text items judged go in one review of no batch (ADR 0013).
+    if (texts.length && !reviews.has(null)) reviews.set(null, []);
     if (!reviews.size) {
       const batches = [...document.querySelectorAll("article[data-batch]")].map((one) => Number(one.dataset.batch));
       reviews.set(batches.length ? Math.max(...batches) : null, []);
@@ -435,11 +450,13 @@ if (section) {
     const submitted = [];
     for (const [of, judged] of reviews) {
       const review = { batch: of, summary: draft.summary, images: judged };
+      if (of === null && texts.length) review.texts = texts;
       const taken = await post("/api/submit", { command: "submit", review }, said, "not submitted", (answer) =>
         submitted.push(went(answer)),
       );
       if (!taken) return;
       for (const one of judged) delete draft.images[`${one.image}:${one.version}`];
+      if (review.texts) for (const one of texts) delete draft.texts[one.text];
       save();
     }
     draft = empty();
@@ -448,6 +465,7 @@ if (section) {
     } catch {}
     summary.value = "";
     for (const select of document.querySelectorAll("select.verdict")) select.value = "";
+    for (const control of document.querySelectorAll(".text-field")) control.value = "";
     for (const redraw of redraws) redraw();
     if (drafted) drafted.textContent = "";
     said.textContent = `Submitted: ${submitted.join("; ")}.`;

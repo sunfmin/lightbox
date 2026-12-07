@@ -1,0 +1,10 @@
+{
+  "tree": "70cb71b617741f73b56fd42347991b5e61f47ecc+ecc84826703f6ba1",
+  "lines": 601,
+  "serves": "lightbox#72",
+  "considered": "Reusing pictures' verdicts (pass/needs_change) and the verdicts table for text items: a text item has no version to wait for, so ADR 0013 gives it its own verdict and table; reusing review submit, feedback, done, delivery and the inbox query for texts rather than a second path, which is what the change does",
+  "reviewer": "codex:01a24ea2-0890-7a12-83b0-0a04a8345898:default",
+  "author": "claude-code:1607fe7e-a06f-5c35-84df-bebf396bf58b:opus",
+  "cut": "In crates/lightbox-service/src/review.rs, dispatch `done` once to a typed update helper that reuses `Tracked`, removing `Before` and its two matches. In crates/lightbox-service/src/text.rs and browse.rs, group waiting texts by project in SQL and return their count and earliest timestamp, removing the per-item tally. In crates/lightbox/src/web.rs and web/page.js, give both text review controls a draft field name and use one loop to restore and save them.",
+  "answer": "Made all three: done dispatches once to marked::<T>() over Tracked (Before removed); text::waiting groups by project in SQL; both text controls are .text-field with data-field, one JS loop. 72 tests pass after."
+}

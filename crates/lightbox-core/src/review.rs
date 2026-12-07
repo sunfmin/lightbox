@@ -148,6 +148,9 @@ pub struct Review {
     /// What the person says of the whole review; may be empty.
     pub summary: String,
     pub images: Vec<Judged>,
+    /// The text items judged (ADR 0013); none for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub texts: Vec<crate::text::TextJudged>,
 }
 
 /// `lightbox submit` reads a review as this kind.
@@ -179,16 +182,18 @@ pub struct Remark {
     pub text: String,
 }
 
-/// What `review` holds that no store can take, each a fault: no version
-/// and no summary at all, a version judged twice, a version with neither
-/// a verdict nor a comment, a comment with no text. Whether each version
-/// is there, and each comment on it, the store answers.
+/// What `review` holds that no store can take, each a fault: no version,
+/// no text item and no summary at all, a version judged twice, a version
+/// with neither a verdict nor a comment, a comment with no text, and what
+/// [`crate::text::judged_faults`] finds of its text items. Whether each
+/// version is there, and each comment on it, the store answers.
 pub fn faults(review: &Review) -> Vec<Fault> {
     let mut faults = Vec::new();
-    if review.images.is_empty() && review.summary.trim().is_empty() {
+    if review.images.is_empty() && review.texts.is_empty() && review.summary.trim().is_empty() {
         let message = String::from("the review judges no version and has no summary");
         faults.push(Fault::bad_review(message));
     }
+    faults.extend(crate::text::judged_faults(&review.texts));
     let mut seen: Vec<(i64, i64)> = Vec::new();
     for judged in &review.images {
         let at = (judged.image, judged.version);
@@ -278,6 +283,8 @@ pub enum Doable {
     Comment(i64),
     /// The summary of the review of this id.
     Summary(i64),
+    /// The verdict on the text item of this id (ADR 0013).
+    Text(i64),
 }
 
 /// `submit`'s answer: the review's id, each comment's, and where the

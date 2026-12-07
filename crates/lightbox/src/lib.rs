@@ -92,7 +92,7 @@ enum Command {
     Db(DbCommand),
     /// Answers what the store's writes changed after a cursor, oldest first, and the cursor to pass next: a stream with `--follow`.
     ///
-    /// It answers `{"changes": [{"cursor", "at", "kind", "id", "from", "to"}, …], "cursor": "<cursor>"}`: each change is what one write did to one thing, `from` and `to` its JSON before and after, `null` for one created. The kinds: `batch` (one `add` made it; `review` marks it `awaited`), `version` (an image's version a batch made, new or changed), `review` (opened by `review`, submitted, delivered, its summary read or done), `verdict` (a review's verdict on a version, `<review>:<version>` its id) `comment` (made, read by `feedback`, marked done) and `settings` (the languages the person chose, `lightbox languages`). A `--dry-run` and a write that left a thing as it was change nothing. `db export` answers the cursor of what it read: `--since` it answers every write after that read, once. A cursor older than the changes the store keeps, 7 days, is refused `cursor_expired`: read the store whole again. With `--follow` it prints each change as `{"event": <change>}` as its write commits, until its reader closes it (`| head -1`) or `--limit` were printed, then the cursor past them (`agent-cli help database`). It reads the store of the machine `handle` runs on.
+    /// It answers `{"changes": [{"cursor", "at", "kind", "id", "from", "to"}, …], "cursor": "<cursor>"}`: each change is what one write did to one thing, `from` and `to` its JSON before and after, `null` for one created. The kinds: `batch` (one `add` made it; `review` marks it `awaited`), `version` (an image's version a batch made, new or changed), `review` (opened by `review`, submitted, delivered, its summary read or done), `verdict` (a review's verdict on a version, `<review>:<version>` its id) `comment` (made, read by `feedback`, marked done), `text` (a text item `add-text` added), `text_verdict` (a review's verdict on a text item, the item's id its id, read by `feedback`, marked done) and `settings` (the languages the person chose, `lightbox languages`). A `--dry-run` and a write that left a thing as it was change nothing. `db export` answers the cursor of what it read: `--since` it answers every write after that read, once. A cursor older than the changes the store keeps, 7 days, is refused `cursor_expired`: read the store whole again. With `--follow` it prints each change as `{"event": <change>}` as its write commits, until its reader closes it (`| head -1`) or `--limit` were printed, then the cursor past them (`agent-cli help database`). It reads the store of the machine `handle` runs on.
     #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
     Changes(ChangesCommand),
     /// Adds the images under the paths to the store as one batch: a write.
@@ -117,6 +117,34 @@ enum Command {
         #[command(flatten)]
         dry_run: agent_help::DryRun,
     },
+    /// Adds a text item, an expectation for the person to accept or ignore, to the store: a write (ADR 0013).
+    ///
+    /// A text item is what a picture cannot show: an expectation nobody agreed on yet, such as "the export says how many meals it holds", written by an agent or a tool (trot-cli's suggestions). It is the project of the repo whose worktree it is run in, known by its `origin` as `add` knows an image's, and records that worktree, its branch and commit, the time and `--submitter`. `--image` and `--version` name the one image version it is about, if any, as `add` answered them: the path from the repo's root and the version's number in that project.
+    ///
+    /// It waits in the person's inbox beside the pictures until a review judges it (`lightbox inbox --help`): `accept`, the expectation holds now, and its submitter turns it into a baseline of its own (a test, a render, a rule); or `ignore`, with the person's note saying why. A review that judges one is delivered as any review is (`lightbox submit --help`), and `lightbox feedback` prints its verdict under `texts`; `lightbox done --text <text>` closes it.
+    ///
+    /// It answers `{"text": <id>, "project": "<host/owner/repo>"}`. It refuses a `--title` empty or of more than one line (`bad_text`), a directory in no git repo (`not_in_repo`) or in a repo without `origin` (`no_origin`), and an image version the project does not hold (`not_found`); it writes nothing then.
+    #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
+    AddText {
+        /// What it expects, one line, such as `The export says how many meals it holds`.
+        #[arg(long, verbatim_doc_comment)]
+        title: String,
+        /// Why, and where (the flow and step it belongs to), in Markdown.
+        #[arg(long, default_value = "", verbatim_doc_comment)]
+        body: String,
+        /// The image it is about, by its path from the repo's root, as `lightbox add` answered it.
+        #[arg(long, requires = "version", verbatim_doc_comment)]
+        image: Option<String>,
+        /// The version of `--image` it is about, its number as `lightbox add` answered it.
+        #[arg(long, requires = "image", verbatim_doc_comment)]
+        version: Option<i64>,
+        /// The worktree it is of: a directory in it.
+        #[arg(long, default_value = ".", verbatim_doc_comment)]
+        dir: PathBuf,
+        /// Who submits it, such as the agent or the tool; else the environment variable the manual names here, else the user's name.
+        #[arg(long, env = "LIGHTBOX_SUBMITTER", verbatim_doc_comment)]
+        submitter: Option<String>,
+    },
     /// Adds the images as one batch, opens its page for the person to review, waits until they submit the review, and prints its feedback: a write.
     ///
     /// It adds the paths as `lightbox add` does, and opens a review of that batch, which the person submits on the batch's page. It shows that page as `lightbox open --batch` does, in Orca when `orca` is on the `PATH`: the server's page with `--server`, else `serve`'s at `DEV_PORT_BASE` plus 95, refused when nothing answers there (`not_serving`) or with no port base (`no_port`), before anything is added. Before it waits it writes one JSON line on stderr, `{"waiting": <review>, "batch": <id>, "url": "<page>", "orca": <bool>}`.
@@ -138,39 +166,47 @@ enum Command {
     },
     /// Prints the unread comments and summaries of every review, or of one, and marks them read: a write.
     ///
-    /// It answers `{"feedback": [{"id": <comment>, "review": <id>, "project": "<host/owner/repo>", "path": "<from the repo's root>", "version": <n>, "geometry": <geometry>, "text": "…", "verdict": "pass" | "needs_change" | null}], "summaries": [{"review": <id>, "summary": "…"}]}`, the first first: `geometry` is where on version `version` the comment is, `{"shape": "point", "x": <px>, "y": <px>}` or `{"shape": "region", "x", "y", "width", "height"}`, in the image's pixels from its top left corner; `verdict` is that version's in the review. `summaries` holds what the person said of each whole review, once per review, whether or not it has comments: a review may have a summary and no comment, and its summary is then all it says. An empty summary is not printed.
+    /// It answers `{"feedback": [{"id": <comment>, "review": <id>, "project": "<host/owner/repo>", "path": "<from the repo's root>", "version": <n>, "geometry": <geometry>, "text": "…", "verdict": "pass" | "needs_change" | null}], "summaries": [{"review": <id>, "summary": "…"}], "texts": [{"text": <id>, "review": <id>, "project": "<host/owner/repo>", "title": "…", "verdict": "accept" | "ignore", "note": "…"}]}`, the first first: `geometry` is where on version `version` the comment is, `{"shape": "point", "x": <px>, "y": <px>}` or `{"shape": "region", "x", "y", "width", "height"}`, in the image's pixels from its top left corner; `verdict` is that version's in the review. `summaries` holds what the person said of each whole review, once per review, whether or not it has comments: a review may have a summary and no comment, and its summary is then all it says. An empty summary is not printed. `texts` holds each text item a review judged (`lightbox add-text --help`): `accept`, its expectation holds, so turn it into a baseline of your own, a test or a render; `ignore`, `note` saying why.
     ///
-    /// A comment or summary it printed is read and never printed again: a second run answers `{"feedback": [], "summaries": []}`. Once one is dealt with, mark it done: a comment with `lightbox done <id> --note <what you did>`, a summary with `lightbox done --summary <review> --note <what you did>`. It refuses a review the store does not hold (`not_found`). It reads the store of the machine `handle` runs on.
+    /// A comment or summary it printed is read and never printed again: a second run answers `{"feedback": [], "summaries": [], "texts": []}`. Once one is dealt with, mark it done: a comment with `lightbox done <id> --note <what you did>`, a summary with `lightbox done --summary <review> --note <what you did>`, a text verdict with `lightbox done --text <text> --note <what you did>`. It refuses a review the store does not hold (`not_found`). It reads the store of the machine `handle` runs on.
     #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
     Feedback {
         /// The review whose comments to print, as `feedback` answers it; else every review's.
         #[arg(verbatim_doc_comment)]
         review: Option<i64>,
     },
-    /// Marks a comment, or a review's summary, done, with what the agent did about it: a write.
+    /// Marks a comment, a review's summary, or a text item's verdict done, with what the agent did about it: a write.
     ///
-    /// It answers `{"id": <comment>, "state": "done", "note": "…" | null}`; with `--summary <review>`, `{"review": <id>, "state": "done", "note": "…" | null}`. The comparison page shows each comment's state and note beside it, on its version and every later one, so the person sees them on the image's next round. Marking one again replaces its note. It refuses a comment, or a submitted review, the store does not hold (`not_found`). It writes the store of the machine `handle` runs on.
+    /// It answers `{"id": <comment>, "state": "done", "note": "…" | null}`; with `--summary <review>`, `{"review": <id>, "state": "done", "note": "…" | null}`; with `--text <text>`, `{"text": <id>, "state": "done", "note": "…" | null}`. The comparison page shows each comment's state and note beside it, on its version and every later one, so the person sees them on the image's next round. Marking one again replaces its note. It refuses a comment or a submitted review the store does not hold, and a text item no review judged (`not_found`). It writes the store of the machine `handle` runs on.
     #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
     Done {
         /// The comment, its `id` in what `lightbox feedback` answered.
         #[arg(
-            required_unless_present = "summary",
-            conflicts_with = "summary",
+            required_unless_present_any = ["summary", "text"],
+            conflicts_with_all = ["summary", "text"],
             verbatim_doc_comment
         )]
         id: Option<i64>,
         /// The review whose summary to mark, its `review` in what `lightbox feedback` answered under `summaries`, in place of a comment.
         #[arg(long, value_name = "REVIEW", verbatim_doc_comment)]
         summary: Option<i64>,
+        /// The text item whose verdict to mark, its `text` in what `lightbox feedback` answered under `texts`, in place of a comment.
+        #[arg(
+            long,
+            value_name = "TEXT",
+            conflicts_with = "summary",
+            verbatim_doc_comment
+        )]
+        text: Option<i64>,
         /// What the agent did about it, for the person to read.
         #[arg(long, verbatim_doc_comment)]
         note: Option<String>,
     },
-    /// Answers each project with pictures waiting for the person's verdict, and the reviews agents wait on: the person's inbox of what to look at (ADR 0011).
+    /// Answers each project with pictures or text items waiting for the person's verdict, and the reviews agents wait on: the person's inbox of what to look at (ADR 0011, ADR 0013).
     ///
     /// An image waits while its latest version has no verdict in a submitted review: looked at means judged, pass or needs change, and opening a page is not. One judged pass is its baseline and waits no more; one judged needs change waits for the image's next version. Each image counts once, whatever batches made its versions: a project's batches fold into one entry.
     ///
-    /// It answers `{"inbox": [{"id": <project>, "project": "<host/owner/repo>", "pending": {"new": <n>, "changed": <n>, "unjudged": <n>}, "since": <seconds> | null, "awaited": [{"review": <id>, "batch": <id>, "since": <seconds>}], "page": "/projects/<id>/inbox"}]}`. `pending` counts the images waiting, by what the latest version is measured against, its baseline as the comparison page shows it (`lightbox serve --help`): `new`, none, an image never rendered before; `changed`, a version the person passed; `unjudged`, a version nobody passed. `since` is when the image waiting longest began to, the time of its first version after the latest one judged, in seconds since the epoch; null when none waits. `awaited` lists each review a `lightbox review` opened and the person has yet to submit, an agent waiting on it (ADR 0005) or past its `--timeout` reading it later, with when its batch was added. `page` is the path, on `serve`'s address, of the project's inbox page, each image waiting beside its baseline, which `lightbox open --inbox <id>` shows. A project with nothing waiting and no review awaited is left out; the list puts those with a review awaited first, then the one waiting longest. It reads the store of the machine `handle` runs on and changes nothing.
+    /// It answers `{"inbox": [{"id": <project>, "project": "<host/owner/repo>", "pending": {"new": <n>, "changed": <n>, "unjudged": <n>, "text": <n>}, "since": <seconds> | null, "awaited": [{"review": <id>, "batch": <id>, "since": <seconds>}], "page": "/projects/<id>/inbox"}]}`. `pending` counts the images waiting, by what the latest version is measured against, its baseline as the comparison page shows it (`lightbox serve --help`): `new`, none, an image never rendered before; `changed`, a version the person passed; `unjudged`, a version nobody passed; and `text` counts the text items no review judged yet (`lightbox add-text --help`). `since` is when the image or text item waiting longest began to, an image at its first version after the latest one judged, a text item when it was added, in seconds since the epoch; null when none waits. `awaited` lists each review a `lightbox review` opened and the person has yet to submit, an agent waiting on it (ADR 0005) or past its `--timeout` reading it later, with when its batch was added. `page` is the path, on `serve`'s address, of the project's inbox page, each image waiting beside its baseline, which `lightbox open --inbox <id>` shows, and each text item waiting. A project with nothing waiting and no review awaited is left out; the list puts those with a review awaited first, then the one waiting longest. It reads the store of the machine `handle` runs on and changes nothing.
     #[command(next_help_heading = "Run by the operator", verbatim_doc_comment)]
     Inbox,
     /// Answers the languages the person reads the browse pages in, and sets them when given some: a write then.
@@ -191,13 +227,13 @@ enum Command {
     },
     /// Submits a review a person made on the browse pages: a write. The comparison and batch pages call it.
     ///
-    /// It reads the review from the file `<review>`, or from stdin with `-`, one JSON object of the kind `lightbox.review`, version 1: `{"kind": "lightbox.review", "version": 1, "batch": <id> | null, "summary": "…", "images": [{"image": <id>, "version": <n>, "verdict": "pass" | "needs_change" | null, "comments": [{"geometry": <geometry>, "text": "…"}]}]}`. `batch` is the batch reviewed, null for versions reviewed on their own; each image's id and version number are those the browse pages show; a geometry is as `lightbox feedback` answers it. A version marked pass becomes its image's baseline.
+    /// It reads the review from the file `<review>`, or from stdin with `-`, one JSON object of the kind `lightbox.review`, version 1: `{"kind": "lightbox.review", "version": 1, "batch": <id> | null, "summary": "…", "images": [{"image": <id>, "version": <n>, "verdict": "pass" | "needs_change" | null, "comments": [{"geometry": <geometry>, "text": "…"}]}], "texts": [{"text": <id>, "verdict": "accept" | "ignore", "note": "…"}]}`. `batch` is the batch reviewed, null for versions or text items reviewed on their own; `texts`, which may be left out, judges each text item (`lightbox add-text --help`) once, an `ignore` with a note; each image's id and version number are those the browse pages show; a geometry is as `lightbox feedback` answers it. A version marked pass becomes its image's baseline.
     ///
     /// It answers `{"review": <id>, "comments": [<id>, …], "delivery": <delivery>}`, each comment unread until `lightbox feedback` prints it.
     ///
-    /// Once the review is in the store it is delivered, on the machine `handle` runs on: its project, the origin of the first version it judges, is matched against the origin of each checkout `factorium checkout list` answers (`git remote get-url origin` in its `path`), both normalized as `lightbox add` normalizes one, and the first that matches gets one issue, `factorium issue add <checkout> <title> --body-file -`, whose body only says to run `lightbox feedback <review>` and then `lightbox done` for each comment; the feedback stays in the store. Refused `maybe_duplicate`, because the checkout holds open issues workers filed lately, it is filed again with `--distinct-from "<n>: a person's review of renders in lightbox (review <id>), not a worker's finding"` for each issue the refusal lists. `<delivery>` is `{"state": "delivered", "issue": "<checkout>#<n>"}`; or `{"state": "undelivered", "reason": "…"}` when no checkout matches, or factorium is missing or fails, which the batch and comparison pages show beside the review, with a button that runs `lightbox deliver <review>`. A review of a batch a `lightbox review` waits on goes to it, never to an issue: `{"state": "delivered", "issue": null}`.
+    /// Once the review is in the store it is delivered, on the machine `handle` runs on: its project, the origin of the first version it judges, else of the first text item, is matched against the origin of each checkout `factorium checkout list` answers (`git remote get-url origin` in its `path`), both normalized as `lightbox add` normalizes one, and the first that matches gets one issue, `factorium issue add <checkout> <title> --body-file -`, whose body only says to run `lightbox feedback <review>` and then `lightbox done` for each comment; the feedback stays in the store. Refused `maybe_duplicate`, because the checkout holds open issues workers filed lately, it is filed again with `--distinct-from "<n>: a person's review of renders in lightbox (review <id>), not a worker's finding"` for each issue the refusal lists. `<delivery>` is `{"state": "delivered", "issue": "<checkout>#<n>"}`; or `{"state": "undelivered", "reason": "…"}` when no checkout matches, or factorium is missing or fails, which the batch and comparison pages show beside the review, with a button that runs `lightbox deliver <review>`. A review of a batch a `lightbox review` waits on goes to it, never to an issue: `{"state": "delivered", "issue": null}`.
     ///
-    /// It refuses, naming each, a batch or version the store does not hold (`not_found`), and a review that judges a version twice, judges one with neither verdict nor comment, has a comment with no text or off its image's pixels, or holds no version and no summary (`bad_review`); it writes nothing then. It reads the file on the caller's machine and writes the store of the machine `handle` runs on.
+    /// It refuses, naming each, a batch or version the store does not hold (`not_found`), and a review that judges a version twice, judges one with neither verdict nor comment, has a comment with no text or off its image's pixels, holds no version, no text item and no summary, judges a text item twice or one a review judged before, or ignores one with no note (`bad_review`), and a text item the store does not hold (`not_found`); it writes nothing then. It reads the file on the caller's machine and writes the store of the machine `handle` runs on.
     #[command(next_help_heading = "Run by the browse pages", verbatim_doc_comment)]
     Submit {
         /// The review's file, or `-` for stdin.
@@ -224,8 +260,8 @@ enum Command {
     /// - `/`: the inbox, what waits for the person's verdict, `lightbox inbox`'s answer itself: each project with an image waiting or a review an agent waits on, those an agent waits on first, then the one waiting longest, with how many wait (`new`, `changed`, `unjudged`) and for how long, each linked to its inbox page; with none, a page saying nothing waits. Both lead to `/projects`.
     /// - `/projects`: every project on the machine, the latest batch first.
     /// - `/projects/<id>/flows`: the app's flows (`lightbox add --help`) as the latest batch on the branch `?branch=` names, else `proving`, declared them, under `"flows"`, `"batch"` that batch, null when none declared any; each flow's `steps` in order, each with the latest picture of its screen state a batch on that branch rendered, `"picture": "latest"` and under `"latest"` one variant of the latest such batch, chosen as `/batches/<id>` says, and its `batch`; `"picture": "gap"` when none rendered it. A person reads the whole journey without picking a batch.
-    /// - `/projects/<id>`: its batches, the latest first, each with how many pictures it made new, changed and saw unchanged, and `"clash"`, left out for none, how many were a clash (`lightbox add --help`), and, when a manifest named any, `"states": {"new", "changed", "unchanged"}`, the same of its screens' states.
-    /// - `/projects/<id>/inbox`: what waits for the person's verdict in it, as `lightbox inbox` counts it: under `"awaited"` the reviews agents wait on, each linked to its batch's page; under `"images"` each image waiting, the one waiting longest first, with its `pending` (`new`, `changed` or `unjudged`), its `since`, and its latest version beside its baseline as `/images/<id>/versions/<n>` shows them. The page judges them in place: each version is commented on and given its verdict as on its own page, and one summary goes with them; it submits one review per batch the versions came from, each delivered as one made on that batch's page (to the `lightbox review` waiting on it, else as an issue), and a version judged leaves the page.
+    /// - `/projects/<id>`: its batches, the latest first, each with how many pictures it made new, changed and saw unchanged, and `"clash"`, left out for none, how many were a clash (`lightbox add --help`), and, when a manifest named any, `"states": {"new", "changed", "unchanged"}`, the same of its screens' states. Under `"texts"`, left out for none, its text items (`lightbox add-text --help`), the latest first, each with its `title`, `body`, `submitter`, `branch`, `commit`, `created_at`, the `image` version it is about (`image`, `path`, `seq`, or null), and its `verdict` and `note`, null while it waits.
+    /// - `/projects/<id>/inbox`: what waits for the person's verdict in it, as `lightbox inbox` counts it: under `"awaited"` the reviews agents wait on, each linked to its batch's page; under `"images"` each image waiting, the one waiting longest first, with its `pending` (`new`, `changed` or `unjudged`), its `since`, and its latest version beside its baseline as `/images/<id>/versions/<n>` shows them. The page judges them in place: each version is commented on and given its verdict as on its own page, and one summary goes with them; it submits one review per batch the versions came from, each delivered as one made on that batch's page (to the `lightbox review` waiting on it, else as an issue), and a version judged leaves the page. Under `"texts"` each text item waiting, the first first, as `/projects/<id>` lists them: the page shows its body, a link to the version it is about, and its verdict to choose, accept or ignore, with a note, which an ignore needs; the text items judged go in one review of no batch, delivered as any review is.
     /// - `/batches/<id>`: first the flows its repo declared, under `"flows"`, left out when it declared none: one strip per flow, its steps in order, each with its `name`, `description`, `screen` and `state`, and its picture: `"picture": "rendered"` when the batch rendered its screen state, under `"rendered"` that state as `"screens"` gives one, its `outcome` marked on the page when new or changed; else `"picture": "latest"`, under `"latest"` the project's latest picture of it up to this batch, in one variant, and its `batch`; else `"picture": "gap"`, no picture of it in the project at all. Then, under `"clashes"`, left out for none, the pictures that were a clash, apart from the others and never folded, each as `"directories"` gives an image with its `variants` and the `against` variant set, as `add` answered them. The page shows them first, under a heading of their own. Every step is shown, whatever the batch did to it. A flow's `variant` is the one most of its steps have a picture in (of those tied, the one the project's images were rendered in most, then the first); each step is shown in it where it has it, else in its representative, labelled on the page with its own variant. The page lines a strip's steps up row by row: text, picture, caption, each picture in one box. Then the pictures a manifest named of a screen state no step is (`lightbox add --help`) under `"screens"`, by screen, then state: each state with its `outcome`, new when each of its pictures is, unchanged when each is, else changed; its `variants`, each picture with its `variant`; and `representative`, the index of the one shown for it, the variant the project's images were rendered in most, the first of those tied. The page shows the representative, and the others in a matrix that opens on a click, each marked new, changed or unchanged. The other pictures are under `"directories"`, by directory. Only what is new or changed is shown: an unchanged picture no manifest named, and every picture of an unchanged state, are folded, shown with `?all=1`. The page takes a review of the batch: a verdict per image, pass or needs change, and one summary; and lists the reviews of it, each with where it was delivered or why not.
     /// - `/images/<id>`: every version of an image, the latest first, each with its baseline.
     /// - `/images/<id>/versions/<n>`: version `n` beside its baseline, side by side and overlaid with the pixels that differ marked. The baseline is the latest version marked pass before it; with none, the previous version, the one the batch that made it was measured against (`lightbox add --help`); the first version has none. Beside it, every comment on it and on the versions before it, each with its state and the agent's note; the reviews of them, each with where it was delivered or why not; and a review of it: a click on the image comments on a point, a drag on a region, with its verdict and the review's summary, submitted by `lightbox submit`.
@@ -463,6 +499,23 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
             Ok(batch) => Request::Add { batch, dry_run },
             Err(refused) => return Printed::Answer(refused),
         },
+        Command::AddText {
+            title,
+            body,
+            image,
+            version,
+            dir,
+            submitter,
+        } => {
+            let about = image
+                .zip(version)
+                .map(|(path, version)| lightbox_core::About { path, version });
+            let item = (title, body);
+            match submit::text(&dir, submitter_or_user(submitter), item, about) {
+                Ok(text) => Request::AddText { text },
+                Err(refused) => return Printed::Answer(refused),
+            }
+        }
         Command::Review {
             paths,
             timeout,
@@ -490,12 +543,20 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
             return Printed::Answer(answer);
         }
         Command::Feedback { review } => Request::Feedback { review },
-        Command::Done { id, summary, note } => {
-            let done = match (id, summary) {
-                (_, Some(review)) => Doable::Summary(review),
-                (Some(id), None) => Doable::Comment(id),
+        Command::Done {
+            id,
+            summary,
+            text,
+            note,
+        } => {
+            let done = match (id, summary, text) {
+                (_, Some(review), _) => Doable::Summary(review),
+                (_, _, Some(text)) => Doable::Text(text),
+                (Some(id), None, None) => Doable::Comment(id),
                 // clap requires one of them.
-                (None, None) => unreachable!("`done` without a comment or `--summary`"),
+                (None, None, None) => {
+                    unreachable!("`done` without a comment, `--summary` or `--text`")
+                }
             };
             Request::Done { done, note }
         }
