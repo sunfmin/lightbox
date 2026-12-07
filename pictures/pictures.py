@@ -14,7 +14,9 @@ undelivered, comments and a note. It serves the store, pictures each page, and
 writes the pictures with their manifest (`lightbox add --help`) under `--out`,
 then hands them to the `lightbox` on the PATH, the person's own store, as one
 batch (`keep`): without one there, or when it refuses, one line on stderr says
-so and the run ends as it would. The person's way through the pages is
+so and the run ends as it would. Run it on a committed worktree: the person's
+inbox holds only batches whose commit landed (`lightbox inbox --help`), so
+with changes not committed it keeps nothing and says so. The person's way through the pages is
 `lightbox.flows.json` at the repo's root. Every time in the store
 is fixed and every fixture picture drawn from fixed HTML, so a run of unchanged
 pages writes nearly the same bytes: a few edge pixels of a page may differ.
@@ -95,6 +97,11 @@ def keep(out: Path) -> None:
     if lightbox is None:
         print(f"pictures: no lightbox on the PATH; the pictures stay only in {out}", file=sys.stderr)
         return
+    changed = uncommitted(out)
+    if changed:
+        print(f"pictures: the worktree has changes not committed ({', '.join(changed[:3])}): commit them and "
+              f"run again, so the batch lands; the pictures stay only in {out}", file=sys.stderr)
+        return
     try:
         done = subprocess.run([lightbox, "add", "--submitter", SUBMITTER, str(out)], capture_output=True, text=True)
     except OSError as error:
@@ -113,6 +120,14 @@ def keep(out: Path) -> None:
         print(f"pictures: lightbox batch {answer['batch']} of {out}: {counts}", file=sys.stderr)
     except (ValueError, KeyError, TypeError):
         print(f"pictures: lightbox added {out}, answering: {said}", file=sys.stderr)
+
+
+def uncommitted(out: Path) -> list[str]:
+    """What `git status` lists of the worktree `out` is in, what is under
+    `out` aside, as `lightbox add` weighs it; none when git cannot say."""
+    done = subprocess.run(["git", "-C", str(out), "status", "--porcelain", "--untracked-files=all", "--",
+                           ":/", f":(exclude){out.resolve()}"], capture_output=True, text=True)
+    return done.stdout.splitlines() if done.returncode == 0 else []
 
 
 class Fixture:

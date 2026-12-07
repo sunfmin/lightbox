@@ -1,8 +1,8 @@
 //! What `lightbox add` submits, read on the machine it runs on, which may
 //! not be the server's: the image files under the paths it was given, and
-//! from git the worktree they are in, its origin, branch, commit and the
-//! commits that commit descends from. Only
-//! [`git`] builds git's command lines.
+//! from git the worktree they are in, its origin, branch, commit, the
+//! commits that commit descends from, and whether it has changes not
+//! committed. Only [`git`] runs git.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -71,12 +71,18 @@ pub fn batch(paths: &[PathBuf], submitter: String) -> Result<Batch, Answer> {
         return Err(Answer::refused(manifests.faults));
     }
     images.sort_by(|a, b| a.path.cmp(&b.path));
+    let given: Vec<String> = paths
+        .iter()
+        .filter_map(|path| path.canonicalize().ok())
+        .map(|path| slashed(&root, &path))
+        .collect();
     Ok(Batch {
         worktree: shown(&root),
         origin: origin.unwrap_or_default(),
         branch: git::branch(&root),
         commit: git::commit(&root),
         ancestors: git::ancestors(&root),
+        dirty: git::changed(&root).iter().any(|path| !under(path, &given)),
         submitter,
         images,
         flows,
@@ -117,6 +123,16 @@ fn slashed(dir: &Path, file: &Path) -> String {
         .components()
         .map(|part| part.as_os_str().to_string_lossy());
     parts.collect::<Vec<_>>().join("/")
+}
+
+/// Whether `path`, from a worktree's root, is one of `given` or under one.
+fn under(path: &str, given: &[String]) -> bool {
+    given.iter().any(|given| {
+        given.is_empty()
+            || path
+                .strip_prefix(given.as_str())
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    })
 }
 
 /// The manifests read so far, each directory's once, and what was wrong
@@ -276,8 +292,8 @@ mod git {
     use std::path::{Path, PathBuf};
     use std::process::Command;
 
-    /// What `git -C <dir> <args>` printed, trimmed.
-    fn git(dir: &Path, args: &[&str]) -> Option<String> {
+    /// What `git -C <dir> <args>` printed, as it printed it.
+    fn printed(dir: &Path, args: &[&str]) -> Option<String> {
         let output = Command::new("git")
             .arg("-C")
             .arg(dir)
@@ -285,8 +301,14 @@ mod git {
             .output()
             .ok()?;
         let printed = String::from_utf8(output.stdout).ok()?;
+        output.status.success().then_some(printed)
+    }
+
+    /// What `git -C <dir> <args>` printed, trimmed.
+    fn git(dir: &Path, args: &[&str]) -> Option<String> {
+        let printed = printed(dir, args)?;
         let printed = printed.trim();
-        (output.status.success() && !printed.is_empty()).then(|| printed.to_owned())
+        (!printed.is_empty()).then(|| printed.to_owned())
     }
 
     /// The root of the worktree `dir` is in.
@@ -308,6 +330,29 @@ mod git {
     /// The commit HEAD is at in `root`; none before the first.
     pub fn commit(root: &Path) -> Option<String> {
         git(root, &["rev-parse", "--quiet", "--verify", "HEAD"])
+    }
+
+    /// The paths, from `root`, that `git status` says differ from HEAD,
+    /// each file not tracked among them, the ignored ones aside; none
+    /// when git fails.
+    pub fn changed(root: &Path) -> Vec<String> {
+        let listed = printed(
+            root,
+            &["status", "--porcelain=v1", "-z", "--untracked-files=all"],
+        );
+        let mut paths = Vec::new();
+        let mut entries = listed.as_deref().unwrap_or_default().split('\0');
+        while let Some(entry) = entries.next() {
+            let Some(path) = entry.get(3..).filter(|path| !path.is_empty()) else {
+                continue;
+            };
+            paths.push(path.to_owned());
+            // A rename or a copy names the path it was from next.
+            if entry.starts_with(['R', 'C']) {
+                paths.extend(entries.next().map(str::to_owned));
+            }
+        }
+        paths
     }
 
     /// The commits HEAD descends from in `root`, its own first, at most

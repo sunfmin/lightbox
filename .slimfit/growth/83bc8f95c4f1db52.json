@@ -1,0 +1,10 @@
+{
+  "tree": "6c3af728581173665e500f60a4f3f2709c6a492a+5274a4370d661a14",
+  "lines": 214,
+  "serves": "lightbox#84",
+  "considered": "delivery::checkouts and run (reused for the checkout list and git, with route's origin match moved into checkout_of); language::folds and offered (reused; chosen split out); the per-image rendered() query (replaced by one named() query); the inbox page's folded list (deleted)",
+  "reviewer": "codex:01a24fe3-3680-7a90-bda6-2a78da807ea4:default",
+  "author": "claude-code:e86199d6-4c76-5288-8d0a-5aa69b76457a:opus",
+  "cut": "pictures/pictures.py and crates/lightbox/src/submit.rs: delete the Python Git status parser and have the screenshot script use a clean-worktree guard on `lightbox add` that reuses its dirty-path check and reports the offending paths; crates/lightbox-core/src/language.rs: use one set seeded with states that have an unfolded picture, then insert into that same set to keep the first fallback; crates/lightbox-service/src/browse.rs: keep the sorted picture tuples intact, pass borrowed state and variant pairs to `waiting`, and zip its decisions back once; crates/lightbox-core/src/delivery.rs: use `iter().find` with `origin.as_deref().and_then(project)` for the first matching checkout.",
+  "answer": "Done: language.rs uses one set; browse.rs passes borrowed pairs and zips back once; delivery.rs uses iter().find. pictures.py's parser is deleted: it asks git itself with an exclude pathspec for --out and only checks the list is empty, rather than adding a new add flag and fault, which would grow the CLI and its help for one script."
+}

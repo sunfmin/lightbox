@@ -714,8 +714,7 @@ pub struct Awaited {
 }
 
 /// A project's inbox page: the reviews agents wait on, and each image
-/// waiting for a verdict, the one waiting longest first, those in a
-/// language the person did not choose apart (ADR 0012).
+/// waiting for a verdict, the one waiting longest first.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectInbox {
     pub project: Project,
@@ -724,9 +723,6 @@ pub struct ProjectInbox {
     #[serde(default, skip_serializing_if = "Languages::is_empty")]
     pub languages: Languages,
     pub images: Vec<PendingImage>,
-    /// Those waiting in a language the person did not choose.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub folded: Vec<PendingImage>,
     /// The text items waiting (ADR 0013), the one waiting longest first.
     pub texts: Vec<TextShown>,
 }

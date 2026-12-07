@@ -26,7 +26,9 @@ impl Row for Batch {
     const QUERY: &'static str = "SELECT json_object('id', b.id, 'project', p.origin,
             'worktree', b.worktree, 'branch', b.branch, 'commit', b.commit_sha,
             'submitter', b.submitter, 'created_at', b.created_at,
-            'awaited', json(iif(b.awaited, 'true', 'false')))
+            'awaited', json(iif(b.awaited, 'true', 'false')),
+            'dirty', json(iif(b.dirty, 'true', 'false')),
+            'landed', json(iif(b.landed, 'true', 'false')))
          FROM batches b JOIN projects p ON p.id = (SELECT i.project FROM batch_images bi
              JOIN images i ON i.id = bi.image WHERE bi.batch = b.id LIMIT 1)
          WHERE b.id = ?1";

@@ -1,6 +1,6 @@
 # 0011. lightbox is the owner's acceptance desk
 
-Status: accepted, 2026-12-06. Builds on ADR 0001 and ADR 0005.
+Status: accepted, 2026-12-06; amended 2026-12-07 by ADR 0012 and ADR 0015. Builds on ADR 0001 and ADR 0005.
 
 ## Decision
 
@@ -8,7 +8,7 @@ What a person must see before it counts as done, in every project, and their ver
 
 - Acceptance does not hold a landing: land first, look after; needs change becomes an issue (ADR 0001). An agent that must wait runs `lightbox review`.
 - Looked at means judged: a submitted verdict on that version. Opening a page is not; there is no read state.
-- An image waits while its latest version has no verdict: one newer than its baseline (`view::baseline`), or one with none. Needs change waits for the next version.
+- An image waits while its latest version has no verdict: one newer than its baseline (`view::baseline`), or one with none. Needs change waits for the next version. Its latest version is the latest one a landed batch saw (ADR 0015), in a language chosen (ADR 0012).
 - Counted per image, so a project's newer batches fold over older ones; the backlog is not cleared or marked in bulk.
 - One reviewer, the owner; no assigning.
 - Pictures first. Showing an agent's use of a CLI (transcript, recording), and viewing from a phone or by the team (tailnet and authentication, its own ADR), are not decided.

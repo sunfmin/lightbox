@@ -421,7 +421,7 @@ fn project_inbox(out: &mut String, view: &ProjectInbox) -> String {
             text_item(out, text, true);
         }
     }
-    if view.images.is_empty() && view.folded.is_empty() {
+    if view.images.is_empty() {
         if view.texts.is_empty() {
             out.push_str("<p class=quiet>Nothing waits.</p>");
             return title;
@@ -432,21 +432,6 @@ fn project_inbox(out: &mut String, view: &ProjectInbox) -> String {
     }
     for image in &view.images {
         waiting(out, image);
-    }
-    if view.images.is_empty() && !view.folded.is_empty() {
-        out.push_str("<p class=quiet>No image waits in the languages you chose.</p>");
-    }
-    if !view.folded.is_empty() {
-        let _ = write!(
-            out,
-            "<details class=others><summary>{count} more in {languages}</summary>",
-            count = view.folded.len(),
-            languages = others(view.folded.iter().map(|image| &image.variant)),
-        );
-        for image in &view.folded {
-            waiting(out, image);
-        }
-        out.push_str("</details>");
     }
     title
 }
