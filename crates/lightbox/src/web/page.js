@@ -111,9 +111,11 @@ const offered = document.documentElement.dataset.thumbnails.split(" ").map(Numbe
 // The widest a crop is, page.css's token.
 const cropWide = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--crop-wide"));
 
-// A small crop of a version's picture around `geometry`, the mark
-// drawn on it; with none, the whole picture.
-const crop = (one, geometry) => {
+// A crop of a version's picture around `geometry`, the mark drawn on it;
+// with none, the whole picture. Small, with room around the mark, unless
+// `close` says how many of the picture's pixels it is wide (`wide`) and
+// how many the page shows them in (`shown`).
+const crop = (one, geometry, close = null) => {
   const frame = element("span", "crop");
   const picture = element("img");
   picture.alt = "";
@@ -124,10 +126,11 @@ const crop = (one, geometry) => {
   const [x, y, across, down] = geometry
     ? [geometry.x, geometry.y, geometry.width ?? 0, geometry.height ?? 0]
     : [0, 0, width, height];
-  const wide = geometry ? Math.max(across * 1.6, down * 1.6 * aspect, width * 0.3) : Math.max(width, height * aspect);
+  const around = geometry ? Math.max(across * 1.6, down * 1.6 * aspect, width * 0.3) : Math.max(width, height * aspect);
+  const { wide, shown } = close ?? { wide: around, shown: cropWide };
   const tall = wide / aspect;
   // The least width sharp on a 2x screen, else the whole picture.
-  const enough = offered.find((at) => at >= (2 * cropWide * width) / wide && at < width);
+  const enough = offered.find((at) => at >= (2 * shown * width) / wide && at < width);
   picture.src = enough ? `/thumbnails/${one.sha256}/${enough}` : `/blobs/${one.sha256}`;
   const fit = (at, size, room, whole) =>
     room >= whole ? (whole - room) / 2 : Math.min(Math.max(at + size / 2 - room / 2, 0), whole - room);

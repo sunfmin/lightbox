@@ -20,6 +20,7 @@ with changes not committed it keeps nothing and says so. The person's way throug
 `lightbox.flows.json` at the repo's root. Every time in the store
 is fixed and every fixture picture drawn from fixed HTML, so a run of unchanged
 pages writes nearly the same bytes: a few edge pixels of a page may differ.
+One run at a time: a second waits for the first, and says so on stderr.
 
 Playwright's Chromium is the one `uvx playwright@1.65.3 install chromium`
 installs. The run is not in `./gate.sh`: a browser is too slow for the fast
@@ -28,6 +29,7 @@ gate, and the pages' views are tested through `/api` there.
 
 import argparse
 import contextlib
+import fcntl
 import json
 import os
 import shutil
@@ -76,22 +78,37 @@ def main() -> None:
     out = Path(args.out).resolve()
     if not binary.is_file():
         sys.exit(f"pictures: no binary at {binary}: cargo build -p lightbox --features local,serve,remote")
-    # One fixed place, as the batch pages name each worktree.
-    scratch = Path("/tmp/lightbox-pictures").resolve()
-    shutil.rmtree(scratch, ignore_errors=True)
-    scratch.mkdir()
-    try:
-        with sync_playwright() as playwright:
-            browser = playwright.chromium.launch()
-            fixture = Fixture(scratch, binary, browser)
-            pages = fixture.build()
-            shutil.rmtree(out, ignore_errors=True)
-            picture(browser, fixture, pages, out)
-            browser.close()
-    finally:
-        shutil.rmtree(scratch, ignore_errors=True)
+    with place() as scratch, sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        fixture = Fixture(scratch, binary, browser)
+        pages = fixture.build()
+        shutil.rmtree(out, ignore_errors=True)
+        picture(browser, fixture, pages, out)
+        browser.close()
     keep(out)
     print(json.dumps({"pictures": str(out), "pages": len(pages)}))
+
+
+@contextlib.contextmanager
+def place():
+    """The directory the store is built in, empty, and removed on leaving. It
+    is one fixed place, as the batch pages name each worktree in it, so one run
+    at a time has it: another waits here. The lock is a file beside it, never
+    removed, and the system lets it go when the run's process ends, however it
+    ends: no child inherits it."""
+    scratch = Path("/tmp/lightbox-pictures").resolve()
+    with open(f"{scratch}.lock", "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print(f"pictures: another run has {scratch}; waiting for it to end", file=sys.stderr, flush=True)
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        shutil.rmtree(scratch, ignore_errors=True)
+        scratch.mkdir()
+        try:
+            yield scratch
+        finally:
+            shutil.rmtree(scratch, ignore_errors=True)
 
 
 # Who submits the batch `keep` adds, as the store records it.
@@ -314,9 +331,12 @@ esac
         self.screen(out / "en-light/settings-default.png", "settings", "default", "en", "dark", 1)
         fifth = self.run(["add", "--submitter", "harbor render test", str(out)], cwd=harbor)
         # The compass project: a picture passed, then changed, beside a new
-        # one, in a batch an agent waits on (`lightbox review`).
+        # one, one changed by a word and one changed whole, in a batch an
+        # agent waits on (`lightbox review`).
         shots = compass / "shots"
         self.screen(shots / "tides.png", "tides", "list", "en", "light", 1)
+        self.screen(shots / "warnings.png", "settings", "default", "en", "light", 1)
+        self.screen(shots / "welcome.png", "home", "start", "en", "light", 1)
         sixth = self.run(["add", "--submitter", "compass agent", str(shots)], cwd=compass)
         compass_tides = self.images()[(COMPASS, "shots/tides.png")]
         self.run(["submit", "-"], stdin=json.dumps({
@@ -324,6 +344,8 @@ esac
             "images": [{"image": compass_tides, "version": 1, "verdict": "pass", "comments": []}]}))
         self.screen(shots / "tides.png", "tides", "list", "en", "light", 2)
         self.screen(shots / "home.png", "home", "signed-in", "en", "light", 1)
+        self.screen(shots / "warnings.png", "settings", "default", "en", "light", 3)
+        self.screen(shots / "welcome.png", "home", "start", "en", "dark", 1)
         seventh = self.run(["add", "--submitter", "compass agent", str(shots)], cwd=compass)
         self.beacon(beacon)
         self.lantern(lantern)
@@ -383,6 +405,7 @@ esac
 
         tide = "flow:Check today's tide"
         log = "flow:Read the log"
+        shots_card = "directory:shots"
         return [
             ("desk", "waiting", "/", None, None),
             ("desk", "unsent", "/", many, None),
@@ -393,6 +416,9 @@ esac
             ("desk", "gap", desk(lantern_id, log, 4), None, None),
             ("desk", "web", desk(lantern_id, log, 1), None, None),
             ("desk", "baseline-hidden", desk(lantern_id, log, 1), None, "baseline"),
+            ("desk", "small-change", desk(compass_id, shots_card, 3), None, None),
+            ("desk", "whole-change", desk(compass_id, shots_card, 4), None, None),
+            ("desk", "held", desk(compass_id, shots_card, 3), None, "hold"),
             ("desk", "passed", desk(harbor_id, tide), None, "pass"),
             ("desk", "commented", desk(harbor_id, tide, 2), many, None),
             ("desk", "passed-rest", desk(harbor_id, tide, 2), many, "pass"),
@@ -646,8 +672,9 @@ def receipt(page) -> None:
 # panel folded on a wide window, or opened as a sheet on a narrow one (each
 # pictured as it is at the other width), the comparison shown at its actual pixels, a
 # state's other languages opened, the languages to choose from opened, the
-# draft submitted (on the desk, every draft sent), or a submitted review's
-# receipt opened.
+# draft submitted (on the desk, every draft sent), a submitted review's
+# receipt opened, or the desk's baseline hidden, or held in this version's
+# place.
 ACTIONS = {
     "drawing": lambda page: drag(page, finish=False),
     "writing": lambda page: drag(page, finish=True),
@@ -661,6 +688,7 @@ ACTIONS = {
     "others": lambda page: page.locator(".grid details.others > summary").first.click(),
     "pass": lambda page: passed(page),
     "baseline": lambda page: page.keyboard.press("b"),
+    "hold": lambda page: page.keyboard.down("h"),
     "picker": lambda page: page.locator("details.languages > summary").click(),
     # A page before the toggle has none to press: pictured as it is.
     "actual": lambda page: page.locator("button.zoom").click() if page.locator("button.zoom").count() else None,
@@ -676,7 +704,7 @@ def passed(page) -> None:
 
 def loaded(page) -> None:
     """Waits until every picture not folded away is loaded, and every
-    overlay drawn: the window as tall as the page, so each is near it."""
+    overlay drawn."""
     page.wait_for_function("[...document.images].every((image) => image.complete || !image.checkVisibility())", timeout=20000)
     page.wait_for_function("[...document.querySelectorAll('canvas[data-new]')]"
                            ".every((canvas) => !canvas.checkVisibility() || (canvas.style.aspectRatio && canvas.width))", timeout=20000)
@@ -790,7 +818,7 @@ def app_screen(screen: str, state: str, language: str, appearance: str, round_: 
     elif state == "empty":
         body = f"<p class=quiet>{'潮汐データがありません' if ja else 'No tides for this harbour yet'}</p>"
     elif screen == "settings":
-        body = "".join(f"<div class=row>{name}<span>{'ON' if n == 0 else ''}</span></div>"
+        body = "".join(f"<div class=row>{name}<span>{'ON' if n == 0 or (n, round_) == (1, 3) else ''}</span></div>"
                        for n, name in enumerate(["Low water", "High water", "Storm"]))
     else:
         rows = ["06:12  4.1 m", "12:30  0.8 m", "18:41  4.3 m", "00:55  0.6 m"][: 2 + round_]

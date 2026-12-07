@@ -214,7 +214,7 @@
   };
 
   // A version's picture as large as `room`, never larger than its points:
-  // its width and height in CSS pixels, and its source, scaled down by the
+  // its width and height in CSS pixels; then drawn so, scaled down by the
   // server where that is still sharp.
   const fitted = (version, room) => {
     const scale = version.scale || 1;
@@ -222,16 +222,17 @@
     const by = Math.min(1, room.width / wide, room.height / tall);
     const width = Math.max(1, Math.floor(wide * by));
     const height = Math.max(1, Math.floor(tall * by));
+    return { width, height };
+  };
+  const sized = (version, { width, height }, loading = "eager") => {
     const need = width * Math.min(devicePixelRatio || 1, 2);
     const enough = offered.find((pixels) => pixels >= need && pixels < version.width);
-    return { width, height, src: enough ? `/thumbnails/${version.sha256}/${enough}` : `/blobs/${version.sha256}` };
-  };
-  const img = (version, room, loading = "eager") => {
-    const { width, height, src } = fitted(version, room);
+    const src = enough ? `/thumbnails/${version.sha256}/${enough}` : `/blobs/${version.sha256}`;
     const made = element("img");
     Object.assign(made, { loading, src, alt: "", width, height, decoding: "async" });
     return made;
   };
+  const img = (version, room, loading) => sized(version, fitted(version, room), loading);
   // The box a picture changed in, dashed in the pencil, in its own pixels.
   const outline = (pic) => {
     const { width, height } = pic.version;
@@ -432,6 +433,7 @@
     const { project, card, step: one, state: shown, pic } = here();
     const side = element("div", "about");
     side.append(element("h2", "", shown && at.x ? shown.state : one.name), outcome(pic, one));
+    if (before(pic)) side.append(holder());
     if (one.description) side.append(element("p", "", one.description));
     if (card.kind === "clashes") side.append(clash(project, pic));
     if (one.states.length > 1) {
@@ -473,17 +475,6 @@
         side.append(fold);
       }
     }
-    if (pic?.outline && pic.baseline) {
-      side.append(element("h3", "", "Close up"));
-      const geometry = { shape: "region", ...pic.outline };
-      const close = element("div", "close");
-      for (const [name, version] of [["Baseline", pic.baseline], ["Now", pic.version]]) {
-        const figure = element("figure");
-        figure.append(crop(version, geometry), element("figcaption", "", name));
-        close.append(figure);
-      }
-      side.append(close);
-    }
     if (pic) {
       const page = element("a", "", "Its page, every version and the overlay");
       page.href = `/images/${pic.image}/versions/${pic.version.seq}`;
@@ -493,10 +484,55 @@
     return side;
   };
 
+  // Hold to see before (H): while the key or the button is held, the
+  // baseline in this version's place. Held by a class on the work, which
+  // outlives each draw, and let go by the window, wherever the pointer is.
+  const before = (pic) => (pic?.outcome === "changed" ? pic.baseline : null);
+  const hold = (held) => work.classList.toggle("holding", held);
+  const holder = () => {
+    const made = button("Hold to see before");
+    made.className = "hold";
+    made.append(kbd("H"));
+    made.addEventListener("pointerdown", (event) => event.button === 0 && hold(true));
+    made.addEventListener("keydown", (event) => HOLDS.includes(event.key) && hold(true));
+    // A long press holds it, and opens no menu.
+    made.addEventListener("contextmenu", (event) => event.preventDefault());
+    return made;
+  };
+  // The keys that press a button, held on it as H is anywhere.
+  const HOLDS = [" ", "Enter"];
+  for (const ends of ["pointerup", "pointercancel", "blur"]) addEventListener(ends, () => hold(false));
+  addEventListener("keyup", (event) => {
+    if (event.key.toLowerCase() === "h" || HOLDS.includes(event.key)) hold(false);
+  });
+
+  // The close-up of `pic`'s change, before over now, at most `room` large,
+  // where the picture is `shown` CSS pixels wide: none without a box to
+  // look at (ADR 0020), or when it would hardly enlarge it. Never past the
+  // picture's own pixels, nor wider than it.
+  const closeUp = (pic, shown, room) => {
+    if (!pic?.outline || !before(pic)) return null;
+    const { outline: box, version } = pic;
+    const width = Math.floor(Math.min(CLOSE, room.width, ((room.height - GAP) / 2 - CAPTION) * (4 / 3)));
+    const wide = Math.max(width, Math.min(box.width * 1.3, version.width), box.height * 1.3 * (4 / 3));
+    if (width / wide < (1.25 * shown) / version.width) return null;
+    const close = element("div", "close");
+    close.style.width = `${width}px`;
+    for (const [name, one] of [["before", pic.baseline], ["now", version]]) {
+      const figure = element("figure");
+      figure.append(element("figcaption", "", `Close up, ${name}`), crop(one, { shape: "region", ...box }, { wide, shown: width }));
+      close.append(figure);
+    }
+    return close;
+  };
+  const CLOSE = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--close-up"));
+
   // The picture: the baseline and this version side by side, as large as
   // fit, the change outlined, a clash's two pictures too; new, unchanged to
-  // the eye, or the baseline hidden, this version alone.
-  const picture = (room) => {
+  // the eye, or the baseline hidden, this version alone. The close-up lies
+  // beside them in the room they leave, else in `side`: it takes none of
+  // theirs.
+  const picture = (room, side) => {
     const { step: one, pic } = here();
     const shown = element("div", "view");
     if (!pic) {
@@ -506,18 +542,43 @@
     const two = baseline && pic.baseline && ["changed", "clash"].includes(pic.outcome) && !unseen(pic);
     const columns = two ? 2 : 1;
     const box = { width: (room.width - (columns - 1) * GAP) / columns, height: room.height - CAPTION };
+    const size = fitted(pic.version, box);
     const figure = (version, caption, drawn) => {
       const made = element("figure");
       const frame = element("span", drawn ? "fit annotate" : "fit");
       frame.append(img(version, box));
       if (drawn) commentable(frame, pic);
-      made.append(element("figcaption", "", caption), frame);
+      const place = element("span", "place");
+      const said = element("figcaption", "", caption);
+      if (drawn && before(pic)) {
+        place.append(was(pic, size));
+        said.dataset.was = `Baseline, v${pic.baseline.seq}`;
+      }
+      place.append(frame);
+      made.append(said, place);
       return made;
     };
     if (two) shown.append(figure(pic.baseline, `Baseline, v${pic.baseline.seq}`, false));
     const named = `${two ? "This version" : "This version alone"}, v${pic.version.seq}${pic.variant ? `, ${pic.variant}` : ""}`;
     shown.append(figure(pic.version, named, true));
+    const taken = size.width + (two ? fitted(pic.baseline, box).width + GAP : 0);
+    const least = side.clientWidth;
+    const spare = room.width - taken - GAP;
+    const beside = !narrow.matches && spare >= least;
+    const close = closeUp(pic, size.width, { width: beside ? spare : least, height: beside ? room.height : Infinity });
+    if (close && beside) shown.append(close);
+    else if (close) side.querySelector(".path").before(close);
     return shown;
+  };
+  // The baseline laid under this version, seen while held: at the scale
+  // this version is drawn at, `size`, whatever the baseline's own size.
+  const was = ({ baseline, version }, size) => {
+    const by = (size.width * (version.scale || 1)) / version.width / (baseline.scale || 1);
+    const same = baseline.width === version.width && baseline.height === version.height && baseline.scale === version.scale;
+    const made = sized(baseline, same ? size : { width: Math.round(baseline.width * by), height: Math.round(baseline.height * by) });
+    made.className = "was";
+    made.decoding = "sync";
+    return made;
   };
   // `pic`'s entry in `draft`, made when it has none.
   const entry = (draft, { image, path, version }) =>
@@ -580,7 +641,7 @@
     const room = stage.getBoundingClientRect();
     const across = narrow.matches ? room.width : room.width - side.getBoundingClientRect().width - GAP;
     const tall = narrow.matches ? innerHeight * 0.8 : Math.max(room.height, 240);
-    stage.append(picture({ width: Math.max(across - 2 * GAP, 120), height: Math.max(tall - 2 * GAP, 160) }));
+    stage.append(picture({ width: Math.max(across - 2 * GAP, 120), height: Math.max(tall - 2 * GAP, 160) }, side));
     work.querySelector(".run [aria-current]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   };
 
@@ -863,6 +924,8 @@
   });
   // The keys, each named on its button; never while typing.
   addEventListener("keydown", (event) => {
+    // macOS says no keyup of a key let go while Command is down.
+    if (event.metaKey) hold(false);
     if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
     if (event.target.closest?.("input, textarea, select, [contenteditable]")) return;
     const keys = {
@@ -874,6 +937,7 @@
       k: () => turn(-1),
       p: () => at && pass(at.c),
       b: () => at && toggle(),
+      h: () => at && hold(true),
     };
     const act = keys[event.key.length === 1 ? event.key.toLowerCase() : event.key];
     if (!act) return;

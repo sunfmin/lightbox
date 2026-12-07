@@ -2,19 +2,19 @@
 
 lightbox's pages are a light table: a person lays out what agents rendered, sees what changed and marks it up, as a photo editor judges a contact sheet with a grease pencil. They judge fast, mostly on a wide screen: pictures dominate.
 
-Every value is a custom property in `:root` of `crates/lightbox/src/web/page.css`, its dark appearance below it; no rule or script writes its own colour or size.
+Every value is a custom property in `:root` of `crates/lightbox/src/web/page.css`, its dark appearance below it; nothing else writes a colour or size.
 
 ## Palette
 
-- **Table**, the ground: a mid grey, never white, so a light app's screenshot and a dark one's both stand off it; graphite in the dark.
+- **Table**, the ground: a mid grey, never white, so light and dark screenshots stand off it; graphite in the dark.
 - **Sheet**, a surface on the table: a step lighter.
-- **Ink** and **quiet ink**: text, and what the eye may skip (meta, captions, counts).
-- **Pencil**, the one accent: a grease-pencil red for what asks to be looked at: a change, a mark, a differing pixel, what is not sent, the focus ring.
+- **Ink** and **quiet ink**: text, and what the eye may skip.
+- **Pencil**, the one accent: a red for what asks to be looked at: a change, a mark, a differing pixel, what is not sent, the focus ring.
 - **Outcomes**, one hue each, nowhere else: new a print-blue, pass and done a green, needs change and undelivered an amber, a clash and another variant a violet; unchanged is quiet ink.
 
 ## Type
 
-The system's sans (`system-ui`), no web font. Four sizes. Titles heavy and tight, sections semibold; numbers that line up are tabular. Words are sentence case: no all-caps labels, no monospace but for what is code.
+`system-ui`, no web font. Four sizes. Titles heavy and tight, sections semibold; numbers tabular. Sentence case; monospace only for code.
 
 ## Space and shape
 
@@ -22,9 +22,11 @@ A 4 px step. The page takes the full window. A picture lies on the table as a pr
 
 ## Layout
 
-The first page is a desk (ADR 0021), one window: at the left the list on the sheet, each card a crop of what tells it apart, one passed ticked, text items and clashes a count; beside it the card's steps, a strip of small numbered pictures, over its picture on the table as large as fits, the baseline beside it. Keys are named on their buttons. A phone shows the list, then the card alone.
+The first page is a desk (ADR 0021), one window: at the left the list on the sheet, each card a crop of what tells it apart, one passed ticked, texts and clashes a count; beside it the card's steps, a strip of numbered pictures, over its picture on the table as large as fits, the baseline beside it. Buttons name their keys. A phone shows the list, then the card.
 
-Other lists are full-width tables, counts in words ("8 changed"). A batch is a grid as wide as the window, a flow a strip of numbered steps. Chosen languages lie side by side, the others behind a button.
+Holding H lays the baseline in this version's place, at its scale. A small change is enlarged, before over now, in the room the pictures leave, else beside the step's words; not one resized or covering most.
+
+Other lists are full-width tables, counts in words. A batch is a grid as wide as the window, a flow a strip of numbered steps. Chosen languages lie side by side, the others behind a button.
 
 A comparison sets the baseline, this version and their overlay side by side at one scale; a toggle shows the actual size. A changed picture says how much in quiet ink ("2.8% changed", ADR 0020) and outlines where, dashed in the pencil, unless that is most of it.
 
@@ -32,7 +34,7 @@ On a version, the desk's too, a drag draws a box in the pencil (a click a point)
 
 The review is a sheet beside the pictures (ADR 0014): a column at the right, folding to an edge with its count; on a phone a bar at the foot. On the desk it comes with the first record, every project's under its name. Each record is a crop around its numbered mark, a new one edged in the pencil.
 
-A submit opens its receipt over the dimmed page: per review where it went, undelivered first, the issue, the summary, each comment by its crop with its state and note.
+A submit opens its receipt over the dimmed page: per review where it went, undelivered first, the issue, the summary, each comment with its state.
 
 ## Tone
 

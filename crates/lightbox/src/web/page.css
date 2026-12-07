@@ -67,6 +67,7 @@
   --desk-side: 248px;
   --desk-step: 88px;
   --desk-crop: 64px;
+  --close-up: 360px;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -415,7 +416,7 @@ body.desking main { padding: 0; }
 .desk .acts button.pass:hover { background: var(--pass); border-color: var(--pass); }
 .desk .back { display: none; }
 .desk kbd { font: inherit; font-size: var(--size-small); color: var(--quiet); border: var(--hairline) solid var(--rule); border-radius: var(--radius); padding: 0 var(--space-1); margin-left: var(--space-2); }
-.desk button.pass kbd, .desk .said kbd { color: inherit; border-color: currentColor; }
+.desk button.pass kbd, .desk .said kbd, .desk .holding button.hold kbd { color: inherit; border-color: currentColor; }
 .desk .steps { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-5) var(--space-3); border-bottom: var(--hairline) solid var(--rule); }
 .desk .steps > .by { flex: none; display: flex; flex-direction: column; gap: var(--space-2); }
 .desk .run { display: flex; gap: var(--space-3); overflow-x: auto; list-style: none; margin: 0; padding: var(--space-1); flex: 0 1 auto; }
@@ -437,14 +438,30 @@ body.desking main { padding: 0; }
 .desk .choices button { border: 0; padding: var(--space-1) var(--space-2); margin-left: calc(-1 * var(--space-2)); text-align: left; overflow-wrap: anywhere; }
 .desk .choices [aria-current] { background: var(--sheet); font-weight: var(--weight-section); }
 .desk .about > button.by { font-size: var(--size-small); margin: 0 var(--space-1) var(--space-1) 0; }
-.desk .close { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+/* The change enlarged, before over now: beside the pictures, else here. */
+.desk .close { display: grid; gap: var(--space-4); flex: none; max-width: 100%; }
+.desk .about .close { margin-top: var(--space-4); }
+.desk .close figcaption { margin: 0 0 var(--space-1); color: var(--quiet); }
 .desk .close .crop { width: 100%; }
-.desk .close .crop-mark { border: var(--hairline) dashed var(--pencil); }
+.desk .close .crop img { max-height: none; }
+.desk .close .crop-mark { border: 0; outline: var(--hairline) dashed var(--pencil); outline-offset: var(--space-1); }
 .desk .about .path { font-size: var(--size-small); color: var(--quiet); margin-top: var(--space-4); overflow-wrap: anywhere; }
 .desk .about .hint { font-size: var(--size-small); margin-top: var(--space-2); }
 .desk .view { display: flex; gap: var(--space-5); justify-content: center; align-items: flex-start; min-width: 0; }
 .desk .view figcaption { margin: 0 0 var(--space-1); color: var(--quiet); }
 .desk .view .fit { position: relative; display: block; }
+/* Held, the baseline is seen in this version's place, under the same
+   outline and marks; one larger is cut at the view, so nothing moves. */
+.desk .place { position: relative; display: block; }
+.desk .place .was { position: absolute; top: 0; left: 0; visibility: hidden; }
+.desk .holding .was { visibility: visible; }
+.desk .holding .was + .annotate { pointer-events: none; }
+.desk .holding .was + .annotate > img { visibility: hidden; }
+.desk .holding .view { overflow: clip; }
+.desk .holding [data-was] { position: relative; visibility: hidden; }
+.desk .holding [data-was]::after { content: attr(data-was); position: absolute; top: 0; left: 0; visibility: visible; white-space: nowrap; }
+.desk button.hold { margin-bottom: var(--space-2); touch-action: none; user-select: none; -webkit-user-select: none; }
+.desk .holding button.hold { background: var(--ink); color: var(--table); border-color: var(--ink); }
 .desk .view img { max-width: none; max-height: none; }
 .desk .view a.fit:hover img { outline: var(--stroke) solid var(--ink); }
 .desk .view .gap { color: var(--quiet); }
