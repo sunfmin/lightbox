@@ -3516,13 +3516,17 @@ fn inbox_lists_each_project_s_images_waiting_for_a_verdict_folded_across_batches
     let page = format!("/projects/{}/inbox", entry["id"]);
     assert_eq!(entry["page"], page.as_str(), "{entry}");
     let shown = served.json(&page);
-    let images = shown["images"].as_array().expect("its images");
+    let images = waiting_images(&shown);
     let id = |path: &str| {
         let image = images.iter().find(|image| image["path"] == path);
         image.unwrap_or_else(|| panic!("{path} in {shown}"))["image"].clone()
     };
     let (a_id, b_id) = (id("shots/a.png"), id("shots/b.png"));
-    assert_eq!(images[0]["pending"], "new", "{shown}");
+    assert_eq!(images[0]["outcome"], "new", "{shown}");
+    assert_eq!(
+        shown["cards"][0]["directory"]["directory"], "shots",
+        "{shown}"
+    );
 
     // A pass and a needs change: neither waits, so the project is left out.
     let review = serde_json::json!({
@@ -3551,19 +3555,21 @@ fn inbox_lists_each_project_s_images_waiting_for_a_verdict_folded_across_batches
     let pending = serde_json::json!({"new": 1, "changed": 1, "unjudged": 1, "text": 0});
     assert_eq!(entries[0]["pending"], pending, "{entries:?}");
     let shown = served.json(&page);
-    let waiting: Vec<(&str, &str)> = shown["images"]
-        .as_array()
-        .unwrap()
+    let images = waiting_images(&shown);
+    let waiting: Vec<(&str, &str, i64)> = images
         .iter()
         .map(|image| {
             let path = image["path"].as_str().unwrap();
-            (path, image["pending"].as_str().unwrap())
+            let seq = image["version"]["seq"].as_i64().unwrap();
+            (path, image["outcome"].as_str().unwrap(), seq)
         })
         .collect();
-    assert!(waiting.contains(&("shots/a.png", "changed")), "{shown}");
-    assert!(waiting.contains(&("shots/b.png", "unjudged")), "{shown}");
-    assert!(waiting.contains(&("shots/c.png", "new")), "{shown}");
-    assert_eq!(shown["images"][0]["version"]["seq"], 2, "{shown}");
+    assert!(waiting.contains(&("shots/a.png", "changed", 2)), "{shown}");
+    assert!(
+        waiting.contains(&("shots/b.png", "changed", 2)),
+        "unjudged: {shown}"
+    );
+    assert!(waiting.contains(&("shots/c.png", "new", 1)), "{shown}");
     let html = served.page(&page);
     assert!(html.contains("Waiting for your verdict"), "{html}");
 
@@ -3625,8 +3631,9 @@ fn the_inbox_holds_only_landed_pictures_of_a_project_with_a_proving_branch() {
             return Vec::new();
         };
         let page = served.json(entry["page"].as_str().unwrap());
-        let images = page["images"].as_array().unwrap().iter();
+        let images = waiting_images(&page);
         images
+            .iter()
             .map(|image| {
                 let path = image["path"].as_str().unwrap().to_owned();
                 (path, image["version"]["seq"].as_i64().unwrap())
@@ -3681,7 +3688,7 @@ fn the_inbox_holds_only_landed_pictures_of_a_project_with_a_proving_branch() {
     assert_eq!(next["images"][0]["version"], 2, "{next}");
     assert_eq!(waiting(&origin), one("shots/a.png", 1));
     let entry = inbox(&origin).pop().unwrap();
-    let image = served.json(entry["page"].as_str().unwrap())["images"][0]["image"].clone();
+    let image = waiting_images(&served.json(entry["page"].as_str().unwrap()))[0]["image"].clone();
     let review = serde_json::json!({
         "kind": "lightbox.review", "version": 1, "batch": null, "summary": "",
         "images": [{"image": image, "version": 1, "verdict": "pass", "comments": []}],
@@ -3776,7 +3783,7 @@ fn a_landed_run_of_a_directory_deletes_what_it_lacks_until_one_draws_it_again() 
             return Vec::new();
         };
         let page = served.json(entry["page"].as_str().unwrap());
-        let mut paths: Vec<String> = (page["images"].as_array().unwrap().iter())
+        let mut paths: Vec<String> = (waiting_images(&page).iter())
             .map(|image| image["path"].as_str().unwrap().to_owned())
             .collect();
         paths.sort();
@@ -3828,9 +3835,7 @@ fn a_landed_run_of_a_directory_deletes_what_it_lacks_until_one_draws_it_again() 
         .unwrap()["id"]
         .clone();
     let inbox = served.json(&format!("/projects/{id}/inbox"));
-    let b_image = inbox["images"]
-        .as_array()
-        .unwrap()
+    let b_image = waiting_images(&inbox)
         .iter()
         .find(|image| image["path"] == "shots/b.png")
         .unwrap()["image"]
@@ -3901,14 +3906,13 @@ fn a_landed_run_of_a_directory_deletes_what_it_lacks_until_one_draws_it_again() 
     add_here(&[]);
     assert_eq!(gone(), none);
     let inbox = served.json(&format!("/projects/{id}/inbox"));
-    let back = inbox["images"]
-        .as_array()
-        .unwrap()
+    let back = waiting_images(&inbox);
+    let back = back
         .iter()
         .find(|image| image["path"] == "shots/b.png")
         .unwrap();
     assert_eq!(
-        (&back["pending"], &back["baseline"]["verdict"]),
+        (&back["outcome"], &back["baseline"]["verdict"]),
         (&"changed".into(), &"pass".into())
     );
 
@@ -4018,7 +4022,7 @@ fn serve_s_first_page_is_the_inbox_awaited_first_then_waiting_longest_each_judge
     let a1 = write(&a, "shots/a.png", &png(4, 3, &format!("{name}a1")));
     let first = add_here(&[&a1]);
     let a_page = served.json("/")["inbox"][0]["page"].clone();
-    let a_image = served.json(a_page.as_str().unwrap())["images"][0]["image"].clone();
+    let a_image = waiting_images(&served.json(a_page.as_str().unwrap()))[0]["image"].clone();
     let pass =
         serde_json::json!([{"image": a_image, "version": 1, "verdict": "pass", "comments": []}]);
     submit_page(&first["batch"], pass);
@@ -4054,34 +4058,43 @@ fn serve_s_first_page_is_the_inbox_awaited_first_then_waiting_longest_each_judge
     };
     assert!(at("c") < at("b") && at("b") < at("a"), "{html}");
     assert!(html.contains("An agent waits"), "{html}");
-    assert!(html.contains("1 changed"), "a's next version: {html}");
+    assert!(
+        html.contains("1 card<"),
+        "a's next version, one card: {html}"
+    );
     let every = served.json("/projects");
     assert_eq!(every["projects"].as_array().unwrap().len(), 3, "{every}");
 
-    // b's inbox page: its picture as a comparison to judge in place.
+    // b's inbox page: its picture on a card, opening its comparison, its
+    // verdict given in place.
     let b_row = &home["inbox"][1];
     let page = b_row["page"].as_str().unwrap();
     let shown = served.json(page);
-    let image = &shown["images"][0];
+    let image = waiting_images(&shown)[0].clone();
     let html = served.page(page);
+    let comparison = format!(
+        "href=/images/{}/versions/1?batch={}",
+        image["image"], image["version"]["batch"]
+    );
     for part in [
-        "class=annotate",
+        "<details class=card",
+        comparison.as_str(),
         "select class=verdict",
         "Submit the review",
         "data-batch=",
     ] {
         assert!(html.contains(part), "{part}: {html}");
     }
-    // a's: its new version beside the one passed, overlaid.
-    let a_page = served.page(home["inbox"][2]["page"].as_str().unwrap());
-    assert!(a_page.contains("canvas class=diff"), "{a_page}");
+    // a's: its new version beside the one passed.
+    let a_shown = waiting_images(&served.json(home["inbox"][2]["page"].as_str().unwrap()));
+    assert_eq!(a_shown[0]["baseline"]["seq"], 1, "{a_shown:?}");
 
     // Judged there, its picture leaves the page, and b leaves the inbox.
     let judged = serde_json::json!([{"image": image["image"], "version": 1,
         "verdict": "needs_change", "comments": [
             {"geometry": {"shape": "point", "x": 1, "y": 1}, "text": "too dim"}]}]);
     submit_page(&image["version"]["batch"], judged);
-    assert_eq!(served.json(page)["images"], serde_json::json!([]));
+    assert_eq!(served.json(page)["cards"], serde_json::json!([]));
     let order: Vec<String> = served.json("/")["inbox"]
         .as_array()
         .unwrap()
@@ -4094,7 +4107,7 @@ fn serve_s_first_page_is_the_inbox_awaited_first_then_waiting_longest_each_judge
     // waits, and the first page says so.
     for row in served.json("/")["inbox"].as_array().unwrap().clone() {
         let shown = served.json(row["page"].as_str().unwrap());
-        for image in shown["images"].as_array().unwrap() {
+        for image in waiting_images(&shown) {
             let seq = &image["version"]["seq"];
             let pass = serde_json::json!([{"image": image["image"], "version": seq, "verdict": "pass", "comments": []}]);
             submit_page(&image["version"]["batch"], pass);
@@ -4159,7 +4172,7 @@ fn the_pages_show_each_chosen_language_side_by_side_and_fold_the_others_until_al
         answer,
         serde_json::json!({"chosen": [], "offered": offered})
     );
-    assert_eq!(served.json(&inbox)["images"].as_array().unwrap().len(), 10);
+    assert_eq!(waiting_images(&served.json(&inbox)).len(), 10);
     for page in [&batch, &inbox, &flows] {
         let html = served.page(page);
         assert!(html.contains("Languages: all"), "{html}");
@@ -4229,7 +4242,7 @@ fn the_pages_show_each_chosen_language_side_by_side_and_fold_the_others_until_al
     // waits by one picture, and one that names no language stays.
     let waiting = |count: usize| {
         let page = served.json(&inbox);
-        let images = page["images"].as_array().unwrap();
+        let images = waiting_images(&page);
         let mut paths: Vec<&str> = images
             .iter()
             .map(|image| image["path"].as_str().unwrap())
@@ -4256,7 +4269,10 @@ fn the_pages_show_each_chosen_language_side_by_side_and_fold_the_others_until_al
     ]);
     assert_eq!(waiting(6), both);
     let html = served.page(&inbox);
-    assert!(!html.contains("class=others"), "{html}");
+    assert!(
+        html.contains("<details class=others><summary>2 other languages: ar, de</summary>"),
+        "a card folds them as a batch's page does: {html}"
+    );
     local(&["languages", "zh"]);
     let zh = vec![
         legal,
@@ -4278,7 +4294,7 @@ fn the_pages_show_each_chosen_language_side_by_side_and_fold_the_others_until_al
     assert_eq!(local(&["languages"]).0["chosen"][0], "zh");
     let (answer, _) = local(&["languages", "--every"]);
     assert_eq!(answer["chosen"], serde_json::json!([]), "{answer}");
-    assert_eq!(served.json(&inbox)["images"].as_array().unwrap().len(), 10);
+    assert_eq!(waiting_images(&served.json(&inbox)).len(), 10);
 }
 
 #[cfg(feature = "serve")]
@@ -4630,4 +4646,303 @@ fn a_review_s_receipt_shows_what_was_stored_and_filed_and_marks_nothing_read() {
     // No review, or one not submitted: nothing there.
     assert_eq!(served.call("GET", "/reviews/999999", "").0, 404);
     assert_eq!(served.call("GET", "/reviews/x", "").0, 404);
+}
+
+/// What waits on a project's inbox page, each picture once: the pictures
+/// its cards mark new or changed, and its clashes.
+#[cfg(feature = "serve")]
+fn waiting_images(page: &serde_json::Value) -> Vec<serde_json::Value> {
+    let mut pictures: Vec<serde_json::Value> = Vec::new();
+    let state = |state: &serde_json::Value| state["variants"].as_array().unwrap().clone();
+    for card in page["cards"].as_array().unwrap() {
+        match card["card"].as_str().unwrap() {
+            "flow" => {
+                for step in card["flow"]["steps"].as_array().unwrap() {
+                    if step["picture"] == "rendered" {
+                        pictures.extend(state(&step["rendered"]));
+                    }
+                    for other in step["others"].as_array().into_iter().flatten() {
+                        pictures.extend(state(other));
+                    }
+                }
+            }
+            "screen" => {
+                for each in card["screen"]["states"].as_array().unwrap() {
+                    pictures.extend(state(each));
+                }
+            }
+            _ => pictures.extend(card["directory"]["images"].as_array().unwrap().clone()),
+        }
+    }
+    pictures.retain(|picture| picture["outcome"] != "unchanged");
+    pictures.extend(page["clashes"].as_array().unwrap().clone());
+    let mut seen = std::collections::BTreeSet::new();
+    pictures.retain(|picture| seen.insert(picture["image"].as_i64().unwrap()));
+    pictures
+}
+
+#[cfg(feature = "serve")]
+#[test]
+fn the_inbox_is_one_card_per_flow_with_a_picture_waiting_each_state_on_one_its_cover_the_changed_step()
+ {
+    let scratch = Scratch::new("cards");
+    let name = unique("cards");
+    let local = |args: &[&str]| {
+        let mut command = binary(&scratch, args);
+        command.env_remove(SERVER);
+        run(command)
+    };
+    let add = |dir: &Path| {
+        let (added, code) = local(&["add", dir.to_str().unwrap()]);
+        assert_eq!(code, 0, "{added}");
+        added
+    };
+    // Project a: two flows waiting and one not, a state off a flow's
+    // main line, a screen in no flow, and a picture no manifest names.
+    let a = repo(
+        &scratch,
+        "a",
+        Some(&format!("https://example.test/lightbox-tests/{name}-a")),
+    );
+    let step = |name: &str, screen: &str, state: &str| serde_json::json!({"name": name, "description": format!("{name}, described"), "screen": screen, "state": state});
+    let flows = serde_json::json!({"kind": "lightbox.flows", "version": 1, "flows": [
+        {"name": "Search photos", "description": "A person finds a photo", "steps": [
+            step("No query yet", "search", "empty"),
+            step("Results", "search", "results"),
+            step("By name and time", "search", "by-name")]},
+        {"name": "Settle", "description": "A person sets an alert", "steps": [
+            step("Settings", "settings", "default"),
+            step("Alert on", "alerts", "on")]},
+        {"name": "Idle", "description": "Nothing waits here", "steps": [
+            step("About", "about", "main")]},
+    ]});
+    write(&a, "lightbox.flows.json", flows.to_string().as_bytes());
+    let out = a.join("out");
+    let render = |round: &str, states: &[(&str, &str)]| {
+        let mut named = Vec::new();
+        for (screen, state) in states {
+            let path = format!("{screen}-{state}.png");
+            let salt = if matches!(*state, "results" | "error" | "faq") {
+                round
+            } else {
+                "1"
+            };
+            write(&out, &path, &png(4, 8, &format!("{name}-{path}-{salt}")));
+            named.push((path, *screen, *state, "en"));
+        }
+        manifest(&out, &named);
+        let icon_salt = format!("{name}-icon-{round}");
+        write(&out, "icons/icon.png", &png(4, 4, &icon_salt));
+    };
+    let first: &[(&str, &str)] = &[
+        ("search", "empty"),
+        ("search", "results"),
+        ("search", "by-name"),
+        ("search", "error"),
+        ("about", "main"),
+        ("help", "faq"),
+    ];
+    render("1", first);
+    let batch = add(&a);
+    // Every picture of the first batch passed.
+    let (exported, code) = local(&["db", "export"]);
+    assert_eq!(code, 0, "{exported}");
+    let images: Vec<serde_json::Value> = rows(&exported, "images")
+        .iter()
+        .map(|image| serde_json::json!({"image": image["id"], "version": 1, "verdict": "pass", "comments": []}))
+        .collect();
+    let review = serde_json::json!({"kind": "lightbox.review", "version": 1, "batch": batch["batch"], "summary": "", "images": images});
+    let mut command = binary(&scratch, &["submit", "-"]);
+    command.env_remove(SERVER);
+    command
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped());
+    let (answer, code) = submit(command, &review);
+    assert_eq!(code, 0, "{answer}");
+    // The next: results, the error and the FAQ changed, the icon too, and
+    // the Settle flow's states new.
+    let mut second = first.to_vec();
+    second.extend([("settings", "default"), ("alerts", "on")]);
+    render("2", &second);
+    add(&a);
+    // Project b declares no flows: a card per screen.
+    let b = repo(
+        &scratch,
+        "b",
+        Some(&format!("https://example.test/lightbox-tests/{name}-b")),
+    );
+    let shots = b.join("shots");
+    let mut named = Vec::new();
+    for (screen, state) in [("list", "one"), ("list", "many"), ("detail", "open")] {
+        let path = format!("{screen}-{state}.png");
+        write(&shots, &path, &png(4, 8, &format!("{name}-b-{path}")));
+        named.push((path, screen, state, "en"));
+    }
+    manifest(&shots, &named);
+    add(&shots);
+
+    let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
+    let (inbox, code) = local(&["inbox"]);
+    assert_eq!(code, 0, "{inbox}");
+    assert_eq!(
+        served.json("/"),
+        inbox,
+        "the page and the command answer alike"
+    );
+    let entry = |repo: &str| {
+        let origin = format!("https://example.test/lightbox-tests/{name}-{repo}");
+        inboxed(&inbox, &origin)
+            .pop()
+            .unwrap_or_else(|| panic!("{repo}: {inbox}"))
+    };
+    let (a_entry, b_entry) = (entry("a"), entry("b"));
+    assert_eq!(
+        (a_entry["cards"].clone(), b_entry["cards"].clone()),
+        (4.into(), 2.into()),
+        "{inbox}"
+    );
+    let html = served.page("/");
+    assert!(
+        html.contains("4 cards") && html.contains("2 cards"),
+        "{html}"
+    );
+
+    // a: Search, then Settle, in the file's order; Idle, nothing waiting,
+    // has none; then the screen in no flow; then the folder.
+    let page = served.json(a_entry["page"].as_str().unwrap());
+    let cards = page["cards"].as_array().unwrap();
+    let kinds: Vec<(String, String)> = cards
+        .iter()
+        .map(|card| {
+            let kind = card["card"].as_str().unwrap().to_owned();
+            let named = match kind.as_str() {
+                "flow" => card["flow"]["name"].clone(),
+                "screen" => card["screen"]["screen"].clone(),
+                _ => card["directory"]["directory"].clone(),
+            };
+            (kind, named.as_str().unwrap().to_owned())
+        })
+        .collect();
+    let expected: Vec<(String, String)> = [
+        ("flow", "Search photos"),
+        ("flow", "Settle"),
+        ("screen", "help"),
+        ("directory", "out/icons"),
+    ]
+    .iter()
+    .map(|(kind, named)| ((*kind).to_owned(), (*named).to_owned()))
+    .collect();
+    assert_eq!(kinds, expected, "{page}");
+
+    // Search: its cover the step changed against the version passed, the
+    // error under the first step on its screen, counted there only.
+    let search = &cards[0];
+    assert_eq!(search["cover"], 1, "{search}");
+    assert_eq!(
+        search["tally"],
+        serde_json::json!({"new": 0, "changed": 2, "unchanged": 2}),
+        "{search}"
+    );
+    let steps = search["flow"]["steps"].as_array().unwrap();
+    assert_eq!(steps.len(), 3);
+    assert_eq!(steps[1]["rendered"]["outcome"], "changed");
+    assert_eq!(steps[0]["others"][0]["state"], "error", "{search}");
+    assert_eq!(steps[0]["others"][0]["outcome"], "changed", "{search}");
+    assert!(steps[1].get("others").is_none(), "{search}");
+    // Settle: nothing passed yet, so its cover is its first step.
+    let settle = &cards[1];
+    assert_eq!(settle["cover"], 0, "{settle}");
+    assert_eq!(
+        settle["tally"],
+        serde_json::json!({"new": 2, "changed": 0, "unchanged": 0})
+    );
+    // Each state on exactly one card: a step on its flow's, the others
+    // under a step, on their screen's, or in their folder's.
+    let mut states: Vec<String> = Vec::new();
+    for card in cards {
+        match card["card"].as_str().unwrap() {
+            "flow" => {
+                for step in card["flow"]["steps"].as_array().unwrap() {
+                    states.push(format!(
+                        "{}/{}",
+                        step["screen"].as_str().unwrap(),
+                        step["state"].as_str().unwrap()
+                    ));
+                    for other in step["others"].as_array().into_iter().flatten() {
+                        states.push(format!(
+                            "{}/{}",
+                            step["screen"].as_str().unwrap(),
+                            other["state"].as_str().unwrap()
+                        ));
+                    }
+                }
+            }
+            "screen" => {
+                for state in card["screen"]["states"].as_array().unwrap() {
+                    states.push(format!(
+                        "{}/{}",
+                        card["screen"]["screen"].as_str().unwrap(),
+                        state["state"].as_str().unwrap()
+                    ));
+                }
+            }
+            _ => {
+                for image in card["directory"]["images"].as_array().unwrap() {
+                    states.push(image["path"].as_str().unwrap().to_owned());
+                }
+            }
+        }
+    }
+    states.sort();
+    let mut expected = vec![
+        "alerts/on",
+        "help/faq",
+        "out/icons/icon.png",
+        "search/by-name",
+        "search/empty",
+        "search/error",
+        "search/results",
+        "settings/default",
+    ];
+    expected.sort_unstable();
+    assert_eq!(states, expected, "{page}");
+    let waiting: Vec<String> = waiting_images(&page)
+        .iter()
+        .map(|image| image["path"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(
+        waiting.len(),
+        6,
+        "results, error, faq, icon, settings, alert: {waiting:?}"
+    );
+    assert_eq!(
+        a_entry["pending"]["changed"].as_u64().unwrap()
+            + a_entry["pending"]["new"].as_u64().unwrap(),
+        6
+    );
+
+    // The page: a card's one picture closed; opened, each step numbered,
+    // its name and outcome above its picture, its description under it,
+    // the other states behind a fold that says what changed.
+    let html = served.page(a_entry["page"].as_str().unwrap());
+    for part in [
+        "<details class=card data-key=\"flow:Search photos\">",
+        "3 steps, 2 changed",
+        "<span class=\"badge changed\">Step 2 changed</span> Results",
+        "<b class=number>2</b> <b>Results</b> <span class=\"badge changed\">changed</span>",
+        "Results, described<br>",
+        "<details class=fold data-under=1><summary>1 other state, <span class=\"badge changed\">1 new or changed</span></summary></details>",
+        "<div class=off data-under=1 hidden>",
+        "<b>Error</b>",
+    ] {
+        assert!(html.contains(part), "{part}: {html}");
+    }
+    assert!(!html.contains("data-key=\"flow:Idle\""), "{html}");
+
+    // b: one card per screen, by name.
+    let page = served.json(b_entry["page"].as_str().unwrap());
+    let screens: Vec<&str> = (page["cards"].as_array().unwrap().iter())
+        .map(|card| card["screen"]["screen"].as_str().unwrap())
+        .collect();
+    assert_eq!(screens, ["detail", "list"], "{page}");
 }

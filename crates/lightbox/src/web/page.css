@@ -51,6 +51,7 @@
   --thumb-height: 520px;
   --step: var(--thumb);
   --step-wide: 280px;
+  --card: 240px;
   --field-lines: 3;
   --composer: 280px;
   --alone: 480px;
@@ -212,21 +213,48 @@ details table th, details table td { padding: var(--space-1) var(--space-2) var(
 .languages label { display: inline-block; margin-right: var(--space-3); }
 main > .others { margin-top: var(--space-6); }
 .grid > figure:has(.others[open]) { grid-column: 1 / -1; }
-/* A strip's steps share its three rows (text, picture, caption) through
-   subgrid, so each row is level across the steps however their text wraps;
-   every picture one box, a phone's shape. */
-.strip { display: grid; grid-auto-flow: column; grid-template-rows: auto auto auto; grid-auto-columns: minmax(var(--step), var(--step-wide)); gap: var(--space-2) var(--space-4); overflow-x: auto; list-style: none; padding: 0 0 var(--space-3); margin: var(--space-3) 0 0; counter-reset: step; }
+/* A strip's steps share its four rows (number, name and outcome; picture;
+   description and caption; the fold of the other states) through subgrid,
+   so each row is level across the steps however their text wraps; every
+   picture one box, a phone's shape. */
+.strip { display: grid; grid-auto-flow: column; grid-template-rows: auto auto auto auto; grid-auto-columns: minmax(var(--step), var(--step-wide)); gap: var(--space-2) var(--space-4); overflow-x: auto; list-style: none; padding: 0 0 var(--space-3); margin: var(--space-3) 0 0; }
 /* A step as many columns wide as the languages it is shown in. */
-.strip > li { counter-increment: step; display: grid; grid-row: span 3; grid-column: span var(--together); grid-template-rows: subgrid; grid-template-columns: repeat(var(--together), minmax(0, 1fr)); column-gap: var(--space-2); }
-.strip > li > p { grid-column: 1 / -1; font-size: var(--size-small); margin: 0; overflow-wrap: anywhere; }
-.strip > li > p::before { content: counter(step) ". "; font-weight: var(--weight-title); }
+.strip > li { display: grid; grid-row: span 4; grid-column: span var(--together); grid-template-rows: subgrid; grid-template-columns: repeat(var(--together), minmax(0, 1fr)); column-gap: var(--space-2); }
+.strip > li > p { grid-column: 1 / -1; margin: 0; overflow-wrap: anywhere; }
+.strip .number { font-weight: var(--weight-title); margin-right: var(--space-1); }
 .strip > li > figure { display: grid; grid-row: 2 / span 2; grid-template-rows: subgrid; }
+.strip > li > .fold { grid-column: 1 / -1; grid-row: 4; margin: 0; font-size: var(--size-small); }
+/* A fold's states, open: a row of their own under the strip. */
+.flow > .off { margin-top: var(--space-2); padding-top: var(--space-3); border-top: var(--hairline) dashed var(--rule); }
+.flow > .off > p { margin: 0; font-size: var(--size-small); }
 .strip > li > figure img { width: 100%; max-height: none; aspect-ratio: 9 / 16; object-fit: contain; }
 .strip > li > figure figcaption { margin-top: 0; }
 .strip > li.marked > figure img { outline: var(--stroke) solid var(--pencil); }
 .strip > li.gap > figure { display: block; aspect-ratio: 9 / 16; border: var(--hairline) dashed var(--rule); padding: var(--space-3); color: var(--quiet); }
 .strip > li.gap > figure figcaption { color: var(--quiet); }
-/* An inbox's image: its heading, its comparison, its verdict and the
+/* An inbox's cards (docs/design.md, Layout): closed, prints in a grid,
+   each its one picture over its name, what it holds and why that picture;
+   opened, a row as wide as the table, its strip under its name. */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--card), 1fr)); gap: var(--space-6) var(--space-4); align-items: start; margin-top: var(--space-5); }
+details.card[open] { grid-column: 1 / -1; padding: var(--space-3) 0 var(--space-4); border-top: var(--hairline) solid var(--rule); border-bottom: var(--hairline) solid var(--rule); }
+details.card > summary { display: block; list-style: none; color: var(--ink); margin: 0; }
+details.card > summary::-webkit-details-marker { display: none; }
+.card .cover { display: block; }
+.card .cover img, .card .cover .gap { display: block; width: 100%; max-height: none; aspect-ratio: 9 / 16; object-fit: contain; outline: var(--hairline) solid var(--rule); background: repeating-conic-gradient(var(--check) 0 25%, transparent 0 50%) 0 0 / var(--check-size) var(--check-size); }
+.card .cover .gap { display: grid; place-items: center; outline-style: dashed; color: var(--quiet); }
+details.card > summary:hover .cover img { outline: var(--stroke) solid var(--ink); }
+details.card[open] .cover, details.card[open] .why { display: none; }
+.card .head { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-3); margin-top: var(--space-2); }
+details.card[open] .head { margin-top: 0; }
+.card .name { font-size: var(--size-section); font-weight: var(--weight-section); overflow-wrap: anywhere; }
+.card .name::before { content: "▸ "; color: var(--quiet); }
+details.card[open] .name::before { content: "▾ "; }
+.card .holds { color: var(--quiet); }
+.card .slot { margin-left: auto; }
+.card .line { display: block; font-size: var(--size-small); color: var(--quiet); overflow-wrap: anywhere; }
+.card .line:empty { display: none; }
+.card .line.why { color: var(--ink); margin-top: var(--space-1); }
+/* An inbox's clash: its heading, its comparison, its verdict and the
    comments drafted on it, one after the other down the table. */
 article.waiting { margin-top: var(--space-6); }
 article.waiting h2 { margin-top: 0; }

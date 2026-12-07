@@ -419,7 +419,8 @@ fn pick(
     best.map(|(at, _)| at)
 }
 
-/// One step of a flow, and its picture.
+/// One step of a flow, its picture, and on an inbox's card the states
+/// off the flow's main line folded under it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 pub struct StepShown {
@@ -427,6 +428,11 @@ pub struct StepShown {
     pub step: crate::Step,
     #[serde(flatten)]
     pub picture: Picture,
+    /// The states of its screen no step is that lie under it
+    /// ([`Home::Under`](crate::card::Home)), by name; none on a batch's
+    /// page and the flows page.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub others: Vec<ScreenState>,
 }
 
 /// A step's picture, under `"picture"`: what the batch rendered of it, the
@@ -686,6 +692,11 @@ pub struct Inboxed {
     /// epoch; none when none waits.
     pub since: Option<i64>,
     pub awaited: Vec<Awaited>,
+    /// How many cards its inbox page shows: one per flow, per screen in no
+    /// flow and per directory with a picture waiting.
+    pub cards: u32,
+    /// How many pictures waiting were a clash (ADR 0010), shown apart.
+    pub clashes: u32,
     /// Its inbox page's path on `serve`, [`inbox_page`].
     pub page: String,
 }
@@ -725,8 +736,8 @@ pub struct Awaited {
     pub since: i64,
 }
 
-/// A project's inbox page: the reviews agents wait on, and each image
-/// waiting for a verdict, the one waiting longest first.
+/// A project's inbox page: the reviews agents wait on, what waits for a
+/// verdict as cards, the clashes apart, and the text items.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectInbox {
     pub project: Project,
@@ -736,9 +747,41 @@ pub struct ProjectInbox {
     /// As [`BatchPage`]'s.
     #[serde(default, skip_serializing_if = "Languages::is_empty")]
     pub languages: Languages,
-    pub images: Vec<PendingImage>,
+    /// Each flow with a state waiting, in the flow file's order; then each
+    /// screen in no flow, by name; then each directory of pictures no
+    /// manifest named, by name ([`crate::card`]).
+    pub cards: Vec<Card>,
+    /// The pictures waiting that were a clash (ADR 0010), apart, the one
+    /// waiting longest first.
+    pub clashes: Vec<PendingImage>,
     /// The text items waiting (ADR 0013), the one waiting longest first.
     pub texts: Vec<TextShown>,
+}
+
+/// One card of a project's inbox page: what it gathers, how many of the
+/// states counted on it are new, changed, or unchanged (waiting for
+/// none), and the one shown while it is closed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Card {
+    #[serde(flatten)]
+    pub gathers: Gathers,
+    pub tally: Tally,
+    /// The state shown closed, by its place in a flow's `steps`, a
+    /// screen's `states` or a directory's `images` ([`crate::card::cover`]).
+    pub cover: usize,
+}
+
+/// What a card gathers, under `"card"`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "card", rename_all = "snake_case")]
+pub enum Gathers {
+    /// A flow: every step with its latest picture, and under each the
+    /// states off its main line.
+    Flow { flow: FlowShown },
+    /// A screen in no flow: each of its states.
+    Screen { screen: Screen },
+    /// A directory of pictures no manifest named: each one waiting.
+    Directory { directory: Directory },
 }
 
 /// An image waiting for a verdict: why, since when, and its latest

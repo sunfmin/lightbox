@@ -13,7 +13,8 @@ use lightbox_core::view::{Project, directory};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::de::DeserializeOwned;
 
-use super::{latest, named, open, project, shown_flows, used, versions_of};
+use super::{latest, open, project, shown_flows, used, versions_of};
+use crate::inbox::named;
 use crate::landed::settle;
 use crate::language::chosen;
 use crate::{Process, failed};

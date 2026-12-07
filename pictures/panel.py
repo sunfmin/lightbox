@@ -16,8 +16,8 @@ and checks, in a window 1440 px wide and 640 tall unless it says:
   drawn and its comment saved appears as a record in the panel in view, no
   scroll, marked in the pencil, the submit button in view and counting it;
 - the same record shows in the panel of the batch that made the version and
-  of the project's inbox; a record is edited in place there, and removing
-  one removes its mark;
+  of the project's inbox; back on the comparison, a record is edited in
+  place, and removing one removes its mark;
 - the first page and the project list name the project's unsent count;
 - submitted from the inbox, it is one review of that batch, and the count
   leaves the first page;
@@ -106,8 +106,11 @@ def check(fixture: Fixture) -> list:
         assert page.locator(record).count() == 1, "the batch's panel lacks the comment"
         load(f"/projects/{project}/inbox")
         assert page.locator(record).count() == 1, "the inbox's panel lacks the comment"
-        assert page.locator(".mark.drafted").count() == 1, "the inbox's picture lacks the mark"
         checked.append("the comment shows on the batch's page and the inbox")
+
+        # Back on the comparison, where the inbox's pictures open.
+        load(f"/images/{image}/versions/2")
+        assert page.locator(".mark.drafted").count() == 1, "the picture lacks the mark"
 
         # A second comment, a point, removed by its record: its mark goes.
         area = page.locator(".annotate img").bounding_box()

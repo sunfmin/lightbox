@@ -18,6 +18,7 @@ use agent_cli_runtime::{Outcome, Refused};
 use serde::{Deserialize, Serialize};
 
 pub mod agent;
+pub mod card;
 pub mod changed;
 pub mod deleted;
 pub mod delivery;

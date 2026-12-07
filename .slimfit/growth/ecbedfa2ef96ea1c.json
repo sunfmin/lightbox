@@ -1,0 +1,10 @@
+{
+  "tree": "a66995660c12bb48ee29658c490ae5ea3e6e80a3+a31f0d13102792f8",
+  "lines": 702,
+  "serves": "lightbox#86",
+  "considered": "browse.rs's flow strip and batch-page renderers (reused: strip, screen_state, card, matrix), browse.rs's inbox listing (moved into inbox.rs, its per-image list deleted), the view's FlowShown and ScreenState (reused for cards), and page.js's kept store (reused)",
+  "reviewer": "codex:01a25017-2bcc-7a10-8113-9ef8cd77d2a8:default",
+  "author": "claude-code:66c7a782-d04e-5974-b7ee-10d084856a09:opus",
+  "cut": "In crates/lightbox-service/src/inbox.rs, tally directly from Counted.waits and count clashes in the dealt set without building PendingImage values or partitioning into vectors. In crates/lightbox/src/web.rs and crates/lightbox/src/web/cards.rs, share one strip renderer for borrowed ScreenStates and delete both sets of cloned Picture wrappers. In crates/lightbox/src/web/page.js, reuse kept for card and fold persistence. In crates/lightbox-core/src/card.rs, use any for passed and position for the preferred cover and pictured fallback.",
+  "answer": "inbox.rs: made: waits and since come straight from Counted.waits, clashes counted in the dealt set, no PendingImage built and no partition (pending_image stays for the clashes the page lists). web.rs and cards.rs: made: Place borrows its picture as Pictured and Place::state is the one state place both use; the cloned Picture wrappers are gone. page.js: made: kept is built by keeper over a storage, and kept.tab (sessionStorage, as which cards are open belongs to one tab) keeps the open cards and folds. card.rs: not made: lightbox-core is checked by Flux, which cannot check iterator chains over closures (any, position), as the crate's other loops note."
+}
