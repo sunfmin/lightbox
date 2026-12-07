@@ -1,0 +1,10 @@
+{
+  "tree": "4a1ed60c46cfee91b03fb42af03c64571d8230dd+d1fba762150c532c",
+  "lines": 630,
+  "serves": "lightbox#85",
+  "considered": "Reused: the inbox's landing rule (settle), ADR 0006's ancestry condition (now one constant both queries take), shown_flows/latest and the flow strip for a deleted flow, named/versions_of for the pictures, submit.rs's path test moved to the core. Weighed leaving out the recorded ancestry: a run at an older commit (bizkernel batch 135) would then delete newer pictures",
+  "reviewer": "codex:01a24ffa-ba9a-7131-ae68-f2e5bd9c60ad:default",
+  "author": "claude-code:bef9b8c5-2ab0-59c9-9715-0d0add3ea7ee:opus",
+  "cut": "In crates/lightbox-core/src/lib.rs, make `drew`, `spoke`, and `known` CTEs on the migration’s directory UPDATE and delete the temporary table setup and teardown. In crates/lightbox-core/src/deleted.rs, use one `retain_mut` pass in `kept` to drop whole flows, remove matching steps, and discard empty flows without rescanning the declared flows for each deletion.",
+  "answer": "Made both: the migration's three tables are CTEs of one UPDATE, and kept is one retain_mut pass"
+}

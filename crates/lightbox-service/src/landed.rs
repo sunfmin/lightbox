@@ -20,17 +20,17 @@ use crate::changed::Tracked;
 use crate::delivery::{checkouts, run};
 use crate::failed;
 
-/// Marks landed, each with its change, every clean batch whose commit its
-/// project's proving branch reaches now; answers the projects that wait
-/// for their batches to land. When factorium cannot list its checkouts,
+/// Marks landed, each with its change, every clean batch of `project`, else
+/// of every project, whose commit its project's proving branch reaches now;
+/// answers those of them that wait for their batches to land. When factorium cannot list its checkouts,
 /// none waits.
-pub fn settle(connection: &mut Connection) -> Result<BTreeSet<i64>, Refusal> {
+pub fn settle(connection: &mut Connection, project: Option<i64>) -> Result<BTreeSet<i64>, Refusal> {
     let projects: Vec<(i64, String)> = {
         let mut statement = connection
-            .prepare("SELECT id, origin FROM projects ORDER BY id")
+            .prepare("SELECT id, origin FROM projects WHERE ?1 IS NULL OR id = ?1 ORDER BY id")
             .map_err(failed)?;
         let rows = statement
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .query_map([project], |row| Ok((row.get(0)?, row.get(1)?)))
             .map_err(failed)?;
         rows.collect::<Result<_, _>>().map_err(failed)?
     };

@@ -739,3 +739,13 @@ fn a_state_s_slug_reads_as_words() {
         assert_eq!(words(slug), said, "{slug}");
     }
 }
+
+#[test]
+fn a_path_is_under_a_directory_by_whole_parts_and_every_path_under_the_root() {
+    use lightbox_core::deleted::under;
+    assert!(under("out/mac/a.png", "out"));
+    assert!(under("out/a.png", "out/a.png"));
+    assert!(under("a.png", ""));
+    assert!(!under("out-mac/a.png", "out"));
+    assert!(!under("out/a.png", "out/mac"));
+}

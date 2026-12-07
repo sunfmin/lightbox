@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use agent_cli_runtime::Refusal;
 use lightbox_core::card::{Home, Weighed, cover, home};
+use lightbox_core::deleted::kept;
 use lightbox_core::language::{folds, waiting};
 use lightbox_core::view::{
     Awaited, Card, Directory, Gathers, Inbox, Inboxed, Pending, PendingImage, Pendings,
@@ -16,6 +17,7 @@ use lightbox_core::view::{
 use lightbox_core::{Change, Flow, Verdict, together};
 use rusqlite::{Connection, OptionalExtension, params};
 
+use crate::browse::deleted::gone;
 use crate::browse::{
     Found, Of, beside, declared, open, project, show, shown_flows, used, versions_of,
 };
@@ -28,7 +30,7 @@ use crate::{Process, failed, text, variant_set};
 /// one waiting longest (ADR 0011), each with how many cards its page shows.
 pub fn inbox(process: &Process) -> Result<Inbox, Refusal> {
     let mut store = open(process)?;
-    let landing = settle(store.connection())?;
+    let landing = settle(store.connection(), None)?;
     let connection = store.connection();
     let mut by_project: BTreeMap<i64, Vec<Counted>> = BTreeMap::new();
     for counted in counted_images(connection, None, &landing)? {
@@ -100,11 +102,12 @@ struct Waiting {
 /// the person's verdict as cards, the clashes apart, and the text items.
 pub fn project_inbox(process: &Process, id: i64) -> Result<Option<ProjectInbox>, Refusal> {
     let mut store = open(process)?;
-    let landing = settle(store.connection())?;
+    let landing = settle(store.connection(), Some(id))?;
     let connection = store.connection();
     let Some(project) = project(connection, id)? else {
         return Ok(None);
     };
+    let deleted = gone(connection, id, &landing)?.count();
     let languages = offered(connection, Some(id))?;
     let counted = counted_images(connection, Some(id), &landing)?;
     let flows = declared_flows(connection, id, &landing)?;
@@ -132,6 +135,7 @@ pub fn project_inbox(process: &Process, id: i64) -> Result<Option<ProjectInbox>,
     Ok(Some(ProjectInbox {
         project,
         awaited: awaited.into_iter().map(|(_, awaited)| awaited).collect(),
+        deleted,
         cards,
         clashes,
         texts: text::shown(connection, id, true)?,
@@ -159,7 +163,8 @@ struct Counted {
 }
 
 /// Each image of `project`, else of every project, the inbox counts, of a
-/// project in `landing` only at a version a landed batch saw.
+/// project in `landing` only at a version a landed batch saw; one deleted
+/// (ADR 0016) left out.
 fn counted_images(
     connection: &Connection,
     project: Option<i64>,
@@ -169,6 +174,11 @@ fn counted_images(
     let mut by_image: BTreeMap<Of, Vec<Version>> = BTreeMap::new();
     for (of, version) in versions_of(connection, None, project)? {
         by_image.entry(of).or_default().push(version);
+    }
+    let owners: BTreeSet<i64> = by_image.keys().map(|(_, owner, _)| *owner).collect();
+    for owner in owners {
+        let gone = gone(connection, owner, landing)?;
+        by_image.retain(|(image, _, _), _| !gone.images.contains_key(image));
     }
     let images: Vec<(i64, i64)> = by_image
         .keys()
@@ -467,7 +477,7 @@ fn weigh(images: &[&Counted], own: bool) -> Weighed {
 }
 
 /// The flows of the latest batch of project `project` the inbox counts
-/// that declared any; none when none did.
+/// that declared any, but those deleted (ADR 0016); none when none did.
 fn declared_flows(
     connection: &Connection,
     project: i64,
@@ -484,10 +494,11 @@ fn declared_flows(
         )
         .optional()
         .map_err(failed)?;
-    match batch {
-        Some(batch) => declared(connection, batch),
-        None => Ok(Vec::new()),
-    }
+    let Some(batch) = batch else {
+        return Ok(Vec::new());
+    };
+    let deleted = gone(connection, project, landing)?.flows;
+    Ok(kept(declared(connection, batch)?, &deleted))
 }
 
 /// The versions of `project`'s images, else of every project's, a batch
@@ -538,11 +549,11 @@ fn in_chosen(
 }
 
 /// A picture's variant: each dimension it was rendered in, by name.
-type Variants = BTreeMap<String, String>;
+pub(crate) type Variants = BTreeMap<String, String>;
 
 /// What an image shows, as [`named`] reads it: its screen and state,
 /// none when no manifest named it, and its variant.
-type Shows = (Option<(String, String)>, Variants);
+pub(crate) type Shows = (Option<(String, String)>, Variants);
 
 /// A screen state of a project: the project, the screen and the state.
 type StateOf = (i64, String, String);
@@ -578,7 +589,10 @@ fn counted(
 /// latest batch a manifest named it in recorded it (an image is one
 /// variant set, ADR 0010): its screen and state, and its variant. An image
 /// no manifest named is left out.
-fn named(connection: &Connection, project: Option<i64>) -> Result<BTreeMap<i64, Shows>, Refusal> {
+pub(crate) fn named(
+    connection: &Connection,
+    project: Option<i64>,
+) -> Result<BTreeMap<i64, Shows>, Refusal> {
     let mut statement = connection
         .prepare(
             "SELECT bi.image, bi.batch, i.path, bi.screen, bi.state, bi.variants

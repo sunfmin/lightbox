@@ -1,6 +1,6 @@
 # 0011. lightbox is the owner's acceptance desk
 
-Status: accepted, 2026-12-06; amended 2026-12-07 by ADR 0012 and ADR 0015. Builds on ADR 0001 and ADR 0005.
+Status: accepted, 2026-12-06; amended 2026-12-07 by ADR 0012, ADR 0015 and ADR 0017. Builds on ADR 0001 and ADR 0005.
 
 ## Decision
 
@@ -12,7 +12,7 @@ What a person must see before it counts as done, in every project, and their ver
 - Counted per image, so a project's newer batches fold over older ones; the backlog is not cleared or marked in bulk.
 - One reviewer, the owner; no assigning.
 - Pictures first. Showing an agent's use of a CLI (transcript, recording), and viewing from a phone or by the team (tailnet and authentication, its own ADR), are not decided.
-- `serve`'s first page is the inbox, from the one query `lightbox inbox` answers; every project's pages are a link from it. A project's inbox page judges each picture waiting in place, as a review of the batch its version came from.
+- `serve`'s first page is the inbox, from the one query `lightbox inbox` answers; every project's pages are a link from it. A project's inbox page judges each picture waiting, by flow (ADR 0017), as a review of the batch its version came from.
 - lightbox sends no notice: factorium reads `lightbox inbox` and pushes through its one channel.
 
 ## Why
