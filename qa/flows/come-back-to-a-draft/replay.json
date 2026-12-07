@@ -1,31 +1,31 @@
 {
   "kind": "trot-cli.replay",
   "version": 1,
-  "commit": "deee15eb7690a3c497cd44ea9e351b5c2a6fea16",
+  "commit": "5bfd296ab5216ef3efb9b11db3e1fe42e612a726",
   "verdict": "green",
   "findings": [
     {
       "id": "draft-found-again",
       "result": "passed",
-      "commit": "deee15eb7690a3c497cd44ea9e351b5c2a6fea16",
+      "commit": "5bfd296ab5216ef3efb9b11db3e1fe42e612a726",
       "red": null
     },
     {
       "id": "draft-sent-once",
       "result": "passed",
-      "commit": "deee15eb7690a3c497cd44ea9e351b5c2a6fea16",
+      "commit": "5bfd296ab5216ef3efb9b11db3e1fe42e612a726",
       "red": null
     },
     {
       "id": "fold-keeps-the-count",
       "result": "passed",
-      "commit": "deee15eb7690a3c497cd44ea9e351b5c2a6fea16",
+      "commit": "5bfd296ab5216ef3efb9b11db3e1fe42e612a726",
       "red": null
     },
     {
       "id": "sheet-opens",
       "result": "passed",
-      "commit": "deee15eb7690a3c497cd44ea9e351b5c2a6fea16",
+      "commit": "5bfd296ab5216ef3efb9b11db3e1fe42e612a726",
       "red": null
     }
   ],
