@@ -6,12 +6,9 @@ use std::fmt::Write;
 
 use lightbox_core::Change;
 use lightbox_core::card::words;
-use lightbox_core::view::{Card, Compared, Gathers, Passes, Picture, Shown, Tally, Version};
+use lightbox_core::view::{Card, Compared, Gathers, Passes, Picture, Shown, Tally};
 
-use super::{
-    COVER, Place, amount, card, changed, escape, places, plural, representative, said, strip,
-    thumbnail,
-};
+use super::{COVER, Place, amount, card, changed, escape, places, plural, said, strip, thumbnail};
 
 /// Every card, in the page's order, in a grid as wide as the window.
 pub(super) fn all(out: &mut String, cards: &[Card]) {
@@ -31,9 +28,7 @@ struct Face<'a> {
     description: &'a str,
     one: &'static str,
     holds: String,
-    picture: Option<&'a Version>,
-    /// The picture beside its baseline, when it changed.
-    changed: Option<&'a Compared>,
+    picture: Option<&'a Shown>,
     why: String,
 }
 
@@ -51,7 +46,7 @@ fn one(out: &mut String, gathered: &Card) {
         key = escape(face.name),
         picture = face.picture.map_or_else(
             || String::from("<span class=gap>No picture yet</span>"),
-            |version| thumbnail(version, COVER, face.changed),
+            |shown| thumbnail(&shown.compared.version, COVER, cover(shown)),
         ),
         name = escape(face.name),
         holds = face.holds,
@@ -94,20 +89,18 @@ fn face(card: &Card) -> Face<'_> {
     match &card.gathers {
         Gathers::Flow { flow } => {
             let step = flow.steps.get(card.cover);
+            // What the step's state as a whole did, and its picture.
             let picture = step.and_then(|step| match &step.picture {
                 Picture::Rendered { rendered } => (rendered.variants.get(rendered.representative))
-                    .map(|variant| (&variant.shown.compared.version, rendered.outcome)),
-                Picture::Latest { latest } => {
-                    Some((&latest.variant.shown.compared.version, Change::Unchanged))
-                }
+                    .map(|variant| (&variant.shown, rendered.outcome)),
+                Picture::Latest { latest } => Some((&latest.variant.shown, Change::Unchanged)),
                 Picture::Gap => None,
             });
-            let changed = step.and_then(|step| match &step.picture {
-                Picture::Rendered { rendered } => representative(rendered),
-                _ => None,
-            });
             let why = step.map_or_else(String::new, |step| {
-                let outcome = picture.map_or(Change::Unchanged, |(_, outcome)| outcome);
+                let (outcome, changed) = picture
+                    .map_or((Change::Unchanged, None), |(shown, outcome)| {
+                        (outcome, cover(shown))
+                    });
                 let what = format!("Step {}", card.cover + 1);
                 why(&what, outcome, changed, &step.step.name)
             });
@@ -117,8 +110,7 @@ fn face(card: &Card) -> Face<'_> {
                 description: &flow.description,
                 one: "state",
                 holds: plural(flow.steps.len(), "step"),
-                picture: picture.map(|(version, _)| version),
-                changed,
+                picture: picture.map(|(shown, _)| shown),
                 why,
             }
         }
@@ -131,13 +123,12 @@ fn face(card: &Card) -> Face<'_> {
                 description: "A screen in no flow",
                 one: "state",
                 holds: plural(screen.states.len(), "state"),
-                picture: picture.map(|variant| &variant.shown.compared.version),
-                changed: state.and_then(representative),
+                picture: picture.map(|variant| &variant.shown),
                 why: state.map_or_else(String::new, |state| {
                     why(
                         &words(&state.state),
                         state.outcome,
-                        representative(state),
+                        picture.and_then(|variant| cover(&variant.shown)),
                         "",
                     )
                 }),
@@ -155,12 +146,10 @@ fn face(card: &Card) -> Face<'_> {
                 description: "Pictures no manifest named",
                 one: "picture",
                 holds: plural(directory.images.len(), "picture"),
-                picture: image.map(|shown| &shown.compared.version),
-                changed: image.and_then(|shown| changed(shown.outcome, &shown.compared)),
+                picture: image,
                 why: image.map_or_else(String::new, |shown| {
                     let file = shown.path.rsplit('/').next().unwrap_or(&shown.path);
-                    let changed = changed(shown.outcome, &shown.compared);
-                    why(file, shown.outcome, changed, "")
+                    why(file, shown.outcome, cover(shown), "")
                 }),
             }
         }
@@ -193,4 +182,9 @@ fn tally(tally: &Tally) -> String {
         &[(tally.new, "new"), (tally.changed, "changed")],
         "none waiting",
     )
+}
+
+/// The cover `shown` beside its baseline, when it changed.
+fn cover(shown: &Shown) -> Option<&Compared> {
+    changed(shown.outcome, &shown.compared)
 }

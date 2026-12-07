@@ -23,7 +23,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use crate::landed::settle;
 use crate::language::offered;
 use crate::review::geometry_at;
-use crate::{Process, blobs, failed, io, rendered_in, text, variant_set};
+use crate::{Process, blobs, difference, failed, io, rendered_in, text, variant_set};
 
 /// The store, opened and migrated.
 pub(crate) fn open(process: &Process) -> Result<Store, Refusal> {
@@ -185,7 +185,7 @@ pub fn batch(process: &Process, id: i64, all: bool) -> Result<Option<BatchPage>,
         folded,
         reviews,
     };
-    crate::difference::fill(process, &mut page)?;
+    difference::fill(process, |each| difference::batch(&mut page, each))?;
     Ok(Some(page))
 }
 
@@ -297,7 +297,7 @@ pub fn flows(process: &Process, id: i64, branch: &str) -> Result<Option<ProjectF
         languages,
         flows,
     };
-    crate::difference::fill(process, &mut page)?;
+    difference::fill(process, |each| difference::flows(&mut page.flows, each))?;
     Ok(Some(page))
 }
 
@@ -546,7 +546,7 @@ pub fn history(process: &Process, id: i64) -> Result<Option<History>, Refusal> {
         path,
         versions,
     };
-    crate::difference::fill(process, &mut page)?;
+    difference::fill(process, |each| page.versions.iter_mut().for_each(each))?;
     Ok(Some(page))
 }
 
@@ -569,7 +569,7 @@ pub fn comparison(process: &Process, id: i64, seq: i64) -> Result<Option<Compari
         comments: comments(connection, "v.image = ?1 AND v.seq <= ?2", params![id, seq])?,
         reviews: reviews(connection, ON_IMAGE, params![id, seq])?,
     };
-    crate::difference::fill(process, &mut page)?;
+    difference::fill(process, |each| each(&mut page.compared))?;
     Ok(Some(page))
 }
 

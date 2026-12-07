@@ -23,7 +23,7 @@ use crate::browse::{
 };
 use crate::landed::settle;
 use crate::language::{chosen, offered};
-use crate::{Process, failed, text, variant_set};
+use crate::{Process, difference, failed, text, variant_set};
 
 /// `inbox`: each project with an image waiting for the person's verdict
 /// or a review an agent waits on, those an agent waits on first, then the
@@ -141,7 +141,7 @@ pub fn project_inbox(process: &Process, id: i64) -> Result<Option<ProjectInbox>,
         texts: text::shown(connection, id, true)?,
         languages,
     };
-    crate::difference::fill(process, &mut page)?;
+    difference::fill(process, |each| difference::inbox(&mut page, each))?;
     Ok(Some(page))
 }
 

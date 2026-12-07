@@ -58,32 +58,27 @@ pub fn measure(before: &Pixels, after: &Pixels) -> Difference {
         return Difference::Resized;
     }
     let width = u64::from(after.width);
-    let mut pixels: u64 = 0;
-    // Left, top, right and bottom of the box, its right and bottom past it.
-    let mut bounds: Option<(u64, u64, u64, u64)> = None;
     let pairs = (before.rgba.as_chunks::<4>().0.iter()).zip(after.rgba.as_chunks::<4>().0);
+    // How many differ, and the first and last column and row that do.
+    let mut found: Option<(u64, (u64, u64, u64, u64))> = None;
     let mut at: u64 = 0;
     for (old, new) in pairs {
-        if visible(old, new) {
-            pixels = pixels.saturating_add(1);
-            let (x, y) = (at.checked_rem(width), at.checked_div(width));
-            if let (Some(x), Some(y)) = (x, y) {
-                bounds = Some(match bounds {
-                    None => (x, y, x.saturating_add(1), y.saturating_add(1)),
-                    Some((left, top, right, bottom)) => (
-                        left.min(x),
-                        top.min(y),
-                        right.max(x.saturating_add(1)),
-                        bottom.max(y.saturating_add(1)),
-                    ),
-                });
-            }
-        }
+        let place = (at.checked_rem(width), at.checked_div(width));
         at = at.saturating_add(1);
+        let (true, (Some(x), Some(y))) = (visible(old, new), place) else {
+            continue;
+        };
+        found = Some(match found {
+            None => (1, (x, y, x, y)),
+            Some((pixels, (left, top, right, bottom))) => (
+                pixels.saturating_add(1),
+                (left.min(x), top.min(y), right.max(x), bottom.max(y)),
+            ),
+        });
     }
-    match bounds.and_then(area) {
-        Some(area) if pixels > 0 => Difference::Seen { pixels, area },
-        _ => Difference::Unseen,
+    match found.and_then(|(pixels, bounds)| Some((pixels, area(bounds)?))) {
+        Some((pixels, area)) => Difference::Seen { pixels, area },
+        None => Difference::Unseen,
     }
 }
 
@@ -95,13 +90,16 @@ fn visible(old: &[u8; 4], new: &[u8; 4]) -> bool {
         .any(|(old, new)| old.abs_diff(*new) > VISIBLE)
 }
 
-/// The box from `left`, `top` to `right`, `bottom`, past it.
+/// The box from column `left` and row `top` to `right` and `bottom`, each
+/// within it.
 fn area((left, top, right, bottom): (u64, u64, u64, u64)) -> Option<Area> {
+    let across = right.checked_sub(left)?.checked_add(1)?;
+    let down = bottom.checked_sub(top)?.checked_add(1)?;
     Some(Area {
         x: u32::try_from(left).ok()?,
         y: u32::try_from(top).ok()?,
-        width: u32::try_from(right.checked_sub(left)?).ok()?,
-        height: u32::try_from(bottom.checked_sub(top)?).ok()?,
+        width: u32::try_from(across).ok()?,
+        height: u32::try_from(down).ok()?,
     })
 }
 

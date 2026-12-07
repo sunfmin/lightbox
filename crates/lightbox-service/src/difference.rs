@@ -14,9 +14,7 @@ use std::time::Duration;
 use agent_cli_runtime::Refusal;
 use lightbox_core::difference::{Difference, Pixels, measure};
 use lightbox_core::view::{
-    BatchPage, Card, Clashed, Compared, Comparison, Directory, FlowShown, Gathers, History, Latest,
-    PendingImage, Picture, ProjectFlows, ProjectInbox, Screen, ScreenState, Shown, StepShown,
-    Variant,
+    BatchPage, Compared, FlowShown, Gathers, Picture, ProjectInbox, ScreenState, Shown,
 };
 
 use crate::{Process, beside, blobs, stored, thumbnail};
@@ -25,13 +23,13 @@ use crate::{Process, beside, blobs, stored, thumbnail};
 /// measured in well under a second.
 const ABANDONED: Duration = Duration::from_secs(120);
 
-/// Fills in each comparison of `view` with its difference, as far as it is
+/// Fills in each comparison `view` walks with its difference, as far as it is
 /// known: another size at once, from the versions' sizes, the rest as
 /// kept; then measures those not yet kept, apart.
-pub(crate) fn fill(process: &Process, view: &mut impl Carries) -> Result<(), Refusal> {
+pub(crate) fn fill(process: &Process, view: impl FnOnce(Each<'_>)) -> Result<(), Refusal> {
     let kept = beside(process, "differences")?;
     let mut unknown: Vec<(String, String)> = Vec::new();
-    view.each(&mut |compared| {
+    view(&mut |compared| {
         let Some(baseline) = &compared.baseline else {
             return;
         };
@@ -123,132 +121,64 @@ fn pixels(file: &Path) -> Option<Pixels> {
     Some(Pixels::new(rgba.dimensions(), rgba.into_raw()))
 }
 
-/// A view, or a part of one, that holds a version beside its baseline.
-pub(crate) trait Carries {
-    /// Calls `each` with every comparison it holds.
-    fn each(&mut self, each: &mut dyn FnMut(&mut Compared));
+/// What [`fill`] does to each comparison a view holds.
+pub(crate) type Each<'a> = &'a mut dyn FnMut(&mut Compared);
+
+/// Each comparison of a batch's page.
+pub(crate) fn batch(page: &mut BatchPage, each: Each<'_>) {
+    flows(&mut page.flows, each);
+    states(
+        page.screens
+            .iter_mut()
+            .flat_map(|screen| &mut screen.states),
+        each,
+    );
+    let clashes = page.clashes.iter_mut().map(|clashed| &mut clashed.shown);
+    let others = page
+        .directories
+        .iter_mut()
+        .flat_map(|directory| &mut directory.images);
+    shown(clashes.chain(others), each);
 }
 
-impl Carries for Compared {
-    fn each(&mut self, each: &mut dyn FnMut(&mut Compared)) {
-        each(self);
-    }
-}
-
-impl<T: Carries> Carries for Vec<T> {
-    fn each(&mut self, each: &mut dyn FnMut(&mut Compared)) {
-        for one in self {
-            one.each(each);
+/// Each comparison of a project's inbox page.
+pub(crate) fn inbox(page: &mut ProjectInbox, each: Each<'_>) {
+    for card in &mut page.cards {
+        match &mut card.gathers {
+            Gathers::Flow { flow } => flows(std::slice::from_mut(flow), each),
+            Gathers::Screen { screen } => states(&mut screen.states, each),
+            Gathers::Directory { directory } => shown(&mut directory.images, each),
         }
     }
+    page.clashes
+        .iter_mut()
+        .for_each(|clash| each(&mut clash.compared));
 }
 
-impl Carries for Shown {
-    fn each(&mut self, each: &mut dyn FnMut(&mut Compared)) {
-        self.compared.each(each);
-    }
-}
-
-impl Carries for Variant {
-    fn each(&mut self, each: &mut dyn FnMut(&mut Compared)) {
-        self.shown.each(each);
-    }
-}
-
-impl Carries for Clashed {
-    fn each(&mut self, each: &mut dyn FnMut(&mut Compared)) {
-        self.shown.each(each);
-    }
-}
-
-impl Carries for ScreenState {
-    fn each(&mut self, each: &mut dyn FnMut(&mut Compared)) {
-        self.variants.each(each);
-    }
-}
-
-impl Carries for Screen {
-    fn each(&mut self, each: &mut dyn FnMut(&mut Compared)) {
-        self.states.each(each);
-    }
-}
-
-impl Carries for Directory {
-    fn each(&mut self, each: &mut dyn FnMut(&mut Compared)) {
-        self.images.each(each);
-    }
-}
-
-impl Carries for Latest {
-    fn each(&mut self, each: &mut dyn FnMut(&mut Compared)) {
-        self.variant.each(each);
-        self.beside.each(each);
-    }
-}
-
-impl Carries for StepShown {
-    fn each(&mut self, each: &mut dyn FnMut(&mut Compared)) {
-        match &mut self.picture {
-            Picture::Rendered { rendered } => rendered.each(each),
-            Picture::Latest { latest } => latest.each(each),
+/// Each comparison of `flows`' steps and the states under them.
+pub(crate) fn flows(flows: &mut [FlowShown], each: Each<'_>) {
+    for step in flows.iter_mut().flat_map(|flow| &mut flow.steps) {
+        match &mut step.picture {
+            Picture::Rendered { rendered } => states([rendered], each),
+            Picture::Latest { latest } => {
+                let variants = std::iter::once(&mut latest.variant).chain(&mut latest.beside);
+                shown(variants.map(|variant| &mut variant.shown), each);
+            }
             Picture::Gap => {}
         }
-        self.others.each(each);
+        states(&mut step.others, each);
     }
 }
 
-impl Carries for FlowShown {
-    fn each(&mut self, each: &mut dyn FnMut(&mut Compared)) {
-        self.steps.each(each);
-    }
+/// Each comparison of every variant of `states`.
+fn states<'a>(states: impl IntoIterator<Item = &'a mut ScreenState>, each: Each<'_>) {
+    let variants = states.into_iter().flat_map(|state| &mut state.variants);
+    shown(variants.map(|variant| &mut variant.shown), each);
 }
 
-impl Carries for Card {
-    fn each(&mut self, each: &mut dyn FnMut(&mut Compared)) {
-        match &mut self.gathers {
-            Gathers::Flow { flow } => flow.each(each),
-            Gathers::Screen { screen } => screen.each(each),
-            Gathers::Directory { directory } => directory.each(each),
-        }
-    }
-}
-
-impl Carries for PendingImage {
-    fn each(&mut self, each: &mut dyn FnMut(&mut Compared)) {
-        self.compared.each(each);
-    }
-}
-
-impl Carries for BatchPage {
-    fn each(&mut self, each: &mut dyn FnMut(&mut Compared)) {
-        self.flows.each(each);
-        self.screens.each(each);
-        self.clashes.each(each);
-        self.directories.each(each);
-    }
-}
-
-impl Carries for ProjectFlows {
-    fn each(&mut self, each: &mut dyn FnMut(&mut Compared)) {
-        self.flows.each(each);
-    }
-}
-
-impl Carries for ProjectInbox {
-    fn each(&mut self, each: &mut dyn FnMut(&mut Compared)) {
-        self.cards.each(each);
-        self.clashes.each(each);
-    }
-}
-
-impl Carries for History {
-    fn each(&mut self, each: &mut dyn FnMut(&mut Compared)) {
-        self.versions.each(each);
-    }
-}
-
-impl Carries for Comparison {
-    fn each(&mut self, each: &mut dyn FnMut(&mut Compared)) {
-        self.compared.each(each);
-    }
+/// Each comparison of `images`.
+fn shown<'a>(images: impl IntoIterator<Item = &'a mut Shown>, each: Each<'_>) {
+    images
+        .into_iter()
+        .for_each(|image| each(&mut image.compared));
 }
