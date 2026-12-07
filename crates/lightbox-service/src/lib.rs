@@ -17,6 +17,7 @@ mod changed;
 mod delivery;
 mod landed;
 mod language;
+pub mod receipt;
 mod review;
 mod text;
 

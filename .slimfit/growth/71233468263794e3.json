@@ -1,0 +1,10 @@
+{
+  "tree": "f7d723f0ae6808abdbef4a036b6412319b00c045+d1fba762150c532c",
+  "lines": 290,
+  "serves": "lightbox#83",
+  "considered": "browse::comments and browse::reviews (now shared by a filter), delivery::read for the project, page.js's crop, the two row parsers (now state_at and text_verdict_at), the browser tests' main (now one run)",
+  "reviewer": "codex:01a24fef-859e-72e2-b1d6-44703b432045:default",
+  "author": "claude-code:f18661f1-0d2d-5080-99a5-57dd95f83ec7:opus",
+  "cut": "In crates/lightbox-service/src/receipt.rs and crates/lightbox-service/src/delivery.rs, reuse the delivery query’s project lookup in the receipt’s batch and summary query, then keep delivery::read private. In crates/lightbox/src/web.rs, crates/lightbox/src/web/receipt.rs and crates/lightbox/src/web/page.js, use the receipt link’s href instead of duplicating its ID in data-review, and put Close in a native dialog form so the click handler only handles backdrop clicks. In pictures/pictures.py and pictures/receipt.py, share the submit and reopen actions and keep timestamp normalization in the screenshot path.",
+  "answer": "Done: Close is a native dialog form, the link's href names the review, the browser test uses pictures.py's submit and receipt, the time is fixed only where a page is shot. Not done: folding the project lookup into the receipt's query would copy delivery::read's SQL, the one home of which project a review is of; calling it is the reuse."
+}

@@ -94,15 +94,19 @@ pub fn route(project_of: Option<&str>, awaited: bool, checkouts: &[Checkout]) ->
     Route::Undelivered { reason }
 }
 
-/// The title of the issue of review `review` of `project`.
-pub fn title(review: i64, project: &str) -> String {
-    format!("Act on lightbox review {review} of {project}'s screenshots")
+/// An issue as a review is filed: its title and its body.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Issue {
+    pub title: String,
+    pub body: String,
 }
 
-/// The body of the issue of review `review`: only what to run. The
-/// feedback stays in the store; the issue does not copy it.
-pub fn body(review: i64) -> String {
-    format!(
+/// The issue of review `review` of `project`, as it is filed and as its
+/// receipt shows it. Its body is only what to run: the feedback stays in
+/// the store; the issue does not copy it.
+pub fn issue(review: i64, project: &str) -> Issue {
+    let title = format!("Act on lightbox review {review} of {project}'s screenshots");
+    let body = format!(
         "A person reviewed screenshots in lightbox; review {review} holds what they said.\n\n\
          1. Run `{BINARY} feedback {review}`: it prints each comment of the review not read yet \
          (its image, version, place, text and verdict), and the review's summary, what the person \
@@ -116,7 +120,8 @@ pub fn body(review: i64) -> String {
          for each text item, `{BINARY} done --text <text> --note \"<what you did>\"`.\n\n\
          Acceptance: every comment, the summary and each text verdict `{BINARY} feedback {review}` \
          printed are marked done with their notes."
-    )
+    );
+    Issue { title, body }
 }
 
 /// The issues of `checkout` factorium's refusal `maybe_duplicate` lists,

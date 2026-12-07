@@ -556,39 +556,49 @@ pub fn comparison(process: &Process, id: i64, seq: i64) -> Result<Option<Compari
         image: id,
         path,
         compared,
-        comments: comments(connection, id, seq)?,
+        comments: comments(connection, "v.image = ?1 AND v.seq <= ?2", params![id, seq])?,
         reviews: reviews(connection, ON_IMAGE, params![id, seq])?,
     }))
 }
 
-/// The comments on image `id`'s versions up to `seq`, the first first.
-fn comments(connection: &Connection, id: i64, seq: i64) -> Result<Vec<Comment>, Refusal> {
+/// The comments `filter` (an SQL condition on `c` and its version `v`, of
+/// `values`) keeps, the first first.
+pub(crate) fn comments(
+    connection: &Connection,
+    filter: &str,
+    values: impl rusqlite::Params,
+) -> Result<Vec<Comment>, Refusal> {
     let mut statement = connection
-        .prepare(
+        .prepare(&format!(
             "SELECT c.id, c.review, v.seq, c.x, c.y, c.width, c.height, c.text, c.state, c.note
              FROM comments c JOIN versions v ON v.id = c.version
-             WHERE v.image = ?1 AND v.seq <= ?2 ORDER BY c.id",
-        )
+             WHERE {filter} ORDER BY c.id"
+        ))
         .map_err(failed)?;
     let rows = statement
-        .query_map(params![id, seq], |row| {
-            let state: String = row.get(8)?;
-            let state = State::parse(&state).ok_or_else(|| {
-                let message = format!("a comment's state, `{state}`");
-                rusqlite::Error::InvalidColumnType(8, message, rusqlite::types::Type::Text)
-            })?;
+        .query_map(values, |row| {
             Ok(Comment {
                 id: row.get(0)?,
                 review: row.get(1)?,
                 version: row.get(2)?,
                 geometry: geometry_at(row, 3)?,
                 text: row.get(7)?,
-                state,
+                state: state_at(row, 8)?,
                 note: row.get(9)?,
             })
         })
         .map_err(failed)?;
     rows.collect::<Result<_, _>>().map_err(failed)
+}
+
+/// The state `row` holds in `column`: a comment's, a summary's or a text
+/// verdict's; an error for none the store writes.
+pub(crate) fn state_at(row: &Row<'_>, column: usize) -> rusqlite::Result<State> {
+    let state: String = row.get(column)?;
+    State::parse(&state).ok_or_else(|| {
+        let message = format!("a state, `{state}`");
+        rusqlite::Error::InvalidColumnType(column, message, rusqlite::types::Type::Text)
+    })
 }
 
 /// The reviews of image `?1`'s versions up to `?2`: those that judged or
@@ -602,7 +612,7 @@ const ON_IMAGE: &str =
 /// The submitted reviews `filter` (an SQL condition on `r`, of `values`)
 /// keeps, the first first, each with where it went: one a `lightbox review`
 /// opened is listed once the person submits it.
-fn reviews(
+pub(crate) fn reviews(
     connection: &Connection,
     filter: &str,
     values: impl rusqlite::Params,
