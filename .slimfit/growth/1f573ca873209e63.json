@@ -1,0 +1,10 @@
+{
+  "tree": "77e9fc33ce912bf8d153d1ac10bf7c6c7ff76375+d1fba762150c532c",
+  "lines": 389,
+  "serves": "lightbox#69",
+  "considered": "the batch page's matrix and card, the review's card and post script, and the Tracked change of a store row are reused; representative and shown_as were replaced by one function",
+  "reviewer": "codex:01a24e34-4266-7673-a140-e3f3ebddedce:default",
+  "author": "claude-code:3f99b1f1-00f1-5d95-82bb-b43e198b785f:opus",
+  "cut": "In crates/lightbox-core/src/view.rs, keep the original common-variant counting loop with a language filter and share the ordered deduplication and fallback between commons and shown. In crates/lightbox/src/web.rs, render the representative and beside pictures with one figure template, keeping their respective badges and attaching the variant controls only to the representative. In pictures/pictures.py, reuse one visible-image wait before and after page actions.",
+  "answer": "Shared the deduplication and fallback (each), drew every shown picture with one figure template, and reused one wait (loaded). Kept the counting in a function of its own: the one loop with a filter timed out in Flux at 20 s, split it checks in 0.33 s."
+}
