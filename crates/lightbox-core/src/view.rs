@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::language::{Languages, speaks};
 use crate::{Change, Delivery, Geometry, State, Verdict};
 
 /// The port `lightbox serve` listens on with no `--port`: `DEV_PORT_BASE`
@@ -23,13 +24,17 @@ pub const SUBMIT: &str = "/api/submit";
 /// they submit one.
 pub const DELIVER: &str = "/api/deliver";
 
+/// The path the browse pages choose their languages at, as `POST`, as
+/// they submit a review.
+pub const LANGUAGES: &str = "/api/languages";
+
 /// Whether a request whose first bytes are `head` is a browser's, for the
 /// pages: a `GET` or `HEAD` of any path but the load balancer's `/healthz`
-/// and `/readyz`, or a `POST` to [`SUBMIT`] or [`DELIVER`]. Anything else
-/// is a command's, for the API.
+/// and `/readyz`, or a `POST` to [`SUBMIT`], [`DELIVER`] or [`LANGUAGES`].
+/// Anything else is a command's, for the API.
 pub fn is_page(head: &[u8]) -> bool {
     if let Some(path) = head.strip_prefix(b"POST ") {
-        return posted(path, SUBMIT) || posted(path, DELIVER);
+        return posted(path, SUBMIT) || posted(path, DELIVER) || posted(path, LANGUAGES);
     }
     let path = match head.strip_prefix(b"GET ") {
         Some(path) => path,
@@ -223,6 +228,10 @@ pub struct BatchPage {
     pub batch: BatchRow,
     /// Whether the unchanged images are shown too.
     pub all: bool,
+    /// The languages shown, and those to choose from; left out when no
+    /// picture of the project names one.
+    #[serde(default, skip_serializing_if = "Languages::is_empty")]
+    pub languages: Languages,
     /// The flows, in the order the flow file declares them; none without
     /// one. Each step is shown whatever the batch did to it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -255,6 +264,9 @@ pub struct ProjectFlows {
     /// The batch whose flows are shown; none when no batch on `branch`
     /// declared any.
     pub batch: Option<i64>,
+    /// As [`BatchPage`]'s.
+    #[serde(default, skip_serializing_if = "Languages::is_empty")]
+    pub languages: Languages,
     pub flows: Vec<FlowShown>,
 }
 
@@ -264,58 +276,129 @@ pub struct FlowShown {
     pub name: String,
     pub description: String,
     /// The variant each step is shown in where it has a picture in it,
-    /// so the strip compares like with like: [`common`] of its steps'.
-    /// None when no step has a picture.
+    /// the first of its [`commons`]. None when no step has a picture.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub variant: Option<BTreeMap<String, String>>,
+    /// The variants its steps are shown in beside that one, the rest of
+    /// its [`commons`]: one for each further language the person chose.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub beside: Vec<BTreeMap<String, String>>,
     pub steps: Vec<StepShown>,
 }
 
 /// The variant most of a flow's steps have a picture in, each step's
-/// `variants` counted once; of those tied, the one most `used`, by its
-/// [`variant_key`](crate::shot::variant_key), then the first; none when
-/// no step has a picture.
-pub fn common<'a>(
-    steps: impl IntoIterator<Item = &'a [Variant]>,
+/// `variants` counted once, of those `keep` keeps; of those tied, the one
+/// most `used`, by its [`variant_key`](crate::shot::variant_key), then the
+/// first; none when no step has a picture.
+fn common(
+    steps: &[&[Variant]],
     used: &BTreeMap<String, u32>,
+    keep: impl Fn(&BTreeMap<String, String>) -> bool,
 ) -> Option<BTreeMap<String, String>> {
-    // By key, in the order first met: the variant, the steps having it,
-    // and the last of them counted.
-    let mut seen: Vec<(String, &BTreeMap<String, String>, u32, usize)> = Vec::new();
-    for (at, variants) in steps.into_iter().enumerate() {
-        for variant in variants {
-            let key = crate::shot::variant_key(&variant.variant);
-            match seen.iter_mut().find(|(seen, ..)| *seen == key) {
-                Some((_, _, steps, last)) if *last != at => {
-                    *steps = steps.saturating_add(1);
-                    *last = at;
-                }
-                Some(_) => {}
-                None => seen.push((key, &variant.variant, 1, at)),
+    let mut met: Vec<Met<'_>> = Vec::new();
+    for (at, variants) in steps.iter().enumerate() {
+        for variant in *variants {
+            if keep(&variant.variant) {
+                meet(&mut met, &variant.variant, at);
             }
         }
     }
     // Reversed, so the last of those tied that `max_by_key` takes is the
     // first met.
-    seen.iter()
+    met.iter()
         .rev()
-        .max_by_key(|(key, _, steps, _)| (*steps, used.get(key).copied().unwrap_or(0)))
-        .map(|(_, variant, ..)| (*variant).clone())
+        .max_by_key(|met| (met.steps, used.get(&met.key).copied().unwrap_or(0)))
+        .map(|met| met.variant.clone())
 }
 
-/// The index in `variants` of the one shown for a step: the first in the
-/// variant `common` where it has one, else its [`representative`].
-pub fn shown_as(
-    variants: &[Variant],
-    common: Option<&BTreeMap<String, String>>,
+/// A variant met in a flow's steps: its key, how many steps have it, and
+/// the last of them counted.
+struct Met<'a> {
+    key: String,
+    variant: &'a BTreeMap<String, String>,
+    steps: u32,
+    last: usize,
+}
+
+/// Counts `variant`, which step `at` has, among those `met`, once a step.
+fn meet<'a>(met: &mut Vec<Met<'a>>, variant: &'a BTreeMap<String, String>, at: usize) {
+    let key = crate::shot::variant_key(variant);
+    match met.iter_mut().find(|met| met.key == key) {
+        Some(met) if met.last != at => {
+            met.steps = met.steps.saturating_add(1);
+            met.last = at;
+        }
+        Some(_) => {}
+        None => met.push(Met {
+            key,
+            variant,
+            steps: 1,
+            last: at,
+        }),
+    }
+}
+
+/// The variants a flow's `steps` are shown in, so its strip compares like
+/// with like: the common one of each language of `chosen` a step has a
+/// picture in; with none, the common one of them all.
+pub fn commons(
+    steps: &[&[Variant]],
     used: &BTreeMap<String, u32>,
-) -> usize {
-    let found = common.and_then(|common| {
-        variants
-            .iter()
-            .position(|variant| variant.variant == *common)
-    });
-    found.unwrap_or_else(|| representative(variants, used))
+    chosen: &[String],
+) -> Vec<BTreeMap<String, String>> {
+    let mut commons = Vec::new();
+    for language in chosen {
+        let found = common(steps, used, |variant| speaks(variant, language));
+        commons.extend(found.filter(|found| !commons.contains(found)));
+    }
+    if commons.is_empty() {
+        commons.extend(common(steps, used, |_| true));
+    }
+    commons
+}
+
+/// The pictures of `variants` shown for a screen state, side by side, by
+/// their index: one in each language of `chosen` it has; with none, one of
+/// them all, so a state is never without a picture. Each is the first in
+/// one of `commons`, its flow's variants, else the one most `used`, by its
+/// [`variant_key`](crate::shot::variant_key), the first of those tied.
+pub fn shown(
+    variants: &[Variant],
+    commons: &[BTreeMap<String, String>],
+    used: &BTreeMap<String, u32>,
+    chosen: &[String],
+) -> Vec<usize> {
+    let mut shown = Vec::new();
+    for language in chosen {
+        let found = pick(variants, commons, used, |variant| speaks(variant, language));
+        shown.extend(found.filter(|found| !shown.contains(found)));
+    }
+    if shown.is_empty() {
+        shown.extend(pick(variants, commons, used, |_| true));
+    }
+    shown
+}
+
+/// The one of `variants` that `keep` keeps shown, as [`shown`] says.
+fn pick(
+    variants: &[Variant],
+    commons: &[BTreeMap<String, String>],
+    used: &BTreeMap<String, u32>,
+    keep: impl Fn(&BTreeMap<String, String>) -> bool,
+) -> Option<usize> {
+    // A loop, not `enumerate().filter().min_by_key()`: Flux cannot check it.
+    let mut best: Option<(usize, (bool, Option<u32>))> = None;
+    for (at, variant) in variants.iter().enumerate() {
+        if !keep(&variant.variant) {
+            continue;
+        }
+        let count = used.get(&crate::shot::variant_key(&variant.variant));
+        let rank = (commons.contains(&variant.variant), count.copied());
+        if best.is_none_or(|(_, highest)| rank > highest) {
+            best = Some((at, rank));
+        }
+    }
+    best.map(|(at, _)| at)
 }
 
 /// One step of a flow, and its picture.
@@ -336,8 +419,7 @@ pub enum Picture {
     /// state of a screen is shown, its `outcome` what the batch did to it.
     Rendered { rendered: ScreenState },
     /// The batch did not: the latest picture of it, of the latest batch
-    /// that rendered it, in its flow's variant where it has it, else the
-    /// representative one ([`shown_as`]).
+    /// that rendered it, the one [`shown`].
     Latest { latest: Latest },
     /// No batch rendered it.
     Gap,
@@ -349,6 +431,10 @@ pub struct Latest {
     pub batch: i64,
     #[serde(flatten)]
     pub variant: Variant,
+    /// The others [`shown`] beside it, one for each further language the
+    /// person chose.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub beside: Vec<Variant>,
 }
 
 /// Whether some step of `flows` is the screen state `screen`, `state`.
@@ -375,10 +461,16 @@ pub struct ScreenState {
     /// when each was new, unchanged when each was unchanged, else changed.
     pub outcome: Change,
     /// The variant shown for the state, by its index in `variants`: the
-    /// one whose variant the project's images were rendered in most, the
-    /// first of those tied; for a flow's step, its flow's variant where it
-    /// has it ([`shown_as`]).
+    /// first of those [`shown`].
     pub representative: usize,
+    /// The others [`shown`] beside it, by their index, one for each
+    /// further language the person chose.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub beside: Vec<usize>,
+    /// The variants folded away, by their index: in a language the person
+    /// did not choose (ADR 0012).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub folded: Vec<usize>,
     /// Every variant, ordered by its dimensions' values.
     pub variants: Vec<Variant>,
 }
@@ -390,21 +482,6 @@ pub struct Variant {
     pub variant: BTreeMap<String, String>,
     #[serde(flatten)]
     pub shown: Shown,
-}
-
-/// The index in `variants` of the one most `used`, by its
-/// [`variant_key`](crate::shot::variant_key): the first of those tied, 0
-/// for none.
-pub fn representative(variants: &[Variant], used: &BTreeMap<String, u32>) -> usize {
-    let count = |variant: &Variant| {
-        used.get(&crate::shot::variant_key(&variant.variant))
-            .copied()
-    };
-    let most = variants
-        .iter()
-        .enumerate()
-        .min_by_key(|(_, variant)| std::cmp::Reverse(count(variant)));
-    most.map_or(0, |(index, _)| index)
 }
 
 /// A picture that was a clash: its variant set and that of the version it
@@ -568,12 +645,19 @@ pub struct Awaited {
 }
 
 /// A project's inbox page: the reviews agents wait on, and each image
-/// waiting for a verdict, the one waiting longest first.
+/// waiting for a verdict, the one waiting longest first, those in a
+/// language the person did not choose apart (ADR 0012).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectInbox {
     pub project: Project,
     pub awaited: Vec<Awaited>,
+    /// As [`BatchPage`]'s.
+    #[serde(default, skip_serializing_if = "Languages::is_empty")]
+    pub languages: Languages,
     pub images: Vec<PendingImage>,
+    /// Those waiting in a language the person did not choose.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub folded: Vec<PendingImage>,
 }
 
 /// An image waiting for a verdict: why, since when, and its latest
@@ -586,6 +670,10 @@ pub struct PendingImage {
     /// When the first of its versions after the latest one judged was
     /// made, in seconds since the epoch.
     pub since: i64,
+    /// What it was rendered in, as the latest manifest that named it said;
+    /// empty when none did.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub variant: BTreeMap<String, String>,
     #[serde(flatten)]
     pub compared: Compared,
 }

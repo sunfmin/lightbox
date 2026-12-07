@@ -118,9 +118,13 @@ th, td { text-align: left; padding: var(--space-2) var(--space-4) var(--space-2)
 .rows th { font-size: var(--size-small); font-weight: var(--weight-section); color: var(--quiet); }
 .rows td:first-child a { font-weight: var(--weight-section); }
 .rows tr:hover td { background: var(--sheet); }
-.rows td:last-child, .rows th:last-child { width: 100%; padding-right: 0; }
+.rows td:last-child, .rows th:last-child { padding-right: 0; }
 th.count, td.count { text-align: right; }
-.rows td:first-child { white-space: normal; overflow-wrap: anywhere; min-width: var(--thumb); }
+/* The columns share the window's width, each on one line; only a phone
+   wraps the first. */
+@media (max-width: 719px) {
+  .rows td:first-child { white-space: normal; overflow-wrap: anywhere; min-width: var(--thumb); }
+}
 /* Pictures lie on the table as prints: a hairline edge, the caption under
    them, no card; a grid as many columns wide as the window takes. */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--thumb), 1fr)); gap: var(--space-5) var(--space-4); align-items: start; margin-top: var(--space-3); }
@@ -197,14 +201,26 @@ output { color: var(--quiet); }
 .note { color: var(--quiet); font-style: italic; }
 details summary { cursor: pointer; color: var(--quiet); margin-top: var(--space-1); }
 details table th, details table td { padding: var(--space-1) var(--space-2) var(--space-1) 0; font-size: var(--size-small); }
+/* What folds behind a button: the languages to choose, and the pictures in
+   those not chosen, spread over the table's width once open. */
+.languages > summary, .others > summary {
+  width: fit-content; color: var(--ink); border: var(--hairline) solid var(--rule); border-radius: var(--radius);
+  padding: var(--space-1) var(--space-3);
+}
+.languages > summary:hover, .others > summary:hover { border-color: var(--ink); }
+.languages form { margin-top: var(--space-2); max-width: var(--column); }
+.languages label { display: inline-block; margin-right: var(--space-3); }
+main > .others { margin-top: var(--space-6); }
+.grid > figure:has(.others[open]) { grid-column: 1 / -1; }
 /* A strip's steps share its three rows (text, picture, caption) through
    subgrid, so each row is level across the steps however their text wraps;
    every picture one box, a phone's shape. */
 .strip { display: grid; grid-auto-flow: column; grid-template-rows: auto auto auto; grid-auto-columns: minmax(var(--step), var(--step-wide)); gap: var(--space-2) var(--space-4); overflow-x: auto; list-style: none; padding: 0 0 var(--space-3); margin: var(--space-3) 0 0; counter-reset: step; }
-.strip > li { counter-increment: step; display: grid; grid-row: span 3; grid-template-rows: subgrid; }
-.strip > li > p { font-size: var(--size-small); margin: 0; overflow-wrap: anywhere; }
+/* A step as many columns wide as the languages it is shown in. */
+.strip > li { counter-increment: step; display: grid; grid-row: span 3; grid-column: span var(--together); grid-template-rows: subgrid; grid-template-columns: repeat(var(--together), minmax(0, 1fr)); column-gap: var(--space-2); }
+.strip > li > p { grid-column: 1 / -1; font-size: var(--size-small); margin: 0; overflow-wrap: anywhere; }
 .strip > li > p::before { content: counter(step) ". "; font-weight: var(--weight-title); }
-.strip > li > figure { display: grid; grid-row: span 2; grid-template-rows: subgrid; }
+.strip > li > figure { display: grid; grid-row: 2 / span 2; grid-template-rows: subgrid; }
 .strip > li > figure img { width: 100%; max-height: none; aspect-ratio: 9 / 16; object-fit: contain; }
 .strip > li > figure figcaption { margin-top: 0; }
 .strip > li.marked > figure img { outline: var(--stroke) solid var(--pencil); }

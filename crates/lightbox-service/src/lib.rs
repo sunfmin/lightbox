@@ -15,6 +15,7 @@ pub mod agent;
 pub mod browse;
 mod changed;
 mod delivery;
+mod language;
 mod review;
 
 use agent_cli_runtime::Refusal;
@@ -80,6 +81,9 @@ pub fn handle(
             Err(refusal) => Answer::from(refusal),
         },
         Request::Inbox => browse::inbox(process).map_or_else(Answer::from, Answer::Inbox),
+        Request::Languages { choose } => {
+            language::languages(process, choose).unwrap_or_else(Answer::from)
+        }
         Request::Changes(command) => match Changes::new(BINARY, process.db.as_deref(), STEPS) {
             Ok(changes) => changes.answer(command, events),
             Err(refusal) => refusal.into(),

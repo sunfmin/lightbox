@@ -177,6 +177,8 @@ fn a_browser_s_get_is_a_page_and_anything_else_a_command() {
     assert!(!is_page(b"POST /doctor HTTP/1.1"));
     // A review the page submits is the pages', which a browser only speaks to.
     assert!(is_page(b"POST /api/submit HTTP/1.1"));
+    assert!(is_page(b"POST /api/languages HTTP/1.1"));
+    assert!(!is_page(b"POST /languages HTTP/1.1"));
     assert!(
         !is_page(b"POST /api/submitted HTTP/1.1"),
         "only the path itself"
@@ -433,7 +435,7 @@ fn a_flow_file_of_another_kind_a_twice_named_flow_or_a_blank_step_is_faulted_onc
 
 #[test]
 fn a_flow_s_common_variant_is_the_one_most_steps_have_then_the_most_used_and_each_step_shows_it() {
-    use lightbox_core::view::{Compared, Shown, Variant, Version, common, shown_as};
+    use lightbox_core::view::{Compared, Shown, Variant, Version, commons, shown};
     use std::collections::BTreeMap;
     let variant = |size: &str| Variant {
         variant: BTreeMap::from([(String::from("size"), String::from(size))]),
@@ -458,7 +460,17 @@ fn a_flow_s_common_variant_is_the_one_most_steps_have_then_the_most_used_and_eac
     };
     let key = |size: &str| format!("{{\"size\":\"{size}\"}}");
     let (l, ax3) = (variant("l"), variant("ax3"));
-    let size = |found: Option<BTreeMap<String, String>>| found.map(|found| found["size"].clone());
+    let common = |steps: &[Vec<Variant>], used: &BTreeMap<String, u32>| {
+        let steps: Vec<&[Variant]> = steps.iter().map(Vec::as_slice).collect();
+        commons(&steps, used, &[])
+    };
+    let size = |found: Vec<BTreeMap<String, String>>| {
+        assert!(
+            found.len() < 2,
+            "no language chosen, one variant: {found:?}"
+        );
+        found.first().map(|found| found["size"].clone())
+    };
     // `ax3`, though the project uses it most, is in fewer steps than `l`;
     // a step's two pictures in one variant count once.
     let steps = [
@@ -468,32 +480,23 @@ fn a_flow_s_common_variant_is_the_one_most_steps_have_then_the_most_used_and_eac
         vec![ax3.clone()],
     ];
     let used = BTreeMap::from([(key("ax3"), 9), (key("l"), 1)]);
-    let found = common(steps.iter().map(Vec::as_slice), &used);
+    let found = common(&steps, &used);
     assert_eq!(size(found.clone()), Some(String::from("l")));
-    assert_eq!(shown_as(&steps[0], found.as_ref(), &used), 1);
+    assert_eq!(shown(&steps[0], &found, &used, &[]), [1]);
     // A step without it shows its own representative.
-    assert_eq!(shown_as(&steps[3], found.as_ref(), &used), 0);
+    assert_eq!(shown(&steps[3], &found, &used, &[]), [0]);
     // Tied in steps: the one used most, else the first met.
     let tied = [vec![ax3.clone()], vec![l.clone()]];
-    assert_eq!(
-        size(common(tied.iter().map(Vec::as_slice), &used)),
-        Some(String::from("ax3"))
-    );
+    assert_eq!(size(common(&tied, &used)), Some(String::from("ax3")));
     let unused = BTreeMap::new();
     let first_l = [vec![l.clone()], vec![ax3.clone()]];
-    assert_eq!(
-        size(common(first_l.iter().map(Vec::as_slice), &unused)),
-        Some(String::from("l"))
-    );
+    assert_eq!(size(common(&first_l, &unused)), Some(String::from("l")));
     // A step's two pictures in one variant count once: tied in steps and
     // unused, the first met wins, not the one a step has twice.
     let twice = [vec![l.clone()], vec![ax3.clone(), ax3.clone()]];
-    assert_eq!(
-        size(common(twice.iter().map(Vec::as_slice), &unused)),
-        Some(String::from("l"))
-    );
+    assert_eq!(size(common(&twice, &unused)), Some(String::from("l")));
     let empty: [Vec<Variant>; 1] = [Vec::new()];
-    assert_eq!(common(empty.iter().map(Vec::as_slice), &used), None);
+    assert!(common(&empty, &used).is_empty());
 }
 
 /// Version `seq` of an image, made at `at`, measured against `previous`,
@@ -556,4 +559,31 @@ fn an_image_is_pending_while_its_latest_version_has_no_verdict_its_kind_from_its
         version(2, 20, Some(1), None),
     ];
     assert_eq!(pending(&never), Some((Pending::Unjudged, 20)));
+}
+
+#[test]
+fn a_chosen_language_holds_its_narrower_ones_and_a_picture_in_none_chosen_folds() {
+    use lightbox_core::language::{Languages, choice, folds, speaks};
+    let texts = |texts: &[&str]| -> Vec<String> { texts.iter().map(|&text| text.into()).collect() };
+    let rendered = |language: &str| {
+        std::collections::BTreeMap::from([(String::from("language"), String::from(language))])
+    };
+    assert!(speaks(&rendered("zh-Hans"), "zh"));
+    assert!(speaks(&rendered("zh-Hans"), "ZH-hans"));
+    assert!(!speaks(&rendered("zh"), "zh-Hans"), "a wider one is not it");
+    assert!(!speaks(&rendered("fil"), "fi"), "another language's tag");
+
+    let chosen = texts(&["zh", "en"]);
+    assert!(!folds(&rendered("zh-Hant"), &chosen));
+    assert!(folds(&rendered("ar"), &chosen));
+    assert!(!folds(&rendered("ar"), &[]), "none chosen: every language");
+    let unnamed = std::collections::BTreeMap::new();
+    assert!(!folds(&unnamed, &chosen), "a picture that names none");
+
+    assert_eq!(choice(texts(&["zh", "en", "ZH"])), Ok(chosen.clone()));
+    for wrong in ["", "zh-", "zh Hans", "<b>"] {
+        assert_eq!(choice(texts(&["en", wrong])), Err(String::from(wrong)));
+    }
+    let offered = Languages::new(chosen, &texts(&["zh-Hans", "en", "ar"])).offered;
+    assert_eq!(offered, ["zh", "en", "ar", "zh-Hans"]);
 }

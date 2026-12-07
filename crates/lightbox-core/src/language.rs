@@ -1,0 +1,89 @@
+//! The languages the person reads the pages in (ADR 0012): which pictures
+//! are in one of them, and which fold away. A picture's language is its
+//! variant's dimension [`DIMENSION`], a tag such as `zh-Hans`.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+/// The dimension of a manifest's variants that names a picture's language.
+pub const DIMENSION: &str = "language";
+
+/// `languages`' answer, and what each page that shows pictures by
+/// language offers the person to choose from.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct Languages {
+    /// Those the person chose, in their order; none for every language.
+    pub chosen: Vec<String>,
+    /// Those to choose from: the chosen, then each other a picture was
+    /// rendered in and each one's language alone (`zh` of `zh-Hans`).
+    pub offered: Vec<String>,
+}
+
+impl Languages {
+    /// `chosen`, and what is offered beside it when pictures were
+    /// rendered in `rendered`.
+    pub fn new(chosen: Vec<String>, rendered: &[String]) -> Languages {
+        let mut others = std::collections::BTreeSet::new();
+        for language in rendered {
+            others.insert(language.as_str());
+            if let Some((alone, _)) = language.split_once('-') {
+                others.insert(alone);
+            }
+        }
+        let mut offered = chosen.clone();
+        for other in others {
+            if !offered.iter().any(|one| one.eq_ignore_ascii_case(other)) {
+                offered.push(other.to_owned());
+            }
+        }
+        Languages { chosen, offered }
+    }
+
+    /// Whether there is nothing to choose: no picture names a language.
+    pub fn is_empty(&self) -> bool {
+        self.offered.is_empty()
+    }
+}
+
+/// `languages` as the store keeps a choice: each once, the first first;
+/// the first that is no language tag (letters and digits, `-` between its
+/// parts) when one is not.
+pub fn choice(languages: Vec<String>) -> Result<Vec<String>, String> {
+    let mut chosen: Vec<String> = Vec::new();
+    for language in languages {
+        let tag = language
+            .split('-')
+            .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_alphanumeric()));
+        if !tag {
+            return Err(language);
+        }
+        if !chosen.iter().any(|one| one.eq_ignore_ascii_case(&language)) {
+            chosen.push(language);
+        }
+    }
+    Ok(chosen)
+}
+
+/// Whether a picture rendered in `variant` is in `language`: its own is
+/// that tag, or a narrower one, as `zh-Hans` is of `zh`.
+pub fn speaks(variant: &BTreeMap<String, String>, language: &str) -> bool {
+    let Some(own) = variant.get(DIMENSION) else {
+        return false;
+    };
+    let starts = own
+        .get(..language.len())
+        .is_some_and(|start| start.eq_ignore_ascii_case(language));
+    starts && matches!(own.as_bytes().get(language.len()), None | Some(b'-'))
+}
+
+/// Whether a picture rendered in `variant` folds away when the person
+/// chose `chosen`: it names a language, and none of those. With none
+/// chosen nothing folds.
+pub fn folds(variant: &BTreeMap<String, String>, chosen: &[String]) -> bool {
+    !chosen.is_empty()
+        && variant.contains_key(DIMENSION)
+        && !chosen.iter().any(|language| speaks(variant, language))
+}

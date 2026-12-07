@@ -218,6 +218,7 @@ fn doctor_answers_its_findings_and_the_store_and_exits_0() {
         "images",
         "projects",
         "reviews",
+        "settings",
         "verdicts",
         "versions",
     ];
@@ -3586,4 +3587,139 @@ fn serve_s_first_page_is_the_inbox_awaited_first_then_waiting_longest_each_judge
     );
     let html = served.page("/");
     assert!(html.contains("Nothing waits for you"), "{html}");
+}
+
+#[cfg(feature = "serve")]
+#[test]
+fn the_pages_show_each_chosen_language_side_by_side_and_fold_the_others_until_all_are_chosen() {
+    let scratch = Scratch::new("languages");
+    let name = unique("languages");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    // In this test's own store: the choice is every page's of a store.
+    let local = |args: &[&str]| {
+        let mut command = binary(&scratch, args);
+        command.env_remove(SERVER);
+        run(command)
+    };
+    let out = dir.join("out");
+    let mut named = Vec::new();
+    let shots = [
+        ("start", &["ar", "de", "en", "zh-Hans"][..]),
+        ("list", &["ar", "en", "zh-Hans"][..]),
+        ("legal", &["de"][..]),
+    ];
+    for (state, languages) in shots {
+        for language in languages {
+            let path = format!("{language}/app-{state}.png");
+            write(&out, &path, &png(4, 4, &format!("{name}-{path}")));
+            named.push((path, "app", state, *language));
+        }
+    }
+    manifest(&out, &named);
+    write(&out, "loose.png", &png(4, 4, &format!("{name}-loose")));
+    let flows = serde_json::json!({"kind": "lightbox.flows", "version": 1, "flows": [
+        {"name": "Use it", "description": "A person opens the app", "steps": [
+            {"name": "Open", "description": "It starts", "screen": "app", "state": "start"}]},
+    ]});
+    write(&dir, "lightbox.flows.json", flows.to_string().as_bytes());
+    let (added, code) = local(&["add", out.to_str().unwrap()]);
+    assert_eq!(code, 0, "{added}");
+    let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
+    let batch = format!("/batches/{}", added["batch"]);
+    let project = served.json(&batch)["project"]["id"].clone();
+    let inbox = format!("/projects/{project}/inbox");
+    let flows = format!("/projects/{project}/flows?branch=main");
+
+    // None chosen: every language, nothing folded.
+    let (answer, code) = local(&["languages"]);
+    assert_eq!(code, 0, "{answer}");
+    let offered = serde_json::json!(["ar", "de", "en", "zh", "zh-Hans"]);
+    assert_eq!(
+        answer,
+        serde_json::json!({"chosen": [], "offered": offered})
+    );
+    assert_eq!(served.json(&inbox)["images"].as_array().unwrap().len(), 9);
+    for page in [&batch, &inbox, &flows] {
+        let html = served.page(page);
+        assert!(html.contains("Languages: all"), "{html}");
+        assert!(!html.contains("class=others"), "{html}");
+    }
+
+    // Chosen on a page, as its script posts it: one change of the store.
+    let (exported, _) = local(&["db", "export"]);
+    let body = r#"{"command": "languages", "choose": ["zh", "en"]}"#;
+    let (status, _, answer) = served.call("POST", "/api/languages", body);
+    let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["chosen"], serde_json::json!(["zh", "en"]));
+    assert_eq!(local(&["languages"]).0, answer, "the command reads it");
+    assert_eq!(local(&["languages", "zh", "en"]).0, answer);
+    let cursor = exported["cursor"].as_str().unwrap();
+    let (changes, _) = local(&["changes", "--since", cursor]);
+    let changes = changes["changes"].as_array().unwrap();
+    assert_eq!(changes.len(), 1, "chosen again, no change: {changes:?}");
+    assert_eq!(changes[0]["kind"], "settings");
+
+    // A state in both shows both, the first chosen first; the others fold.
+    let page = served.json(&batch);
+    let shown = |state: &serde_json::Value| {
+        let language = |at: &serde_json::Value| {
+            let variant = &state["variants"][at.as_u64().unwrap() as usize];
+            variant["variant"]["language"].as_str().unwrap().to_owned()
+        };
+        let many = |field: &str| -> Vec<String> {
+            let many = state[field].as_array();
+            many.map_or_else(Vec::new, |many| many.iter().map(language).collect())
+        };
+        let mut shown = vec![language(&state["representative"])];
+        shown.extend(many("beside"));
+        (shown, many("folded"))
+    };
+    let texts = |texts: &[&str]| -> Vec<String> { texts.iter().map(|&text| text.into()).collect() };
+    let both = texts(&["zh-Hans", "en"]);
+    let step = &page["flows"][0]["steps"][0]["rendered"];
+    assert_eq!(shown(step), (both.clone(), texts(&["ar", "de"])), "{page}");
+    let states = page["screens"][0]["states"].as_array().unwrap();
+    assert_eq!(states[0]["state"], "legal");
+    assert_eq!(
+        shown(&states[0]),
+        (texts(&["de"]), texts(&["de"])),
+        "a state in neither still has a picture"
+    );
+    assert_eq!(shown(&states[1]), (both, texts(&["ar"])), "{page}");
+    let html = served.page(&batch);
+    assert!(html.contains("Languages: zh, en"), "{html}");
+    assert!(html.contains("--together:2"), "{html}");
+    assert!(
+        html.contains("<details class=others><summary>2 other languages: ar, de</summary>"),
+        "{html}"
+    );
+    assert!(!html.contains("badge other"), "each is the flow's: {html}");
+    let latest = served.json(&flows)["flows"][0]["steps"][0]["latest"].clone();
+    assert_eq!(latest["variant"]["language"], "zh-Hans", "{latest}");
+    let beside = latest["beside"].as_array().unwrap();
+    assert_eq!(beside.len(), 1, "{latest}");
+    assert_eq!(beside[0]["variant"]["language"], "en", "{latest}");
+
+    // The inbox: those in neither apart, behind one button; a picture that
+    // names no language stays; `lightbox inbox` counts every one.
+    let page = served.json(&inbox);
+    assert_eq!(page["images"].as_array().unwrap().len(), 5, "{page}");
+    assert_eq!(page["folded"].as_array().unwrap().len(), 4, "{page}");
+    let html = served.page(&inbox);
+    assert!(
+        html.contains("<summary>4 more in 2 other languages: ar, de</summary>"),
+        "{html}"
+    );
+    assert_eq!(served.json("/")["inbox"][0]["pending"]["new"], 9);
+
+    // What is no language is refused and changes nothing; `--every` ends it.
+    let (refused, code) = local(&["languages", "en", "<b>"]);
+    assert_eq!(code, 2, "{refused}");
+    assert_eq!(refused["faults"][0]["code"], "usage", "{refused}");
+    assert_eq!(local(&["languages"]).0["chosen"][0], "zh");
+    let (answer, _) = local(&["languages", "--every"]);
+    assert_eq!(answer["chosen"], serde_json::json!([]), "{answer}");
+    assert!(served.json(&inbox).get("folded").is_none());
 }
