@@ -202,7 +202,7 @@ enum Command {
         #[arg(long, verbatim_doc_comment)]
         note: Option<String>,
     },
-    /// Answers each project with pictures or text items waiting for the person's verdict, and the reviews agents wait on: the person's inbox of what to look at (ADR 0011, ADR 0013, ADR 0014).
+    /// Answers each project with pictures or text items waiting for the person's verdict, and the reviews agents wait on: the person's inbox of what to look at (ADR 0011, ADR 0013, ADR 0015).
     ///
     /// An image waits while its latest version has no verdict in a submitted review: looked at means judged, pass or needs change, and opening a page is not. One judged pass is its baseline and waits no more; one judged needs change waits for the image's next version. Each image counts once, whatever batches made its versions: a project's batches fold into one entry.
     ///

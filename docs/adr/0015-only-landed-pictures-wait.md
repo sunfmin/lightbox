@@ -1,4 +1,4 @@
-# 0014. Only landed pictures wait
+# 0015. Only landed pictures wait
 
 Status: accepted, 2026-12-07. Amends ADR 0011's inbox.
 
