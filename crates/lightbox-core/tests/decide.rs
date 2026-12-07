@@ -1097,6 +1097,12 @@ fn a_card_with_no_change_measured_is_told_by_its_cover_and_projects_by_their_rep
     assert_eq!(telling(&steps, 1), whole(2));
     assert_eq!(telling(&steps, 2), whole(2));
     assert_eq!(telling(&steps[..2], 0), None);
+    // A pictured cover tells its card, though a step before it has a picture.
+    let both = [
+        placed(vec![steps[2].states[0].clone()]),
+        placed(vec![steps[2].states[0].clone()]),
+    ];
+    assert_eq!(telling(&both, 1), whole(1));
     assert_eq!(
         short(&[
             "github.com/a/app",
@@ -1105,5 +1111,85 @@ fn a_card_with_no_change_measured_is_told_by_its_cover_and_projects_by_their_rep
             "bare"
         ]),
         ["a/app", "b/app", "site", "bare"]
+    );
+}
+
+#[test]
+fn a_state_s_pictures_follow_its_chosen_order_and_a_tie_in_change_tells_the_card_by_the_first() {
+    use lightbox_core::desk::{Telling, laid};
+    use lightbox_core::view::{Card, FlowShown, Gathers, Picture, ScreenState, StepShown, Tally};
+    let small = Area {
+        x: 10,
+        y: 20,
+        width: 5,
+        height: 5,
+    };
+    let state = |name: &str, variants, beside| ScreenState {
+        state: name.to_owned(),
+        outcome: Change::Changed,
+        representative: 0,
+        beside,
+        folded: Vec::new(),
+        variants,
+    };
+    let step = |name: &str, state| StepShown {
+        step: lightbox_core::Step {
+            name: name.to_owned(),
+            description: String::new(),
+            screen: String::from("s"),
+            state: name.to_lowercase(),
+        },
+        picture: Picture::Rendered { rendered: state },
+        others: Vec::new(),
+    };
+    let card = Card {
+        gathers: Gathers::Flow {
+            flow: FlowShown {
+                name: String::from("Tie"),
+                description: String::new(),
+                variant: None,
+                beside: Vec::new(),
+                steps: vec![
+                    // Beside the representative, chosen out of their order.
+                    step(
+                        "First",
+                        state(
+                            "first",
+                            vec![
+                                desk_shown(1, Some((20, small)), "de"),
+                                desk_shown(2, None, "en"),
+                                desk_shown(3, None, "ja"),
+                            ],
+                            vec![2, 1],
+                        ),
+                    ),
+                    step(
+                        "Second",
+                        state(
+                            "second",
+                            vec![desk_shown(4, Some((20, small)), "de")],
+                            Vec::new(),
+                        ),
+                    ),
+                ],
+            },
+        },
+        tally: Tally::default(),
+        cover: 0,
+        passes: Vec::new(),
+    };
+    let laid = laid(&card);
+    let order: Vec<&str> = (laid.steps[0].states[0].pictures.iter())
+        .map(|pic| pic.variant.as_str())
+        .collect();
+    assert_eq!(order, ["de", "ja", "en"]);
+    // Two changes as large: the first tells the card.
+    assert_eq!(
+        laid.telling,
+        Some(Telling {
+            step: 0,
+            state: 0,
+            area: Some(small)
+        })
     );
 }

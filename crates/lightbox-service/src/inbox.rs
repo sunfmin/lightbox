@@ -109,10 +109,7 @@ pub fn desk(process: &Process) -> Result<Desk, Refusal> {
     let names = short(&origins);
     let mut desk = Vec::new();
     for (row, name) in inbox.inbox.iter().zip(names) {
-        let page = match row.cards {
-            0 => None,
-            _ => project_inbox(process, row.project.id)?,
-        };
+        let page = project_inbox(process, row.project.id)?;
         desk.push(Desked {
             project: row.project.id,
             name,

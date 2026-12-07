@@ -4256,7 +4256,8 @@ fn serve_s_first_page_is_the_inbox_awaited_first_then_waiting_longest_each_judge
     std::thread::sleep(std::time::Duration::from_millis(1100));
     write(&a, "shots/a.png", &png(4, 3, &format!("{name}a2")));
     add_here(&[&a1]);
-    write(&c, "shots/c.png", &png(4, 3, &format!("{name}c1")));
+    // c's picture wide enough that its crop, the top of it, is not empty.
+    write(&c, "shots/c.png", &png(64, 3, &format!("{name}c1")));
     let stand_ins = StandIns::new(&scratch, false);
     let mut command = stand_ins.binary(&scratch, &["review", "--timeout", "1s"], None);
     command.arg("--server").arg(&served.url);
@@ -4302,6 +4303,16 @@ fn serve_s_first_page_is_the_inbox_awaited_first_then_waiting_longest_each_judge
     };
     assert!(at("c") < at("b") && at("b") < at("a"), "{html}");
     assert!(html.contains("An agent waits"), "{html}");
+    // No project here has a text item, so none says it has.
+    assert!(!html.contains("text item"), "{html}");
+    // c's new picture, no change measured: the top of it, 5/8 of its
+    // width across and 15/32 down.
+    assert!(
+        html.contains(
+            "&quot;x&quot;:0,&quot;y&quot;:0,&quot;width&quot;:40,&quot;height&quot;:30}"
+        ),
+        "{html}"
+    );
     // a's next version, one card, listed with its place on the desk; the
     // view written once into the page for its script.
     let a_id = &home["inbox"][2]["id"];
