@@ -1375,6 +1375,26 @@ fn a_batch_with_a_manifest_is_grouped_by_screen_then_state_one_variant_shown() {
         "{html}"
     );
     assert!(html.contains("<h2>out/loose</h2>"), "{html}");
+
+    // One picture of a state changed: the state is changed, and so is the
+    // badge of its representative, though that picture is unchanged.
+    let path = "ar/people-empty.png";
+    write(&out, path, &png(4, 4, &format!("{name}-{path}-again")));
+    let mixed = local(&[&out]);
+    let page = served.json(&format!("/batches/{}", mixed["batch"]));
+    let state = &page["screens"][0]["states"][0];
+    assert_eq!(
+        (&state["state"], &state["outcome"]),
+        (&serde_json::json!("empty"), &serde_json::json!("changed")),
+        "{page}"
+    );
+    let representative = &state["variants"][state["representative"].as_u64().unwrap() as usize];
+    assert_eq!(representative["outcome"], "unchanged", "{state}");
+    let html = served.page(&format!("/batches/{}", mixed["batch"]));
+    assert!(
+        html.contains(r#"<span class="badge changed">changed</span> <b>empty</b>"#),
+        "{html}"
+    );
 }
 
 #[cfg(feature = "serve")]
@@ -3701,6 +3721,8 @@ fn the_pages_show_each_chosen_language_side_by_side_and_fold_the_others_until_al
     let beside = latest["beside"].as_array().unwrap();
     assert_eq!(beside.len(), 1, "{latest}");
     assert_eq!(beside[0]["variant"]["language"], "en", "{latest}");
+    let html = served.page(&flows);
+    assert!(html.contains("--together:2"), "both, side by side: {html}");
 
     // The inbox: those in neither apart, behind one button; a picture that
     // names no language stays; `lightbox inbox` counts every one.

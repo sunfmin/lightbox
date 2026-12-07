@@ -485,10 +485,13 @@ fn a_flow_s_common_variant_is_the_one_most_steps_have_then_the_most_used_and_eac
     assert_eq!(shown(&steps[0], &found, &used, &[]), [1]);
     // A step without it shows its own representative.
     assert_eq!(shown(&steps[3], &found, &used, &[]), [0]);
+    // Tied in a state, as common and as used: the first of them.
+    assert_eq!(shown(&steps[1], &found, &used, &[]), [0]);
+    let unused = BTreeMap::new();
+    assert_eq!(shown(&steps[0], &[], &unused, &[]), [0]);
     // Tied in steps: the one used most, else the first met.
     let tied = [vec![ax3.clone()], vec![l.clone()]];
     assert_eq!(size(common(&tied, &used)), Some(String::from("ax3")));
-    let unused = BTreeMap::new();
     let first_l = [vec![l.clone()], vec![ax3.clone()]];
     assert_eq!(size(common(&first_l, &unused)), Some(String::from("l")));
     // A step's two pictures in one variant count once: tied in steps and
@@ -586,4 +589,9 @@ fn a_chosen_language_holds_its_narrower_ones_and_a_picture_in_none_chosen_folds(
     }
     let offered = Languages::new(chosen, &texts(&["zh-Hans", "en", "ar"])).offered;
     assert_eq!(offered, ["zh", "en", "ar", "zh-Hans"]);
+    assert!(
+        Languages::new(Vec::new(), &[]).is_empty(),
+        "no picture names one"
+    );
+    assert!(!Languages::new(Vec::new(), &texts(&["ar"])).is_empty());
 }
