@@ -9,6 +9,8 @@ pub mod deleted;
 
 use agent_cli_runtime::Refusal;
 use agent_cli_runtime::db::Store;
+use lightbox_core::card::title;
+use lightbox_core::desk::short;
 use lightbox_core::language::folds;
 use lightbox_core::view::{
     self, BatchPage, BatchRow, Batches, Clashed, Comment, Compared, Comparison, Directory,
@@ -535,6 +537,7 @@ pub fn history(process: &Process, id: i64) -> Result<Option<History>, Refusal> {
     let Some((project, path)) = image(connection, id)? else {
         return Ok(None);
     };
+    let title = titled(connection, id, &path)?;
     let all = versions(connection, id)?;
     let mut versions = Vec::new();
     for version in all.iter().rev() {
@@ -544,6 +547,7 @@ pub fn history(process: &Process, id: i64) -> Result<Option<History>, Refusal> {
         project,
         image: id,
         path,
+        title,
         versions,
     };
     difference::fill(process, |each| page.versions.iter_mut().for_each(each))?;
@@ -561,16 +565,47 @@ pub fn comparison(process: &Process, id: i64, seq: i64) -> Result<Option<Compari
     let Some(compared) = compared(connection, id, seq)? else {
         return Ok(None);
     };
+    let outcome = connection
+        .query_row(
+            "SELECT outcome FROM batch_images WHERE image = ?1 AND batch = ?2",
+            [id, compared.version.batch],
+            |row| outcome_at(row, 0),
+        )
+        .map_err(failed)?;
     let mut page = Comparison {
         project,
         image: id,
+        title: titled(connection, id, &path)?,
         path,
+        outcome,
         compared,
         comments: comments(connection, "v.image = ?1 AND v.seq <= ?2", params![id, seq])?,
         reviews: reviews(connection, ON_IMAGE, params![id, seq])?,
     };
     difference::fill(process, |each| each(&mut page.compared))?;
     Ok(Some(page))
+}
+
+/// What image `id`, at `path`, is called ([`title`]): by the screen and
+/// state the latest manifest that named it said, and the flows declared
+/// beside it.
+pub(crate) fn titled(connection: &Connection, id: i64, path: &str) -> Result<String, Refusal> {
+    let shows: Option<(i64, String, String)> = connection
+        .prepare_cached(
+            "SELECT batch, screen, state FROM batch_images
+             WHERE image = ?1 AND screen IS NOT NULL AND state IS NOT NULL
+             ORDER BY batch DESC LIMIT 1",
+        )
+        .and_then(|mut statement| {
+            let row = |row: &Row<'_>| Ok((row.get(0)?, row.get(1)?, row.get(2)?));
+            statement.query_row([id], row).optional()
+        })
+        .map_err(failed)?;
+    let Some((batch, screen, state)) = shows else {
+        return Ok(title(&[], None, path));
+    };
+    let flows = declared(connection, batch)?;
+    Ok(title(&flows, Some((&screen, &state)), path))
 }
 
 /// The comments `filter` (an SQL condition on `c` and its version `v`, of
@@ -680,6 +715,23 @@ pub(crate) fn blob_file(process: &Process, sha256: &str) -> Result<Option<PathBu
 /// The bytes of `file`, a blob's.
 pub(crate) fn bytes(file: &Path) -> Result<Vec<u8>, Refusal> {
     std::fs::read(file).map_err(|error| io(file, &error))
+}
+
+/// Every project's short name ([`short`]), by its id: one name wherever it
+/// is shown.
+pub fn names(process: &Process) -> Result<BTreeMap<i64, String>, Refusal> {
+    let mut store = open(process)?;
+    let mut statement = store
+        .connection()
+        .prepare("SELECT id, origin FROM projects")
+        .map_err(failed)?;
+    let rows = statement.query_map([], project_at).map_err(failed)?;
+    let projects: Vec<Project> = rows.collect::<Result<_, _>>().map_err(failed)?;
+    let origins: Vec<&str> = (projects.iter())
+        .map(|project| project.project.as_str())
+        .collect();
+    let ids = projects.iter().map(|project| project.id);
+    Ok(ids.zip(short(&origins)).collect())
 }
 
 /// Project `id`, none when there is none.

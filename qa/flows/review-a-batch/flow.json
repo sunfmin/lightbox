@@ -22,7 +22,7 @@
     },
     {
       "name": "Open a batch",
-      "description": "Its flows, clashes and changed pictures, the review beside them",
+      "description": "Its flows, clashes and changed pictures, each with its verdict",
       "screen": "batch",
       "state": "changed"
     },

@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use agent_cli_runtime::Refusal;
 use lightbox_core::card::{Home, Weighed, cover, home};
 use lightbox_core::deleted::kept;
-use lightbox_core::desk::{Clashing, Desk, Desked, clashing, laid, short};
+use lightbox_core::desk::{Clashing, Desk, Desked, clashing, laid};
 use lightbox_core::language::{folds, waiting};
 use lightbox_core::view::{
     Awaited, Card, Directory, Gathers, Inbox, Inboxed, Passes, Pending, Pendings, Screen,
@@ -19,7 +19,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::browse::deleted::gone;
 use crate::browse::{
-    Found, Of, beside, declared, open, project, show, shown_flows, used, versions_of,
+    Found, Of, beside, declared, names, open, project, show, shown_flows, used, versions_of,
 };
 use crate::landed::settle;
 use crate::language::{chosen, offered};
@@ -101,12 +101,10 @@ struct Waiting {
 /// of its projects, in its order, laid out.
 pub fn desk(process: &Process) -> Result<Desk, Refusal> {
     let inbox = inbox(process)?;
-    let origins: Vec<&str> = (inbox.inbox.iter())
-        .map(|row| row.project.project.as_str())
-        .collect();
-    let names = short(&origins);
+    let mut names = names(process)?;
     let mut desk = Vec::new();
-    for (row, name) in inbox.inbox.iter().zip(names) {
+    for row in &inbox.inbox {
+        let name = names.remove(&row.project.id).unwrap_or_default();
         desk.push(desked(process, row.project.id, name)?);
     }
     let languages = offered(open(process)?.connection(), None)?;

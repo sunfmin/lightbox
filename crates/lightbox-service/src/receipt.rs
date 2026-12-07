@@ -7,7 +7,7 @@ use lightbox_core::view::{Receipt, ReceiptImage, ReceiptText};
 use lightbox_core::{Delivery, State, Verdict, delivery::issue};
 use rusqlite::{Connection, params};
 
-use crate::browse::{comments, open, reviews, state_at};
+use crate::browse::{comments, open, reviews, state_at, titled};
 use crate::review::text_verdict_at;
 use crate::{Process, delivery, failed};
 
@@ -62,6 +62,7 @@ fn images(connection: &Connection, id: i64) -> Result<Vec<ReceiptImage>, Refusal
             Ok(ReceiptImage {
                 image: row.get(0)?,
                 path: row.get(1)?,
+                title: String::new(),
                 version: row.get(2)?,
                 sha256: row.get(3)?,
                 width: row.get(4)?,
@@ -73,6 +74,7 @@ fn images(connection: &Connection, id: i64) -> Result<Vec<ReceiptImage>, Refusal
         .map_err(failed)?;
     let mut images: Vec<ReceiptImage> = rows.collect::<Result<_, _>>().map_err(failed)?;
     for image in &mut images {
+        image.title = titled(connection, image.image, &image.path)?;
         image.comments = comments(
             connection,
             "c.review = ?1 AND v.image = ?2 AND v.seq = ?3",

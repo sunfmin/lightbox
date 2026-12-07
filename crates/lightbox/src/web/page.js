@@ -314,8 +314,8 @@ const kept = {
 
 // The review being written: one draft per project, whatever page it was
 // written on, kept in this browser until it is submitted. Each version in
-// it keeps the batch it was judged in, its review's, and what the panel
-// shows of it (its path, picture and size); each text item its title.
+// it keeps the batch it was judged in, its review's, and what the column
+// shows of it (its title, path, picture and size); each text item its title.
 const DRAFT = "lightbox-draft-";
 const drafted = (project, name) => {
   const draft = kept.get(DRAFT + project) ?? {};
@@ -395,7 +395,7 @@ const migrate = async () => {
           into.verdict ??= one.verdict ?? null;
           into.comments.push(...(one.comments ?? []));
           into.batch ??= one.batch ?? old.batch ?? version.batch;
-          Object.assign(into, { path: shown.path, sha256: version.sha256, width: version.width, height: version.height });
+          Object.assign(into, { path: shown.path, title: shown.title, sha256: version.sha256, width: version.width, height: version.height });
           keep(draft);
         }
         delete old.images[id];
@@ -432,9 +432,6 @@ const unsent = (list) => {
   if (!drafts.length) return;
   const heading = document.createElement("h2");
   heading.textContent = "Not sent yet";
-  const said = document.createElement("p");
-  said.className = "quiet";
-  said.textContent = "Kept in this browser until you submit them, on the desk or any page of the project with the review beside.";
   const items = document.createElement("ul");
   for (const draft of drafts) {
     const item = document.createElement("li");
@@ -448,7 +445,7 @@ const unsent = (list) => {
     item.append(link, " ", count);
     items.append(item);
   }
-  list.append(heading, said, items);
+  list.append(heading, items);
 };
 
 // Whether a version a draft holds (`drafted`) stays out of a pass (ADR
@@ -456,6 +453,10 @@ const unsent = (list) => {
 const held = (drafted) => Boolean(drafted && (drafted.comments.length || drafted.verdict === "needs_change"));
 // A version's key in a draft.
 const draftKey = ({ image, version }) => `${image}:${version}`;
+// The comparison page of a version a draft holds, its comment `number`
+// aimed at.
+const comparisonOf = (one, number) =>
+  `/images/${one.image}/versions/${one.version}?batch=${one.batch}${number ? `#draft-${number}` : ""}`;
 // A card passed in one press (ADR 0018): each of `passes` that `draft`, the
 // review being written, neither comments on nor judges needs change,
 // passed in one review of no batch, which files no issue; those it does
@@ -694,15 +695,6 @@ const annotate = (area, { comments, add, saved }) => {
   };
 };
 
-// Where a submitted review went, in a few words.
-const went = ({ review, delivery }) => {
-  if (delivery.state === "delivered")
-    return `review #${review}, ${delivery.issue ? `filed as ${delivery.issue}` : "taken by the agent waiting for it"}`;
-  if (delivery.state === "undelivered") return `review #${review}, not delivered: ${delivery.reason}`;
-  if (delivery.state === "nothing_to_act_on") return `review #${review}, nothing to act on`;
-  return `review #${review}, not delivered yet`;
-};
-
 // What was not sent, said over the receipts of what was.
 const notSent = ({ batch, what, why }) => {
   const shown = element("article", "receipt unsent");
@@ -752,98 +744,131 @@ const sendDraft = async (draft, batch) => {
     for (const one of items) delete draft.texts[one.text];
     keep(draft);
   }
-  if (!unsent.length) draft.summary = "";
+  if (!unsent.length) {
+    draft.summary = "";
+    delete draft.batch;
+  }
   keep(draft);
   return { sent, ...done, unsent };
 };
 
-// The review panel beside a page where a project's pictures are judged
-// (web.rs `panel`): the project's draft as records, added the moment each
-// is saved, what is not sent, the summary and the submit button.
-const reviewing = (panel) => {
-  const project = Number(panel.dataset.project);
-  let draft = drafted(project, panel.dataset.name);
-  draft.name = panel.dataset.name;
-  const save = () => keep(draft);
-  // A comparison opened from a batch (`?batch=<id>`) judges in that batch.
-  const opened = Number(new URLSearchParams(location.search).get("batch")) || null;
-  const id = ({ image, version }) => `${image}:${version}`;
-  // The draft's entry for the version an element of the page describes
-  // (web.rs `about`), made when `make`.
-  const entry = (from, make = false) => {
-    const about = from.dataset;
-    const known = draft.images[id(about)];
-    if (known || !make) return known;
-    return (draft.images[id(about)] = {
-      image: Number(about.image),
-      version: Number(about.version),
-      verdict: null,
-      comments: [],
-      batch: opened ?? Number(about.batch),
-      path: about.path,
-      sha256: about.sha256,
-      width: Number(about.width),
-      height: Number(about.height),
-    });
-  };
+// The verdicts' names, as their buttons say them.
+const verdictSaid = { pass: "Pass", needs_change: "Needs change", accept: "Accept", ignore: "Ignore" };
+// The one a record offers in a verdict's place.
+const instead = { pass: "needs_change", needs_change: "pass", accept: "ignore", ignore: "accept" };
+// A text item's record, named as a version's are: `comment <version> <n>`
+// and `verdict <version>`.
+const textKey = (id) => `text ${id}`;
 
-  // Every change redraws the page's marks, verdicts and the panel; the
-  // record `fresh` names, just saved, is scrolled into view and marked.
-  const draws = [];
-  const refresh = (fresh = null) => {
-    save();
-    for (const select of document.querySelectorAll("select.verdict")) select.value = entry(select)?.verdict ?? "";
-    for (const draw of draws) draw();
-    records(fresh);
+// The review column (ADR 0014) beside a page where pictures are judged, the
+// same on each: there only while a draft holds anything, every project's by
+// project. Each comment is a record, its crop numbered as its mark, its
+// words and what its picture is called, to go back to, edit or remove; a
+// verdict on a picture not commented on, or a pass of one that is, and a
+// text item judged, a record too. A project's summary is folded behind "Add
+// a summary"; one button, always in view, sends it all. The page gives
+//
+// - `names`, its projects' short names by id;
+// - `title(one)`, what it calls a version, none where it does not know it;
+// - `aim(one, number)`, which goes to a version, its comment `number`'s mark
+//   focused; `reread(draft, one)`, to a text item;
+// - `home(project)`, the batch a summary alone is of;
+// - `redraw(moved)`, called once a draft changed, `moved` when the column
+//   came, went or folded, so the room beside it is another;
+// - `sent(done)`, called with what each send judged and its reviews.
+const reviewing = ({ names, title = () => null, aim, reread, home, redraw, sent = () => {} }) => {
+  // Every project's draft this browser keeps.
+  const drafts = new Map();
+  const draftOf = (project) => {
+    if (!drafts.has(project)) drafts.set(project, drafted(project, names.get(project)));
+    return drafts.get(project);
   };
+  for (const key of kept.keys()) if (key.startsWith(DRAFT)) draftOf(Number(key.slice(DRAFT.length)));
+  // The project whose summary is being started, nothing else written.
+  let starting = null;
+  const holds = (draft) => tally(draft).total || draft.summary.trim();
+  const shown = () => [...drafts.values()].filter((draft) => holds(draft) || draft.project === starting);
 
-  document.addEventListener("change", ({ target }) => {
-    if (!target.matches("select.verdict")) return;
-    const one = entry(target, true);
-    one.verdict = target.value || null;
-    refresh(one.verdict && `verdict ${id(one)}`);
+  const column = element("aside");
+  column.id = "review";
+  column.setAttribute("aria-label", "Your review");
+  column.hidden = true;
+  // What is not sent, counted: on a narrow window, where the column is a
+  // bar at the foot, it opens the sheet.
+  const unsent = button("");
+  unsent.className = "unsent";
+  const open = (opened) => {
+    column.classList.toggle("open", opened);
+    unsent.setAttribute("aria-expanded", String(opened));
+  };
+  open(false);
+  unsent.addEventListener("click", () => open(!column.classList.contains("open")));
+  // Folded to a narrow edge that still shows the count; kept in this browser.
+  const FOLDED = "lightbox-panel-folded";
+  const fold = button("");
+  fold.className = "fold";
+  const folding = (folded) => {
+    document.body.classList.toggle("folded", folded);
+    fold.setAttribute("aria-expanded", String(!folded));
+    fold.setAttribute("aria-label", folded ? "Unfold the review" : "Fold the review");
+    fold.textContent = folded ? "Unfold" : "Fold";
+  };
+  folding(kept.get(FOLDED) === true);
+  fold.addEventListener("click", () => {
+    const folded = !document.body.classList.contains("folded");
+    folding(folded);
+    kept.set(FOLDED, folded);
+    redraw(true);
   });
-  const summary = panel.querySelector("textarea[name=summary]");
-  summary.value = draft.summary;
-  summary.addEventListener("input", () => {
-    draft.summary = summary.value;
-    save();
-    counts();
-  });
+  const header = element("header");
+  const heading = element("h2");
+  heading.append(unsent);
+  header.append(heading, fold);
+  const records = element("div", "records");
+  const sendButton = button("Send");
+  sendButton.className = "submit";
+  const said = element("output", "said");
+  const foot = element("footer");
+  foot.append(sendButton, said);
+  column.append(header, records, foot);
+  document.querySelector("main").after(column);
+  // Why each project's last send failed, said under it until it is sent.
+  const failed = new Map();
 
-  // A version's page, its comment `number` aimed at.
-  const page = (one, number) =>
-    `/images/${one.image}/versions/${one.version}?batch=${one.batch}${number ? `#draft-${number}` : ""}`;
-  // Its comment `number`'s mark: on this page, scrolled to and focused;
-  // else on its version's page.
-  const aim = (one, number) => {
-    const mark = document.getElementById(`draft-${one.image}-${one.version}-${number}`);
-    if (!mark) {
-      location.href = page(one, number);
-      return;
-    }
-    panel.classList.remove("open");
-    unsentButton.setAttribute("aria-expanded", "false");
-    mark.scrollIntoView({ block: "center" });
-    mark.querySelector(".tag").focus({ preventScroll: true });
-  };
-
-  const list = panel.querySelector(".records ol");
-  const scroller = panel.querySelector(".records");
-  const start = panel.querySelector(".start");
-  const unsentButton = panel.querySelector("button.unsent");
-  const submitButton = panel.querySelector("button.submit");
-  const edge = panel.querySelector(".edge");
   const counts = () => {
-    const counting = tally(draft);
-    const said = words(counting);
-    unsentButton.textContent = counting.total ? `${said}, not sent yet` : "Nothing written yet";
-    // What it submits, which the bar at a narrow window's foot leaves
-    // to the count beside it.
-    submitButton.replaceChildren("Submit ", element("span", "what", counting.total ? said : "the review"));
-    edge.textContent = String(counting.total);
-    edge.title = unsentButton.textContent;
-    unsentButton.classList.toggle("waiting", counting.total > 0);
+    const total = { comments: 0, verdicts: 0, texts: 0 };
+    const all = shown();
+    for (const one of all.map(tally)) for (const name of Object.keys(total)) total[name] += one[name];
+    const what = words(total) || (all.length > 1 ? "the summaries" : "the summary");
+    unsent.textContent = `${what[0].toUpperCase()}${what.slice(1)}, not sent yet`;
+    // What it sends, which the bar at a narrow window's foot leaves to the
+    // count beside it.
+    sendButton.replaceChildren("Send ", element("span", "what", what));
+  };
+
+  const acting = (text, act) => {
+    const made = button(text);
+    made.addEventListener("click", act);
+    return made;
+  };
+  // A way back to what a record is of: `shows` of it, or its name.
+  const back = (shows, label, go) => {
+    const made = acting("", () => {
+      open(false);
+      go();
+    });
+    made.className = "go";
+    if (label) made.setAttribute("aria-label", label);
+    made.append(...shows);
+    return made;
+  };
+  const record = (key, shows, words, where, actions) => {
+    const made = element("li", "record");
+    made.dataset.record = key;
+    const acts = element("p", "actions");
+    acts.append(...actions);
+    made.append(shows, words, element("p", "quiet where", where), acts);
+    return made;
   };
   // A record's words, edited in place; nothing written leaves them.
   const edit = (words, done) => {
@@ -853,179 +878,268 @@ const reviewing = (panel) => {
     words.replaceWith(form);
     field.focus();
   };
-  // The choice of a verdict, of a picture (`image`) or a text item
-  // (`text`), as the page's own controls offer it (web.rs `panel`).
-  const choices = panel.querySelector("template.verdicts").content;
-  const verdictChoice = (of, value, change) => {
-    const select = choices.querySelector(`[data-of=${of}]`).cloneNode(true);
-    select.removeAttribute("data-of");
-    select.value = value ?? "";
-    select.addEventListener("change", () => change(select.value || null));
-    return select;
-  };
-  const records = (fresh) => {
-    list.replaceChildren();
-    for (const one of Object.values(draft.images)) {
-      const group = element("li", "image");
-      const head = element("p", "record-head");
-      const link = element("a", "path", `${one.path ?? `image ${one.image}`} v${one.version}`);
-      link.href = page(one);
-      head.append(link, element("span", "quiet", ` batch #${one.batch}`));
-      group.append(head);
-      if (one.verdict) {
-        const record = element("div", "record verdict");
-        record.dataset.record = `verdict ${id(one)}`;
-        if (!one.comments.length) record.append(crop(one, null));
-        const label = element("label", "", "Verdict ");
-        label.append(
-          verdictChoice("image", one.verdict, (verdict) => {
-            one.verdict = verdict;
-            refresh();
-          }),
-        );
-        record.append(label);
-        group.append(record);
-      }
-      const comments = element("ol");
-      one.comments.forEach((comment, index) => {
-        const number = index + 1;
-        const record = element("li", "record");
-        record.dataset.record = `comment ${id(one)} ${number}`;
-        const go = button("");
-        go.className = "go";
-        go.setAttribute("aria-label", `Go to comment +${number} on ${one.path}`);
-        go.append(crop(one, comment.geometry), element("span", "number", `+${number}`));
-        go.addEventListener("click", () => aim(one, number));
-        const said = element("p", "words", comment.text);
-        const actions = element("p", "actions");
-        const change = button("Edit");
-        change.addEventListener("click", () =>
-          edit(said, (text) => {
-            comment.text = text;
-            refresh(record.dataset.record);
-          }),
-        );
-        const remove = button("Remove");
-        remove.addEventListener("click", () => {
-          one.comments.splice(index, 1);
-          refresh();
-        });
-        actions.append(change, remove);
-        record.append(go, said, actions);
-        comments.append(record);
-      });
-      if (one.comments.length) group.append(comments);
-      list.append(group);
-    }
-    for (const one of Object.values(draft.texts)) {
-      const record = element("li", "record text");
-      record.dataset.record = `text ${one.text}`;
-      const label = element("label", "", "Verdict ");
-      label.append(
-        verdictChoice("text", one.verdict, (verdict) => {
-          one.verdict = verdict;
-          refresh();
+  const imageRecords = (draft, one) => {
+    const name = title(one) ?? one.title ?? one.path ?? `image ${one.image}`;
+    const id = draftKey(one);
+    const made = one.comments.map((comment, index) => {
+      const number = index + 1;
+      const key = `comment ${id} ${number}`;
+      const said = element("p", "words", comment.text);
+      const change = acting("Edit", () =>
+        edit(said, (text) => {
+          comment.text = text;
+          changed(draft, key);
         }),
       );
-      const note = element("p", "words", one.note);
-      const actions = element("p", "actions");
-      const remove = button("Remove");
-      remove.addEventListener("click", () => {
-        delete draft.texts[one.text];
-        refresh();
+      const remove = acting("Remove", () => {
+        one.comments.splice(index, 1);
+        changed(draft);
       });
-      actions.append(remove);
-      record.append(element("p", "record-head", one.title ?? `text item #${one.text}`), label, note, actions);
-      list.append(record);
-    }
-    start.hidden = list.children.length > 0;
-    counts();
-    if (!fresh) return;
-    const record = list.querySelector(`[data-record="${fresh}"]`);
-    if (!record) return;
-    record.classList.add("fresh");
-    // Scrolled within the panel only, never the page.
-    const frame = scroller.getBoundingClientRect();
-    const box = record.getBoundingClientRect();
-    if (box.bottom > frame.bottom) scroller.scrollTop += box.bottom - frame.bottom;
-    if (box.top < frame.top) scroller.scrollTop += box.top - frame.top;
+      const shows = [crop(one, comment.geometry), element("span", "number", `+${number}`)];
+      return record(key, back(shows, `Go to comment +${number} on ${name}`, () => aim(one, number)), said, name, [change, remove]);
+    });
+    // A comment is sent as needs change: only a pass beside one is said.
+    if (one.verdict && (!made.length || one.verdict === "pass"))
+      made.push(
+        record(`verdict ${id}`, back([crop(one, null)], `Go to ${name}`, () => aim(one, 0)), judgedAs(one), name, judging(draft, one, `verdict ${id}`, () => (one.verdict = null))),
+      );
+    return made;
   };
-
-  // Folded to a narrow edge that still shows the count; the choice kept
-  // in this browser. On a narrow window the panel is a bar at the foot,
-  // its count opening it as a sheet.
-  const fold = panel.querySelector("button.fold");
-  const folding = (folded) => {
-    document.body.classList.toggle("folded", folded);
-    fold.setAttribute("aria-expanded", String(!folded));
-    fold.setAttribute("aria-label", folded ? "Unfold the review" : "Fold the review");
-    fold.textContent = folded ? "Unfold" : "Fold";
+  const textRecord = (draft, one) => {
+    const said = judgedAs(one);
+    said.append(" ", one.note);
+    if (one.verdict === "ignore" && !one.note.trim()) said.append(element("span", "reason", "Say why: an ignore needs it"));
+    const key = textKey(one.text);
+    const shows = back([one.title ?? `text item #${one.text}`], null, () => reread(draft, one));
+    const made = record(key, shows, said, "", judging(draft, one, key, () => delete draft.texts[one.text]));
+    made.classList.add("text");
+    return made;
   };
-  folding(kept.get("lightbox-panel-folded") === true);
-  fold.addEventListener("click", () => {
-    const folded = !document.body.classList.contains("folded");
-    folding(folded);
-    kept.set("lightbox-panel-folded", folded);
-  });
-  unsentButton.addEventListener("click", () => {
-    const open = panel.classList.toggle("open");
-    unsentButton.setAttribute("aria-expanded", String(open));
-  });
-
-  // The version to comment on, a comparison page's: a record in the panel
-  // once saved.
-  for (const area of document.querySelectorAll(".annotate")) {
-    draws.push(
-      annotate(area, {
-        comments: () => entry(area)?.comments ?? [],
-        add: (comment) => entry(area, true).comments.push(comment),
-        saved: (number) => refresh(number && `comment ${id(area.dataset)} ${number}`),
-      }),
+  const judgedAs = ({ verdict }) => {
+    const said = element("p", "words");
+    if (verdict) said.append(element("span", `badge ${verdict}`, verdictSaid[verdict]));
+    return said;
+  };
+  // What is done with a verdict: the other given, or it is removed.
+  const judging = (draft, one, key, remove) => {
+    const other = instead[one.verdict];
+    const turn = () => {
+      one.verdict = other;
+      changed(draft, key);
+    };
+    const gone = () => {
+      remove();
+      changed(draft);
+    };
+    return [...(other ? [acting(`${verdictSaid[other]} instead`, turn)] : []), acting("Remove", gone)];
+  };
+  const drafting = (draft) => {
+    const section = element("section", "drafted");
+    section.dataset.project = draft.project;
+    const link = element("a", "", draft.name);
+    link.href = `/projects/${draft.project}`;
+    const named = element("h3");
+    named.append(link);
+    section.append(named);
+    for (const why of failed.get(draft.project) ?? []) section.append(element("p", "reason", `Not sent: ${why}`));
+    const list = element("ol");
+    list.append(
+      ...Object.values(draft.images).flatMap((one) => imageRecords(draft, one)),
+      ...Object.values(draft.texts).map((one) => textRecord(draft, one)),
     );
-  }
+    const folded = element("details", "summary");
+    folded.open = Boolean(draft.summary.trim()) || draft.project === starting;
+    const field = element("textarea");
+    Object.assign(field, { name: "summary", rows: 3, value: draft.summary, placeholder: `What ${draft.name} should know of it all` });
+    field.setAttribute("aria-label", `${draft.name}'s summary`);
+    field.addEventListener("input", () => {
+      draft.summary = field.value;
+      // The batch it is of, should it be sent alone, from any page.
+      draft.batch = home(draft.project) ?? draft.batch;
+      keep(draft);
+      counts();
+    });
+    // One started and left empty goes, the column with it.
+    field.addEventListener("blur", () => {
+      if (starting !== draft.project || holds(draft)) return;
+      starting = null;
+      if (!shown().length) redraw(gather());
+    });
+    folded.append(element("summary", "", "Add a summary"), field);
+    section.append(list, folded);
+    return section;
+  };
 
-  // Submitted as the draft is sent (`sendDraft`); a summary alone goes to
-  // the page's batch. What was sent is then shown over the page.
-  const said = panel.querySelector("output.said");
-  submitButton.addEventListener("click", async () => {
-    if (!tally(draft).total && !draft.summary.trim()) {
-      said.textContent = "Write a summary, or give a picture or a text item a verdict, or a picture a comment.";
-      return;
+  // The column drawn anew, the record `fresh`, just saved, marked and in
+  // view: whether it came or went.
+  const gather = (fresh = null) => {
+    const all = shown();
+    const was = !column.hidden;
+    column.hidden = !all.length;
+    document.body.classList.toggle("noting", all.length > 0);
+    records.replaceChildren(...all.map(drafting));
+    if (all.length) counts();
+    else open(false);
+    const saved = fresh && records.querySelector(`[data-record="${fresh}"]`);
+    if (saved) {
+      saved.classList.add("fresh");
+      // Scrolled within the column only, never the page.
+      const frame = records.getBoundingClientRect();
+      const box = saved.getBoundingClientRect();
+      if (box.bottom > frame.bottom) records.scrollTop += box.bottom - frame.bottom;
+      if (box.top < frame.top) records.scrollTop += box.top - frame.top;
     }
-    said.textContent = "Submitting…";
-    submitButton.disabled = true;
-    const { sent, unsent } = await sendDraft(draft, Number(panel.dataset.batch));
-    submitButton.disabled = false;
-    if (!unsent.length) summary.value = "";
-    refresh();
-    said.textContent = [
-      ...(sent.length ? [`Submitted: ${sent.map(went).join("; ")}.`] : []),
-      ...unsent.map(({ what, why }) => `Not sent, ${what}: ${why}`),
-    ].join(" ");
-    if (!sent.length) return;
+    return was !== all.length > 0;
+  };
+  const changed = (draft, fresh = null) => {
+    keep(draft);
+    redraw(gather(fresh));
+  };
+
+  // Every draft sent (`sendDraft`), a comment meaning needs change. What
+  // one project fails to send stays, with why; the receipts of what was
+  // sent open over the page.
+  sendButton.addEventListener("click", async () => {
+    sendButton.disabled = true;
+    said.textContent = "Sending…";
+    const reviews = [];
+    const left = [];
+    failed.clear();
+    for (const draft of [...drafts.values()].filter(holds)) {
+      for (const one of Object.values(draft.images)) if (one.comments.length && !one.verdict) one.verdict = "needs_change";
+      const done = await sendDraft(draft, draft.batch ?? home(draft.project));
+      reviews.push(...done.sent.map(({ review }) => review));
+      left.push(...done.unsent.map((one) => ({ ...one, what: `${one.what} of ${draft.name}` })));
+      if (done.unsent.length) failed.set(draft.project, done.unsent.map(({ why }) => why));
+      sent(done);
+    }
+    starting = null;
+    sendButton.disabled = false;
+    said.textContent = left.length ? `${counted(left.length, "review")} not sent, still here.` : "";
+    redraw(gather());
+    if (!reviews.length) return;
     relist();
-    await showReceipts(sent.map(({ review }) => review), unsent.map(notSent));
+    await showReceipts(reviews, left.map(notSent));
   });
-
-
-  // The draft changed in another tab of this browser: taken as it is now.
+  // A draft changed in another tab of this browser: taken as it is now.
   addEventListener("storage", (event) => {
-    if (event.key !== DRAFT + project) return;
-    draft = drafted(project, panel.dataset.name);
-    if (summary !== document.activeElement) summary.value = draft.summary;
-    refresh();
+    if (!event.key?.startsWith(DRAFT)) return;
+    const project = Number(event.key.slice(DRAFT.length));
+    drafts.delete(project);
+    draftOf(project);
+    redraw(gather());
   });
 
-  refresh();
-  // A record chosen on another page: its mark aimed at here.
-  const aimed = /^#draft-(\d+)$/.exec(location.hash);
-  const area = document.querySelector(".annotate");
-  if (aimed && area) aim(entry(area) ?? {}, Number(aimed[1]));
+  // `project`'s summary, to be written with or without a record.
+  const summarize = (project) => {
+    draftOf(project);
+    starting = project;
+    folding(false);
+    redraw(gather());
+    open(true);
+    const folded = records.querySelector(`[data-project="${project}"] details.summary`);
+    folded.open = true;
+    folded.querySelector("textarea").focus();
+  };
+  return { draftOf, gather, changed, summarize };
 };
 
+// A batch's page or a comparison, judged in place: its verdicts' buttons,
+// the version to comment on, and the review column, which `start`, the
+// button that writes the summary (web.rs `summarize`), names the project and
+// the batch of.
+const judge = (start) => {
+  const project = Number(start.dataset.project);
+  // A comparison opened from a batch (`?batch=<id>`) judges in that batch.
+  const opened = Number(new URLSearchParams(location.search).get("batch")) || null;
+  const draft = () => column.draftOf(project);
+  // The draft's entry for the version an element of the page describes
+  // (web.rs `about`), made when `make`.
+  const entry = ({ dataset: about }, make = false) => {
+    const { images } = draft();
+    if (!make) return images[draftKey(about)];
+    return (images[draftKey(about)] ??= {
+      image: Number(about.image),
+      version: Number(about.version),
+      verdict: null,
+      comments: [],
+      batch: opened ?? Number(about.batch),
+      path: about.path,
+      title: about.title,
+      sha256: about.sha256,
+      width: Number(about.width),
+      height: Number(about.height),
+    });
+  };
+  // A version's comment `number`'s mark on this page, scrolled to and
+  // focused; else its own page, aimed at it there.
+  const aim = (one, number) => {
+    const mark = document.getElementById(`draft-${one.image}-${one.version}-${number}`);
+    if (!mark) {
+      location.href = comparisonOf(one, number);
+      return;
+    }
+    mark.scrollIntoView({ block: "center" });
+    mark.querySelector(".tag").focus({ preventScroll: true });
+  };
+  const draws = [];
+  const redraw = () => {
+    for (const draw of draws) draw();
+  };
+  const column = reviewing({
+    names: new Map([[project, start.dataset.name]]),
+    aim,
+    reread: ({ project }) => (location.href = `/?project=${project}&card=texts`),
+    home: (id) => (id === project ? Number(start.dataset.batch) : null),
+    redraw,
+  });
+  start.addEventListener("click", () => column.summarize(project));
+
+  for (const choice of document.querySelectorAll(".verdicts[data-image]")) {
+    for (const pressed of choice.querySelectorAll("button")) {
+      const { verdict } = pressed.dataset;
+      const given = () => entry(choice)?.verdict === verdict;
+      pressed.addEventListener("click", () => {
+        const one = entry(choice, true);
+        one.verdict = given() ? null : verdict;
+        column.changed(draft(), one.verdict && `verdict ${draftKey(one)}`);
+      });
+      draws.push(() => pressed.setAttribute("aria-pressed", String(given())));
+    }
+  }
+  const area = document.querySelector(".annotate");
+  if (area) {
+    const marks = annotate(area, {
+      comments: () => entry(area)?.comments ?? [],
+      add: (comment) => entry(area, true).comments.push(comment),
+      saved: (number) => column.changed(draft(), number && `comment ${draftKey(area.dataset)} ${number}`),
+    });
+    draws.push(marks);
+  }
+  column.gather();
+  redraw();
+  // A record chosen on another page: its mark aimed at here.
+  const aimed = /^#draft-(\d+)$/.exec(location.hash);
+  if (aimed && area && entry(area)) aim(entry(area), Number(aimed[1]));
+};
+
+// The way back to the desk: to the card last open there in this tab, which
+// the desk keeps as its address and name.
+const CAME = "lightbox-came-from";
+const way = document.querySelector(".bar .back");
+if (way) {
+  try {
+    const { address, name } = JSON.parse(sessionStorage.getItem(CAME)) ?? {};
+    if (address) {
+      way.href = address;
+      way.textContent = `Back to ${name}`;
+    }
+  } catch {}
+}
+
 migrate().finally(() => {
-  const panel = document.querySelector("aside#review");
-  if (panel) reviewing(panel);
+  const start = document.querySelector("button.summarize");
+  if (start) judge(start);
   const list = document.querySelector("#unsent");
   if (list) unsent(list);
 });

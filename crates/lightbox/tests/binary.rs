@@ -1216,12 +1216,16 @@ fn serve_shows_batches_by_directory_changed_only_each_history_and_its_baseline()
     assert!(html.contains("2 unchanged"), "{html}");
     assert!(served.page("/").contains(&project));
     let every = served.page("/projects");
+    let (_, short) = project.rsplit_once('/').unwrap();
     assert!(
         every.contains("<title>Projects · lightbox</title>"),
         "{every}"
     );
     assert!(
-        every.contains(&format!("<a href=/projects/{}>{project}</a>", row["id"])),
+        every.contains(&format!(
+            "<a href=/projects/{}>{short}</a> <span class=origin>{project}</span>",
+            row["id"]
+        )),
         "{every}"
     );
     let sha = shown["version"]["sha256"].as_str().unwrap();
@@ -1235,34 +1239,34 @@ fn serve_shows_batches_by_directory_changed_only_each_history_and_its_baseline()
             format!("<a href=/images/{image}/versions/{seq}><img loading=lazy src=/blobs/{sha}");
         assert!(history.contains(&picture), "{picture}: {history}");
     }
-    // The review is a panel beside the pages that judge: the project's,
-    // a summary alone going to the page's batch; each version judged there
-    // names the batch it is judged in and its picture. Pages that judge
-    // nothing have none; the first page and the list hold the drafts' counts.
-    let panel = format!("<aside id=review data-project={} ", row["id"]);
-    let batch_page = served.page(&format!("/batches/{}", second["batch"]));
-    assert!(batch_page.contains(&panel), "{batch_page}");
-    assert!(
-        batch_page.contains(&format!("data-sha256={sha} ")),
-        "{batch_page}"
+    // The pages that judge say whose review, and of which batch a summary
+    // alone is, for the script to draw the review beside them; each version
+    // judged there names the batch it is judged in, its title and picture.
+    // Pages that judge nothing have none; the project list names each draft
+    // not sent.
+    let review = format!(
+        "class=summarize data-project={} data-name=\"{short}\" data-batch={}>",
+        row["id"], second["batch"]
     );
-    let made_in = format!("data-batch={}", second["batch"]);
-    assert!(compare.contains(&panel), "{compare}");
+    let batch_page = served.page(&format!("/batches/{}", second["batch"]));
+    for page in [&batch_page, &compare] {
+        assert!(page.contains(&review), "{review}: {page}");
+        let judged = format!(
+            "class=verdicts data-image={image} data-version=2 data-path=\"shots/a.png\" data-title=\"a.png\" data-sha256={sha} "
+        );
+        assert!(page.contains(&judged), "{judged}: {page}");
+        assert!(page.contains("<a class=back href=/>"), "{page}");
+    }
     assert!(
         compare.contains(&format!(
             "class=annotate data-image={image} data-version=2 "
         )),
         "{compare}"
     );
-    assert!(compare.contains(&made_in), "{compare}");
-    assert!(!history.contains("<aside"), "{history}");
-    // The project list names each draft not sent; the desk gathers them in
-    // its own column, which its script draws.
-    let listed = served.page("/projects");
-    assert!(listed.contains("<div id=unsent></div>"), "{listed}");
-    for page in ["/", "/projects"] {
-        let html = served.page(page);
-        assert!(!html.contains("<aside"), "{page}: {html}");
+    assert!(every.contains("<div id=unsent></div>"), "{every}");
+    for page in [&history, &every] {
+        assert!(!page.contains("class=summarize"), "{page}");
+        assert!(page.contains("<a class=back href=/>"), "{page}");
     }
     let (status, content_type, bytes) = served.call("GET", &format!("/blobs/{sha}"), "");
     assert_eq!((status, content_type.as_str()), (200, "image/png"));
@@ -1437,7 +1441,7 @@ fn a_batch_with_a_manifest_is_grouped_by_screen_then_state_one_variant_shown() {
     assert_eq!(representative["outcome"], "unchanged", "{state}");
     let html = served.page(&format!("/batches/{}", mixed["batch"]));
     assert!(
-        html.contains(r#"<span class="badge changed">changed</span> <b>empty</b>"#),
+        html.contains(r#"<span class="badge changed">Changed</span> <b>Empty</b>"#),
         "{html}"
     );
 }
@@ -1824,7 +1828,8 @@ fn a_changed_picture_says_how_much_changed_and_outlines_where_a_new_one_says_not
         .find(|one| one["path"] == "corner.png")
         .unwrap();
     let compared = served.page(&format!("/images/{}/versions/2", image["image"]));
-    assert!(compared.contains("1.0% changed.</p>"), "{compared}");
+    let said = "badge changed\">Changed</span> <span class=amount>1.0% changed</span>";
+    assert!(compared.contains(said), "{compared}");
     assert!(compared.contains(outline), "{compared}");
 }
 
@@ -1998,10 +2003,27 @@ fn a_batch_with_a_flow_file_opens_with_each_flow_s_steps_in_order_a_gap_and_a_ch
     // The page draws the same: two strips, the change marked, the gap.
     let html = served.page(&format!("/batches/{}", second["batch"]));
     assert_eq!(html.matches("<ol class=strip>").count(), 2, "{html}");
-    assert_eq!(html.matches("class=\"step marked\"").count(), 1, "{html}");
     assert_eq!(html.matches("class=\"step gap\"").count(), 1, "{html}");
     let flows_at = html.find("Move out").unwrap();
-    assert!(flows_at < html.find("<h2>photo</h2>").unwrap(), "{html}");
+    let screens_at = html.find("<h2>Photo</h2>").unwrap();
+    assert!(flows_at < screens_at, "{html}");
+    // Of the steps rendered, only the one changed says so.
+    let changed = "<b>Signed in</b> <span class=\"badge changed\">Changed</span>";
+    assert!(html.contains(changed), "{html}");
+    for step in ["Open", "Find them"] {
+        let marked = format!("<b>{step}</b> <span");
+        assert!(!html.contains(&marked), "{step}: {html}");
+    }
+    // A picture is called by its flow's step, else its screen and state.
+    let rendered = &page["flows"][0]["steps"][1]["rendered"]["variants"][0]["image"];
+    let loose = &screens[0]["states"][0]["variants"][0]["image"];
+    for (image, title) in [(rendered, "Sign in, Signed in"), (loose, "Photo, Empty")] {
+        let history = served.json(&format!("/images/{image}"));
+        assert_eq!(history["title"], title, "{history}");
+        let version = served.json(&format!("/images/{image}/versions/2"));
+        assert_eq!(version["title"], title, "{version}");
+        assert_eq!(version["outcome"], "changed", "{version}");
+    }
 
     // The project's flows page: each step's latest picture on `proving`.
     let project = &page["project"]["id"];
@@ -2556,7 +2578,7 @@ fn a_review_submitted_to_the_server_is_read_once_marked_done_and_its_pass_is_the
     let compared = |seq: i64| served.json(&format!("/images/{image}/versions/{seq}"));
     assert_eq!(compared(3)["baseline"]["seq"], 2, "the previous version");
     let html = served.page(&format!("/images/{image}/versions/3"));
-    let previous = "the previous version: none before it is marked pass";
+    let previous = "The one before: you passed none";
     assert!(html.contains(previous), "{html}");
     // The page submits to its own path; the command's path answers the same.
     let to = |path: &'static str| {
@@ -2585,11 +2607,11 @@ fn a_review_submitted_to_the_server_is_read_once_marked_done_and_its_pass_is_the
     assert_eq!(compared(3)["baseline"]["seq"], 1, "the version marked pass");
     assert_eq!(compared(2)["baseline"]["seq"], 1);
     let html = served.page(&format!("/images/{image}/versions/3"));
-    assert!(html.contains("the latest version marked pass"), "{html}");
+    assert!(html.contains("The latest you passed"), "{html}");
     // The verdict, as a badge on its version's page.
     let html = served.page(&format!("/images/{image}/versions/1"));
     assert!(
-        html.contains(r#"<span class="badge pass">pass</span>"#),
+        html.contains(r#"<span class="badge pass">Passed</span>"#),
         "{html}"
     );
 
@@ -2696,7 +2718,7 @@ fn a_review_submitted_to_the_server_is_read_once_marked_done_and_its_pass_is_the
     let html = served.page(&format!("/images/{image}/versions/4"));
     assert!(html.contains("unclipped it") && html.contains("this card overlaps"));
     assert!(
-        html.contains(r#"<span class="badge done">done</span>"#),
+        html.contains(r#"<span class="badge done">Done</span>"#),
         "{html}"
     );
     assert!(
@@ -2865,7 +2887,7 @@ fn each_review_is_one_issue_on_its_checkout_else_undelivered_with_the_reason() {
     assert_eq!(page["reviews"][0]["delivery"], expected, "{page}");
     let html = served.page(&format!("/batches/{}", batches[0]));
     assert!(
-        html.contains("delivered</span> as the issue shots#41"),
+        html.contains("Delivered</span> as the issue shots#41"),
         "{html}"
     );
 
@@ -2878,7 +2900,7 @@ fn each_review_is_one_issue_on_its_checkout_else_undelivered_with_the_reason() {
     assert_eq!(issues().len(), 1, "no second issue");
     let html = served.page(&format!("/images/{stray_image}/versions/1"));
     assert!(
-        html.contains("undelivered</span>") && html.contains(reason),
+        html.contains("Undelivered</span>") && html.contains(reason),
         "{html}"
     );
 
@@ -5360,7 +5382,7 @@ fn a_card_looked_through_passes_the_versions_shown_files_no_issue_and_is_undone_
     );
     let listed = served.page(&format!("/images/{}/versions/1", still[0]["image"]));
     assert!(
-        listed.contains("<span class=\"badge nothing_to_act_on\">nothing to act on</span>"),
+        listed.contains("<span class=\"badge nothing_to_act_on\">Nothing to act on</span>"),
         "{listed}"
     );
     let again = answered(&["deliver", &passed.to_string()]);

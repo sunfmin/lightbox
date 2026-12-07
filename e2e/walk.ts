@@ -19,7 +19,7 @@ export const picture = async (page: Page, step: string) => {
   await test.info().attach(step, { body: await page.screenshot(), contentType: 'image/png' });
 };
 
-/** The review being written, beside the page. */
+/** The review being written, beside the page: there once it holds anything. */
 export const panel = (page: Page) => page.locator('aside#review');
 
 /** What a submit answers, or a listed review opens: the receipt over the page. */

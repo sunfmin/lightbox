@@ -363,25 +363,26 @@ esac
         beacon_id, almanac_id = projects[BEACON], projects[ALMANAC]
         versions = {(row["image"], row["seq"]): row for row in self.run(["db", "export"])["tables"]["versions"]}
 
-        def judged(image_id, path, seq, batch, verdict, comments):
+        def judged(image_id, path, title, seq, batch, verdict, comments):
             """A version in the project's draft, as the pages keep it."""
             row = versions[(image_id, seq)]
             return {f"{image_id}:{seq}": {"image": image_id, "version": seq, "verdict": verdict, "comments": comments,
-                                          "batch": batch, "path": path, "sha256": row["sha256"],
+                                          "batch": batch, "path": path, "title": title, "sha256": row["sha256"],
                                           "width": row["width"], "height": row["height"]}}
 
-        # The harbor project's one draft (page.js), as the panel keeps it: a
+        # The harbor project's one draft (page.js), as the pages keep it: a
         # few records, then many.
-        draft = {"project": harbor_id, "name": HARBOR.removeprefix("https://"),
+        signed_in_step, tides_step = "Check today's tide, Signed in", "Check today's tide, Tides"
+        draft = {"project": harbor_id, "name": "harbor",
                  "summary": "Closer; one more pass on the header.", "texts": {},
-                 "images": judged(signed_in, signed_in_path, 3, fifth["batch"], "needs_change", [
+                 "images": judged(signed_in, signed_in_path, signed_in_step, 3, fifth["batch"], "needs_change", [
                      {"geometry": {"shape": "point", "x": 600, "y": 160}, "text": "Centre the title"},
                      {"geometry": {"shape": "region", "x": 64, "y": 560, "width": 1076, "height": 360},
                       "text": "This card could be one line"}])}
         many = dict(draft, images={
             **draft["images"],
-            **judged(tides, "render/en-light/tides-list.png", 2, second["batch"], "pass", []),
-            **judged(image[(HARBOR, "render/ja-dark/tides-list.png")], "render/ja-dark/tides-list.png", 2,
+            **judged(tides, "render/en-light/tides-list.png", tides_step, 2, second["batch"], "pass", []),
+            **judged(image[(HARBOR, "render/ja-dark/tides-list.png")], "render/ja-dark/tides-list.png", tides_step, 2,
                      second["batch"], None, [
                          {"geometry": {"shape": "region", "x": 40, "y": 300, "width": 1120, "height": 900},
                           "text": "The rows sit too close in Japanese"},
@@ -394,7 +395,7 @@ esac
             for row, verdict in zip(texts, ("accept", "ignore"))})
         clash_path = "render/en-light/settings-default.png"
         clashing = dict(draft, summary="", images=judged(
-            image[(HARBOR, clash_path)], clash_path, 2, second["batch"], "needs_change", []))
+            image[(HARBOR, clash_path)], clash_path, "Clashes, settings-default.png", 2, second["batch"], "needs_change", []))
         assert first["batch"] < second["batch"] < third["batch"]
         lantern_id = projects[LANTERN]
 
@@ -422,13 +423,13 @@ esac
             ("desk", "passed", desk(harbor_id, tide), None, "pass"),
             ("desk", "commented", desk(harbor_id, tide, 2), many, None),
             ("desk", "passed-rest", desk(harbor_id, tide, 2), many, "pass"),
-            ("receipt", "desk", desk(harbor_id, tide, 2), many, "send"),
+            ("receipt", "desk", desk(harbor_id, tide, 2), many, "submit"),
             ("desk", "texts", desk(harbor_id, "texts"), None, None),
             ("desk", "texts-judged", desk(harbor_id, "texts"), agreed, None),
             ("desk", "only-texts", f"/?project={almanac_id}", None, None),
             ("desk", "clashes", desk(harbor_id, "clashes"), None, None),
             ("desk", "clash-judged", desk(harbor_id, "clashes"), clashing, None),
-            ("receipt", "texts", desk(harbor_id, "texts"), dict(agreed, texts=dict(list(agreed["texts"].items())[:1])), "send"),
+            ("receipt", "texts", desk(harbor_id, "texts"), dict(agreed, texts=dict(list(agreed["texts"].items())[:1])), "submit"),
             ("desk", "languages", "/", None, "picker"),
             ("desk", "at-a-project", f"/?project={beacon_id}", None, None),
             ("deleted", "listed", f"/projects/{beacon_id}/deleted", None, None),
@@ -450,6 +451,7 @@ esac
             ("comparison", "first", f"/images/{signed_in}/versions/1", None, None),
             ("comparison", "commented", f"/images/{signed_in}/versions/2?batch={second['batch']}", None, None),
             ("comparison", "next-round", f"/images/{signed_in}/versions/3", None, None),
+            ("comparison", "from-a-card", desk(harbor_id, tide, 2), None, "compare"),
             ("comparison", "drawing", f"/images/{signed_in}/versions/3", None, "drawing"),
             ("comparison", "writing", f"/images/{signed_in}/versions/3", None, "writing"),
             ("comparison", "drafting", f"/images/{signed_in}/versions/3", draft, None),
@@ -458,6 +460,7 @@ esac
             ("comparison", "folded", f"/images/{signed_in}/versions/3", many, "fold"),
             ("comparison", "sheet", f"/images/{signed_in}/versions/3", many, "sheet"),
             ("batch", "drafted", f"/batches/{second['batch']}", many, None),
+            ("batch", "summary-alone", f"/batches/{second['batch']}", None, "summarize"),
             ("comparison", "actual-pixels", f"/images/{signed_in}/versions/3", draft, "actual"),
             ("receipt", "one", f"/images/{signed_in}/versions/3", draft, "submit"),
             ("receipt", "several", f"/images/{signed_in}/versions/3", many, "submit"),
@@ -584,7 +587,8 @@ esac
 
 
 def picture(browser, fixture: Fixture, pages: list, out: Path) -> None:
-    """Each page pictured at each width and appearance, with its manifest."""
+    """Each page pictured at each width and appearance, with its manifest;
+    one that scrolls sideways ends the run, named."""
     images = {}
     empty = dict(fixture.env, LIGHTBOX_DB=str(fixture.scratch / "empty" / "lightbox.db"))
     with Served(fixture, fixture.env) as served, Served(fixture, empty) as bare:
@@ -651,10 +655,22 @@ def submit(page, refused: bool = False) -> None:
     page.wait_for_selector("dialog.receipts[open]")
 
 
-def send(page) -> None:
-    """Every draft sent from the desk's review column, the receipts over it."""
-    page.locator(".desk .column button.submit").click()
-    page.wait_for_selector("dialog.receipts[open]")
+def summarize(page, summary: str) -> None:
+    """The review's summary written: in the column beside the page where a
+    draft has it there, else started from the page's own button."""
+    folded = page.locator("aside#review details.summary")
+    if not folded.is_visible():
+        page.locator("button.summarize").click()
+    elif folded.get_attribute("open") is None:
+        folded.locator("summary").click()
+    folded.locator("textarea").fill(summary)
+
+
+def compare(page) -> None:
+    """The comparison opened from the desk's card."""
+    page.get_by_role("link", name="Its page, every version and the overlay").click()
+    page.wait_for_selector(".pair")
+    page.wait_for_load_state("networkidle")
 
 
 # The link to each listed review's receipt.
@@ -669,11 +685,11 @@ def receipt(page) -> None:
 
 # What a person does on a page before it is pictured: a box being drawn on
 # the commented picture, its comment being written, then saved, the review
-# panel folded on a wide window, or opened as a sheet on a narrow one (each
+# column folded on a wide window, or opened as a sheet on a narrow one (each
 # pictured as it is at the other width), the comparison shown at its actual pixels, a
 # state's other languages opened, the languages to choose from opened, the
-# draft submitted (on the desk, every draft sent), a submitted review's
-# receipt opened, or the desk's baseline hidden, or held in this version's
+# drafts sent, a summary written with nothing else, the comparison opened
+# from the desk, a submitted review's receipt opened, or the desk's baseline hidden, or held in this version's
 # place.
 ACTIONS = {
     "drawing": lambda page: drag(page, finish=False),
@@ -683,7 +699,8 @@ ACTIONS = {
     "sheet": lambda page: page.locator("aside#review button.unsent").click() if page.viewport_size["width"] < 960 else None,
     "submit": submit,
     "submit-one": lambda page: submit(page, refused=True),
-    "send": lambda page: send(page),
+    "summarize": lambda page: summarize(page, "All of it reads well."),
+    "compare": compare,
     "receipt": receipt,
     "others": lambda page: page.locator(".grid details.others > summary").first.click(),
     "pass": lambda page: passed(page),
@@ -754,6 +771,9 @@ def shoot(browser, url: str, width: int, appearance: str, draft, action, path: P
         page.set_viewport_size({"width": width, "height": max(tall, 900)})
         loaded(page)
     page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))")
+    across = page.evaluate("document.documentElement.scrollWidth")
+    if across > width:
+        sys.exit(f"pictures: {path.parent.name}/{path.name} scrolls sideways: {across} px in a {width} px window")
     path.parent.mkdir(parents=True, exist_ok=True)
     page.screenshot(path=str(path), animations="disabled", caret="hide")
     context.close()

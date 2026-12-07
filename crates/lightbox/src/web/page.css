@@ -52,7 +52,6 @@
   --thumb-height: 520px;
   --step: var(--thumb);
   --step-wide: 280px;
-  --field-lines: 3;
   --composer: 280px;
   --alone: 480px;
   --column: 72ch;
@@ -62,7 +61,8 @@
   --crop-wide: 168px;
   --receipt: 720px;
   --sheet-height: 85vh;
-  --bar-room: 96px;
+  --bar-room: 80px;
+  --foot: 0px;
   --desk-list: 288px;
   --desk-side: 248px;
   --desk-step: 88px;
@@ -102,8 +102,21 @@ a { color: inherit; text-decoration: underline; text-decoration-color: var(--rul
 a:hover { text-decoration-color: var(--pencil); }
 :focus-visible { outline: var(--stroke) solid var(--pencil); outline-offset: var(--stroke); }
 code { font-family: var(--code); font-size: var(--code-scale); }
-nav { color: var(--quiet); font-size: var(--size-small); margin-bottom: var(--space-3); overflow-wrap: anywhere; }
-nav > :first-child { color: var(--ink); font-weight: var(--weight-title); text-decoration: none; }
+/* The bar over every page but the desk, on the sheet as the desk's list is:
+   the way back there, then where the page is. */
+.bar {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-5);
+  margin: calc(-1 * var(--space-4)) calc(-1 * var(--gutter)) var(--space-5); padding: var(--space-3) var(--gutter);
+  background: var(--sheet); border-bottom: var(--hairline) solid var(--rule);
+  color: var(--quiet); font-size: var(--size-small); overflow-wrap: anywhere;
+}
+.bar b { color: var(--ink); }
+.bar .back { color: var(--ink); font-size: var(--size-body); font-weight: var(--weight-section); }
+.bar .back::before { content: "← "; }
+/* A page's head: what it is, and what is done with it at the right. */
+.head { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); align-items: flex-start; }
+.head .words { flex: 1 1 var(--thumb); min-width: 0; overflow-wrap: anywhere; }
+.acts { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 h1 {
   font-size: var(--size-title); font-weight: var(--weight-title); line-height: var(--leading-tight);
   letter-spacing: var(--tracking-title); margin: 0 0 var(--space-2); overflow-wrap: anywhere;
@@ -140,6 +153,7 @@ th.count, td.count { text-align: right; }
 /* The columns share the window's width, each on one line; only a phone
    wraps the first. */
 @media (max-width: 719px) {
+  .head .words { flex-basis: 100%; }
   .rows td:first-child { white-space: normal; overflow-wrap: anywhere; min-width: var(--thumb); }
 }
 /* Pictures lie on the table as prints: a hairline edge, the caption under
@@ -159,8 +173,8 @@ figure a:hover img { outline: var(--stroke) solid var(--ink); }
 .outline { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .outline rect { fill: none; stroke: var(--pencil); stroke-width: var(--stroke); stroke-dasharray: var(--dash); vector-effect: non-scaling-stroke; }
 figcaption { font-size: var(--size-small); margin-top: var(--space-2); overflow-wrap: anywhere; color: var(--ink); }
-figcaption select { margin-top: var(--space-1); }
-.path { font-family: var(--code); }
+/* Where a picture's file is, where a project comes from: what the eye may skip. */
+.path, .origin { color: var(--quiet); font-size: var(--size-small); overflow-wrap: anywhere; }
 .grid + p, .strip + p { margin-top: var(--space-4); }
 /* A comparison: the baseline, this version and their overlay side by side,
    each fitted to its column's width and never cut to a height, so the page
@@ -172,13 +186,8 @@ figcaption select { margin-top: var(--space-1); }
 .pair.alone { grid-template-columns: minmax(var(--thumb), var(--alone)); }
 .pair.actual > figure { overflow-x: auto; }
 .pair.actual img, .pair.actual canvas, .pair.actual .annotate { max-width: none; }
-button.zoom[aria-pressed=true] { background: var(--ink); color: var(--table); border-color: var(--ink); }
 .pair canvas { outline: var(--hairline) solid var(--rule); }
-select, textarea, button { font: inherit; color: var(--ink); }
-select {
-  background: var(--table); border: var(--hairline) solid var(--rule); border-radius: var(--radius);
-  padding: var(--space-1) var(--space-2);
-}
+textarea, button { font: inherit; color: var(--ink); }
 textarea {
   display: block; width: 100%; background: var(--table); border: var(--hairline) solid var(--rule);
   border-radius: var(--radius); padding: var(--space-2) var(--space-3); margin: var(--space-3) 0;
@@ -188,6 +197,11 @@ button {
   padding: var(--space-1) var(--space-3); cursor: pointer;
 }
 button:hover { border-color: var(--ink); }
+button[aria-pressed=true] { background: var(--ink); color: var(--table); border-color: var(--ink); }
+/* A verdict given by pressing its name. */
+.verdicts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+figcaption .verdicts { margin-top: var(--space-1); }
+figcaption .verdicts button { padding: 0 var(--space-2); }
 button.submit { background: var(--ink); color: var(--table); border-color: var(--ink); font-weight: var(--weight-section); padding: var(--space-2) var(--space-4); }
 button.submit:hover { background: var(--pencil); border-color: var(--pencil); }
 output { color: var(--quiet); }
@@ -238,50 +252,48 @@ main > .others { margin-top: var(--space-6); }
 .strip > li > figure { display: grid; grid-row: 2 / span 2; grid-template-rows: subgrid; }
 .strip > li > figure img { width: 100%; max-height: none; aspect-ratio: 9 / 16; object-fit: contain; }
 .strip > li > figure figcaption { margin-top: 0; }
-.strip > li.marked > figure img { outline: var(--stroke) solid var(--pencil); }
 .strip > li.gap > figure { display: block; aspect-ratio: 9 / 16; border: var(--hairline) dashed var(--rule); padding: var(--space-3); color: var(--quiet); }
 .strip > li.gap > figure figcaption { color: var(--quiet); }
 article.text-item { margin-top: var(--space-5); max-width: var(--column); }
 article.text-item h2, article.text-item h3 { margin: 0; }
 .text-body { white-space: pre-wrap; }
 .badge.awaited { color: var(--pencil); }
-/* The review panel (docs/design.md, Layout): a sheet beside the table,
-   the records between what is not sent at its foot and its heading. */
-aside#review { display: flex; flex-direction: column; background: var(--sheet); }
-aside#review header {
-  display: flex; align-items: baseline; gap: var(--space-2);
-  padding: var(--space-4) var(--space-4) var(--space-3); border-bottom: var(--hairline) solid var(--rule);
-}
-aside#review h2 { margin: 0; flex: 1; }
-aside#review .edge { display: none; font-weight: var(--weight-title); color: var(--pencil); }
-aside#review .records { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-3) var(--space-4); }
-aside#review .records ol { list-style: none; padding: 0; margin: 0; }
-aside#review .start { color: var(--quiet); }
-aside#review footer { padding: var(--space-3) var(--space-4) var(--space-4); border-top: var(--hairline) solid var(--rule); }
-aside#review footer textarea { margin: var(--space-2) 0; }
-aside#review footer p { margin: 0; }
-button.unsent { border: 0; padding: 0; background: none; text-align: left; color: var(--quiet); font-weight: var(--weight-section); cursor: auto; }
-button.unsent.waiting { color: var(--pencil); }
-/* Each record: a version's path and batch, its verdict, and each comment
-   with a crop of the picture around its mark, its number and words. */
-.records li.image { margin-bottom: var(--space-4); }
-.record-head { font-size: var(--size-small); margin: 0 0 var(--space-1); overflow-wrap: anywhere; }
+/* The review column (ADR 0014), the same beside every page that judges: on
+   the sheet at the right, only while a draft holds anything; its records
+   scroll between its heading and the button that sends them. */
+#review { display: flex; flex-direction: column; background: var(--sheet); }
+#review[hidden] { display: none; }
+#review header { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-4) var(--space-4) var(--space-3); border-bottom: var(--hairline) solid var(--rule); }
+#review h2 { margin: 0; flex: 1; }
+#review .unsent { border: 0; padding: 0; text-align: left; font-weight: inherit; color: var(--pencil); cursor: auto; }
+#review .records { flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--space-4) var(--space-4); }
+#review h3 { margin: var(--space-4) 0 var(--space-2); overflow-wrap: anywhere; }
+#review ol { list-style: none; margin: 0; padding: 0; }
+#review .where { font-size: var(--size-small); margin: 0; overflow-wrap: anywhere; }
+#review .reason { color: var(--caution); overflow-wrap: anywhere; }
+#review details textarea { margin: var(--space-2) 0 0; }
+#review footer { padding: var(--space-3) var(--space-4) var(--space-4); border-top: var(--hairline) solid var(--rule); }
+#review footer output { display: block; margin-top: var(--space-1); }
+#review footer output:empty { display: none; }
+/* Each record: a crop of the picture around its mark, its number, its words,
+   what the picture is called, and what is done with it. */
 .record {
   display: grid; grid-template-columns: var(--crop) minmax(0, 1fr); gap: var(--space-1) var(--space-3);
   padding: var(--space-2); margin-bottom: var(--space-1);
   border: var(--stroke) solid transparent; border-radius: var(--radius);
 }
-.record.verdict:not(:has(.crop)), .record.text { display: block; }
+.record.text { display: block; }
+.record.text .go { text-align: left; font-weight: var(--weight-section); overflow-wrap: anywhere; }
 .record.fresh { border-color: var(--pencil); }
-.record .go { grid-row: span 2; position: relative; padding: 0; border: 0; align-self: start; }
+.record .go { grid-row: span 3; position: relative; padding: 0; border: 0; align-self: start; }
 .record .go:hover .crop { outline: var(--stroke) solid var(--ink); }
 .record .crop { grid-row: span 2; }
 .record .words { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
-.record .actions { display: flex; gap: var(--space-2); margin: 0; }
+.record .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; }
 .record .actions button, .record form button { font-size: var(--size-small); padding: 0 var(--space-2); }
 .record form textarea { margin: 0 0 var(--space-2); }
 .record form p { display: flex; gap: var(--space-2); margin: 0; }
-.record.text label, .record.text .words { display: block; margin: var(--space-1) 0; }
+.record.text .words { margin: var(--space-1) 0; }
 .crop {
   position: relative; display: block; width: var(--crop); aspect-ratio: 4 / 3; overflow: hidden;
   outline: var(--hairline) solid var(--rule);
@@ -332,35 +344,29 @@ article.receipt + article.receipt { margin-top: var(--space-5); padding-top: var
 #unsent ul { padding-left: var(--space-5); }
 #unsent li { margin: var(--space-1) 0; }
 .badge.unsent { color: var(--pencil); }
-/* Widths a custom property cannot hold: where the panel becomes a column
-   beside the pictures, and below it a bar at the window's foot. */
+/* Widths a custom property cannot hold: where the review is a column beside
+   the page, and below it a bar at the window's foot, opened as a sheet. */
 @media (min-width: 960px) {
-  body.reviewing { display: grid; grid-template-columns: minmax(0, 1fr) var(--panel); }
-  body.reviewing.folded { grid-template-columns: minmax(0, 1fr) var(--panel-folded); }
-  aside#review { position: sticky; top: 0; height: 100vh; border-left: var(--hairline) solid var(--rule); }
-  .folded aside#review .records, .folded aside#review footer { display: none; }
-  .folded aside#review header {
-    writing-mode: vertical-rl; flex: 1; align-items: center; border-bottom: 0;
-    padding: var(--space-4) var(--space-2);
-  }
-  .folded aside#review h2 { flex: none; }
-  .folded aside#review .edge { display: block; }
+  body.noting { display: grid; grid-template-columns: minmax(0, 1fr) var(--panel); }
+  body.noting.folded { grid-template-columns: minmax(0, 1fr) var(--panel-folded); }
+  #review { position: sticky; top: 0; height: 100vh; border-left: var(--hairline) solid var(--rule); }
+  .folded #review .records, .folded #review footer { display: none; }
+  .folded #review header { writing-mode: vertical-rl; flex: 1; align-items: center; border-bottom: 0; padding: var(--space-4) var(--space-2); }
+  .folded #review h2 { flex: none; }
 }
 @media (max-width: 959px) {
-  body.reviewing main { padding-bottom: var(--bar-room); }
-  aside#review {
-    position: fixed; left: 0; right: 0; bottom: 0; max-height: var(--sheet-height);
-    border-top: var(--hairline) solid var(--rule);
-  }
-  aside#review button.fold { display: none; }
-  aside#review:not(.open) header, aside#review:not(.open) .records, aside#review:not(.open) textarea { display: none; }
-  aside#review:not(.open) footer { display: flex; align-items: center; gap: var(--space-3); border-top: 0; padding: var(--space-3) var(--gutter); }
-  aside#review:not(.open) footer button.unsent { flex: 1; }
-  aside#review:not(.open) footer output { display: none; }
-  aside#review:not(.open) button.submit .what { display: none; }
-  button.unsent { cursor: pointer; }
-  button.unsent::after { content: " ▴"; }
-  button.unsent[aria-expanded=true]::after { content: " ▾"; }
+  body.noting { --foot: var(--bar-room); }
+  body.noting main { padding-bottom: var(--foot); }
+  #review { position: fixed; left: 0; right: 0; bottom: 0; max-height: var(--sheet-height); border-top: var(--hairline) solid var(--rule); }
+  #review .fold { display: none; }
+  #review .unsent { cursor: pointer; }
+  #review .unsent::after { content: "\a0▴"; }
+  #review.open .unsent::after { content: "\a0▾"; }
+  #review:not(.open) { flex-direction: row; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--gutter); }
+  #review:not(.open) .records, #review:not(.open) output, #review:not(.open) .what { display: none; }
+  #review:not(.open) header { flex: 1; padding: 0; border: 0; }
+  #review:not(.open) h2 { font-size: var(--size-body); }
+  #review:not(.open) footer { padding: 0; border: 0; }
 }
 /* On a phone the receipt is a sheet at the window's foot, as the review is. */
 @media (max-width: 719px) {
@@ -373,7 +379,7 @@ article.receipt + article.receipt { margin-top: var(--space-5); padding-top: var
    apart; beside it the card: its head, its steps as a strip, and the stage,
    what the step is beside its picture, as large as fits. */
 body.desking main { padding: 0; }
-.desk { display: grid; grid-template-columns: var(--desk-list) minmax(0, 1fr); height: 100vh; }
+.desk { display: grid; grid-template-columns: var(--desk-list) minmax(0, 1fr); height: calc(100vh - var(--foot)); }
 .desk .list { margin: 0; overflow-y: auto; padding: var(--space-4) 0 var(--space-7); border-right: var(--hairline) solid var(--rule); background: var(--sheet); color: var(--ink); font-size: var(--size-body); }
 .desk .list header, .desk .list h2, .desk .list .also, .desk .list p.awaited, .desk .list > .languages, .desk .list > p { padding: 0 var(--space-4); }
 .desk .list header p:first-child { font-size: var(--size-small); color: var(--quiet); }
@@ -402,16 +408,14 @@ body.desking main { padding: 0; }
 .told.many { font-size: var(--size-section); font-weight: var(--weight-title); text-align: center; }
 .told .crop-mark { border: var(--hairline) dashed var(--pencil); }
 .told.whole .crop-mark { display: none; }
-.desk .work { display: flex; flex-direction: column; min-width: 0; height: 100vh; overflow: hidden; }
+.desk .work { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
 .desk .said:empty { display: none; }
 .desk .said { padding: var(--space-2) var(--space-5); background: var(--ink); color: var(--table); }
 .desk .said p { margin: 0; }
 .desk .said button { color: inherit; border-color: currentColor; margin-left: var(--space-2); }
-.desk .head { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); align-items: flex-start; padding: var(--space-4) var(--space-5) var(--space-2); }
-.desk .head .words { flex: 1 1 var(--thumb); min-width: 0; }
+.desk .head { padding: var(--space-4) var(--space-5) var(--space-2); }
 .desk .head .words p { margin: 0; }
 .desk .head h1 { font-size: var(--size-title); margin: 0; }
-.desk .acts { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .desk .acts button.pass { background: var(--ink); color: var(--table); border-color: var(--ink); font-weight: var(--weight-section); }
 .desk .acts button.pass:hover { background: var(--pass); border-color: var(--pass); }
 .desk .back { display: none; }
@@ -445,7 +449,7 @@ body.desking main { padding: 0; }
 .desk .close .crop { width: 100%; }
 .desk .close .crop img { max-height: none; }
 .desk .close .crop-mark { border: 0; outline: var(--hairline) dashed var(--pencil); outline-offset: var(--space-1); }
-.desk .about .path { font-size: var(--size-small); color: var(--quiet); margin-top: var(--space-4); overflow-wrap: anywhere; }
+.desk .about .path { margin-top: var(--space-4); }
 .desk .about .hint { font-size: var(--size-small); margin-top: var(--space-2); }
 .desk .view { display: flex; gap: var(--space-5); justify-content: center; align-items: flex-start; min-width: 0; }
 .desk .view figcaption { margin: 0 0 var(--space-1); color: var(--quiet); }
@@ -469,28 +473,6 @@ body.desking main { padding: 0; }
 .desk .texts { flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--space-5) var(--space-7); border-top: var(--hairline) solid var(--rule); }
 .desk .texts input { width: 100%; font: inherit; color: var(--ink); background: var(--sheet); border: var(--hairline) solid var(--rule); border-radius: var(--radius); padding: var(--space-2) var(--space-3); }
 .desk .text-body { margin: var(--space-2) 0 var(--space-3); overflow-wrap: anywhere; }
-.desk .verdicts { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.desk .verdicts [aria-pressed=true] { background: var(--ink); color: var(--table); border-color: var(--ink); }
-/* The review column (ADR 0014): on the sheet at the right, only while a
-   draft holds anything; its records scroll between its heading and the
-   button that sends them, always in view. */
-.desk.noting { grid-template-columns: var(--desk-list) minmax(0, 1fr) var(--panel); }
-.desk .column { display: flex; flex-direction: column; height: 100vh; min-width: 0; background: var(--sheet); border-left: var(--hairline) solid var(--rule); }
-.desk .column[hidden] { display: none; }
-.desk .column header { padding: var(--space-4) var(--space-4) var(--space-3); border-bottom: var(--hairline) solid var(--rule); }
-.desk .column h2 { margin: 0; color: var(--pencil); }
-.desk .column .records { flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--space-4) var(--space-4); }
-.desk .column h3 { margin: var(--space-4) 0 var(--space-2); overflow-wrap: anywhere; }
-.desk .column ol { list-style: none; margin: 0; padding: 0; }
-.desk .column .record .go { grid-row: span 3; }
-.desk .column .record.text { display: block; }
-.desk .column .record.text .go { text-align: left; font-weight: var(--weight-section); overflow-wrap: anywhere; }
-.desk .column .flow { font-size: var(--size-small); margin: 0; overflow-wrap: anywhere; }
-.desk .column .reason { color: var(--caution); overflow-wrap: anywhere; }
-.desk .column details textarea { margin: var(--space-2) 0 0; }
-.desk .column footer { padding: var(--space-3) var(--space-4) var(--space-4); border-top: var(--hairline) solid var(--rule); background: var(--sheet); }
-.desk .column footer output { display: block; margin-top: var(--space-1); }
-.desk .column footer output:empty { display: none; }
 /* On a phone's width: the list, then a card on a screen of its own; the
    page never scrolls sideways, only the strip of steps does. */
 @media (max-width: 719px) {
@@ -504,6 +486,4 @@ body.desking main { padding: 0; }
   .desk .steps > .by { display: none; }
   .desk .stage { display: flex; flex-direction: column-reverse; }
   .desk .view { justify-content: flex-start; }
-  .desk .column { height: auto; border-left: 0; border-top: var(--hairline) solid var(--rule); }
-  .desk .column footer { position: sticky; bottom: 0; }
 }

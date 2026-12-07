@@ -700,6 +700,30 @@ fn a_state_lies_on_the_first_flow_with_it_as_a_step_else_under_its_screen_s_firs
     );
     assert_eq!(home(&flows, "help", "faq"), Home::Screen);
     assert_eq!(home(&[], "home", "start"), Home::Screen);
+
+    // What a picture is called: its flow's step, else its screen and state
+    // in words, else its file.
+    let mut flows = flows;
+    flows[0].name = String::from("Find a song");
+    flows[0].steps[2].name = String::from("See what matches");
+    let title = |shows, path| lightbox_core::card::title(&flows, shows, path);
+    for (shows, path, called) in [
+        (
+            Some(("search", "results")),
+            "out/a.png",
+            "Find a song, See what matches",
+        ),
+        (
+            Some(("search", "no-query")),
+            "out/b.png",
+            "Search, No query",
+        ),
+        (Some(("help", "faq")), "out/c.png", "Help, Faq"),
+        (None, "out/ja/d.png", "d.png"),
+        (None, "e.png", "e.png"),
+    ] {
+        assert_eq!(title(shows, path), called);
+    }
 }
 
 #[test]

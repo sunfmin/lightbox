@@ -3,10 +3,11 @@
 
 use std::fmt::Write;
 
+use lightbox_core::card::{file, words};
 use lightbox_core::deleted::{Count, Deleted, DeletedPicture, Gone, Moment};
 use lightbox_core::view::Project;
 
-use super::{GRID, escape, flow, nav, plural, scaled_down, time, values};
+use super::{GRID, Names, bar, escape, flow, plural, scaled_down, time, values};
 
 /// The link to `project`'s Deleted page with its `count`, after `before`;
 /// nothing when nothing is deleted.
@@ -32,13 +33,9 @@ fn said(count: Count) -> String {
 }
 
 /// The page: its title.
-pub fn page(out: &mut String, view: &Deleted) -> String {
-    let title = String::from("deleted");
-    nav(out, Some(&view.project), &[(&title, None)]);
-    out.push_str(
-        "<h1>Deleted</h1><p class=quiet>What the tests no longer draw and the flow file no longer declares, \
-         the latest dropped first. Nothing here waits for you; drawn again, it is back with its history.</p>",
-    );
+pub fn page(out: &mut String, view: &Deleted, names: &Names) -> String {
+    bar(out, Some(&view.project), names);
+    out.push_str("<h1>Deleted</h1><p class=quiet>No longer drawn; drawn again, it is back</p>");
     if view.flows.is_empty() && view.screens.is_empty() && view.directories.is_empty() {
         out.push_str("<p class=quiet>Nothing is deleted.</p>");
     }
@@ -56,7 +53,11 @@ pub fn page(out: &mut String, view: &Deleted) -> String {
         );
     }
     for screen in &view.screens {
-        let _ = write!(out, "<h2>{}</h2><div class=grid>", escape(&screen.screen));
+        let _ = write!(
+            out,
+            "<h2>{}</h2><div class=grid>",
+            escape(&words(&screen.screen))
+        );
         for state in &screen.states {
             let Some((first, others)) = state.pictures.split_first() else {
                 continue;
@@ -73,7 +74,11 @@ pub fn page(out: &mut String, view: &Deleted) -> String {
                 }
                 more.push_str("</div></details>");
             }
-            let name = format!("<b>{}</b><br>{}", escape(&state.state), named(first));
+            let name = format!(
+                "<b>{}</b><br>{}",
+                escape(&words(&state.state)),
+                named(first)
+            );
             figure(out, first, &name, &more);
         }
         out.push_str("</div>");
@@ -89,14 +94,13 @@ pub fn page(out: &mut String, view: &Deleted) -> String {
         }
         out.push_str("</div>");
     }
-    title
+    String::from("Deleted")
 }
 
 /// What a picture is called: its variant, else its file's name.
 fn named(picture: &DeletedPicture) -> String {
     if picture.variant.is_empty() {
-        let file = picture.path.rsplit('/').next().unwrap_or_default();
-        return format!("<span class=path>{}</span>", escape(file));
+        return format!("<b>{}</b>", escape(file(&picture.path)));
     }
     escape(&values(&picture.variant))
 }
@@ -132,7 +136,7 @@ fn moment(moment: &Moment) -> String {
         commit => format!(" at <code>{}</code>", escape(commit)),
     };
     format!(
-        "{time} by <a href=/batches/{batch}>#{batch}</a>{at}",
+        "{time} by <a href=/batches/{batch}>batch #{batch}</a>{at}",
         time = time(moment.at),
         batch = moment.batch,
     )

@@ -567,6 +567,8 @@ pub struct History {
     pub project: Project,
     pub image: i64,
     pub path: String,
+    /// What it is called ([`crate::card::title`]).
+    pub title: String,
     pub versions: Vec<Compared>,
 }
 
@@ -590,6 +592,10 @@ pub struct Comparison {
     pub project: Project,
     pub image: i64,
     pub path: String,
+    /// What it is called ([`crate::card::title`]).
+    pub title: String,
+    /// What the batch that made the version did to the image.
+    pub outcome: Change,
     #[serde(flatten)]
     pub compared: Compared,
     /// Every comment on this version and those before it, the first
@@ -650,6 +656,8 @@ pub struct Receipt {
 pub struct ReceiptImage {
     pub image: i64,
     pub path: String,
+    /// What it is called ([`crate::card::title`]).
+    pub title: String,
     pub version: i64,
     pub sha256: String,
     pub width: u32,
@@ -802,5 +810,7 @@ pub struct TextShown {
 pub struct TextImage {
     pub image: i64,
     pub path: String,
+    /// What it is called ([`crate::card::title`]).
+    pub title: String,
     pub seq: i64,
 }

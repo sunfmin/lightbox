@@ -22,20 +22,16 @@ A 4 px step. The page takes the full window. A picture lies on the table as a pr
 
 ## Layout
 
-The first page is a desk (ADR 0021), one window: at the left the list on the sheet, each card a crop of what tells it apart, one passed ticked, texts and clashes a count; beside it the card's steps, a strip of numbered pictures, over its picture on the table as large as fits, the baseline beside it. Buttons name their keys. A phone shows the list, then the card.
+The first page is a desk (ADR 0021), one window: the list on the sheet, each card a crop of what tells it apart; beside it the card's steps, a strip of numbered pictures, over its picture as large as fits, the baseline beside it. Buttons name their keys. A small change is enlarged, before over now. A phone shows the list, then the card.
 
-Holding H lays the baseline in this version's place, at its scale. A small change is enlarged, before over now, in the room the pictures leave, else beside the step's words; not one resized or covering most.
+Every other page opens with a bar on the sheet: the way back to the desk, to the card one came from, then the project. Its head is a name and what is done there, no paragraph. Lists are full-width tables, counts in words; a batch is a grid, a flow a strip of numbered steps. Chosen languages lie side by side, the others behind a button.
 
-Other lists are full-width tables, counts in words. A batch is a grid as wide as the window, a flow a strip of numbered steps. Chosen languages lie side by side, the others behind a button.
+A comparison sets the baseline, this version and their overlay side by side at one scale; a toggle shows the actual size. A change says how much in quiet ink (ADR 0020) and outlines where, dashed in the pencil, unless that is most of it. A drag draws a box in the pencil (a click a point), its comment beside the mark, never in a dialog.
 
-A comparison sets the baseline, this version and their overlay side by side at one scale; a toggle shows the actual size. A changed picture says how much in quiet ink ("2.8% changed", ADR 0020) and outlines where, dashed in the pencil, unless that is most of it.
+The review is one column (ADR 0014) at the right of the desk, a batch and a comparison, there only while something is not sent; it folds to an edge with its count, and on a narrow window is a bar at the foot. A submit opens its receipt over the dimmed page.
 
-On a version, the desk's too, a drag draws a box in the pencil (a click a point), its comment beside the mark, never in a dialog.
+## Names and tone
 
-The review is a sheet beside the pictures (ADR 0014): a column at the right, folding to an edge with its count; on a phone a bar at the foot. On the desk it comes with the first record, every project's under its name. Each record is a crop around its numbered mark, a new one edged in the pencil.
+A picture is its flow and step, else its screen and state in words, else its file; its path is in quiet ink. A project is its repo's name. An outcome, verdict or state is one word everywhere, in its hue ("Needs change").
 
-A submit opens its receipt over the dimmed page: per review where it went, undelivered first, the issue, the summary, each comment with its state.
-
-## Tone
-
-Plain, the person's words: what a button does ("Deliver again"). Motion: none.
+Plain, the person's words: what a button does ("Deliver again"). What cannot be guessed is a few words beside the thing. Motion: none.

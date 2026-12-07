@@ -8,16 +8,15 @@ use std::fmt::Write;
 use lightbox_core::desk::{Desk, Desked, Laid};
 use lightbox_core::view::{Inboxed, Tally};
 
-use super::{deleted, escape, picker, plural, said, time};
+use super::{HOME, deleted, escape, picker, plural, said, time};
 
 /// The desk: its title.
 pub(super) fn page(out: &mut String, view: &Desk) -> String {
     let title = String::from("Waiting for you");
     let left: usize = view.desk.iter().map(|desked| desked.cards.len()).sum();
-    out.push_str(
-        "<div class=desk><nav class=list aria-label=\"What waits\"><header>\
-         <p><b>lightbox</b> · <a href=/projects>every project</a></p><h1>Waiting for you</h1>",
-    );
+    out.push_str("<div class=desk><nav class=list aria-label=\"What waits\"><header><p>");
+    out.push_str(HOME);
+    out.push_str("</p><h1>Waiting for you</h1>");
     // Nothing waiting, the page is still the desk: a draft not sent is
     // gathered beside it.
     if view.inbox.inbox.is_empty() {
