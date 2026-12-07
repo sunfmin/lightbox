@@ -1697,6 +1697,101 @@ fn a_picture_is_served_at_a_width_asked_for_its_ratio_kept_and_never_enlarged() 
     assert!(!compared.contains("/thumbnails/"), "{compared}");
 }
 
+#[cfg(feature = "serve")]
+#[test]
+fn a_changed_picture_says_how_much_changed_and_outlines_where_a_new_one_says_nothing() {
+    let scratch = Scratch::new("differences");
+    let name = unique("differences");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    let drawn = |width: u32, height: u32, at: &dyn Fn(u32, u32) -> [u8; 3]| {
+        let picture = image::RgbImage::from_fn(width, height, |x, y| image::Rgb(at(x, y)));
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        picture
+            .write_to(&mut bytes, image::ImageFormat::Png)
+            .unwrap();
+        bytes.into_inner()
+    };
+    let plain = |_, _| [200, 210, 220];
+    let add = |scratch: &Scratch| {
+        let mut command = binary(scratch, &["add"]);
+        command.arg(&dir).env_remove(SERVER);
+        let (added, code) = run(command);
+        assert_eq!(code, 0, "{added}");
+        added["batch"].clone()
+    };
+    write(&dir, "corner.png", &drawn(100, 50, &plain));
+    write(&dir, "faint.png", &drawn(40, 30, &plain));
+    write(&dir, "resized.png", &drawn(40, 30, &plain));
+    add(&scratch);
+    // A 10 by 5 corner, bottom right; one pixel 24 of 255 off, which no
+    // eye finds; the size turned.
+    let corner = |x, y| match x >= 90 && y >= 45 {
+        true => [0, 0, 0],
+        false => [200, 210, 220],
+    };
+    write(&dir, "corner.png", &drawn(100, 50, &corner));
+    let faint = |x, y| match (x, y) == (7, 9) {
+        true => [224, 210, 220],
+        false => [200, 210, 220],
+    };
+    write(&dir, "faint.png", &drawn(40, 30, &faint));
+    write(&dir, "resized.png", &drawn(30, 40, &plain));
+    write(&dir, "new.png", &drawn(40, 30, &plain));
+    let batch = add(&scratch);
+
+    let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
+    // Measured apart from the page: shown once, then known.
+    let differences = || {
+        let page = served.json(&format!("/batches/{batch}"));
+        let images = page["directories"][0]["images"].as_array().unwrap().clone();
+        let of = |path: &str| {
+            let image = images.iter().find(|image| image["path"] == path).unwrap();
+            image["difference"].clone()
+        };
+        ["corner.png", "faint.png", "resized.png", "new.png"].map(of)
+    };
+    let mut known = differences();
+    for _ in 0..100 {
+        if !known[0].is_null() && !known[1].is_null() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        known = differences();
+    }
+    let area = serde_json::json!({"x": 90, "y": 45, "width": 10, "height": 5});
+    assert_eq!(
+        known,
+        [
+            serde_json::json!({"kind": "seen", "pixels": 50, "area": area}),
+            serde_json::json!({"kind": "unseen"}),
+            serde_json::json!({"kind": "resized"}),
+            serde_json::Value::Null,
+        ]
+    );
+
+    let html = served.page(&format!("/batches/{batch}"));
+    for said in ["1.0% changed", "No visible change", "Changed size"] {
+        assert!(
+            html.contains(&format!("<span class=amount>{said}</span>")),
+            "{said}: {html}"
+        );
+    }
+    let outline = "<svg class=outline viewBox=\"0 0 100 50\" preserveAspectRatio=\"xMidYMid meet\" \
+                   aria-hidden=true><rect x=90 y=45 width=10 height=5></rect></svg>";
+    assert_eq!(html.matches("<svg class=outline").count(), 1, "{html}");
+    assert!(html.contains(outline), "{html}");
+    let page = served.json(&format!("/batches/{batch}"));
+    let images = page["directories"][0]["images"].as_array().unwrap();
+    let image = images
+        .iter()
+        .find(|one| one["path"] == "corner.png")
+        .unwrap();
+    let compared = served.page(&format!("/images/{}/versions/2", image["image"]));
+    assert!(compared.contains("1.0% changed.</p>"), "{compared}");
+    assert!(compared.contains(outline), "{compared}");
+}
+
 #[test]
 fn a_manifest_add_cannot_read_is_refused_naming_it() {
     let scratch = Scratch::new("manifest");

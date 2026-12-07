@@ -173,7 +173,7 @@ pub fn batch(process: &Process, id: i64, all: bool) -> Result<Option<BatchPage>,
         latest(connection, project_id, step, None, id, "[]")
     })?;
     let reviews = reviews(connection, "r.batch = ?1", [id])?;
-    Ok(Some(BatchPage {
+    let mut page = BatchPage {
         project,
         batch,
         all,
@@ -184,7 +184,9 @@ pub fn batch(process: &Process, id: i64, all: bool) -> Result<Option<BatchPage>,
         directories,
         folded,
         reviews,
-    }))
+    };
+    crate::difference::fill(process, &mut page)?;
+    Ok(Some(page))
 }
 
 /// The screen state `state` of batch `id`, `outcome` what the batch did
@@ -288,13 +290,15 @@ pub fn flows(process: &Process, id: i64, branch: &str) -> Result<Option<ProjectF
     let flows = shown_flows(declared, &used, &languages.chosen, |step| {
         latest(connection, id, step, Some(branch), i64::MAX, &deleted)
     })?;
-    Ok(Some(ProjectFlows {
+    let mut page = ProjectFlows {
         project,
         branch: branch.to_owned(),
         batch,
         languages,
         flows,
-    }))
+    };
+    crate::difference::fill(process, &mut page)?;
+    Ok(Some(page))
 }
 
 /// The flows batch `id` declared; none when its repo declared none.
@@ -536,12 +540,14 @@ pub fn history(process: &Process, id: i64) -> Result<Option<History>, Refusal> {
     for version in all.iter().rev() {
         versions.push(beside(&all, version.clone()));
     }
-    Ok(Some(History {
+    let mut page = History {
         project,
         image: id,
         path,
         versions,
-    }))
+    };
+    crate::difference::fill(process, &mut page)?;
+    Ok(Some(page))
 }
 
 /// Version `seq` of image `id` beside its baseline, with every comment
@@ -555,14 +561,16 @@ pub fn comparison(process: &Process, id: i64, seq: i64) -> Result<Option<Compari
     let Some(compared) = compared(connection, id, seq)? else {
         return Ok(None);
     };
-    Ok(Some(Comparison {
+    let mut page = Comparison {
         project,
         image: id,
         path,
         compared,
         comments: comments(connection, "v.image = ?1 AND v.seq <= ?2", params![id, seq])?,
         reviews: reviews(connection, ON_IMAGE, params![id, seq])?,
-    }))
+    };
+    crate::difference::fill(process, &mut page)?;
+    Ok(Some(page))
 }
 
 /// The comments `filter` (an SQL condition on `c` and its version `v`, of
@@ -864,5 +872,9 @@ pub(crate) fn beside(all: &[Version], version: Version) -> Compared {
         .collect();
     let seq = baseline(version.seq, version.previous, &passed);
     let baseline = all.iter().find(|other| Some(other.seq) == seq).cloned();
-    Compared { version, baseline }
+    Compared {
+        version,
+        baseline,
+        difference: None,
+    }
 }

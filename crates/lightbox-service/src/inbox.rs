@@ -132,7 +132,7 @@ pub fn project_inbox(process: &Process, id: i64) -> Result<Option<ProjectInbox>,
     }
     clashes.sort_by(|a, b| a.since.cmp(&b.since).then(a.path.cmp(&b.path)));
     let awaited = awaited(connection, Some(id))?;
-    Ok(Some(ProjectInbox {
+    let mut page = ProjectInbox {
         project,
         awaited: awaited.into_iter().map(|(_, awaited)| awaited).collect(),
         deleted,
@@ -140,7 +140,9 @@ pub fn project_inbox(process: &Process, id: i64) -> Result<Option<ProjectInbox>,
         clashes,
         texts: text::shown(connection, id, true)?,
         languages,
-    }))
+    };
+    crate::difference::fill(process, &mut page)?;
+    Ok(Some(page))
 }
 
 /// An image as the inbox weighs it: at the latest version a batch it

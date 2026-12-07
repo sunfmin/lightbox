@@ -316,6 +316,8 @@ enum Command {
     ///
     /// - `/api/version`: `{"version": "<release>"}`, the release it runs, as `lightbox --version` names it.
     ///
+    /// Each version shown beside a baseline has, under `"difference"`, how much it differs from it (ADR 0020): `{"kind": "resized"}` for another size; `{"kind": "unseen"}` when no pixel differs visibly, no channel by more than {const:VISIBLE} of 255; else `{"kind": "seen", "pixels", "area"}`, how many differ visibly and the box `{"x", "y", "width", "height"}` that holds them, in the version's pixels, its share of the picture `pixels` over its `width` times `height`. It is left out for a version with no baseline, one that cannot be decoded, and until it is measured: `serve` measures it apart once a page shows it, and keeps it in `differences/` beside the store, a cache: delete it at any time. The pages say it beside "changed" ("2.8% changed", "Changed size", "No visible change") and outline the box over the picture, dashed, unless it covers most of it.
+    ///
     /// The project's inbox, its flows and a batch's page show the languages the person chose (`lightbox languages --help`), under `"languages"` as that command answers them, `offered` the project's own, left out when no picture of it names one. A state, a flow and a `"latest"` picture have under `"beside"` what is shown beside their one picture or variant, one for each further language chosen; a state has under `"folded"` the indices of its `variants` in no language chosen. Each is left out for none.
     ///
     /// Anything else is a command: each `POST` of a command's `Request` to its path is answered with its `Answer`, and `lightbox help api` lists the paths. A client names its release in the header `{const:VERSION_HEADER}`, as `--server` sends it: a command from a client newer than this `serve` is refused `server_outdated`, status 409, naming both releases, never answered by its older rules; one that names none is answered.
@@ -398,6 +400,7 @@ fn help() -> Help {
     let help = help
         .constant("NOTICED", lightbox_core::NOTICED)
         .constant("WIDTHS", lightbox_core::thumbnail::widths(", "))
+        .constant("VISIBLE", lightbox_core::difference::VISIBLE)
         .constant("DRAIN", agent_cli_runtime::serve::DRAIN.as_secs())
         .constant("VERSION_HEADER", lightbox_core::VERSION_HEADER);
     help

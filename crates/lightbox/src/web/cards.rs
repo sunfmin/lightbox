@@ -6,9 +6,12 @@ use std::fmt::Write;
 
 use lightbox_core::Change;
 use lightbox_core::card::words;
-use lightbox_core::view::{Card, Gathers, Passes, Picture, Shown, Tally, Version};
+use lightbox_core::view::{Card, Compared, Gathers, Passes, Picture, Shown, Tally, Version};
 
-use super::{COVER, Place, card, escape, places, plural, said, scaled_down, strip};
+use super::{
+    COVER, Place, amount, card, changed, escape, places, plural, representative, said, strip,
+    thumbnail,
+};
 
 /// Every card, in the page's order, in a grid as wide as the window.
 pub(super) fn all(out: &mut String, cards: &[Card]) {
@@ -29,6 +32,8 @@ struct Face<'a> {
     one: &'static str,
     holds: String,
     picture: Option<&'a Version>,
+    /// The picture beside its baseline, when it changed.
+    changed: Option<&'a Compared>,
     why: String,
 }
 
@@ -46,10 +51,7 @@ fn one(out: &mut String, gathered: &Card) {
         key = escape(face.name),
         picture = face.picture.map_or_else(
             || String::from("<span class=gap>No picture yet</span>"),
-            |version| format!(
-                "<img loading=lazy {} alt=\"\">",
-                scaled_down(version, COVER)
-            ),
+            |version| thumbnail(version, COVER, face.changed),
         ),
         name = escape(face.name),
         holds = face.holds,
@@ -100,13 +102,14 @@ fn face(card: &Card) -> Face<'_> {
                 }
                 Picture::Gap => None,
             });
+            let changed = step.and_then(|step| match &step.picture {
+                Picture::Rendered { rendered } => representative(rendered),
+                _ => None,
+            });
             let why = step.map_or_else(String::new, |step| {
                 let outcome = picture.map_or(Change::Unchanged, |(_, outcome)| outcome);
-                why(
-                    &format!("Step {}", card.cover + 1),
-                    outcome,
-                    &step.step.name,
-                )
+                let what = format!("Step {}", card.cover + 1);
+                why(&what, outcome, changed, &step.step.name)
             });
             Face {
                 kind: "flow",
@@ -115,6 +118,7 @@ fn face(card: &Card) -> Face<'_> {
                 one: "state",
                 holds: plural(flow.steps.len(), "step"),
                 picture: picture.map(|(version, _)| version),
+                changed,
                 why,
             }
         }
@@ -128,8 +132,14 @@ fn face(card: &Card) -> Face<'_> {
                 one: "state",
                 holds: plural(screen.states.len(), "state"),
                 picture: picture.map(|variant| &variant.shown.compared.version),
+                changed: state.and_then(representative),
                 why: state.map_or_else(String::new, |state| {
-                    why(&words(&state.state), state.outcome, "")
+                    why(
+                        &words(&state.state),
+                        state.outcome,
+                        representative(state),
+                        "",
+                    )
                 }),
             }
         }
@@ -146,9 +156,11 @@ fn face(card: &Card) -> Face<'_> {
                 one: "picture",
                 holds: plural(directory.images.len(), "picture"),
                 picture: image.map(|shown| &shown.compared.version),
+                changed: image.and_then(|shown| changed(shown.outcome, &shown.compared)),
                 why: image.map_or_else(String::new, |shown| {
                     let file = shown.path.rsplit('/').next().unwrap_or(&shown.path);
-                    why(file, shown.outcome, "")
+                    let changed = changed(shown.outcome, &shown.compared);
+                    why(file, shown.outcome, changed, "")
                 }),
             }
         }
@@ -156,8 +168,9 @@ fn face(card: &Card) -> Face<'_> {
 }
 
 /// Why the cover is the one shown: `what` and its `outcome`, "Step 3
-/// changed", in the outcome's hue, then `name`.
-fn why(what: &str, outcome: Change, name: &str) -> String {
+/// changed", in the outcome's hue, how much in quiet ink when `changed`
+/// says, then `name`.
+fn why(what: &str, outcome: Change, changed: Option<&Compared>, name: &str) -> String {
     let name = if name.is_empty() {
         String::new()
     } else {
@@ -166,9 +179,10 @@ fn why(what: &str, outcome: Change, name: &str) -> String {
     match outcome {
         Change::Unchanged => format!("<b>{}</b>{name}", escape(what)),
         outcome => format!(
-            "<span class=\"badge {word}\">{what} {word}</span>{name}",
+            "<span class=\"badge {word}\">{what} {word}</span>{amount}{name}",
             word = outcome.as_str(),
             what = escape(what),
+            amount = amount(changed),
         ),
     }
 }

@@ -43,6 +43,7 @@
 
   --hairline: 1px;
   --stroke: 2px;
+  --dash: 4 3;
   --radius: var(--space-1);
   --radius-mark: 9px;
   --dot: 7px;
@@ -116,6 +117,8 @@ p { margin: 0 0 var(--space-2); }
 }
 .badge.new { color: var(--fresh); }
 .badge.changed { color: var(--pencil); }
+/* How much a changed picture changed, beside its badge. */
+.amount { color: var(--quiet); font-weight: normal; white-space: nowrap; }
 .badge.clash, .badge.other { color: var(--other); }
 .badge.pass, .badge.done, .badge.delivered, .badge.accept { color: var(--pass); }
 .badge.needs_change, .badge.unread, .badge.undelivered, .badge.ignore { color: var(--caution); }
@@ -145,6 +148,12 @@ figure img {
   background: repeating-conic-gradient(var(--check) 0 25%, transparent 0 50%) 0 0 / var(--check-size) var(--check-size);
 }
 figure a:hover img { outline: var(--stroke) solid var(--ink); }
+/* The box a changed picture differs in, dashed in the pencil over it: drawn
+   in the picture's own pixels, so it fits however the picture is fitted. */
+.outlined { position: relative; display: inline-block; max-width: 100%; vertical-align: top; }
+.strip .outlined, .card .cover .outlined { display: block; }
+.outline { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.outline rect { fill: none; stroke: var(--pencil); stroke-width: var(--stroke); stroke-dasharray: var(--dash); vector-effect: non-scaling-stroke; }
 figcaption { font-size: var(--size-small); margin-top: var(--space-2); overflow-wrap: anywhere; color: var(--ink); }
 figcaption select { margin-top: var(--space-1); }
 .path { font-family: var(--code); }
