@@ -8,13 +8,15 @@ const ago = (seconds) => {
   }
   return "under a minute";
 };
-for (const time of document.querySelectorAll("time[data-epoch]")) {
-  const at = new Date(Number(time.dataset.epoch) * 1000);
-  if (time.closest(".ago")) {
-    time.title = at.toLocaleString();
-    time.textContent = ago(Math.max(0, (Date.now() - at) / 1000));
-  } else time.textContent = at.toLocaleString();
-}
+const times = (root) => {
+  for (const time of root.querySelectorAll("time[data-epoch]")) {
+    const at = new Date(Number(time.dataset.epoch) * 1000);
+    if (time.closest(".ago")) {
+      time.title = at.toLocaleString();
+      time.textContent = ago(Math.max(0, (Date.now() - at) / 1000));
+    } else time.textContent = at.toLocaleString();
+  }
+};
 
 // The comparison's overlay: this version faded, each pixel that differs
 // from the baseline's in the pencil, drawn at the version's scale as its
@@ -95,6 +97,149 @@ const post = async (path, request, said, failed, done = () => {}) => {
     return false;
   }
 };
+
+const element = (tag, className, text) => {
+  const made = document.createElement(tag);
+  if (className) made.className = className;
+  if (text !== undefined) made.textContent = text;
+  return made;
+};
+const button = (text, type = "button") => {
+  const made = element("button", "", text);
+  made.type = type;
+  return made;
+};
+
+// A small crop of a version's picture around `geometry`, the mark
+// drawn on it; with none, the whole picture.
+const crop = (one, geometry) => {
+  const frame = element("span", "crop");
+  const picture = element("img");
+  picture.src = `/blobs/${one.sha256}`;
+  picture.alt = "";
+  picture.loading = "lazy";
+  frame.append(picture);
+  const { width, height } = one;
+  const aspect = 4 / 3;
+  const [x, y, across, down] = geometry
+    ? [geometry.x, geometry.y, geometry.width ?? 0, geometry.height ?? 0]
+    : [0, 0, width, height];
+  const wide = geometry ? Math.max(across * 1.6, down * 1.6 * aspect, width * 0.3) : Math.max(width, height * aspect);
+  const tall = wide / aspect;
+  const fit = (at, size, room, whole) =>
+    room >= whole ? (whole - room) / 2 : Math.min(Math.max(at + size / 2 - room / 2, 0), whole - room);
+  const left = fit(x, across, wide, width);
+  const top = fit(y, down, tall, height);
+  const percent = (part, whole) => `${(part * 100) / whole}%`;
+  Object.assign(picture.style, {
+    width: percent(width, wide),
+    height: percent(height, tall),
+    left: percent(-left, wide),
+    top: percent(-top, tall),
+  });
+  if (geometry) {
+    const mark = element("span", `crop-mark ${geometry.shape}`);
+    Object.assign(mark.style, {
+      left: percent(x - left, wide),
+      top: percent(y - top, tall),
+      width: geometry.shape === "region" ? percent(across, wide) : "",
+      height: geometry.shape === "region" ? percent(down, tall) : "",
+    });
+    frame.append(mark);
+  }
+  return frame;
+};
+
+// What the server drew of a review's receipt (web/receipt.rs) or of the
+// reviews listed, finished here: its times, and each crop it left a place
+// for.
+const finished = (root) => {
+  times(root);
+  for (const place of root.querySelectorAll(".crop[data-sha256]")) {
+    const { sha256, width, height, geometry } = place.dataset;
+    const one = { sha256, width: Number(width), height: Number(height) };
+    place.replaceWith(crop(one, geometry ? JSON.parse(geometry) : null));
+  }
+  return root;
+};
+finished(document);
+
+// The part `selector` finds of the page at `path`, as the server draws it
+// now; a failure to read it thrown.
+const part = async (path, selector) => {
+  const response = await fetch(path);
+  if (!response.ok) throw new Error(`${path}: ${response.status}`);
+  const read = new DOMParser().parseFromString(await response.text(), "text/html").querySelector(selector);
+  if (!read) throw new Error(`${path} has no ${selector}`);
+  return finished(document.adoptNode(read));
+};
+// A review's receipt; one that cannot be read says so in its place.
+const receipt = (review) =>
+  part(`/reviews/${review}`, "article.receipt").catch((error) =>
+    element("article", "receipt", `Review #${review} is submitted, but what it holds could not be read: ${error.message}`),
+  );
+// The reviews this page lists, read anew in place: the page is not
+// reloaded. Not reached, the list stays as it was.
+const relist = async () => {
+  const listed = document.querySelector("#reviews");
+  if (!listed) return;
+  try {
+    listed.replaceWith(await part(location.pathname + location.search, "#reviews"));
+  } catch {}
+};
+
+// The dialog over the page: the receipts of `reviews`, those not
+// delivered first, after what was `unsent`.
+const receipts = document.querySelector("dialog.receipts");
+const showReceipts = async (reviews, unsent = []) => {
+  const read = await Promise.all(reviews.map(receipt));
+  const waiting = (one) => Number(one.matches(".undelivered"));
+  read.sort((a, b) => waiting(b) - waiting(a));
+  const body = receipts.querySelector(".body");
+  body.replaceChildren(...unsent, ...read);
+  if (!receipts.open) receipts.showModal();
+  body.scrollTop = 0;
+};
+// Closed by a click outside it (its button and Escape are the dialog's
+// own): a press that began inside, text being selected, closes nothing.
+// The wheel outside it leaves the page where it is; the page's overflow
+// is not hidden for that, as a page reflowed for its scrollbar moves.
+if (receipts) {
+  let outside = false;
+  receipts.addEventListener("pointerdown", (event) => (outside = event.target === receipts));
+  const wheel = (event) => {
+    const body = event.target.closest(".body");
+    if (!body || body.scrollHeight <= body.clientHeight) event.preventDefault();
+  };
+  receipts.addEventListener("wheel", wheel, { passive: false });
+  receipts.addEventListener("click", (event) => {
+    if (outside && event.target === receipts) receipts.close();
+  });
+}
+
+// An undelivered review delivered again, as `lightbox deliver`'s Request,
+// from its receipt or the list: both then say where it went.
+const deliver = async (button) => {
+  const said = button.nextElementSibling;
+  const { review } = button.dataset;
+  said.textContent = "Delivering…";
+  button.disabled = true;
+  const taken = await post("/api/deliver", { command: "deliver", review: Number(review) }, said, "not delivered");
+  button.disabled = false;
+  if (!taken) return;
+  const shown = button.closest("article.receipt");
+  await Promise.all([relist(), shown && receipt(review).then((now) => shown.replaceWith(now))]);
+  for (const still of document.querySelectorAll(`button.deliver[data-review="${review}"] + output`))
+    still.textContent = "Still not delivered.";
+};
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("button.deliver");
+  if (button) deliver(button);
+  const link = event.target.closest("#reviews a[href^='/reviews/']");
+  if (!link || !receipts || event.metaKey || event.ctrlKey || event.shiftKey) return;
+  event.preventDefault();
+  showReceipts([link.pathname.split("/").at(-1)]);
+});
 
 // The languages shown, chosen as `lightbox languages`' Request.
 const languages = document.querySelector("details.languages form");
@@ -325,17 +470,6 @@ const reviewing = (panel) => {
       height: Number(about.height),
     });
   };
-  const element = (tag, className, text) => {
-    const made = document.createElement(tag);
-    if (className) made.className = className;
-    if (text !== undefined) made.textContent = text;
-    return made;
-  };
-  const button = (text, type = "button") => {
-    const made = element("button", "", text);
-    made.type = type;
-    return made;
-  };
 
   // Every change redraws the page's marks, verdicts and the panel; the
   // record `fresh` names, just saved, is scrolled into view and marked.
@@ -374,46 +508,6 @@ const reviewing = (panel) => {
     save();
     counts();
   });
-
-  // A small crop of a version's picture around `geometry`, the mark
-  // drawn on it; with none, the whole picture.
-  const crop = (one, geometry) => {
-    const frame = element("span", "crop");
-    const picture = element("img");
-    picture.src = `/blobs/${one.sha256}`;
-    picture.alt = "";
-    picture.loading = "lazy";
-    frame.append(picture);
-    const { width, height } = one;
-    const aspect = 4 / 3;
-    const [x, y, across, down] = geometry
-      ? [geometry.x, geometry.y, geometry.width ?? 0, geometry.height ?? 0]
-      : [0, 0, width, height];
-    const wide = geometry ? Math.max(across * 1.6, down * 1.6 * aspect, width * 0.3) : Math.max(width, height * aspect);
-    const tall = wide / aspect;
-    const fit = (at, size, room, whole) =>
-      room >= whole ? (whole - room) / 2 : Math.min(Math.max(at + size / 2 - room / 2, 0), whole - room);
-    const left = fit(x, across, wide, width);
-    const top = fit(y, down, tall, height);
-    const percent = (part, whole) => `${(part * 100) / whole}%`;
-    Object.assign(picture.style, {
-      width: percent(width, wide),
-      height: percent(height, tall),
-      left: percent(-left, wide),
-      top: percent(-top, tall),
-    });
-    if (geometry) {
-      const mark = element("span", `crop-mark ${geometry.shape}`);
-      Object.assign(mark.style, {
-        left: percent(x - left, wide),
-        top: percent(y - top, tall),
-        width: geometry.shape === "region" ? percent(across, wide) : "",
-        height: geometry.shape === "region" ? percent(down, tall) : "",
-      });
-      frame.append(mark);
-    }
-    return frame;
-  };
 
   // A version's page, its comment `number` aimed at.
   const page = (one, number) =>
@@ -774,11 +868,21 @@ const reviewing = (panel) => {
     return `review #${review}, not delivered yet`;
   };
 
+  // What was not sent, said over the receipts of what was.
+  const notSent = ({ batch, what, why }) => {
+    const shown = element("article", "receipt unsent");
+    const went = element("p", "went");
+    went.append(element("span", "badge undelivered", "Not sent"), ` ${what}${batch === null ? "" : ` on batch #${batch}`}, still in your review.`);
+    shown.append(went, element("p", "reason", why));
+    return shown;
+  };
+
   // Submitted as `lightbox submit`'s Request: one review of each batch
   // the versions were judged in, the text items in one of no batch (ADR
   // 0013), each with the summary; a summary alone goes to the page's
   // batch (an inbox's newest waiting). Each version leaves the draft once
-  // its review is in.
+  // its review is in; one refused stays, with the summary, and the others
+  // are sent still. What was sent is then shown over the page.
   const said = panel.querySelector("output.said");
   submitButton.addEventListener("click", async () => {
     const images = Object.values(draft.images).filter((one) => one.verdict || one.comments.length);
@@ -799,29 +903,40 @@ const reviewing = (panel) => {
       reviews.set(batch, []);
     }
     said.textContent = "Submitting…";
-    const submitted = [];
+    submitButton.disabled = true;
+    const sent = [];
+    const unsent = [];
     for (const [batch, judged] of reviews) {
       const review = {
         batch,
         summary: draft.summary,
         images: judged.map(({ image, version, verdict, comments }) => ({ image, version, verdict, comments })),
       };
-      if (batch === null && texts.length) review.texts = texts.map(({ text, verdict, note }) => ({ text, verdict, note }));
-      const taken = await post("/api/submit", { command: "submit", review }, said, "not submitted", (answer) =>
-        submitted.push(went(answer)),
-      );
+      const items = batch === null ? texts : [];
+      if (items.length) review.texts = items.map(({ text, verdict, note }) => ({ text, verdict, note }));
+      const why = {};
+      const taken = await post("/api/submit", { command: "submit", review }, why, "not submitted", (answer) => sent.push(answer));
       if (!taken) {
-        refresh();
-        return;
+        unsent.push({ batch, what: words(tally({ images: judged, texts: items })) || "the summary", why: why.textContent });
+        continue;
       }
       for (const one of judged) delete draft.images[id(one)];
-      if (review.texts) for (const one of texts) delete draft.texts[one.text];
+      for (const one of items) delete draft.texts[one.text];
       save();
     }
-    draft.summary = "";
-    summary.value = "";
+    submitButton.disabled = false;
+    if (!unsent.length) {
+      draft.summary = "";
+      summary.value = "";
+    }
     refresh();
-    said.textContent = `Submitted: ${submitted.join("; ")}.`;
+    said.textContent = [
+      ...(sent.length ? [`Submitted: ${sent.map(went).join("; ")}.`] : []),
+      ...unsent.map(({ what, why }) => `Not sent, ${what}: ${why}`),
+    ].join(" ");
+    if (!sent.length) return;
+    relist();
+    await showReceipts(sent.map(({ review }) => review), unsent.map(notSent));
   });
 
   // The draft changed in another tab of this browser: taken as it is now.
@@ -845,13 +960,3 @@ migrate().finally(() => {
   const list = document.querySelector("#unsent");
   if (list) unsent(list);
 });
-
-// An undelivered review delivered again, as `lightbox deliver`'s Request.
-for (const button of document.querySelectorAll("button.deliver")) {
-  const said = button.nextElementSibling;
-  button.addEventListener("click", async () => {
-    said.textContent = "Delivering…";
-    const request = { command: "deliver", review: Number(button.dataset.review) };
-    await post("/api/deliver", request, said, "not delivered", () => location.reload());
-  });
-}

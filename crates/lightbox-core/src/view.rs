@@ -580,7 +580,7 @@ pub struct Comparison {
     pub reviews: Vec<ReviewRow>,
 }
 
-/// A comment on a version, as the comparison page shows it.
+/// A comment on a version, as the comparison page and a receipt show it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Comment {
     pub id: i64,
@@ -602,6 +602,55 @@ pub struct ReviewRow {
     /// When it was submitted, in seconds since the epoch.
     pub submitted_at: i64,
     pub delivery: Delivery,
+}
+
+/// A submitted review's receipt: all an agent reads of it, as the store
+/// holds it, and the issue it was filed as. Reading it marks nothing read.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Receipt {
+    #[serde(flatten)]
+    pub review: ReviewRow,
+    /// The batch reviewed; none for a review of no batch.
+    pub batch: Option<i64>,
+    pub summary_state: State,
+    /// What the agent said when it marked the summary done.
+    pub summary_note: Option<String>,
+    /// The issue's title and body; left out when it was filed as none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filed: Option<crate::delivery::Issue>,
+    /// Each version judged or commented on, by path.
+    pub images: Vec<ReceiptImage>,
+    /// Each text item judged (ADR 0013), the first first.
+    pub texts: Vec<ReceiptText>,
+}
+
+/// A version in a receipt: which it is, its picture, and what the review
+/// says of it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReceiptImage {
+    pub image: i64,
+    pub path: String,
+    pub version: i64,
+    pub sha256: String,
+    pub width: u32,
+    pub height: u32,
+    /// Its verdict in this review, whatever a later one gave.
+    pub verdict: Option<Verdict>,
+    /// The first first.
+    pub comments: Vec<Comment>,
+}
+
+/// A text item in a receipt: its verdict with the person's note, and how
+/// far the agent is with it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReceiptText {
+    pub text: i64,
+    pub title: String,
+    pub verdict: TextVerdict,
+    pub note: String,
+    pub state: State,
+    /// What the agent said when it marked it done.
+    pub done_note: Option<String>,
 }
 
 /// `lightbox inbox`'s answer: each project with something waiting for the

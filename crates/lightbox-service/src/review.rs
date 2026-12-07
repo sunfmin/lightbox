@@ -339,17 +339,12 @@ fn texts_read(
             .map_err(failed)?;
         let rows = statement
             .query_map([review], |row| {
-                let verdict: String = row.get(4)?;
-                let verdict = TextVerdict::parse(&verdict).ok_or_else(|| {
-                    let message = format!("a text item's verdict, `{verdict}`");
-                    rusqlite::Error::InvalidColumnType(4, message, rusqlite::types::Type::Text)
-                })?;
                 Ok(TextRead {
                     text: row.get(0)?,
                     review: row.get(1)?,
                     project: row.get(2)?,
                     title: row.get(3)?,
-                    verdict,
+                    verdict: text_verdict_at(row, 4)?,
                     note: row.get(5)?,
                 })
             })
@@ -451,6 +446,19 @@ pub(crate) fn geometry_at(row: &rusqlite::Row<'_>, at: usize) -> rusqlite::Resul
     geometry.ok_or_else(|| {
         let message = String::from("a comment's geometry");
         rusqlite::Error::InvalidColumnType(at, message, rusqlite::types::Type::Integer)
+    })
+}
+
+/// The verdict on a text item `row` holds in `column`; an error for none
+/// the store writes.
+pub(crate) fn text_verdict_at(
+    row: &rusqlite::Row<'_>,
+    column: usize,
+) -> rusqlite::Result<TextVerdict> {
+    let verdict: String = row.get(column)?;
+    TextVerdict::parse(&verdict).ok_or_else(|| {
+        let message = format!("a text item's verdict, `{verdict}`");
+        rusqlite::Error::InvalidColumnType(column, message, rusqlite::types::Type::Text)
     })
 }
 

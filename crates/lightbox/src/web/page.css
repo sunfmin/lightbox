@@ -15,6 +15,7 @@
   --other: #6a46bd;
   --on-hue: #ffffff;
   --check: #8882;
+  --veil: #1c202599;
 
   --font: system-ui, -apple-system, "Segoe UI", sans-serif;
   --code: ui-monospace, "SF Mono", Menlo, monospace;
@@ -57,6 +58,8 @@
   --panel: 360px;
   --panel-folded: var(--space-7);
   --crop: 96px;
+  --crop-wide: 168px;
+  --receipt: 720px;
   --sheet-height: 85vh;
   --bar-room: 96px;
 }
@@ -79,6 +82,7 @@
 /* A width a custom property cannot hold: where the gutter widens. */
 @media (min-width: 720px) {
   :root { --gutter: var(--space-6); }
+  .receipt { --crop: var(--crop-wide); }
 }
 
 * { box-sizing: border-box; }
@@ -280,6 +284,40 @@ button.unsent.waiting { color: var(--pencil); }
   position: absolute; top: var(--space-1); left: var(--space-1); font-size: var(--size-small); line-height: var(--space-4);
   color: var(--on-hue); background: var(--caution); border-radius: var(--radius-mark); padding: 0 var(--space-1);
 }
+/* A review's receipt (docs/design.md, Layout): a sheet over the table, or
+   its own page. Its marks are in the pencil, as any submitted. */
+dialog.receipts {
+  width: min(var(--receipt), 100vw - 2 * var(--gutter)); max-width: none; max-height: var(--sheet-height);
+  padding: 0; color: var(--ink); background: var(--sheet);
+  border: var(--hairline) solid var(--rule); border-radius: var(--radius);
+}
+dialog.receipts[open] { display: flex; flex-direction: column; }
+dialog.receipts::backdrop { background: var(--veil); }
+dialog.receipts header {
+  display: flex; align-items: baseline; gap: var(--space-3);
+  padding: var(--space-4) var(--space-5) var(--space-3); border-bottom: var(--hairline) solid var(--rule);
+}
+dialog.receipts h2 { flex: 1; margin: 0; }
+dialog.receipts .body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--space-4) var(--space-5) var(--space-5); }
+article.receipt { max-width: var(--receipt); overflow-wrap: anywhere; }
+article.receipt + article.receipt { margin-top: var(--space-5); padding-top: var(--space-5); border-top: var(--hairline) solid var(--rule); }
+.receipt .went, .receipt h3 { margin: 0 0 var(--space-1); }
+.receipt h3 { font-size: var(--size-section); line-height: var(--leading-tight); }
+.receipt .issue { font-weight: var(--weight-title); }
+.receipt .reason { color: var(--caution); }
+.receipt h4 { font-size: var(--size-body); font-weight: var(--weight-section); margin: var(--space-5) 0 var(--space-2); }
+.receipt h4 .badge { margin-left: var(--space-2); }
+.receipt .words { margin: 0; white-space: pre-wrap; }
+.receipt .summary { margin-top: var(--space-4); }
+.receipt .summary .words { font-size: var(--size-section); }
+.receipt .progress { margin: var(--space-1) 0 0; font-size: var(--size-small); }
+.receipt .badge.unread { color: var(--quiet); }
+.receipt ol { list-style: none; padding: 0; margin: 0; }
+.receipt .record { padding: 0; border: 0; margin-bottom: var(--space-3); }
+.receipt .crop-mark { border-color: var(--pencil); }
+.receipt .crop-mark.point { background: var(--pencil); }
+.receipt details { margin-top: var(--space-5); }
+.receipt .filed { margin-top: var(--space-2); white-space: pre-wrap; color: var(--quiet); }
 /* The drafts not sent, by project, on the first page and the project list. */
 #unsent ul { padding-left: var(--space-5); }
 #unsent li { margin: var(--space-1) 0; }
@@ -313,4 +351,9 @@ button.unsent.waiting { color: var(--pencil); }
   button.unsent { cursor: pointer; }
   button.unsent::after { content: " ▴"; }
   button.unsent[aria-expanded=true]::after { content: " ▾"; }
+}
+/* On a phone the receipt is a sheet at the window's foot, as the review is. */
+@media (max-width: 719px) {
+  dialog.receipts { width: 100%; margin: auto 0 0; border-width: var(--hairline) 0 0; border-radius: 0; }
+  dialog.receipts header, dialog.receipts .body { padding-left: var(--gutter); padding-right: var(--gutter); }
 }

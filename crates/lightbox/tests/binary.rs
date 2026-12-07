@@ -3120,7 +3120,11 @@ fn review_adds_opens_the_batch_page_waits_for_the_submit_and_prints_its_feedback
 
     let open = served.json(&format!("/batches/{batch}"));
     assert_eq!(open["reviews"], serde_json::json!([]), "none submitted yet");
+    let receipt = format!("/reviews/{}", waiting["waiting"]);
+    assert_eq!(served.call("GET", &receipt, "").0, 404, "none yet");
     let submitted = submit_on_page(&served, batch, "the corner is clipped");
+    let receipt = served.page(&receipt);
+    assert!(receipt.contains("The agent has it"), "{receipt}");
     assert_eq!(
         submitted["review"], waiting["waiting"],
         "the review it waits for"
@@ -4226,4 +4230,156 @@ fn a_text_item_waits_in_the_inbox_and_its_accept_and_ignore_go_back_as_feedback(
         (1, &"not_found".into()),
         "{refused}"
     );
+}
+
+#[cfg(feature = "serve")]
+#[test]
+fn a_review_s_receipt_shows_what_was_stored_and_filed_and_marks_nothing_read() {
+    let scratch = Scratch::new("receipt");
+    let name = unique("receipt");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    let bin = tracker(
+        &scratch,
+        &serde_json::json!([{"name": "shots", "path": dir, "base": "main"}]),
+    );
+    let with_tracker = format!("{}:/usr/bin:/bin", bin.display());
+    let ran = |args: &[&str]| {
+        let mut command = binary(&scratch, args);
+        command.env_remove(SERVER).env("PATH", &with_tracker);
+        let (answer, code) = run({
+            command.current_dir(&dir);
+            command
+        });
+        assert_eq!(code, 0, "{args:?}: {answer}");
+        answer
+    };
+    write(&dir, "shots/a.png", &png(40, 30, &name));
+    write(&dir, "shots/b.png", &png(50, 20, &name));
+    let batch = ran(&["add", "shots"])["batch"].clone();
+    let text = ran(&["add-text", "--title", "A meal can be renamed"])["text"].clone();
+    let served = Served::spawn({
+        let mut serve = binary(&scratch, &["serve", "--port", "0"]);
+        serve.env_remove(SERVER).env("PATH", &with_tracker);
+        serve
+    })
+    .expect("it serves");
+    let page = served.json(&format!("/batches/{batch}"));
+    let image = |at: usize| page["directories"][0]["images"][at]["image"].clone();
+    let post = |path: &str, request: serde_json::Value| {
+        let (status, _, answer) = served.call("POST", path, &request.to_string());
+        let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
+        assert_eq!(status, 200, "{answer}");
+        answer
+    };
+    let region = serde_json::json!({"shape": "region", "x": 2, "y": 3, "width": 10, "height": 5});
+    let point = serde_json::json!({"shape": "point", "x": 7, "y": 8});
+    let review = serde_json::json!({"batch": batch, "summary": "Nearly <there>", "images": [
+        {"image": image(0), "version": 1, "verdict": "needs_change", "comments": [
+            {"geometry": region, "text": "too tight"}, {"geometry": point, "text": "clipped"},
+        ]},
+        {"image": image(1), "version": 1, "verdict": "pass", "comments": []},
+    ], "texts": [{"text": text, "verdict": "ignore", "note": "it never could"}]});
+    let submit = serde_json::json!({"command": "submit", "review": review});
+    let submitted = post("/api/submit", submit.clone());
+    let path = format!("/reviews/{}", submitted["review"]);
+
+    // What was stored, and the issue's title and body as the tracker got
+    // them.
+    let receipt = served.json(&path);
+    let filed = std::fs::read_to_string(scratch.0.join("issues")).unwrap();
+    let title = receipt["filed"]["title"].as_str().unwrap();
+    assert_eq!(
+        filed.trim(),
+        format!("issue add shots {title} --body-file -")
+    );
+    let body = std::fs::read_to_string(scratch.0.join("body-1")).unwrap();
+    assert_eq!(receipt["filed"]["body"], body.as_str(), "{receipt}");
+    assert_eq!(receipt["delivery"]["issue"], "shots#41", "{receipt}");
+    assert_eq!(receipt["batch"], batch, "{receipt}");
+    assert_eq!(receipt["summary"], "Nearly <there>", "{receipt}");
+    let images = receipt["images"].as_array().unwrap();
+    assert_eq!(images.len(), 2, "{receipt}");
+    assert_eq!(images[0]["path"], "shots/a.png", "{receipt}");
+    assert_eq!(images[0]["verdict"], "needs_change", "{receipt}");
+    assert_eq!(images[0]["width"], 40, "{receipt}");
+    assert_eq!(images[0]["comments"][0]["geometry"], region, "{receipt}");
+    assert_eq!(images[0]["comments"][1]["text"], "clipped", "{receipt}");
+    assert_eq!(images[1]["verdict"], "pass", "{receipt}");
+    assert_eq!(images[1]["comments"], serde_json::json!([]), "{receipt}");
+    let judged = &receipt["texts"][0];
+    assert_eq!(judged["title"], "A meal can be renamed", "{receipt}");
+    assert_eq!(judged["verdict"], "ignore", "{receipt}");
+    assert_eq!(judged["note"], "it never could", "{receipt}");
+
+    // Its page, linked from the batch's, draws the same.
+    let html = served.page(&path);
+    for part in [
+        "shots#41",
+        "Nearly &lt;there&gt;",
+        "too tight",
+        "clipped",
+        "shots/b.png",
+        "A meal can be renamed",
+        "it never could",
+        "lightbox feedback",
+    ] {
+        assert!(html.contains(part), "{part}: {html}");
+    }
+    let listed = served.page(&format!("/batches/{batch}"));
+    assert!(listed.contains(&format!("href={path}")), "{listed}");
+
+    // Read twice, as the page and as JSON, it marked nothing read: only
+    // `feedback` does.
+    let states = |receipt: &serde_json::Value| {
+        let comments = receipt["images"][0]["comments"].as_array().unwrap();
+        let mut states = vec![receipt["summary_state"].clone(), judged_state(receipt)];
+        states.extend(comments.iter().map(|comment| comment["state"].clone()));
+        states
+    };
+    fn judged_state(receipt: &serde_json::Value) -> serde_json::Value {
+        receipt["texts"][0]["state"].clone()
+    }
+    assert_eq!(states(&served.json(&path)), ["unread"; 4]);
+    let feedback = ran(&["feedback", &submitted["review"].to_string()]);
+    assert_eq!(feedback["feedback"].as_array().unwrap().len(), 2);
+    assert_eq!(states(&served.json(&path)), ["read"; 4]);
+
+    // Each marked done, with the agent's note.
+    let first = submitted["comments"][0].to_string();
+    ran(&["done", &first, "--note", "widened it"]);
+    let id = submitted["review"].to_string();
+    ran(&["done", "--summary", &id, "--note", "all but one"]);
+    ran(&["done", "--text", &text.to_string(), "--note", "dropped it"]);
+    assert_eq!(
+        states(&served.json(&path)),
+        ["done", "done", "done", "read"]
+    );
+    let html = served.page(&path);
+    for note in ["widened it", "all but one", "dropped it"] {
+        assert!(html.contains(&format!("Agent: {note}")), "{note}: {html}");
+    }
+
+    // One not delivered: why, the button that delivers it again, and no
+    // issue.
+    std::fs::write(scratch.0.join("fail"), "").unwrap();
+    let mut alone = submit;
+    alone["review"]["texts"] = serde_json::json!([]);
+    alone["review"]["batch"] = serde_json::Value::Null;
+    let failed = post("/api/submit", alone);
+    let path = format!("/reviews/{}", failed["review"]);
+    let receipt = served.json(&path);
+    assert_eq!(receipt["delivery"], failed["delivery"], "{receipt}");
+    assert!(receipt.get("filed").is_none(), "{receipt}");
+    assert!(receipt["batch"].is_null(), "{receipt}");
+    let html = served.page(&path);
+    assert!(html.contains("the daemon is not running"), "{html}");
+    assert!(
+        html.contains(&format!("class=deliver data-review={}", failed["review"])),
+        "{html}"
+    );
+
+    // No review, or one not submitted: nothing there.
+    assert_eq!(served.call("GET", "/reviews/999999", "").0, 404);
+    assert_eq!(served.call("GET", "/reviews/x", "").0, 404);
 }

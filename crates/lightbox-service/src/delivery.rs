@@ -11,7 +11,7 @@ use agent_cli_runtime::Refusal;
 use agent_cli_runtime::changes::Log;
 use lightbox_core::Delivery;
 use lightbox_core::agent::TRACKER;
-use lightbox_core::delivery::{Checkout, Redelivered, Route, body, duplicates, route, title};
+use lightbox_core::delivery::{Checkout, Issue, Redelivered, Route, duplicates, issue, route};
 use rusqlite::TransactionBehavior::Immediate;
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -52,7 +52,7 @@ pub fn deliver(process: &Process, review: i64) -> Result<Option<Redelivered>, Re
         Route::Undelivered { reason } => Delivery::Undelivered { reason },
         Route::Issue { checkout } => {
             let project = project.unwrap_or_default();
-            filed(&checkout, review, &title(review, &project), &body(review))
+            filed(&checkout, review, &issue(review, &project))
         }
     };
     let (state, issue, reason) = delivery.parts();
@@ -83,7 +83,7 @@ pub fn deliver(process: &Process, review: i64) -> Result<Option<Redelivered>, Re
 /// judged; whether a `lightbox review`
 /// waits on its batch; and where it went so far. None when the store holds
 /// no such review.
-fn read(
+pub(crate) fn read(
     connection: &Connection,
     review: i64,
 ) -> Result<Option<(Option<String>, bool, Delivery)>, Refusal> {
@@ -143,7 +143,8 @@ pub(crate) fn checkouts() -> Result<Vec<Checkout>, String> {
 /// undelivered with what factorium said. Refused `maybe_duplicate`, it is
 /// filed again naming each issue the refusal lists distinct: a person's
 /// review is no worker's finding.
-fn filed(checkout: &str, review: i64, title: &str, body: &str) -> Delivery {
+fn filed(checkout: &str, review: i64, issue: &Issue) -> Delivery {
+    let Issue { title, body } = issue;
     let args = ["issue", "add", checkout, title, "--body-file", "-"];
     let answer = |output: &Output| -> serde_json::Value {
         serde_json::from_slice(&output.stdout).unwrap_or_default()

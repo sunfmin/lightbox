@@ -32,16 +32,9 @@ pictures.py it is not in `./gate.sh`: a browser is too slow for the fast
 gate.
 """
 
-import argparse
 import json
-import shutil
-import sys
-import tempfile
-from pathlib import Path
 
-from playwright.sync_api import sync_playwright
-
-from annotate import tall
+from annotate import run, tall
 from pictures import Fixture, Served, drag
 
 # Every dialog a page could open, and leaving's, each recorded if used.
@@ -54,29 +47,6 @@ EventTarget.prototype.addEventListener = function (type, ...rest) {
   return listen.call(this, type, ...rest);
 };
 """
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--binary", default="target/debug/lightbox")
-    args = parser.parse_args()
-    binary = Path(args.binary).resolve()
-    if not binary.is_file():
-        sys.exit(f"panel: no binary at {binary}: cargo build -p lightbox --features local,serve,remote")
-    scratch = Path(tempfile.mkdtemp(prefix="lightbox-panel-")).resolve()
-    try:
-        with sync_playwright() as playwright:
-            browser = playwright.chromium.launch()
-            try:
-                checked = check(Fixture(scratch, binary, browser))
-            finally:
-                browser.close()
-    except AssertionError as failed:
-        print(json.dumps({"ok": False, "failed": str(failed)}))
-        sys.exit(1)
-    finally:
-        shutil.rmtree(scratch, ignore_errors=True)
-    print(json.dumps({"ok": True, "checked": checked}))
 
 
 def in_view(page, selector: str) -> bool:
@@ -241,4 +211,4 @@ def rgb(hex_colour: str) -> str:
 
 
 if __name__ == "__main__":
-    main()
+    run("panel", __doc__, check)
