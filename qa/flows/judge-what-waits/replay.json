@@ -1,25 +1,43 @@
 {
   "kind": "trot-cli.replay",
   "version": 1,
-  "commit": "cdfcb2e5dbce6b88a990ca85fad887515a6babf5",
+  "commit": "79b4596f1158ef1d53854f9fd1b5e522c3d3d8bc",
   "verdict": "green",
   "findings": [
     {
       "id": "awaited-first",
       "result": "passed",
-      "commit": "cdfcb2e5dbce6b88a990ca85fad887515a6babf5",
+      "commit": "79b4596f1158ef1d53854f9fd1b5e522c3d3d8bc",
       "red": null
     },
     {
       "id": "judged-in-place",
       "result": "passed",
-      "commit": "cdfcb2e5dbce6b88a990ca85fad887515a6babf5",
+      "commit": "79b4596f1158ef1d53854f9fd1b5e522c3d3d8bc",
+      "red": null
+    },
+    {
+      "id": "looked-through-undone",
+      "result": "passed",
+      "commit": "79b4596f1158ef1d53854f9fd1b5e522c3d3d8bc",
       "red": null
     },
     {
       "id": "nothing-waits",
       "result": "passed",
-      "commit": "cdfcb2e5dbce6b88a990ca85fad887515a6babf5",
+      "commit": "79b4596f1158ef1d53854f9fd1b5e522c3d3d8bc",
+      "red": null
+    },
+    {
+      "id": "one-picture-a-card",
+      "result": "passed",
+      "commit": "79b4596f1158ef1d53854f9fd1b5e522c3d3d8bc",
+      "red": null
+    },
+    {
+      "id": "states-under-their-step",
+      "result": "passed",
+      "commit": "79b4596f1158ef1d53854f9fd1b5e522c3d3d8bc",
       "red": null
     }
   ],
