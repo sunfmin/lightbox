@@ -1,0 +1,10 @@
+{
+  "tree": "036efdc29fb85b86dda962b605f9eff174f7ac70+d1fba762150c532c",
+  "lines": 330,
+  "serves": "lightbox#91",
+  "considered": "the thumbnail cache's decoding (reused: thumbnail::decoded is now shared), a pass over each view's JSON instead of typed walkers (rejected: the pages render the typed views), computing at add (rejected: the baseline moves with passes, and the owner's store would need a backfill)",
+  "reviewer": "codex:01a2510e-f810-7cc3-bdd1-10890844e7c4:default",
+  "author": "claude-code:e053f89b-c2df-51c5-b28b-f756ad9af866:opus",
+  "cut": "crates/lightbox-service/src/difference.rs: replace the Carries impls with direct iteration over each page’s comparisons, sharing the flow and screen traversal and keeping the Picture and Gathers matches; crates/lightbox-core/src/difference.rs: enumerate differing pixel pairs, seed the bounds from the first match, and update the count and bounds in one pass after handling zero width; crates/lightbox/src/web/cards.rs: select each cover once and reuse its comparison for the thumbnail and caption.",
+  "answer": "Made all three: the 19 Carries impls are five walkers (batch, inbox, flows, states, shown) passed to fill as a closure; measure is one pass seeding the box from the first differing pixel, a plain loop rather than an iterator chain because Flux's projections panic on the filter_map chain; each card picks its cover Shown once and derives thumbnail and caption from it."
+}
