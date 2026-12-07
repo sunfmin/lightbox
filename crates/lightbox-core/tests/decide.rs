@@ -275,6 +275,7 @@ fn a_review_is_refused_for_each_thing_no_store_can_take() {
         batch: None,
         summary: summary.to_owned(),
         images,
+        texts: Vec::new(),
     };
     let fine = review("", vec![judged(1, Some(Verdict::Pass), vec![remark("ok")])]);
     assert_eq!(faults(&fine), []);
@@ -594,4 +595,48 @@ fn a_chosen_language_holds_its_narrower_ones_and_a_picture_in_none_chosen_folds(
         "no picture names one"
     );
     assert!(!Languages::new(Vec::new(), &texts(&["ar"])).is_empty());
+}
+
+#[test]
+fn a_text_item_needs_a_one_line_title_and_an_ignore_a_note() {
+    use lightbox_core::text::{faults, judged_faults};
+    use lightbox_core::{Text, TextJudged, TextVerdict};
+    let text = |title: &str| Text {
+        worktree: String::from("/w"),
+        origin: String::from("git@host:a/b.git"),
+        branch: None,
+        commit: None,
+        submitter: String::from("trot"),
+        title: title.to_owned(),
+        body: String::new(),
+        image: None,
+    };
+    assert_eq!(faults(&text("The export says how many meals it holds")), []);
+    for refused in ["", "  ", "two\nlines", "a\r\nb"] {
+        let codes: Vec<Refusal> = faults(&text(refused)).iter().map(|f| f.code).collect();
+        assert_eq!(codes, [Refusal::BadText], "{refused:?}");
+    }
+
+    let judged = |text, verdict, note: &str| TextJudged {
+        text,
+        verdict,
+        note: note.to_owned(),
+    };
+    let fine = [
+        judged(1, TextVerdict::Accept, ""),
+        judged(2, TextVerdict::Ignore, "not a promise"),
+    ];
+    assert_eq!(judged_faults(&fine), []);
+    let unfit = [
+        judged(1, TextVerdict::Ignore, " "),
+        judged(1, TextVerdict::Accept, ""),
+    ];
+    let messages: Vec<String> = judged_faults(&unfit)
+        .into_iter()
+        .map(|f| f.message)
+        .collect();
+    assert_eq!(
+        messages,
+        ["text 1 is ignored with no note", "text 1 is judged twice"]
+    );
 }

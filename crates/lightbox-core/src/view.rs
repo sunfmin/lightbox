@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::language::{Languages, speaks};
-use crate::{Change, Delivery, Geometry, State, Verdict};
+use crate::{Change, Delivery, Geometry, State, TextVerdict, Verdict};
 
 /// The port `lightbox serve` listens on with no `--port`: `DEV_PORT_BASE`
 /// (`base`) plus 95; none without a base, or past the last port.
@@ -167,6 +167,10 @@ pub struct ProjectRow {
 pub struct Batches {
     pub project: Project,
     pub batches: Vec<BatchRow>,
+    /// Its text items (ADR 0013), the latest first, each with its verdict;
+    /// left out for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub texts: Vec<TextShown>,
 }
 
 /// A batch: where it came from, and what it did to its images.
@@ -622,13 +626,16 @@ pub struct Inboxed {
     pub page: String,
 }
 
-/// How many images wait for a verdict, by [`Pending`].
+/// How many images wait for a verdict, by [`Pending`], and how many text
+/// items.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 pub struct Pendings {
     pub new: u32,
     pub changed: u32,
     pub unjudged: u32,
+    /// Text items no review judged yet (ADR 0013).
+    pub text: u32,
 }
 
 impl Pendings {
@@ -668,6 +675,8 @@ pub struct ProjectInbox {
     /// Those waiting in a language the person did not choose.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub folded: Vec<PendingImage>,
+    /// The text items waiting (ADR 0013), the one waiting longest first.
+    pub texts: Vec<TextShown>,
 }
 
 /// An image waiting for a verdict: why, since when, and its latest
@@ -686,4 +695,33 @@ pub struct PendingImage {
     pub variant: BTreeMap<String, String>,
     #[serde(flatten)]
     pub compared: Compared,
+}
+
+/// A text item as the pages show it (ADR 0013): what it says, where it
+/// came from, the version it is about, and its verdict once judged.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TextShown {
+    pub id: i64,
+    pub title: String,
+    /// Markdown, shown as written.
+    pub body: String,
+    pub submitter: String,
+    pub branch: Option<String>,
+    pub commit: Option<String>,
+    /// When it was added, in seconds since the epoch.
+    pub created_at: i64,
+    /// The image version it is about; none for none.
+    pub image: Option<TextImage>,
+    /// Its verdict and the person's note; none while it waits.
+    pub verdict: Option<TextVerdict>,
+    pub note: Option<String>,
+}
+
+/// The image version a text item is about: the image's id on the pages,
+/// its path, and the version's number.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TextImage {
+    pub image: i64,
+    pub path: String,
+    pub seq: i64,
 }

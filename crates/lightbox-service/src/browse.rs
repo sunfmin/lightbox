@@ -20,7 +20,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::language::offered;
 use crate::review::geometry_at;
-use crate::{Process, blobs, failed, io, rendered_in, variant_set};
+use crate::{Process, blobs, failed, io, rendered_in, text, variant_set};
 
 /// The store, opened and migrated.
 pub(crate) fn open(process: &Process) -> Result<Store, Refusal> {
@@ -64,7 +64,13 @@ pub fn batches(process: &Process, id: i64) -> Result<Option<Batches>, Refusal> {
         return Ok(None);
     };
     let batches = batch_rows(connection, "i.project = ?1", id)?;
-    Ok(Some(Batches { project, batches }))
+    let mut texts = text::shown(connection, id, false)?;
+    texts.reverse();
+    Ok(Some(Batches {
+        project,
+        batches,
+        texts,
+    }))
 }
 
 /// One image of a batch, as its row says: the image, its path, what the
@@ -862,6 +868,11 @@ pub fn inbox(process: &Process) -> Result<Inbox, Refusal> {
         pending.add(image.pending);
         *since = Some(since.map_or(image.since, |since| since.min(image.since)));
     }
+    for (id, count, first) in text::waiting(connection)? {
+        let (pending, since, _) = waiting.entry(id).or_default();
+        pending.text = count;
+        *since = Some(since.map_or(first, |since| since.min(first)));
+    }
     for (id, awaited) in awaited(connection, None)? {
         waiting.entry(id).or_default().2.push(awaited);
     }
@@ -914,6 +925,7 @@ pub fn project_inbox(process: &Process, id: i64) -> Result<Option<ProjectInbox>,
         languages,
         images,
         folded,
+        texts: text::shown(connection, id, true)?,
     }))
 }
 
