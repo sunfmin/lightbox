@@ -5149,7 +5149,8 @@ fn the_inbox_is_one_card_per_flow_with_a_picture_waiting_each_state_on_one_told_
     );
     // Each state on exactly one card: a step on its flow's, the others
     // under a step, on their screen's, or in their folder's.
-    let states: Vec<Vec<(&str, Vec<(&str, &str)>)>> = (cards.iter())
+    type Steps<'a> = Vec<(&'a str, Vec<(&'a str, &'a str)>)>;
+    let states: Vec<Steps<'_>> = (cards.iter())
         .map(|card| {
             (card["steps"].as_array().unwrap().iter())
                 .map(|step| {

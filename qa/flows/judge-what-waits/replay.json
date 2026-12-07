@@ -1,43 +1,43 @@
 {
   "kind": "trot-cli.replay",
   "version": 1,
-  "commit": "e070d06dc24f951ac35234e8a9ad8907bf905980",
+  "commit": "deee15eb7690a3c497cd44ea9e351b5c2a6fea16",
   "verdict": "green",
   "findings": [
     {
       "id": "awaited-first",
       "result": "passed",
-      "commit": "e070d06dc24f951ac35234e8a9ad8907bf905980",
+      "commit": "deee15eb7690a3c497cd44ea9e351b5c2a6fea16",
       "red": null
     },
     {
-      "id": "judged-in-place",
+      "id": "awaited-line-leaves",
       "result": "passed",
-      "commit": "e070d06dc24f951ac35234e8a9ad8907bf905980",
+      "commit": "deee15eb7690a3c497cd44ea9e351b5c2a6fea16",
       "red": null
     },
     {
-      "id": "looked-through-undone",
+      "id": "clash-judged",
       "result": "passed",
-      "commit": "e070d06dc24f951ac35234e8a9ad8907bf905980",
+      "commit": "deee15eb7690a3c497cd44ea9e351b5c2a6fea16",
       "red": null
     },
     {
       "id": "nothing-waits",
       "result": "passed",
-      "commit": "e070d06dc24f951ac35234e8a9ad8907bf905980",
+      "commit": "deee15eb7690a3c497cd44ea9e351b5c2a6fea16",
       "red": null
     },
     {
-      "id": "one-picture-a-card",
+      "id": "old-address",
       "result": "passed",
-      "commit": "e070d06dc24f951ac35234e8a9ad8907bf905980",
+      "commit": "deee15eb7690a3c497cd44ea9e351b5c2a6fea16",
       "red": null
     },
     {
-      "id": "states-under-their-step",
+      "id": "texts-judged",
       "result": "passed",
-      "commit": "e070d06dc24f951ac35234e8a9ad8907bf905980",
+      "commit": "deee15eb7690a3c497cd44ea9e351b5c2a6fea16",
       "red": null
     }
   ],
