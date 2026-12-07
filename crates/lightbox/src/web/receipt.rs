@@ -14,7 +14,7 @@ use super::{deliver_again, escape, nav, time, verdict};
 /// each review's own page.
 pub const DIALOG: &str = "<dialog class=receipts aria-labelledby=receipts-title>\
                           <header><h2 id=receipts-title>What you submitted</h2>\
-                          <button type=button class=close>Close</button></header><div class=body></div></dialog>";
+                          <form method=dialog><button>Close</button></form></header><div class=body></div></dialog>";
 
 /// A review's page: its receipt alone; its title.
 pub fn page(out: &mut String, view: &Receipt) -> String {

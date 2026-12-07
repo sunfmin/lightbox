@@ -786,9 +786,8 @@ fn batch(out: &mut String, view: &BatchPage) -> String {
 fn submitted(out: &mut String, reviews: &[ReviewRow]) {
     out.push_str("<section id=reviews>");
     if !reviews.is_empty() {
-        out.push_str("<h2>Reviews submitted</h2>");
+        out.push_str("<h2>Reviews submitted</h2><ol class=reviews>");
     }
-    out.push_str("<ol class=reviews>");
     for review in reviews {
         let went = match &review.delivery {
             Delivery::Pending => String::new(),
@@ -804,14 +803,17 @@ fn submitted(out: &mut String, reviews: &[ReviewRow]) {
             out,
             "<li><span class=\"badge {state}\">{state}</span> {went} \
              <span class=quiet>review #{id}, {time}</span> \
-             <a class=open-receipt data-review={id} href=/reviews/{id}>What you submitted</a><br>{summary}</li>",
+             <a href=/reviews/{id}>What you submitted</a><br>{summary}</li>",
             state = review.delivery.parts().0,
             id = review.id,
             time = time(review.submitted_at),
             summary = escape(&review.summary),
         );
     }
-    out.push_str("</ol></section>");
+    if !reviews.is_empty() {
+        out.push_str("</ol>");
+    }
+    out.push_str("</section>");
 }
 
 /// The button that delivers review `review`, undelivered, again, and where

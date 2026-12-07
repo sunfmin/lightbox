@@ -33,7 +33,7 @@ import json
 import re
 
 from annotate import run, tall
-from pictures import Fixture, Served, loaded
+from pictures import LISTED, Fixture, Served, loaded, receipt, submit
 
 OVERLAY = "dialog.receipts"
 
@@ -69,10 +69,9 @@ def check(fixture: Fixture) -> list:
             page.keyboard.type(text)
             page.keyboard.press("Enter")
 
-        def submit(summary: str) -> None:
+        def send(summary: str) -> None:
             page.locator("aside#review textarea[name=summary]").fill(summary)
-            page.locator("aside#review button.submit").click()
-            page.wait_for_selector(f"{OVERLAY}[open]")
+            submit(page)
 
         def closed(how: str, scrolled: float) -> None:
             assert not overlay.is_visible(), f"{how} does not close the overlay"
@@ -86,7 +85,7 @@ def check(fixture: Fixture) -> list:
         comment("Is this <low> water?", 0.3)
         scrolled = page.evaluate("scrollY")
         assert scrolled > 0, "the page is not scrolled"
-        submit("Larger times, please.")
+        send("Larger times, please.")
         (filed,) = fixture.filed.iterdir()
         title, body = filed.read_text().split("\n", 1)
         said = overlay.inner_text()
@@ -110,7 +109,7 @@ def check(fixture: Fixture) -> list:
 
         page.keyboard.press("Escape")
         closed("Escape", scrolled)
-        listed = page.locator("#reviews a.open-receipt")
+        listed = page.locator(LISTED)
         assert listed.count() == 1, "the review is not listed on the page without a reload"
 
         # Opened again from the batch's page, the agent at work since.
@@ -121,18 +120,13 @@ def check(fixture: Fixture) -> list:
         load(f"/batches/{second}")
         listed.scroll_into_view_if_needed()
         scrolled = page.evaluate("scrollY")
-
-        def reopen() -> None:
-            listed.click()
-            page.wait_for_selector(f"{OVERLAY}[open]")
-
-        reopen()
+        receipt(page)
         records = overlay.locator(".record").all_inner_texts()
         assert "done" in records[0] and "Set at 17 pt" in records[0], records
         assert re.search(r"\bread\b", records[1]), records
-        overlay.locator("button.close").click()
+        overlay.get_by_role("button", name="Close").click()
         closed("its button", scrolled)
-        reopen()
+        receipt(page)
         words = overlay.locator(".record .words").first.bounding_box()
         page.mouse.move(words["x"] + 2, words["y"] + 5)
         page.mouse.down()
@@ -149,7 +143,7 @@ def check(fixture: Fixture) -> list:
             for version, text in ((1, "On the first"), (2, "On the second")):
                 load(f"/images/{image}/versions/{version}")
                 comment(text, 0.1)
-            submit(summary)
+            send(summary)
 
         two("Both, please.")
         said = overlay.inner_text()
@@ -178,7 +172,7 @@ def check(fixture: Fixture) -> list:
 
         # The tracker down: why, and delivered again from the overlay.
         failing.touch()
-        submit("Once more.")
+        send("Once more.")
         said = overlay.locator("article.undelivered").inner_text()
         assert said.startswith("Not delivered") and "the daemon is not running" in said, said
         colour = page.evaluate(f"getComputedStyle(document.querySelector('{OVERLAY} .undelivered.badge')).color")
@@ -201,7 +195,7 @@ def check(fixture: Fixture) -> list:
         fixture.await_review(second)
         load(f"/images/{image}/versions/2")
         comment("For the one waiting", 0.1)
-        submit("")
+        send("")
         said = overlay.inner_text()
         assert "The agent has it" in said and "tall#" not in said, said
         assert len(list(fixture.filed.iterdir())) == 5, "it was filed as an issue"

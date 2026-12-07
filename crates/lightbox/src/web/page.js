@@ -200,7 +200,7 @@ const showReceipts = async (reviews, unsent = []) => {
   if (!receipts.open) receipts.showModal();
   body.scrollTop = 0;
 };
-// Closed by its button or a click outside it (Escape is the dialog's
+// Closed by a click outside it (its button and Escape are the dialog's
 // own): a press that began inside, text being selected, closes nothing.
 // The wheel outside it leaves the page where it is; the page's overflow
 // is not hidden for that, as a page reflowed for its scrollbar moves.
@@ -213,7 +213,7 @@ if (receipts) {
   };
   receipts.addEventListener("wheel", wheel, { passive: false });
   receipts.addEventListener("click", (event) => {
-    if (event.target.closest("button.close") || (outside && event.target === receipts)) receipts.close();
+    if (outside && event.target === receipts) receipts.close();
   });
 }
 
@@ -235,10 +235,10 @@ const deliver = async (button) => {
 document.addEventListener("click", (event) => {
   const button = event.target.closest("button.deliver");
   if (button) deliver(button);
-  const link = event.target.closest("a.open-receipt");
+  const link = event.target.closest("#reviews a[href^='/reviews/']");
   if (!link || !receipts || event.metaKey || event.ctrlKey || event.shiftKey) return;
   event.preventDefault();
-  showReceipts([link.dataset.review]);
+  showReceipts([link.pathname.split("/").at(-1)]);
 });
 
 // The languages shown, chosen as `lightbox languages`' Request.

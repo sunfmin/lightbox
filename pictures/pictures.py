@@ -457,22 +457,22 @@ def drag(page, finish: bool, save: bool = False, comment: str = "The tide times 
 
 
 def submit(page, refused: bool = False) -> None:
-    """The draft submitted, its receipt over the page, the time it was
-    submitted at fixed as every other; with `refused`, the first of its
-    reviews refused."""
+    """The draft submitted, its receipt over the page; with `refused`, the
+    first of its reviews refused."""
     if refused:
         answer = {"status": 500, "content_type": "application/json", "body": '{"error": "the store is locked"}'}
         page.route("**/api/submit", lambda route: route.fulfill(**answer), times=1)
     page.locator("aside#review button.submit").click()
     page.wait_for_selector("dialog.receipts[open]")
-    page.wait_for_load_state("networkidle")
-    page.evaluate("""(now) => { for (const time of document.querySelectorAll("time"))
-        if (Number(time.dataset.epoch) > now) time.textContent = new Date(now * 1000).toLocaleString(); }""", NOW)
+
+
+# The link to each listed review's receipt.
+LISTED = "#reviews a[href^='/reviews/']"
 
 
 def receipt(page) -> None:
     """The receipt of the first review the page lists, opened."""
-    page.locator("#reviews a.open-receipt").first.click()
+    page.locator(LISTED).first.click()
     page.wait_for_selector("dialog.receipts[open]")
 
 
@@ -535,8 +535,12 @@ def shoot(browser, url: str, width: int, appearance: str, draft, action, path: P
         loaded(page)
         tall = page.evaluate("document.documentElement.scrollHeight")
         # A receipt lies over the window, not the page: pictured as it is in one.
+        # One just submitted is of now: its time fixed as every other.
         if page.query_selector("dialog[open]"):
             tall = 900
+            page.wait_for_load_state("networkidle")
+            page.evaluate("""(now) => { for (const time of document.querySelectorAll("time"))
+                if (Number(time.dataset.epoch) > now) time.textContent = new Date(now * 1000).toLocaleString(); }""", NOW)
         page.set_viewport_size({"width": width, "height": max(tall, 900)})
         loaded(page)
     page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))")
