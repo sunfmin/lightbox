@@ -4745,7 +4745,9 @@ fn the_inbox_is_one_card_per_flow_with_a_picture_waiting_each_state_on_one_its_c
     render("1", first);
     let batch = add(&a);
     // Every picture of the first batch passed.
-    let images: Vec<serde_json::Value> = rows(&export(&scratch), "images")
+    let (exported, code) = local(&["db", "export"]);
+    assert_eq!(code, 0, "{exported}");
+    let images: Vec<serde_json::Value> = rows(&exported, "images")
         .iter()
         .map(|image| serde_json::json!({"image": image["id"], "version": 1, "verdict": "pass", "comments": []}))
         .collect();
