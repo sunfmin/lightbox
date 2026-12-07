@@ -61,14 +61,22 @@ def main() -> None:
     print(json.dumps({"ok": True, "checked": checked}))
 
 
-def check(fixture: Fixture) -> list:
+def tall(fixture: Fixture, submitter: str) -> tuple:
+    """Two versions of one tall picture added, each in a batch of its own:
+    the image, its project and the two batches."""
     repo = fixture.repo("tall", "https://example.test/fixtures/tall")
     picture = repo / "screens" / "tides.png"
+    batches = []
     for round_ in (1, 2):
         fixture.screen(picture, "tides", "list", "en", "light", round_)
-        fixture.run(["add", "--submitter", "annotate test", str(picture.parent)], cwd=repo)
+        batches.append(fixture.run(["add", "--submitter", submitter, str(picture.parent)], cwd=repo)["batch"])
     (image,) = fixture.images().values()
     (project,) = fixture.project_ids().values()
+    return image, project, batches
+
+
+def check(fixture: Fixture) -> list:
+    image, project, _ = tall(fixture, "annotate test")
     draft = f"lightbox-draft-{project}"
     checked = []
     with Served(fixture, fixture.env) as served:

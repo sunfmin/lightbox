@@ -398,9 +398,9 @@ def picture(browser, fixture: Fixture, pages: list, out: Path) -> None:
 CHOSEN = {"languages": ["en"], "other-languages": ["en"], "two-languages": ["ja", "en"]}
 
 
-def drag(page, finish: bool, save: bool = False) -> None:
+def drag(page, finish: bool, save: bool = False, comment: str = "The tide times could be larger") -> None:
     """A box dragged across the commented picture, from a third down its
-    left side to the right; let go and a comment typed if `finish`, and
+    left side to the right; let go and `comment` typed if `finish`, and
     saved if `save`."""
     box = page.locator(".annotate img").bounding_box()
     page.mouse.move(box["x"] + box["width"] * 0.1, box["y"] + box["height"] * 0.3)
@@ -408,7 +408,7 @@ def drag(page, finish: bool, save: bool = False) -> None:
     page.mouse.move(box["x"] + box["width"] * 0.85, box["y"] + box["height"] * 0.42, steps=8)
     if finish:
         page.mouse.up()
-        page.keyboard.type("The tide times could be larger")
+        page.keyboard.type(comment)
     if save:
         page.keyboard.press("Enter")
 

@@ -16,7 +16,8 @@ and checks, in a window 1440 px wide and 640 tall unless it says:
   drawn and its comment saved appears as a record in the panel in view, no
   scroll, marked in the pencil, the submit button in view and counting it;
 - the same record shows in the panel of the batch that made the version and
-  of the project's inbox; removing a record there removes its mark;
+  of the project's inbox; a record is edited in place there, and removing
+  one removes its mark;
 - the first page and the project list name the project's unsent count;
 - submitted from the inbox, it is one review of that batch, and the count
   leaves the first page;
@@ -40,7 +41,8 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from pictures import Fixture, Served
+from annotate import tall
+from pictures import Fixture, Served, drag
 
 # Every dialog a page could open, and leaving's, each recorded if used.
 DIALOGS = """
@@ -86,15 +88,7 @@ def in_view(page, selector: str) -> bool:
 
 
 def check(fixture: Fixture) -> list:
-    repo = fixture.repo("tall", "https://example.test/fixtures/tall")
-    picture = repo / "screens" / "tides.png"
-    batches = []
-    for round_ in (1, 2):
-        fixture.screen(picture, "tides", "list", "en", "light", round_)
-        batches.append(fixture.run(["add", "--submitter", "panel test", str(picture.parent)], cwd=repo)["batch"])
-    (image,) = fixture.images().values()
-    (project,) = fixture.project_ids().values()
-    first, second = batches
+    image, project, (first, second) = tall(fixture, "panel test")
     draft_key = f"lightbox-draft-{project}"
     checked = []
     with Served(fixture, fixture.env) as served:
@@ -113,13 +107,8 @@ def check(fixture: Fixture) -> list:
         load(f"/images/{image}/versions/2")
         box = page.locator(".annotate img").bounding_box()
         assert box["height"] > 640, f"the picture is not taller than the window: {box}"
-        page.mouse.move(box["x"] + box["width"] * 0.2, box["y"] + box["height"] * 0.3)
-        page.mouse.down()
-        page.mouse.move(box["x"] + box["width"] * 0.6, box["y"] + box["height"] * 0.35, steps=6)
-        page.mouse.up()
         scrolled = page.evaluate("scrollY")
-        page.keyboard.type("The tide times are too small")
-        page.keyboard.press("Enter")
+        drag(page, finish=True, save=True, comment="The tide times are too small")
         record = "aside#review .record[data-record^=comment]"
         assert page.locator(record).count() == 1, "the saved comment is no record in the panel"
         assert page.evaluate("scrollY") == scrolled, "the page scrolled"
@@ -133,8 +122,11 @@ def check(fixture: Fixture) -> list:
         assert submit == "Submit 1 comment", f"the button says {submit!r}"
         unsent = page.locator("aside#review button.unsent").inner_text()
         assert unsent == "1 comment, not sent yet", f"the panel says {unsent!r}"
-        crop = page.locator(f"{record} .crop img").bounding_box()
-        assert crop and crop["width"] > 96, f"the record's crop is not around the mark: {crop}"
+        crop = page.locator(f"{record} .crop").bounding_box()
+        mark = page.locator(f"{record} .crop-mark").bounding_box()
+        inside = crop["x"] <= mark["x"] and mark["x"] + mark["width"] <= crop["x"] + crop["width"] + 1 \
+            and crop["y"] <= mark["y"] and mark["y"] + mark["height"] <= crop["y"] + crop["height"] + 1
+        assert inside, f"the record's crop {crop} does not hold its mark {mark}"
         kept = drafted()["images"][f"{image}:2"]
         assert kept["batch"] == second, f"kept in batch {kept['batch']}, not the version's {second}"
         checked.append(f"saved on a {box['height']:.0f} px picture: a record in view, no scroll, the button saying {submit!r}")
@@ -157,6 +149,16 @@ def check(fixture: Fixture) -> list:
         assert page.locator(".mark.drafted").count() == 1, "removing the record left its mark"
         assert len(drafted()["images"][f"{image}:2"]["comments"]) == 1, "removing the record left the comment"
         checked.append("removing a record removes its mark")
+
+        # A record's words edited in place.
+        page.locator(f"{record} button", has_text="Edit").click()
+        page.keyboard.press("ControlOrMeta+a")
+        page.keyboard.type("The tide times are far too small")
+        page.keyboard.press("Enter")
+        edited = drafted()["images"][f"{image}:2"]["comments"][0]["text"]
+        assert edited == "The tide times are far too small", f"the edit kept {edited!r}"
+        assert page.locator(f"{record} .words").inner_text() == edited, "the record shows the old words"
+        checked.append("a record's words edited in place")
 
         # Choosing a record goes to its mark.
         page.evaluate("scrollTo(0, 0)")
@@ -181,7 +183,7 @@ def check(fixture: Fixture) -> list:
         reviews = [row for row in fixture.run(["db", "export"])["tables"]["reviews"] if row["submitted_at"]]
         assert [(row["batch"], row["summary"]) for row in reviews] == [(second, "Larger times, please.")], reviews
         comments = fixture.run(["db", "export"])["tables"]["comments"]
-        assert [row["text"] for row in comments] == ["The tide times are too small"], comments
+        assert [row["text"] for row in comments] == ["The tide times are far too small"], comments
         assert drafted() is None, f"the draft stayed: {drafted()}"
         load("/")
         assert page.locator("#unsent").inner_text() == "", "the first page still counts it"

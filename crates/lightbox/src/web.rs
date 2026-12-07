@@ -243,6 +243,7 @@ fn panel(project: &Project, batch: Option<i64>, start: &str) -> String {
          <header><h2>Your review</h2><span class=edge></span>\
          <button type=button class=fold aria-expanded=true aria-label=\"Fold the review\">Fold</button></header>\
          <div class=records><p class=start>{start}</p><ol></ol></div>\
+         <template class=verdicts><select data-of=image>{VERDICTS}</select><select data-of=text>{TEXT_VERDICTS}</select></template>\
          <footer><button type=button class=unsent aria-expanded=false>Nothing written yet</button>\
          <textarea name=summary rows=3 placeholder=\"The review's summary\" aria-label=\"The review's summary\"></textarea>\
          <p><button type=button class=submit>Submit the review</button> <output class=said></output></p></footer></aside>",
@@ -250,6 +251,14 @@ fn panel(project: &Project, batch: Option<i64>, start: &str) -> String {
         name = escape(&project.project),
     )
 }
+
+/// The verdicts a picture takes, as a select's options.
+const VERDICTS: &str = "<option value=\"\">no verdict</option><option value=pass>pass</option>\
+                        <option value=needs_change>needs change</option>";
+
+/// The verdicts a text item takes (ADR 0013), as a select's options.
+const TEXT_VERDICTS: &str = "<option value=\"\">no verdict</option><option value=accept>accept</option>\
+                             <option value=ignore>ignore</option>";
 
 /// Where the script lists, by project, the comments this browser keeps
 /// and has not sent yet, each linked to where they are submitted.
@@ -465,9 +474,7 @@ fn text_item(out: &mut String, text: &TextShown, judging: bool) {
     if judging {
         let _ = write!(
             out,
-            "<p><label>Verdict <select class=text-field data-field=verdict data-text={id} data-title=\"{title}\">\
-             <option value=\"\">no verdict</option><option value=accept>accept</option>\
-             <option value=ignore>ignore</option></select></label></p>\
+            "<p><label>Verdict <select class=text-field data-field=verdict data-text={id} data-title=\"{title}\">{TEXT_VERDICTS}</select></label></p>\
              <p><input class=text-field data-field=note data-text={id} data-title=\"{title}\" placeholder=\"Why: an ignore needs it\"></p>",
             id = text.id,
             title = escape(&text.title),
@@ -806,9 +813,7 @@ fn submitted(out: &mut String, reviews: &[ReviewRow]) {
 fn choice(out: &mut String, image: i64, path: &str, version: &Version, batch: i64) {
     let _ = write!(
         out,
-        "<select class=verdict {about}>\
-         <option value=\"\">no verdict</option><option value=pass>pass</option>\
-         <option value=needs_change>needs change</option></select>{now}",
+        "<select class=verdict {about}>{VERDICTS}</select>{now}",
         about = about(image, path, version, batch),
         now = verdict(version.verdict),
     );

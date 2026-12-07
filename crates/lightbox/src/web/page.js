@@ -449,43 +449,51 @@ const reviewing = (panel) => {
     edge.title = unsentButton.textContent;
     unsentButton.classList.toggle("waiting", counting.total > 0);
   };
-  // A comment's words, edited in place: Enter or Save keeps them, Escape
-  // or Cancel leaves them.
-  const edit = (item, words, done) => {
-    const form = element("form", "edit");
+  // A comment being written, in a form of its own: Enter or Save gives
+  // its words to `keep`, Escape or Cancel calls `leave`; `extra`, buttons
+  // after those.
+  const writer = ({ className, text, label, placeholder = "", keep, leave, extra = [] }) => {
+    const form = element("form", className);
     const field = element("textarea");
+    field.name = "text";
     field.rows = 3;
-    field.value = words.textContent;
-    field.setAttribute("aria-label", "The comment");
+    field.value = text;
+    field.placeholder = placeholder;
+    field.setAttribute("aria-label", label);
     const actions = element("p");
     const cancel = button("Cancel");
-    actions.append(button("Save", "submit"), cancel);
+    actions.append(button("Save", "submit"), cancel, ...extra);
     form.append(field, actions);
-    words.replaceWith(form);
-    field.focus();
-    const end = () => form.replaceWith(words);
     form.addEventListener("submit", (event) => {
       event.preventDefault();
-      const text = field.value.trim();
-      if (text) done(text);
-      else end();
+      keep(field.value.trim());
     });
-    cancel.addEventListener("click", end);
+    cancel.addEventListener("click", leave);
     field.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") end();
-      else if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+      if (event.key === "Escape") {
         event.preventDefault();
-        form.requestSubmit();
+        leave();
+      } else if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+        event.preventDefault();
+        keep(field.value.trim());
       }
     });
+    return { form, field };
   };
-  const verdictChoice = (options, value, change) => {
-    const select = element("select");
-    for (const [option, label] of options) {
-      const made = element("option", "", label);
-      made.value = option;
-      select.append(made);
-    }
+  // A record's words, edited in place; nothing written leaves them.
+  const edit = (words, done) => {
+    const end = () => form.replaceWith(words);
+    const keep = (text) => (text ? done(text) : end());
+    const { form, field } = writer({ className: "edit", text: words.textContent, label: "The comment", keep, leave: end });
+    words.replaceWith(form);
+    field.focus();
+  };
+  // The choice of a verdict, of a picture (`image`) or a text item
+  // (`text`), as the page's own controls offer it (web.rs `panel`).
+  const choices = panel.querySelector("template.verdicts").content;
+  const verdictChoice = (of, value, change) => {
+    const select = choices.querySelector(`[data-of=${of}]`).cloneNode(true);
+    select.removeAttribute("data-of");
     select.value = value ?? "";
     select.addEventListener("change", () => change(select.value || null));
     return select;
@@ -505,18 +513,10 @@ const reviewing = (panel) => {
         if (!one.comments.length) record.append(crop(one, null));
         const label = element("label", "", "Verdict ");
         label.append(
-          verdictChoice(
-            [
-              ["", "no verdict"],
-              ["pass", "pass"],
-              ["needs_change", "needs change"],
-            ],
-            one.verdict,
-            (verdict) => {
-              one.verdict = verdict;
-              refresh();
-            },
-          ),
+          verdictChoice("image", one.verdict, (verdict) => {
+            one.verdict = verdict;
+            refresh();
+          }),
         );
         record.append(label);
         group.append(record);
@@ -535,7 +535,7 @@ const reviewing = (panel) => {
         const actions = element("p", "actions");
         const change = button("Edit");
         change.addEventListener("click", () =>
-          edit(record, said, (text) => {
+          edit(said, (text) => {
             comment.text = text;
             refresh(record.dataset.record);
           }),
@@ -556,13 +556,8 @@ const reviewing = (panel) => {
       const record = element("li", "record text");
       record.dataset.record = `text ${one.text}`;
       const label = element("label", "", "Verdict ");
-      const options = [
-        ["", "no verdict"],
-        ["accept", "accept"],
-        ["ignore", "ignore"],
-      ];
       label.append(
-        verdictChoice(options, one.verdict, (verdict) => {
+        verdictChoice("text", one.verdict, (verdict) => {
           one.verdict = verdict;
           refresh();
         }),
@@ -655,8 +650,7 @@ const reviewing = (panel) => {
     };
     // The written text kept (a new comment, or an edit), the form closed;
     // nothing typed (or nothing changed) only closes it.
-    const commit = () => {
-      const text = open.form.elements.text.value.trim();
+    const commit = (text = open.form.elements.text.value.trim()) => {
       const { index } = open;
       const changed = text && text !== open.text;
       if (changed && index === null) entry(area, true).comments.push({ geometry: open.geometry, text });
@@ -685,17 +679,8 @@ const reviewing = (panel) => {
     new ResizeObserver(position).observe(picture);
     const compose = (geometry, index, live = null) => {
       close();
-      const form = element("form", "composer");
-      const field = element("textarea");
-      field.name = "text";
-      field.rows = 3;
-      field.placeholder = geometry.shape === "point" ? "A comment on this point" : "A comment on this region";
-      field.setAttribute("aria-label", field.placeholder);
       const text = index === null ? "" : comments()[index].text;
-      field.value = text;
-      const actions = element("p");
-      const cancel = button("Cancel");
-      actions.append(button("Save", "submit"), cancel);
+      const extra = [];
       if (index !== null) {
         const remove = button("Remove");
         remove.addEventListener("click", () => {
@@ -703,27 +688,14 @@ const reviewing = (panel) => {
           close();
           refresh();
         });
-        actions.append(remove);
+        extra.push(remove);
       }
-      form.append(field, actions);
+      const placeholder = geometry.shape === "point" ? "A comment on this point" : "A comment on this region";
+      const { form, field } = writer({ className: "composer", text, label: placeholder, placeholder, keep: commit, leave: close, extra });
       area.append(form);
       open = { form, geometry, index, text, live };
       position();
       field.focus();
-      form.addEventListener("submit", (event) => {
-        event.preventDefault();
-        commit();
-      });
-      cancel.addEventListener("click", close);
-      field.addEventListener("keydown", (event) => {
-        if (event.key === "Escape") {
-          event.preventDefault();
-          close();
-        } else if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
-          event.preventDefault();
-          commit();
-        }
-      });
     };
     // A press outside the form ends it: what was typed is kept, an empty
     // one is discarded.

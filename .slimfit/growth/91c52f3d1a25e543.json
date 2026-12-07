@@ -1,0 +1,10 @@
+{
+  "tree": "e7a365cc0b565d86c876d6566d0ec2985cb3cc60+a99cef8c68cccfe7",
+  "lines": 11,
+  "serves": "lightbox#82",
+  "considered": "Reusing the image composer for the panel's in-place edit, the server's verdict options for the panel's selects, annotate.py's fixture and pictures.py's drag in panel.py; deleting the old per-page drafts' code, which the one draft per project replaces, and section#review's markup and CSS",
+  "reviewer": "codex:01a24fd9-26c2-7b62-bd39-61177737356b:default",
+  "author": "claude-code:467df3d8-07e0-5b91-a8aa-03d484eb1d94:opus",
+  "cut": "In crates/lightbox/src/web/page.js, share the textarea, Save/Cancel, and Enter/Escape handling between the panel editor and the existing image composer, keeping their placement and removal behavior; in crates/lightbox/src/web.rs and crates/lightbox/src/web/page.js, render reusable image and text verdict option templates from the same markup as the page controls and clone them for panel records; in pictures/panel.py, reuse pictures/pictures.py’s drag helper with a configurable comment and reuse pictures/annotate.py’s two-version tall-image fixture setup.",
+  "answer": "Made all three: one writer() in page.js builds the comment form (textarea, Save/Cancel/extra buttons, Enter/Escape) for the composer and the panel's edit; web.rs's VERDICTS and TEXT_VERDICTS are the page selects' options and the panel's <template class=verdicts>, which page.js clones; annotate.py's tall() is the fixture both browser tests use, and panel.py drags with pictures.drag(comment=…). What remains is the panel itself, the migration from the old keys and the browser test the issue asks for."
+}
