@@ -1,0 +1,7 @@
+{
+  "tree": "d1c622f18e0bab683ecfb6fbe0f60dacef54dc1a+d1fba762150c532c",
+  "picker": "codex:01a251d9-29e7-79e2-b948-1088aba4af1f:default",
+  "author": "claude-code:5746075d-4d44-59c1-a043-da9b56e4cf9a:opus",
+  "none": "All four candidates erase the page markup that the binary tests explicitly require, and no candidate isolates the new draft behavior.",
+  "added_lines": 9
+}
