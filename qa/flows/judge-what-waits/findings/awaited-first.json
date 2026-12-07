@@ -1,0 +1,20 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "awaited-first",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "The project an agent waits on is the first row, and says an agent waits",
+  "seen": "It is, above projects waiting longer",
+  "repro": [
+    "open /"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-07",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

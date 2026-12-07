@@ -6,39 +6,114 @@
       "name": "Judge what waits",
       "description": "A person opens lightbox, sees what waits for them in each project, and judges a project's pictures in place",
       "steps": [
-        {"name": "Open lightbox", "description": "Each project with pictures waiting, the one an agent waits on first", "screen": "inbox", "state": "waiting"},
-        {"name": "Open a project's inbox", "description": "Each picture waiting beside its baseline, a verdict and comments on each, one review", "screen": "inbox", "state": "project"},
-        {"name": "Nothing waits", "description": "Every picture judged, and the way to every project", "screen": "inbox", "state": "empty"}
+        {
+          "name": "Open lightbox",
+          "description": "Each project with pictures waiting, the one an agent waits on first",
+          "screen": "inbox",
+          "state": "waiting"
+        },
+        {
+          "name": "Open a project's inbox",
+          "description": "Each picture waiting beside its baseline, a verdict and comments on each, one review",
+          "screen": "inbox",
+          "state": "project"
+        },
+        {
+          "name": "Nothing waits",
+          "description": "Every picture judged, and the way to every project",
+          "screen": "inbox",
+          "state": "empty"
+        }
       ]
     },
     {
       "name": "Review a batch",
       "description": "A person opens every project, picks a batch, judges its pictures and submits the review",
       "steps": [
-        {"name": "Open the projects", "description": "Every project with pictures, the latest first", "screen": "projects", "state": "listed"},
-        {"name": "Pick a project", "description": "The project's batches, newest first", "screen": "batches", "state": "several"},
-        {"name": "Open a batch", "description": "Its flows, clashes and changed pictures, the review at its foot", "screen": "batch", "state": "changed"},
-        {"name": "Open an image's history", "description": "Every version of one picture", "screen": "history", "state": "three-versions"},
-        {"name": "Compare", "description": "A version beside its baseline, overlaid, with its comments", "screen": "comparison", "state": "commented"},
-        {"name": "Comment", "description": "Points and regions marked on the version, a verdict and a summary", "screen": "comparison", "state": "drafting"},
-        {"name": "Submit", "description": "The review sent, delivered as an issue", "screen": "batch", "state": "all"}
+        {
+          "name": "Open the projects",
+          "description": "Every project with pictures, the latest first",
+          "screen": "projects",
+          "state": "listed"
+        },
+        {
+          "name": "Pick a project",
+          "description": "The project's batches, newest first",
+          "screen": "batches",
+          "state": "several"
+        },
+        {
+          "name": "Open a batch",
+          "description": "Its flows, clashes and changed pictures, the review at its foot",
+          "screen": "batch",
+          "state": "changed"
+        },
+        {
+          "name": "Open an image's history",
+          "description": "Every version of one picture",
+          "screen": "history",
+          "state": "three-versions"
+        },
+        {
+          "name": "Compare",
+          "description": "A version beside its baseline, overlaid, with its comments",
+          "screen": "comparison",
+          "state": "commented"
+        },
+        {
+          "name": "Comment",
+          "description": "Points and regions marked on the version, a verdict and a summary",
+          "screen": "comparison",
+          "state": "drafting"
+        },
+        {
+          "name": "Submit",
+          "description": "The review sent, delivered as an issue",
+          "screen": "batch",
+          "state": "all"
+        }
       ]
     },
     {
       "name": "Follow a flow",
       "description": "A person walks an app's flow through its latest pictures",
       "steps": [
-        {"name": "Pick a project", "description": "The project's batches and its flows", "screen": "batches", "state": "several"},
-        {"name": "Follow its flows", "description": "Each flow's steps, the latest picture of each", "screen": "flows", "state": "proving"},
-        {"name": "Open a step", "description": "The step's picture beside its baseline, the agent's notes on it", "screen": "comparison", "state": "next-round"}
+        {
+          "name": "Pick a project",
+          "description": "The project's batches and its flows",
+          "screen": "batches",
+          "state": "several"
+        },
+        {
+          "name": "Follow its flows",
+          "description": "Each flow's steps, the latest picture of each",
+          "screen": "flows",
+          "state": "proving"
+        },
+        {
+          "name": "Open a step",
+          "description": "The step's picture beside its baseline, the agent's notes on it",
+          "screen": "comparison",
+          "state": "next-round"
+        }
       ]
     },
     {
       "name": "Deliver again",
       "description": "A review that reached no issue is sent again",
       "steps": [
-        {"name": "Pick a project", "description": "A project with one batch", "screen": "batches", "state": "one"},
-        {"name": "Deliver again", "description": "The undelivered review, why, and its button", "screen": "batch", "state": "undelivered"}
+        {
+          "name": "Pick a project",
+          "description": "A project with one batch",
+          "screen": "batches",
+          "state": "one"
+        },
+        {
+          "name": "Deliver again",
+          "description": "The undelivered review, why, and its button",
+          "screen": "batch",
+          "state": "undelivered"
+        }
       ]
     }
   ]

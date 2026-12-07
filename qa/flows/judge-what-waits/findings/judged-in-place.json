@@ -1,0 +1,24 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "judged-in-place",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "Verdicts given on a project's inbox go as one review, to the agent waiting for it, and nothing waits there after",
+  "seen": "They do",
+  "repro": [
+    "open /",
+    "open the project an agent waits on",
+    "pass each picture",
+    "submit the review",
+    "reload"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-07",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

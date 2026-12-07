@@ -1,0 +1,21 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "nothing-waits",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "With every picture judged the first page says nothing waits, and links every project",
+  "seen": "It does",
+  "repro": [
+    "judge every picture of every project's inbox",
+    "open /"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-07",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

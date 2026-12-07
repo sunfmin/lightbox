@@ -1,0 +1,30 @@
+{
+  "kind": "trot-cli.flow",
+  "version": 1,
+  "name": "judge-what-waits",
+  "title": "Judge what waits",
+  "description": "A person opens lightbox, sees what waits for them in each project, and judges a project's pictures in place",
+  "order": 1,
+  "engine": "playwright",
+  "script": "e2e/judge-what-waits.spec.ts",
+  "steps": [
+    {
+      "name": "Open lightbox",
+      "description": "Each project with pictures waiting, the one an agent waits on first",
+      "screen": "inbox",
+      "state": "waiting"
+    },
+    {
+      "name": "Open a project's inbox",
+      "description": "Each picture waiting beside its baseline, a verdict and comments on each, one review",
+      "screen": "inbox",
+      "state": "project"
+    },
+    {
+      "name": "Nothing waits",
+      "description": "Every picture judged, and the way to every project",
+      "screen": "inbox",
+      "state": "empty"
+    }
+  ]
+}

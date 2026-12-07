@@ -1,0 +1,25 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "review-filed",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "A comment and a verdict made on a picture opened from a batch go in that batch's review, filed as an issue, and the comment is then on the picture's page",
+  "seen": "They do",
+  "repro": [
+    "open a batch",
+    "open a picture",
+    "comment on a point, choose a verdict",
+    "open the batch",
+    "submit the review",
+    "open the picture"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-07",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

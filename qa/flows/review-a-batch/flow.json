@@ -1,0 +1,54 @@
+{
+  "kind": "trot-cli.flow",
+  "version": 1,
+  "name": "review-a-batch",
+  "title": "Review a batch",
+  "description": "A person opens every project, picks a batch, judges its pictures and submits the review",
+  "order": 2,
+  "engine": "playwright",
+  "script": "e2e/review-a-batch.spec.ts",
+  "steps": [
+    {
+      "name": "Open the projects",
+      "description": "Every project with pictures, the latest first",
+      "screen": "projects",
+      "state": "listed"
+    },
+    {
+      "name": "Pick a project",
+      "description": "The project's batches, newest first",
+      "screen": "batches",
+      "state": "several"
+    },
+    {
+      "name": "Open a batch",
+      "description": "Its flows, clashes and changed pictures, the review at its foot",
+      "screen": "batch",
+      "state": "changed"
+    },
+    {
+      "name": "Open an image's history",
+      "description": "Every version of one picture",
+      "screen": "history",
+      "state": "three-versions"
+    },
+    {
+      "name": "Compare",
+      "description": "A version beside its baseline, overlaid, with its comments",
+      "screen": "comparison",
+      "state": "commented"
+    },
+    {
+      "name": "Comment",
+      "description": "Points and regions marked on the version, a verdict and a summary",
+      "screen": "comparison",
+      "state": "drafting"
+    },
+    {
+      "name": "Submit",
+      "description": "The review sent, delivered as an issue",
+      "screen": "batch",
+      "state": "all"
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "history-keeps-the-batch",
+  "type": "defect",
+  "severity": "P2",
+  "should_hold": "A comment made on a version reached from a batch by way of the image's history is in that batch's review",
+  "seen": "The history drops the batch: the comment goes in a draft of its own, and the batch's review is submitted without it",
+  "repro": [
+    "open a batch",
+    "open a picture",
+    "follow the image's path to its history",
+    "open the version the batch made",
+    "comment on a point",
+    "open the batch: it counts no comment"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-07",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

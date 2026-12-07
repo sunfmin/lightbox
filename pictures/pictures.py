@@ -251,7 +251,8 @@ esac
         fourth = self.run(["add", "--submitter", "ledger agent", str(ledger / "screens")], cwd=ledger)
 
         image = self.images()
-        signed_in = image[(HARBOR, "render/en-light/home-signed-in.png")]
+        # The variant the flows show, so a flow's step leads to its comments.
+        signed_in = image[(HARBOR, "render/en-dark/home-signed-in.png")]
         tides = image[(HARBOR, "render/en-light/tides-list.png")]
         review = {"kind": "lightbox.review", "version": 1, "batch": second["batch"],
                   "summary": "The tides read well; home crowds the harbour name.",
