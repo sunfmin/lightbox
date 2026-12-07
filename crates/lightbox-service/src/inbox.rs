@@ -38,22 +38,21 @@ pub fn inbox(process: &Process) -> Result<Inbox, Refusal> {
     }
     let mut waiting: BTreeMap<i64, Waiting> = BTreeMap::new();
     for (id, images) in &by_project {
-        let pendings: Vec<PendingImage> = images.iter().filter_map(pending_image).collect();
-        if pendings.is_empty() {
+        let waits: Vec<(Pending, i64)> = images.iter().filter_map(|image| image.waits).collect();
+        if waits.is_empty() {
             continue;
         }
         let flows = declared_flows(connection, *id, &landing)?;
         let row = waiting.entry(*id).or_default();
-        let (clashes, cards): (Vec<Place>, Vec<Place>) =
-            (dealt(&flows, images).into_iter()).partition(|place| matches!(place, Place::Clash(_)));
-        row.cards = u32::try_from(cards.len()).unwrap_or(u32::MAX);
-        row.clashes = u32::try_from(clashes.len()).unwrap_or(u32::MAX);
-        for image in pendings {
-            row.pending.add(image.pending);
-            row.since = Some(
-                row.since
-                    .map_or(image.since, |since| since.min(image.since)),
-            );
+        let places = dealt(&flows, images);
+        let clashes = (places.iter())
+            .filter(|place| matches!(place, Place::Clash(_)))
+            .count();
+        row.cards = u32::try_from(places.len() - clashes).unwrap_or(u32::MAX);
+        row.clashes = u32::try_from(clashes).unwrap_or(u32::MAX);
+        for (why, since) in waits {
+            row.pending.add(why);
+            row.since = Some(row.since.map_or(since, |first| first.min(since)));
         }
     }
     for (id, count, first) in text::waiting(connection)? {

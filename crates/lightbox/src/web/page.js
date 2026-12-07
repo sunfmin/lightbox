@@ -273,19 +273,44 @@ if (zoom) {
   });
 }
 
+// What this browser keeps (`kept.tab`: this tab, while it is open): a
+// key's JSON, nothing when it holds none or storage is closed to the page;
+// a write that fails is lost quietly.
+const keeper = (storage) => ({
+  get(key) {
+    try {
+      return JSON.parse(storage().getItem(key));
+    } catch {
+      return null;
+    }
+  },
+  set(key, value) {
+    try {
+      storage().setItem(key, JSON.stringify(value));
+    } catch {}
+  },
+  remove(key) {
+    try {
+      storage().removeItem(key);
+    } catch {}
+  },
+  keys() {
+    try {
+      return Object.keys(storage());
+    } catch {
+      return [];
+    }
+  },
+});
+const kept = { ...keeper(() => localStorage), tab: keeper(() => sessionStorage) };
+
 // An inbox's cards (docs/design.md, Layout): which are open, and which
 // fold of a step's other states, kept for this tab while it goes to a
 // comparison and back; a fold's states open in a row of their own.
 const cards = document.querySelectorAll("details.card");
 if (cards.length) {
   const key = `lightbox-open-${location.pathname}`;
-  const opened = (() => {
-    try {
-      return new Set(JSON.parse(sessionStorage.getItem(key)) ?? []);
-    } catch {
-      return new Set();
-    }
-  })();
+  const opened = new Set(kept.tab.get(key) ?? []);
   const name = (fold) => `${fold.closest("details.card").dataset.key}#${fold.dataset.under ?? ""}`;
   const row = (fold) => fold.closest(".flow").querySelector(`.off[data-under="${fold.dataset.under}"]`);
   const folds = document.querySelectorAll("details.card, details.fold");
@@ -296,41 +321,10 @@ if (cards.length) {
       if (fold.matches(".fold")) row(fold).hidden = !fold.open;
       if (fold.open) opened.add(name(fold));
       else opened.delete(name(fold));
-      try {
-        sessionStorage.setItem(key, JSON.stringify([...opened]));
-      } catch {}
+      kept.tab.set(key, [...opened]);
     });
   }
 }
-
-// What this browser keeps: a key's JSON, nothing when it holds none or
-// storage is closed to the page; a write that fails is lost quietly.
-const kept = {
-  get(key) {
-    try {
-      return JSON.parse(localStorage.getItem(key));
-    } catch {
-      return null;
-    }
-  },
-  set(key, value) {
-    try {
-      localStorage.setItem(key, JSON.stringify(value));
-    } catch {}
-  },
-  remove(key) {
-    try {
-      localStorage.removeItem(key);
-    } catch {}
-  },
-  keys() {
-    try {
-      return Object.keys(localStorage);
-    } catch {
-      return [];
-    }
-  },
-};
 
 // The review being written: one draft per project, whatever page it was
 // written on, kept in this browser until it is submitted. Each version in

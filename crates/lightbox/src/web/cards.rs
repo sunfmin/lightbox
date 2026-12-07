@@ -55,20 +55,7 @@ fn one(out: &mut String, gathered: &Card) {
     match &gathered.gathers {
         Gathers::Flow { flow } => strip(out, flow, None),
         Gathers::Screen { screen } => {
-            let pictures: Vec<Picture> = (screen.states.iter())
-                .map(|state| Picture::Rendered {
-                    rendered: state.clone(),
-                })
-                .collect();
-            let states: Vec<Place<'_>> = (screen.states.iter().zip(&pictures))
-                .map(|(state, picture)| Place {
-                    number: None,
-                    name: words(&state.state),
-                    description: "",
-                    picture,
-                    others: &[],
-                })
-                .collect();
+            let states: Vec<Place<'_>> = screen.states.iter().map(Place::state).collect();
             places(out, &states, &[], None);
         }
         Gathers::Directory { directory } => {

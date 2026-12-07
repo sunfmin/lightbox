@@ -10,8 +10,8 @@ use lightbox_core::deleted::Deleted;
 use lightbox_core::language::DIMENSION;
 use lightbox_core::view::{
     BatchPage, BatchRow, Batches, Clashed, Comment, Compared, Comparison, FlowShown, History,
-    Inbox, Pending, PendingImage, Picture, Project, ProjectFlows, ProjectInbox, Projects, Receipt,
-    ReviewRow, ScreenState, Shown, TextShown, Variant, Version,
+    Inbox, Latest, Pending, PendingImage, Picture, Project, ProjectFlows, ProjectInbox, Projects,
+    Receipt, ReviewRow, ScreenState, Shown, TextShown, Variant, Version,
 };
 use lightbox_core::view::{DELIVER, LANGUAGES, SUBMIT};
 use lightbox_core::{Change, Delivery, Geometry, Languages, Verdict};
@@ -638,7 +638,11 @@ fn strip(out: &mut String, flow: &FlowShown, batch: Option<i64>) {
             number: Some(at + 1),
             name: step.step.name.clone(),
             description: &step.step.description,
-            picture: &step.picture,
+            picture: match &step.picture {
+                Picture::Rendered { rendered } => Pictured::Rendered(rendered),
+                Picture::Latest { latest } => Pictured::Latest(latest),
+                Picture::Gap => Pictured::Gap,
+            },
             others: &step.others,
         })
         .collect();
@@ -654,20 +658,7 @@ fn strip(out: &mut String, flow: &FlowShown, batch: Option<i64>) {
             number = at + 1,
             name = escape(&step.step.name),
         );
-        let others: Vec<Picture> = (step.others.iter())
-            .map(|state| Picture::Rendered {
-                rendered: state.clone(),
-            })
-            .collect();
-        let others: Vec<Place<'_>> = (step.others.iter().zip(&others))
-            .map(|(state, picture)| Place {
-                number: None,
-                name: words(&state.state),
-                description: "",
-                picture,
-                others: &[],
-            })
-            .collect();
+        let others: Vec<Place<'_>> = step.others.iter().map(Place::state).collect();
         places(out, &others, &commons, batch);
         out.push_str("</div>");
     }
@@ -681,8 +672,29 @@ struct Place<'a> {
     number: Option<usize>,
     name: String,
     description: &'a str,
-    picture: &'a Picture,
+    picture: Pictured<'a>,
     others: &'a [ScreenState],
+}
+
+/// A place's picture, borrowed: a step's [`Picture`], or a state's own.
+#[derive(Clone, Copy)]
+enum Pictured<'a> {
+    Rendered(&'a ScreenState),
+    Latest(&'a Latest),
+    Gap,
+}
+
+impl<'a> Place<'a> {
+    /// A state no step is, unnumbered, named in words.
+    fn state(state: &'a ScreenState) -> Self {
+        Place {
+            number: None,
+            name: words(&state.state),
+            description: "",
+            picture: Pictured::Rendered(state),
+            others: &[],
+        }
+    }
 }
 
 /// `places` side by side, rows level: above each picture its number,
@@ -692,19 +704,19 @@ fn places(out: &mut String, places: &[Place<'_>], commons: &[&Variants], batch: 
     out.push_str("<ol class=strip>");
     for place in places {
         let together = match place.picture {
-            Picture::Rendered { rendered } => 1 + rendered.beside.len(),
-            Picture::Latest { latest } => 1 + latest.beside.len(),
-            Picture::Gap => 1,
+            Pictured::Rendered(rendered) => 1 + rendered.beside.len(),
+            Pictured::Latest(latest) => 1 + latest.beside.len(),
+            Pictured::Gap => 1,
         };
         let (marked, badge) = match place.picture {
-            Picture::Rendered { rendered } if rendered.outcome != Change::Unchanged => (
+            Pictured::Rendered(rendered) if rendered.outcome != Change::Unchanged => (
                 " marked",
                 format!(
                     " <span class=\"badge {outcome}\">{outcome}</span>",
                     outcome = rendered.outcome.as_str()
                 ),
             ),
-            Picture::Gap => (" gap", String::new()),
+            Pictured::Gap => (" gap", String::new()),
             _ => ("", String::new()),
         };
         let number = place
@@ -722,10 +734,10 @@ fn places(out: &mut String, places: &[Place<'_>], commons: &[&Variants], batch: 
             format!("{}<br>", escape(place.description))
         };
         match place.picture {
-            Picture::Rendered { rendered } => {
+            Pictured::Rendered(rendered) => {
                 screen_state(out, rendered, batch, commons, Some(&description));
             }
-            Picture::Latest { latest } => {
+            Pictured::Latest(latest) => {
                 for (at, variant) in std::iter::once(&latest.variant)
                     .chain(&latest.beside)
                     .enumerate()
@@ -734,7 +746,7 @@ fn places(out: &mut String, places: &[Place<'_>], commons: &[&Variants], batch: 
                     earlier(out, variant, latest.batch, commons, caption);
                 }
             }
-            Picture::Gap => {
+            Pictured::Gap => {
                 let _ = write!(
                     out,
                     "<figure><figcaption>{description}No picture of this step yet: no render test draws it.</figcaption></figure>",
