@@ -312,9 +312,12 @@ esac
         self.screen(out / "en-light/settings-default.png", "settings", "default", "en", "dark", 1)
         fifth = self.run(["add", "--submitter", "harbor render test", str(out)], cwd=harbor)
         # The compass project: a picture passed, then changed, beside a new
-        # one, in a batch an agent waits on (`lightbox review`).
+        # one, one changed by a word and one changed whole, in a batch an
+        # agent waits on (`lightbox review`).
         shots = compass / "shots"
         self.screen(shots / "tides.png", "tides", "list", "en", "light", 1)
+        self.screen(shots / "warnings.png", "settings", "default", "en", "light", 1)
+        self.screen(shots / "welcome.png", "home", "start", "en", "light", 1)
         sixth = self.run(["add", "--submitter", "compass agent", str(shots)], cwd=compass)
         compass_tides = self.images()[(COMPASS, "shots/tides.png")]
         self.run(["submit", "-"], stdin=json.dumps({
@@ -322,6 +325,8 @@ esac
             "images": [{"image": compass_tides, "version": 1, "verdict": "pass", "comments": []}]}))
         self.screen(shots / "tides.png", "tides", "list", "en", "light", 2)
         self.screen(shots / "home.png", "home", "signed-in", "en", "light", 1)
+        self.screen(shots / "warnings.png", "settings", "default", "en", "light", 3)
+        self.screen(shots / "welcome.png", "home", "start", "en", "dark", 1)
         seventh = self.run(["add", "--submitter", "compass agent", str(shots)], cwd=compass)
         self.beacon(beacon)
         self.lantern(lantern)
@@ -366,6 +371,7 @@ esac
 
         tide = "flow:Check today's tide"
         log = "flow:Read the log"
+        shots_card = "directory:shots"
         return [
             ("desk", "waiting", "/", None, None),
             ("desk", "unsent", "/", many, None),
@@ -376,6 +382,9 @@ esac
             ("desk", "gap", desk(lantern_id, log, 4), None, None),
             ("desk", "web", desk(lantern_id, log, 1), None, None),
             ("desk", "baseline-hidden", desk(lantern_id, log, 1), None, "baseline"),
+            ("desk", "small-change", desk(compass_id, shots_card, 3), None, None),
+            ("desk", "whole-change", desk(compass_id, shots_card, 4), None, None),
+            ("desk", "held", desk(compass_id, shots_card, 3), None, "hold"),
             ("desk", "passed", desk(harbor_id, tide), None, "pass"),
             ("desk", "commented", desk(harbor_id, tide, 2), many, None),
             ("desk", "passed-rest", desk(harbor_id, tide, 2), many, "pass"),
@@ -625,8 +634,9 @@ def receipt(page) -> None:
 # panel folded on a wide window, or opened as a sheet on a narrow one (each
 # pictured as it is at the other width), the comparison shown at its actual pixels, a
 # state's other languages opened, the languages to choose from opened, the
-# draft submitted (on the desk, every draft sent), a submitted review's receipt opened, or a card looked
-# through, the line in its place.
+# draft submitted (on the desk, every draft sent), a submitted review's receipt opened, a card looked
+# through, the line in its place, or the desk's baseline hidden, or held in
+# this version's place.
 ACTIONS = {
     "drawing": lambda page: drag(page, finish=False),
     "writing": lambda page: drag(page, finish=True),
@@ -641,6 +651,7 @@ ACTIONS = {
     "look": lambda page: look(page),
     "pass": lambda page: passed(page),
     "baseline": lambda page: page.keyboard.press("b"),
+    "hold": lambda page: page.keyboard.down("h"),
     "card": lambda page: open_card(page, others=False),
     "card-others": lambda page: open_card(page, others=True),
     "picker": lambda page: page.locator("details.languages > summary").click(),
@@ -789,7 +800,7 @@ def app_screen(screen: str, state: str, language: str, appearance: str, round_: 
     elif state == "empty":
         body = f"<p class=quiet>{'潮汐データがありません' if ja else 'No tides for this harbour yet'}</p>"
     elif screen == "settings":
-        body = "".join(f"<div class=row>{name}<span>{'ON' if n == 0 else ''}</span></div>"
+        body = "".join(f"<div class=row>{name}<span>{'ON' if n == 0 or (n, round_) == (1, 3) else ''}</span></div>"
                        for n, name in enumerate(["Low water", "High water", "Storm"]))
     else:
         rows = ["06:12  4.1 m", "12:30  0.8 m", "18:41  4.3 m", "00:55  0.6 m"][: 2 + round_]

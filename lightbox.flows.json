@@ -259,6 +259,12 @@
           "state": "other-states"
         },
         {
+          "name": "Hold to see before",
+          "description": "The baseline in this version's place while H is held, a small change enlarged beside it",
+          "screen": "desk",
+          "state": "held"
+        },
+        {
           "name": "Pass the flow",
           "description": "The card dimmed and ticked in the list, the next card open, Undo said",
           "screen": "desk",

@@ -46,3 +46,71 @@ test("[finding:place-kept] a picture's address keeps its place on reload and Bac
   await page.goBack();
   await expect(step(page)).toHaveText('Open');
 });
+
+/** The compass project's card, at its picture `name`. */
+const shot = async (page: Page, name: string) => {
+  await open(page, '/');
+  await listed(page, 'shots').click();
+  await page.locator('.work .run button', { hasText: name }).click();
+  await page.locator('.work .about .path', { hasText: name }).waitFor();
+  await page.waitForLoadState('networkidle');
+};
+/** The picture seen in this version's place: its blob, and where it lies. */
+const lies = (page: Page) =>
+  page.locator('.work .view figure:has(.annotate)').evaluate((figure) => {
+    const seen = [...figure.querySelectorAll('img')].filter((img) => img.checkVisibility({ visibilityProperty: true }));
+    return seen.map((img) => {
+      const { x, y, width, height } = img.getBoundingClientRect();
+      return { blob: img.src.match(/[0-9a-f]{64}/)?.[0], loaded: img.naturalWidth > 0, x, y, width, height };
+    });
+  });
+/** What is seen in this version's place when let go, and while held. */
+const both = async (page: Page) => {
+  const beside = page.locator('.work .view figure:not(:has(.annotate)) img').first();
+  const blob = (await beside.getAttribute('src'))?.match(/[0-9a-f]{64}/)?.[0];
+  const now = await lies(page);
+  return { now, before: [{ ...now[0], blob }] };
+};
+
+test("[finding:hold-before] holding H or its button shows the baseline in this version's place, and letting go, or the window losing focus, brings this version back", async ({ page }) => {
+  await shot(page, 'warnings');
+  const { now, before } = await both(page);
+  await page.keyboard.down('h');
+  expect(await lies(page)).toEqual(before);
+  await picture(page, '[step:Hold to see before]');
+  await page.keyboard.up('h');
+  expect(await lies(page)).toEqual(now);
+  await page.keyboard.down('h');
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  expect(await lies(page)).toEqual(now);
+  await page.keyboard.up('h');
+  await page.getByRole('button', { name: 'Hold to see before' }).hover();
+  await page.mouse.down();
+  expect(await lies(page)).toEqual(before);
+  await page.mouse.move(700, 20);
+  await page.mouse.up();
+  expect(await lies(page)).toEqual(now);
+});
+
+test('[finding:hold-before-alone] with the baseline hidden, holding H still shows it', async ({ page }) => {
+  await shot(page, 'warnings');
+  const { before } = await both(page);
+  await page.keyboard.press('b');
+  await page.waitForLoadState('networkidle');
+  const [alone] = await lies(page);
+  await page.keyboard.down('h');
+  expect(await lies(page)).toEqual([{ ...alone, blob: before[0].blob }]);
+});
+
+test('[finding:close-up] a small change is enlarged, before over now; a new picture and a whole change are not', async ({ page }) => {
+  const close = page.locator('.work .close');
+  await shot(page, 'warnings');
+  await expect(close.locator('figcaption')).toHaveText(['Close up, before', 'Close up, now']);
+  // The picture's width in the close-up, against its width on the stage.
+  const enlarged = await close.locator('img').first().evaluate((img) => img.getBoundingClientRect().width);
+  expect(enlarged).toBeGreaterThan(2 * (await lies(page))[0].width);
+  await shot(page, 'welcome');
+  await expect(close).toHaveCount(0);
+  await shot(page, 'home');
+  await expect(close).toHaveCount(0);
+});
