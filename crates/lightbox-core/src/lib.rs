@@ -22,6 +22,7 @@ pub mod card;
 pub mod changed;
 pub mod deleted;
 pub mod delivery;
+pub mod desk;
 pub mod difference;
 pub mod flow;
 mod image;

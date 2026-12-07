@@ -4263,12 +4263,31 @@ fn serve_s_first_page_is_the_inbox_awaited_first_then_waiting_longest_each_judge
     let (child, waiting) = reviewing(command, &c);
     assert_eq!(child.wait_with_output().unwrap().status.code(), Some(3));
 
-    // The first page is `lightbox inbox`'s answer, one query: the
-    // project an agent waits on first, then the one waiting longest.
+    // The first page, the desk, is `lightbox inbox`'s answer: the
+    // project an agent waits on first, then the one waiting longest; each
+    // with its cards laid out, in the same order.
     let (inbox, code) = run(on_server(&["inbox"]));
     assert_eq!(code, 0, "{inbox}");
     let home = served.json("/");
-    assert_eq!(home, inbox, "the page and the command answer alike");
+    assert_eq!(
+        home["inbox"], inbox["inbox"],
+        "the page and the command answer alike"
+    );
+    let laid: Vec<(i64, usize)> = (home["desk"].as_array().unwrap().iter())
+        .map(|desked| {
+            let cards = desked["cards"].as_array().unwrap().len();
+            (desked["project"].as_i64().unwrap(), cards)
+        })
+        .collect();
+    let counted: Vec<(i64, usize)> = (home["inbox"].as_array().unwrap().iter())
+        .map(|row| {
+            (
+                row["id"].as_i64().unwrap(),
+                row["cards"].as_u64().unwrap() as usize,
+            )
+        })
+        .collect();
+    assert_eq!(laid, counted, "{home}");
     let order: Vec<String> = home["inbox"]
         .as_array()
         .unwrap()
@@ -4283,10 +4302,22 @@ fn serve_s_first_page_is_the_inbox_awaited_first_then_waiting_longest_each_judge
     };
     assert!(at("c") < at("b") && at("b") < at("a"), "{html}");
     assert!(html.contains("An agent waits"), "{html}");
+    // a's next version, one card, listed with its place on the desk; the
+    // view written once into the page for its script.
+    let a_id = &home["inbox"][2]["id"];
+    let a_card = home["desk"][2]["cards"][0]["key"].as_str().unwrap();
+    assert_eq!(a_card, "directory:shots", "{home}");
     assert!(
-        html.contains("1 card<"),
-        "a's next version, one card: {html}"
+        html.contains(&format!(
+            "<a class=listed href=\"/?project={a_id}&amp;card=directory%3Ashots\" data-project={a_id} data-key=\"directory:shots\">"
+        )),
+        "{html}"
     );
+    assert!(
+        html.contains("<script type=application/json id=laid>{"),
+        "{html}"
+    );
+    assert!(html.contains("<script src=/desk.js></script>"), "{html}");
     let every = served.json("/projects");
     assert_eq!(every["projects"].as_array().unwrap().len(), 3, "{every}");
 

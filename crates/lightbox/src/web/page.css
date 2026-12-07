@@ -64,6 +64,10 @@
   --receipt: 720px;
   --sheet-height: 85vh;
   --bar-room: 96px;
+  --desk-list: 288px;
+  --desk-side: 248px;
+  --desk-step: 88px;
+  --desk-crop: 64px;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -400,4 +404,93 @@ article.receipt + article.receipt { margin-top: var(--space-5); padding-top: var
 @media (max-width: 719px) {
   dialog.receipts { width: 100%; margin: auto 0 0; border-width: var(--hairline) 0 0; border-radius: 0; }
   dialog.receipts header, dialog.receipts .body { padding-left: var(--gutter); padding-right: var(--gutter); }
+}
+
+/* The desk (ADR 0021): one window, nothing navigates away. The list at the
+   left, a project's cards under its name, each a crop of what tells it
+   apart; beside it the card: its head, its steps as a strip, and the stage,
+   what the step is beside its picture, as large as fits. */
+body.desking main { padding: 0; }
+.desk { display: grid; grid-template-columns: var(--desk-list) minmax(0, 1fr); height: 100vh; }
+.desk .list { margin: 0; overflow-y: auto; padding: var(--space-4) 0 var(--space-7); border-right: var(--hairline) solid var(--rule); background: var(--sheet); color: var(--ink); font-size: var(--size-body); }
+.desk .list header, .desk .list h2, .desk .list .also, .desk #unsent { padding: 0 var(--space-4); }
+.desk .list header p:first-child { font-size: var(--size-small); color: var(--quiet); }
+.desk .list header b { color: var(--ink); }
+.desk .list h1 { font-size: var(--size-section); margin: var(--space-2) 0 0; }
+.desk .left { color: var(--quiet); }
+.desk .list h2 { font-size: var(--size-body); margin: var(--space-5) 0 var(--space-1); }
+.desk .also { font-size: var(--size-small); color: var(--quiet); margin: 0 0 var(--space-1); }
+.desk .list ol { list-style: none; margin: 0; padding: 0; }
+.listed { display: grid; grid-template-columns: var(--desk-crop) minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; padding: var(--space-1) var(--space-4); text-decoration: none; }
+.listed:hover { background: var(--table); }
+.listed[aria-current] { background: var(--ink); color: var(--table); }
+.listed[aria-current] .counts { color: inherit; }
+.listed.passed { opacity: 0.45; }
+.listed .words { display: block; min-width: 0; }
+.listed .name { display: block; font-weight: var(--weight-section); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.listed .counts { display: block; font-size: var(--size-small); color: var(--quiet); }
+.listed .tick { color: var(--pass); font-weight: var(--weight-title); }
+.told, .told .crop { display: block; width: var(--desk-crop); }
+.told.none { aspect-ratio: 4 / 3; border: var(--hairline) dashed var(--rule); }
+.told .crop-mark { border: var(--hairline) dashed var(--pencil); }
+.told.whole .crop-mark { display: none; }
+.desk .work { display: flex; flex-direction: column; min-width: 0; height: 100vh; overflow: hidden; }
+.desk .said:empty { display: none; }
+.desk .said { padding: var(--space-2) var(--space-5); background: var(--ink); color: var(--table); }
+.desk .said p { margin: 0; }
+.desk .said button { color: inherit; border-color: currentColor; margin-left: var(--space-2); }
+.desk .head { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); align-items: flex-start; padding: var(--space-4) var(--space-5) var(--space-2); }
+.desk .head .words { flex: 1 1 var(--thumb); min-width: 0; }
+.desk .head .words p { margin: 0; }
+.desk .head h1 { font-size: var(--size-title); margin: 0; }
+.desk .acts { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.desk .acts button.pass { background: var(--ink); color: var(--table); border-color: var(--ink); font-weight: var(--weight-section); }
+.desk .acts button.pass:hover { background: var(--pass); border-color: var(--pass); }
+.desk .back { display: none; }
+.desk kbd { font: inherit; font-size: var(--size-small); color: var(--quiet); border: var(--hairline) solid var(--rule); border-radius: var(--radius); padding: 0 var(--space-1); margin-left: var(--space-2); }
+.desk button.pass kbd, .desk .said kbd { color: inherit; border-color: currentColor; }
+.desk .steps { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-5) var(--space-3); border-bottom: var(--hairline) solid var(--rule); }
+.desk .steps > .by { flex: none; display: flex; flex-direction: column; gap: var(--space-2); }
+.desk .run { display: flex; gap: var(--space-3); overflow-x: auto; list-style: none; margin: 0; padding: var(--space-1); flex: 0 1 auto; }
+.desk .run button { display: block; border: 0; padding: 0; text-align: left; }
+.desk .run .frame { position: relative; display: block; }
+.desk .run img { display: block; height: var(--desk-step); width: auto; outline: var(--hairline) solid var(--rule); }
+.desk .run [aria-current] img, .desk .run [aria-current] .gap { outline: var(--stroke) solid var(--ink); }
+.desk .run .gap { display: grid; place-items: center; height: var(--desk-step); width: calc(var(--desk-step) / 2); border: var(--hairline) dashed var(--rule); font-size: var(--size-small); color: var(--quiet); text-align: center; }
+.desk .run .dot { position: absolute; top: var(--space-1); right: var(--space-1); width: var(--dot); height: var(--dot); border-radius: 50%; }
+.desk .run .dot.changed { background: var(--pencil); }
+.desk .run .dot.new { background: var(--fresh); }
+.desk .run .dot.unseen { background: var(--quiet); }
+.desk .run .cap { display: block; max-width: calc(var(--desk-step) * 1.5); font-size: var(--size-small); margin-top: var(--space-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.desk .run [aria-current] .cap { font-weight: var(--weight-section); }
+.desk .stage { flex: 1; display: grid; grid-template-columns: var(--desk-side) minmax(0, 1fr); gap: var(--space-5); padding: var(--space-5); min-height: 0; overflow: auto; }
+.desk .about h2 { margin: 0 0 var(--space-1); }
+.desk .about h3 { font-size: var(--size-small); color: var(--quiet); margin: var(--space-4) 0 var(--space-1); }
+.desk .choices { list-style: none; margin: 0 0 var(--space-2); padding: 0; }
+.desk .choices button { border: 0; padding: var(--space-1) var(--space-2); margin-left: calc(-1 * var(--space-2)); text-align: left; overflow-wrap: anywhere; }
+.desk .choices [aria-current] { background: var(--sheet); font-weight: var(--weight-section); }
+.desk .about > button.by { font-size: var(--size-small); margin: 0 var(--space-1) var(--space-1) 0; }
+.desk .close { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.desk .close .crop { width: 100%; }
+.desk .close .crop-mark { border: var(--hairline) dashed var(--pencil); }
+.desk .about .path { font-size: var(--size-small); color: var(--quiet); margin-top: var(--space-4); overflow-wrap: anywhere; }
+.desk .view { display: flex; gap: var(--space-5); justify-content: center; align-items: flex-start; min-width: 0; }
+.desk .view figcaption { margin: 0 0 var(--space-1); color: var(--quiet); }
+.desk .view .fit { position: relative; display: block; }
+.desk .view img { max-width: none; max-height: none; }
+.desk .view a.fit:hover img { outline: var(--stroke) solid var(--ink); }
+.desk .view .gap { color: var(--quiet); }
+/* On a phone's width: the list, then a card on a screen of its own; the
+   page never scrolls sideways, only the strip of steps does. */
+@media (max-width: 719px) {
+  .desk { display: block; height: auto; }
+  .desk .list { border-right: 0; }
+  .desk.flowing .list, .desk:not(.flowing) .work { display: none; }
+  .desk .work { display: block; height: auto; overflow: visible; }
+  .desk .back { display: block; width: 100%; font-size: var(--size-small); }
+  .desk .head, .desk .stage { padding-left: var(--space-4); padding-right: var(--space-4); }
+  .desk .steps { padding: 0 var(--space-4) var(--space-3); }
+  .desk .steps > .by { display: none; }
+  .desk .stage { display: flex; flex-direction: column-reverse; }
+  .desk .view { justify-content: flex-start; }
 }

@@ -57,6 +57,10 @@ HARBOR = "https://example.test/fixtures/harbor"
 LEDGER = "https://example.test/fixtures/ledger"
 COMPASS = "https://example.test/fixtures/compass"
 BEACON = "https://example.test/fixtures/beacon"
+LANTERN = "https://example.test/fixtures/lantern"
+
+# The window a web app's page is drawn at, as a web render test writes it.
+WEB = {"width": 1440, "height": 900}
 
 
 def main() -> None:
@@ -217,6 +221,7 @@ esac
         ledger = self.repo("ledger", LEDGER)
         compass = self.repo("compass", COMPASS)
         beacon = self.repo("beacon", BEACON)
+        lantern = self.repo("lantern", LANTERN)
         self.tracker([{"name": "harbor", "path": str(harbor), "base": "main"}])
         flows = {"kind": "lightbox.flows", "version": 1, "flows": [
             {"name": "Check today's tide", "description": "A sailor opens Harbor and reads the next high water",
@@ -316,6 +321,7 @@ esac
         self.screen(shots / "home.png", "home", "signed-in", "en", "light", 1)
         seventh = self.run(["add", "--submitter", "compass agent", str(shots)], cwd=compass)
         self.beacon(beacon)
+        self.lantern(lantern)
         self.fix_times(awaited=seventh["batch"])
 
         projects = self.project_ids()
@@ -427,6 +433,38 @@ esac
         render([("home", "start"), ("home", "signed-in"), ("tides", "list"), ("tides", "empty")],
                ["listing-1", "listing-2"], [find, join])
         render([("home", "signed-in")], ["listing-1"], [dict(find, steps=find["steps"][:1])])
+
+    def lantern(self, repo: Path) -> None:
+        """The lantern project, a web app's pages at a window's size: its
+        front page changed, its archive changed by a shade no eye finds, its
+        entry page new, and its search page, a step no test draws."""
+        flows = {"kind": "lightbox.flows", "version": 1, "flows": [
+            {"name": "Read the log", "description": "A keeper opens the log and finds a night's entry",
+             "steps": [
+                 {"name": "Front page", "description": "The latest nights, newest first", "screen": "front", "state": "latest"},
+                 {"name": "Archive", "description": "Every month, by year", "screen": "archive", "state": "years"},
+                 {"name": "Entry", "description": "One night's entry, whole", "screen": "entry", "state": "open"},
+                 {"name": "Search", "description": "Entries that name a ship", "screen": "search", "state": "results"},
+             ]}]}
+        (repo / "lightbox.flows.json").write_text(json.dumps(flows))
+        out = repo / "render"
+
+        def render(round_: int, states: list) -> None:
+            images = {}
+            for screen, state in states:
+                path = f"{screen}-{state}.png"
+                page = self.browser.new_page(viewport=WEB)
+                page.set_content(web_page(screen, round_))
+                page.screenshot(path=str(out / path))
+                page.close()
+                images[path] = {"screen": screen, "state": state, "variants": {"appearance": "light"}, "scale": 1}
+            (out / "lightbox.json").write_text(json.dumps({"kind": "lightbox.manifest", "version": 1, "images": images}))
+            self.git(repo, "commit", "-q", "--allow-empty", "-m", f"round {round_}")
+            self.run(["add", "--submitter", "lantern render test", str(out)], cwd=repo)
+
+        out.mkdir()
+        render(1, [("front", "latest"), ("archive", "years")])
+        render(2, [("front", "latest"), ("archive", "years"), ("entry", "open")])
 
     @contextlib.contextmanager
     def copied(self):
@@ -650,6 +688,30 @@ class Served:
     def __exit__(self, *_):
         self.child.terminate()
         self.child.wait()
+
+
+def web_page(screen: str, round_: int) -> str:
+    """An invented web app's page, as fixed HTML: a lighthouse keeper's
+    log. In round 2 the front page names a new night, and the archive's
+    ground is a shade darker, past no eye's notice (ADR 0020)."""
+    nights = ["4 November: fog from the west, the horn sounded until six",
+              "3 November: a clear night, two ships north",
+              "2 November: lamp cleaned, wick trimmed"]
+    if screen == "front":
+        rows = (["5 November: gale, a trawler sheltered in the bay"] if round_ == 2 else []) + nights
+        body = "<h1>The keeper's log</h1>" + "".join(f"<p class=row>{row}</p>" for row in rows)
+    elif screen == "archive":
+        body = "<h1>Archive</h1>" + "".join(f"<p class=row>{year}: twelve months</p>" for year in (2026, 2025, 2024))
+    else:
+        body = f"<h1>{nights[0].split(':')[0]}</h1><p>{nights[0].split(': ')[1]}.</p>"
+    ground = "#f6f3ec" if screen == "archive" and round_ == 2 else "#f7f4ed"
+    return f"""<!doctype html><html><head><meta charset=utf-8><style>
+body {{ margin:0; font: 17px/1.5 Georgia, serif; background:{ground}; color:#2a2620; }}
+nav {{ padding: 18px 48px; background:#2a2620; color:#f7f4ed; font: 600 15px system-ui, sans-serif; }}
+main {{ max-width: 760px; margin: 48px auto; }}
+h1 {{ font-size: 40px; margin: 0 0 24px; }}
+.row {{ padding: 14px 0; border-bottom: 1px solid #d8d1c2; margin: 0; }}
+</style></head><body><nav>Lantern · Log · Archive · Search</nav><main>{body}</main></body></html>"""
 
 
 def app_screen(screen: str, state: str, language: str, appearance: str, round_: int) -> str:

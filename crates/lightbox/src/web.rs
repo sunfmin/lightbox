@@ -7,19 +7,21 @@ use std::fmt::Write;
 use agent_cli_runtime::{Refusal, Refused};
 use lightbox_core::card::words;
 use lightbox_core::deleted::Deleted;
+use lightbox_core::desk::Desk;
 use lightbox_core::language::DIMENSION;
 use lightbox_core::thumbnail::{Width, widths};
 use lightbox_core::view::POSTS;
 use lightbox_core::view::{
     BatchPage, BatchRow, Batches, Clashed, Comment, Compared, Comparison, FlowShown, History,
-    Inbox, Latest, Pending, PendingImage, Picture, Project, ProjectFlows, ProjectInbox, Projects,
-    Receipt, ReviewRow, ScreenState, Shown, TextShown, Variant, Version,
+    Latest, Pending, PendingImage, Picture, Project, ProjectFlows, ProjectInbox, Projects, Receipt,
+    ReviewRow, ScreenState, Shown, TextShown, Variant, Version,
 };
 use lightbox_core::{Change, Delivery, Geometry, Languages, Verdict};
 use lightbox_service::{Process, browse, inbox, thumbnail};
 
 mod cards;
 mod deleted;
+mod desk;
 mod http;
 mod receipt;
 
@@ -30,11 +32,14 @@ const STYLE: &str = include_str!("web/page.css");
 /// overlay of the pixels that differ, and the review being written.
 const SCRIPT: &str = include_str!("web/page.js");
 
+/// The desk's script (ADR 0021), after the page's, whose helpers it uses.
+const DESK: &str = include_str!("web/desk.js");
+
 /// What one path shows: as JSON, the view itself.
 #[derive(serde::Serialize)]
 #[serde(untagged)]
 enum View {
-    Inbox(Inbox),
+    Desk(Desk),
     Projects(Projects),
     Batches(Batches),
     Flows(ProjectFlows),
@@ -104,6 +109,7 @@ fn answered(process: &Process, method: &str, url: &str) -> Answered {
     match path {
         "/page.css" => return (200, "text/css; charset=utf-8", STYLE.into()),
         "/page.js" => return (200, "text/javascript; charset=utf-8", SCRIPT.into()),
+        "/desk.js" => return (200, "text/javascript; charset=utf-8", DESK.into()),
         "/api/version" => {
             let version = serde_json::json!({ "version": lightbox_core::VERSION });
             return (200, "application/json", version.to_string().into_bytes());
@@ -168,7 +174,7 @@ fn read(process: &Process, path: &str, query: &str) -> Result<Option<View>, Refu
         .map(unescaped)
         .unwrap_or_else(|| LINEAGE.to_owned());
     Ok(match parts.as_slice() {
-        [""] => Some(View::Inbox(inbox::inbox(process)?)),
+        [""] => Some(View::Desk(inbox::desk(process)?)),
         ["projects"] => Some(View::Projects(browse::projects(process)?)),
         ["projects", project] => match id(project) {
             Some(project) => browse::batches(process, project)?.map(View::Batches),
@@ -224,7 +230,7 @@ fn refused(refusal: Refusal) -> Answered {
 fn html(view: &View) -> String {
     let mut body = String::new();
     let title = match view {
-        View::Inbox(view) => inbox(&mut body, view),
+        View::Desk(view) => desk::page(&mut body, view),
         View::Projects(view) => projects(&mut body, view),
         View::Batches(view) => batches(&mut body, view),
         View::Flows(view) => project_flows(&mut body, view),
@@ -241,16 +247,21 @@ fn html(view: &View) -> String {
         View::Comparison(view) => panel(&view.project, Some(view.compared.version.batch), IN_PLACE),
         _ => String::new(),
     };
-    let (reviewing, dialog) = if aside.is_empty() {
-        ("", "")
+    let (reviewing, dialog) = match (view, aside.is_empty()) {
+        (View::Desk(_), _) => (" class=desking", ""),
+        (_, true) => ("", ""),
+        (_, false) => (" class=reviewing", receipt::DIALOG),
+    };
+    let desk = if matches!(view, View::Desk(_)) {
+        "<script src=/desk.js></script>"
     } else {
-        (" class=reviewing", receipt::DIALOG)
+        ""
     };
     format!(
         "<!doctype html><html lang=en data-thumbnails=\"{widths}\"><head><meta charset=utf-8>\
          <meta name=viewport content=\"width=device-width, initial-scale=1\">\
          <title>{title} · lightbox</title><link rel=stylesheet href=/page.css></head>\
-         <body{reviewing}><main>{body}</main>{aside}{dialog}<script src=/page.js></script></body></html>",
+         <body{reviewing}><main>{body}</main>{aside}{dialog}<script src=/page.js></script>{desk}</body></html>",
         title = escape(&title),
         widths = widths(" "),
     )
@@ -297,63 +308,6 @@ const TEXT_VERDICTS: &str = "<option value=\"\">no verdict</option><option value
 /// Where the script lists, by project, the comments this browser keeps
 /// and has not sent yet, each linked to where they are submitted.
 const UNSENT: &str = "<div id=unsent></div>";
-
-/// The first page: each project with pictures waiting for the person's
-/// verdict, as `lightbox inbox` answers it (ADR 0011): its title.
-fn inbox(out: &mut String, view: &Inbox) -> String {
-    let title = String::from("Waiting for you");
-    out.push_str(
-        "<nav><b>lightbox</b> / <a href=/projects>every project</a></nav><h1>Waiting for you</h1>",
-    );
-    out.push_str(UNSENT);
-    if view.inbox.is_empty() {
-        out.push_str(
-            "<p>Nothing waits for you: every picture's latest version, and every text item, has your verdict.</p>",
-        );
-        return title;
-    }
-    out.push_str(
-        "<p class=quiet>Each project with pictures or text items no review judged yet, those an agent waits on first, \
-         then the one waiting longest: how many cards its inbox shows, one per flow with a picture waiting.</p>\
-         <div class=rows><table><tr><th>Project<th>Waiting<th>The longest for</tr>",
-    );
-    for row in &view.inbox {
-        let pending = [
-            (row.cards, if row.cards == 1 { "card" } else { "cards" }),
-            (
-                row.clashes,
-                if row.clashes == 1 { "clash" } else { "clashes" },
-            ),
-            (
-                row.pending.text,
-                if row.pending.text == 1 {
-                    "text item"
-                } else {
-                    "text items"
-                },
-            ),
-        ];
-        let awaited = match row.awaited.len() {
-            0 => String::new(),
-            1 => String::from("<br><span class=\"badge awaited\">An agent waits</span>"),
-            reviews => {
-                format!(
-                    "<br><span class=\"badge awaited\">An agent waits on {reviews} reviews</span>"
-                )
-            }
-        };
-        let _ = write!(
-            out,
-            "<tr><td><a href={page}>{name}</a>{awaited}<td>{counts}<td class=ago>{since}</tr>",
-            page = escape(&row.page),
-            name = escape(&row.project.project),
-            counts = said(&pending, "no picture"),
-            since = row.since.map(time).unwrap_or_default(),
-        );
-    }
-    out.push_str("</table></div>");
-    title
-}
 
 /// Every project on the machine: its title.
 fn projects(out: &mut String, view: &Projects) -> String {

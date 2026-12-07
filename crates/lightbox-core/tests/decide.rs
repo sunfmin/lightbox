@@ -884,3 +884,226 @@ fn a_picture_of_another_size_says_so_and_its_pixels_are_not_compared() {
     assert_eq!(difference.said((30, 40)), "Changed size");
     assert_eq!(difference.outline((30, 40)), None);
 }
+
+/// A picture of `image` changed from version 1 to 2, `pixels` of it in
+/// `area` differing visibly, in the variant `language`; or new, its first.
+fn desk_shown(
+    image: i64,
+    change: Option<(u64, Area)>,
+    language: &str,
+) -> lightbox_core::view::Variant {
+    use lightbox_core::view::{Compared, Shown, Variant, Version};
+    let made = |seq: i64| Version {
+        seq,
+        sha256: format!("{image}-{seq}"),
+        width: 100,
+        height: 100,
+        scale: 1,
+        batch: seq,
+        created_at: seq,
+        previous: None,
+        verdict: None,
+    };
+    let (outcome, baseline, difference) = match change {
+        Some((pixels, area)) => (
+            Change::Changed,
+            Some(made(1)),
+            Some(Difference::Seen { pixels, area }),
+        ),
+        None => (Change::New, None, None),
+    };
+    Variant {
+        variant: std::collections::BTreeMap::from([(
+            String::from("language"),
+            String::from(language),
+        )]),
+        shown: Shown {
+            image,
+            path: format!("{language}/{image}.png"),
+            outcome,
+            compared: Compared {
+                version: made(if change.is_some() { 2 } else { 1 }),
+                baseline,
+                difference,
+            },
+        },
+    }
+}
+
+#[test]
+fn a_card_on_the_desk_is_its_steps_states_and_pictures_told_apart_by_its_largest_change() {
+    use lightbox_core::desk::{Telling, laid};
+    use lightbox_core::view::{Card, FlowShown, Gathers, Picture, ScreenState, StepShown, Tally};
+    let small = Area {
+        x: 10,
+        y: 20,
+        width: 5,
+        height: 5,
+    };
+    let large = Area {
+        x: 0,
+        y: 50,
+        width: 40,
+        height: 40,
+    };
+    let state =
+        |name: &str, variants: Vec<lightbox_core::view::Variant>, folded: Vec<usize>| ScreenState {
+            state: name.to_owned(),
+            outcome: variants[0].shown.outcome,
+            representative: 1,
+            beside: Vec::new(),
+            folded,
+            variants,
+        };
+    let step = |name: &str, picture: Picture, others: Vec<ScreenState>| StepShown {
+        step: lightbox_core::Step {
+            name: name.to_owned(),
+            description: format!("{name}, described"),
+            screen: String::from("s"),
+            state: name.to_lowercase(),
+        },
+        picture,
+        others,
+    };
+    let rendered = |rendered| Picture::Rendered { rendered };
+    let card = Card {
+        gathers: Gathers::Flow {
+            flow: FlowShown {
+                name: String::from("Sign in"),
+                description: String::from("A person signs in"),
+                variant: None,
+                beside: Vec::new(),
+                steps: vec![
+                    step(
+                        "Open",
+                        rendered(state(
+                            "open",
+                            vec![desk_shown(1, None, "en"), desk_shown(2, None, "ja")],
+                            Vec::new(),
+                        )),
+                        Vec::new(),
+                    ),
+                    step(
+                        "Signed in",
+                        rendered(state(
+                            "signed-in",
+                            vec![
+                                desk_shown(3, Some((20, small)), "de"),
+                                desk_shown(4, Some((20, small)), "en"),
+                            ],
+                            vec![0],
+                        )),
+                        vec![state(
+                            "noAccount",
+                            vec![
+                                desk_shown(5, None, "de"),
+                                desk_shown(6, Some((900, large)), "en"),
+                            ],
+                            Vec::new(),
+                        )],
+                    ),
+                    step("Search", Picture::Gap, Vec::new()),
+                ],
+            },
+        },
+        tally: Tally::default(),
+        cover: 1,
+        passes: Vec::new(),
+    };
+    let laid = laid(&card);
+    assert_eq!(laid.key, "flow:Sign in");
+    let names: Vec<(Option<usize>, &str, usize)> = (laid.steps.iter())
+        .map(|step| (step.number, step.name.as_str(), step.states.len()))
+        .collect();
+    // A step no test draws has no state.
+    assert_eq!(
+        names,
+        [
+            (Some(1), "Open", 1),
+            (Some(2), "Signed in", 2),
+            (Some(3), "Search", 0)
+        ]
+    );
+    let signed_in = &laid.steps[1];
+    // The representative first, the language not chosen folded.
+    let first: Vec<&str> = (signed_in.states[0].pictures.iter())
+        .map(|pic| pic.variant.as_str())
+        .collect();
+    assert_eq!(first, ["en"]);
+    assert_eq!(signed_in.states[0].folded[0].variant, "de");
+    assert_eq!(signed_in.states[1].state, "No account");
+    assert_eq!(
+        signed_in.states[1].pictures[0].said.as_deref(),
+        Some("9.0% changed")
+    );
+    assert_eq!(signed_in.states[1].pictures[0].outline, Some(large));
+    // Told apart by the state that changed most, around where.
+    assert_eq!(
+        laid.telling,
+        Some(Telling {
+            step: 1,
+            state: 1,
+            area: Some(large)
+        })
+    );
+}
+
+#[test]
+fn a_card_with_no_change_measured_is_told_by_its_cover_and_projects_by_their_repo_s_name() {
+    use lightbox_core::desk::{Placed, Telling, short, telling};
+    let new = |image| {
+        let shown = desk_shown(image, None, "en").shown;
+        lightbox_core::desk::Drawn {
+            state: String::from("s"),
+            outcome: shown.outcome,
+            pictures: Vec::new(),
+            folded: Vec::new(),
+        }
+    };
+    let placed = |states| Placed {
+        number: None,
+        name: String::new(),
+        description: String::new(),
+        states,
+    };
+    // A cover with no picture: the first step that has one.
+    let mut pictured = new(1);
+    let card = lightbox_core::desk::laid(&lightbox_core::view::Card {
+        gathers: lightbox_core::view::Gathers::Directory {
+            directory: lightbox_core::view::Directory {
+                directory: String::new(),
+                images: vec![desk_shown(7, None, "en").shown],
+            },
+        },
+        tally: lightbox_core::view::Tally::default(),
+        cover: 0,
+        passes: Vec::new(),
+    });
+    pictured.pictures = card.steps[0].states[0].pictures.clone();
+    assert_eq!(card.name, "(the repo's root)");
+    assert_eq!(card.steps[0].name, "7.png");
+    let steps = [
+        placed(vec![new(2)]),
+        placed(Vec::new()),
+        placed(vec![pictured]),
+    ];
+    let whole = |step| {
+        Some(Telling {
+            step,
+            state: 0,
+            area: None,
+        })
+    };
+    assert_eq!(telling(&steps, 1), whole(2));
+    assert_eq!(telling(&steps, 2), whole(2));
+    assert_eq!(telling(&steps[..2], 0), None);
+    assert_eq!(
+        short(&[
+            "github.com/a/app",
+            "github.com/b/app",
+            "gitlab.com/c/site",
+            "bare"
+        ]),
+        ["a/app", "b/app", "site", "bare"]
+    );
+}
