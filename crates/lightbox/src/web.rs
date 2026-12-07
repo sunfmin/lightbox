@@ -778,23 +778,37 @@ fn clashes(out: &mut String, clashes: &[Clashed], batch: i64) {
 /// of their own; then the picture in each further language the person
 /// chose. Each is labelled when a flow's step in none of its `commons`.
 fn screen_state(out: &mut String, state: &ScreenState, batch: i64, commons: &[&Variants]) {
-    let Some(shown) = state.variants.get(state.representative) else {
-        return;
-    };
-    let label = other(&shown.variant, commons);
-    let version = &shown.shown.compared.version;
-    let _ = write!(
-        out,
-        "<figure><a href=/images/{image}/versions/{seq}?batch={batch}><img loading=lazy src=/blobs/{sha} alt=\"\"></a>\
-         <figcaption>{label}<span class=\"badge {outcome}\">{outcome}</span> <b>{state}</b><br>\
-         <span class=quiet>{variant}</span>",
-        image = shown.shown.image,
-        seq = version.seq,
-        sha = version.sha256,
-        outcome = state.outcome.as_str(),
-        state = escape(&state.state),
-        variant = escape(&values(&shown.variant)),
-    );
+    let shown = std::iter::once(&state.representative).chain(&state.beside);
+    for (place, variant) in shown.filter_map(|at| state.variants.get(*at)).enumerate() {
+        let version = &variant.shown.compared.version;
+        // The first stands for the state, the others each for itself.
+        let outcome = match place {
+            0 => state.outcome,
+            _ => variant.shown.outcome,
+        };
+        let _ = write!(
+            out,
+            "<figure><a href=/images/{image}/versions/{seq}?batch={batch}><img loading=lazy src=/blobs/{sha} alt=\"\"></a>\
+             <figcaption>{label}<span class=\"badge {outcome}\">{outcome}</span> <b>{state}</b><br>\
+             <span class=quiet>{values}</span>",
+            image = variant.shown.image,
+            seq = version.seq,
+            sha = version.sha256,
+            label = other(&variant.variant, commons),
+            outcome = outcome.as_str(),
+            state = escape(&state.state),
+            values = escape(&values(&variant.variant)),
+        );
+        if place == 0 {
+            every_variant(out, state, batch);
+        }
+        out.push_str("</figcaption></figure>");
+    }
+}
+
+/// Every variant of `state`, closed until pressed: those in the languages
+/// shown in a matrix, those folded as cards behind a button.
+fn every_variant(out: &mut String, state: &ScreenState, batch: i64) {
     let (folded, open): (Vec<_>, Vec<_>) =
         (state.variants.iter().enumerate()).partition(|(at, _)| state.folded.contains(at));
     let open: Vec<&Variant> = open.into_iter().map(|(_, variant)| variant).collect();
@@ -812,23 +826,6 @@ fn screen_state(out: &mut String, state: &ScreenState, batch: i64, commons: &[&V
             card(out, &variant.shown, batch, &note);
         }
         out.push_str("</div></details>");
-    }
-    out.push_str("</figcaption></figure>");
-    for variant in (state.beside.iter()).filter_map(|at| state.variants.get(*at)) {
-        let version = &variant.shown.compared.version;
-        let _ = write!(
-            out,
-            "<figure><a href=/images/{image}/versions/{seq}?batch={batch}><img loading=lazy src=/blobs/{sha} alt=\"\"></a>\
-             <figcaption>{label}<span class=\"badge {outcome}\">{outcome}</span> <b>{state}</b><br>\
-             <span class=quiet>{values}</span></figcaption></figure>",
-            image = variant.shown.image,
-            seq = version.seq,
-            sha = version.sha256,
-            label = other(&variant.variant, commons),
-            outcome = variant.shown.outcome.as_str(),
-            state = escape(&state.state),
-            values = escape(&values(&variant.variant)),
-        );
     }
 }
 

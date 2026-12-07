@@ -346,15 +346,31 @@ pub fn commons(
     used: &BTreeMap<String, u32>,
     chosen: &[String],
 ) -> Vec<BTreeMap<String, String>> {
-    let mut commons = Vec::new();
+    each(chosen, |language| {
+        common(steps, used, |variant| within(variant, language))
+    })
+}
+
+/// What `find` finds in each language of `chosen`, in their order, each
+/// once; with nothing found, what it finds in any, asked for none.
+fn each<T: PartialEq>(chosen: &[String], find: impl Fn(Option<&str>) -> Option<T>) -> Vec<T> {
+    let mut each = Vec::new();
     for language in chosen {
-        let found = common(steps, used, |variant| speaks(variant, language));
-        commons.extend(found.filter(|found| !commons.contains(found)));
+        if let Some(found) = find(Some(language))
+            && !each.contains(&found)
+        {
+            each.push(found);
+        }
     }
-    if commons.is_empty() {
-        commons.extend(common(steps, used, |_| true));
+    if each.is_empty() {
+        each.extend(find(None));
     }
-    commons
+    each
+}
+
+/// Whether a picture rendered in `variant` is in `language`, any for none.
+fn within(variant: &BTreeMap<String, String>, language: Option<&str>) -> bool {
+    language.is_none_or(|language| speaks(variant, language))
 }
 
 /// The pictures of `variants` shown for a screen state, side by side, by
@@ -368,15 +384,9 @@ pub fn shown(
     used: &BTreeMap<String, u32>,
     chosen: &[String],
 ) -> Vec<usize> {
-    let mut shown = Vec::new();
-    for language in chosen {
-        let found = pick(variants, commons, used, |variant| speaks(variant, language));
-        shown.extend(found.filter(|found| !shown.contains(found)));
-    }
-    if shown.is_empty() {
-        shown.extend(pick(variants, commons, used, |_| true));
-    }
-    shown
+    each(chosen, |language| {
+        pick(variants, commons, used, |variant| within(variant, language))
+    })
 }
 
 /// The one of `variants` that `keep` keeps shown, as [`shown`] says.
