@@ -2,8 +2,10 @@
 # (`agent-cli help gate`).
 [gate]
 fast = "./gate.sh"
-# About twice what `./gate.sh` takes from an empty target on a quiet host:
-# time it, and set it so.
+# Measured at the load gates run at, not on a quiet host: fourteen recent
+# landings' fast gates (Dec 2026, on 18 cores) took 33s to 206s at load 98 to
+# 270, and 384s once at load 438; every one ended within 600s. Each landing's
+# time and load are its step `fast gate` in `factorium issue show --steps`.
 fast_limit = 600
 # Records a command rewrites whole: on a merge conflict take either side and
 # run it again.
