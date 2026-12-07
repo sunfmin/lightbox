@@ -60,3 +60,15 @@ name = "page-and-api-show-one-view"
 says = "Every page's view is a value of `lightbox_core::view`, read by `lightbox_service::browse`; the page draws it as HTML, and the same path under `/api` answers it as JSON, so a test reads what the page shows."
 source = "docs/adr/0004-serve-relays-pages-and-commands.md:11"
 check = ["test serve_shows_batches_by_directory_changed_only_each_history_and_its_baseline"]
+
+[[promise]]
+name = "a-picture-scaled-down-keeps-its-ratio-and-is-never-enlarged"
+says = "`serve` answers a version's picture scaled down to one of a few fixed widths (`lightbox_core::thumbnail::WIDTHS`), its ratio kept, never enlarged; any other width is refused. The whole bytes stay at `/blobs/<sha256>`."
+source = "docs/adr/0019-thumbnails-are-scaled-down-by-serve.md:7"
+check = ["test a_picture_is_served_at_a_width_asked_for_its_ratio_kept_and_never_enlarged, a_picture_scaled_down_keeps_its_ratio_and_is_never_enlarged"]
+
+[[promise]]
+name = "thumbnails-are-a-cache"
+says = "What is scaled down is a cache, `thumbnails/` beside the store: drawn when first asked for, in no table, deleted at any time and drawn again."
+source = "docs/adr/0019-thumbnails-are-scaled-down-by-serve.md:9"
+check = ["test a_picture_is_served_at_a_width_asked_for_its_ratio_kept_and_never_enlarged"]

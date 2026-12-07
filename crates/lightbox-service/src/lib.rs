@@ -21,6 +21,7 @@ mod language;
 pub mod receipt;
 mod review;
 mod text;
+pub mod thumbnail;
 
 use agent_cli_runtime::Refusal;
 use agent_cli_runtime::changes::{Changes, Edit, Log};
@@ -116,9 +117,14 @@ pub fn store(process: &Process) -> Result<PathBuf, Refusal> {
 
 /// The directory of the blobs: `blobs/` beside the store's file.
 fn blobs(process: &Process) -> Result<PathBuf, Refusal> {
+    beside(process, "blobs")
+}
+
+/// The directory `name` beside the store's file.
+fn beside(process: &Process, name: &str) -> Result<PathBuf, Refusal> {
     let path = store(process)?;
     let dir = path.parent().unwrap_or(Path::new("."));
-    Ok(dir.join("blobs"))
+    Ok(dir.join(name))
 }
 
 /// `doctor`: opens the store, migrating it, and counts the rows of each
@@ -556,22 +562,23 @@ fn persist(
     Ok(edits)
 }
 
-/// Writes `bytes` as the blob `sha256` in `dir`, unless it is there:
-/// written whole beside it under a name of its own, flushed, then moved
-/// over, so a blob is never there in part.
-fn stored(dir: &Path, sha256: &str, bytes: &[u8]) -> Result<(), Refusal> {
-    let blob = dir.join(sha256);
-    if blob.exists() {
+/// Writes `bytes` as the file `name` in `dir`, a blob or a thumbnail,
+/// unless it is there: written whole beside it under a name of its own,
+/// this thread's, flushed, then moved over, so it is never there in part.
+fn stored(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), Refusal> {
+    let file = dir.join(name);
+    if file.exists() {
         return Ok(());
     }
     std::fs::create_dir_all(dir).map_err(|error| io(dir, &error))?;
-    let partial = dir.join(format!(".{sha256}.{}", std::process::id()));
+    let (process, thread) = (std::process::id(), std::thread::current().id());
+    let partial = dir.join(format!(".{name}.{process}.{thread:?}"));
     let written = std::fs::File::create(&partial).and_then(|mut file| {
         file.write_all(bytes)?;
         file.sync_all()
     });
     written.map_err(|error| io(&partial, &error))?;
-    std::fs::rename(&partial, &blob).map_err(|error| io(&blob, &error))
+    std::fs::rename(&partial, &file).map_err(|error| io(&file, &error))
 }
 
 /// The transaction of a write: it takes the lock before it reads, so no

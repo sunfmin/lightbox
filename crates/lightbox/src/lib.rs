@@ -312,6 +312,7 @@ enum Command {
     /// - `/images/<id>/versions/<n>`: version `n` beside its baseline, side by side and overlaid with the pixels that differ marked. The baseline is the latest version marked pass before it; with none, the previous version, the one the batch that made it was measured against (`lightbox add --help`); the first version has none. Beside it, every comment on it and on the versions before it, each with its state and the agent's note; the reviews of them, each with where it was delivered or why not; and a review of it: a click on the image comments on a point, a drag on a region, with its verdict and the review's summary, submitted by `lightbox submit`.
     /// - `/reviews/<id>`: a submitted review's receipt, what the person sent as the store holds it: its `summary`, `batch` and `delivery`; under `"filed"`, left out when it became no issue, the issue's `title` and `body`; under `"images"` each version judged or commented on, with its `verdict` in this review and its `comments`; under `"texts"` each text item judged; each comment, the summary and each text verdict with its state (`unread`, `read`, `done`) and the agent's note. The pages lay it over themselves after a submit, and from each review a batch or a comparison lists. Reading it marks nothing read: only `lightbox feedback` does.
     /// - `/blobs/<sha256>`: a version's bytes.
+    /// - `/thumbnails/<sha256>/<width>`: a version's picture scaled down to `<width>` pixels, its ratio kept, as a PNG, an animation's first frame: what the pages' thumbnails show. A width but one of {const:WIDTHS} is refused, status 400. One no wider, or that cannot be decoded, is answered whole, its bytes as they are. Each is kept once drawn in `thumbnails/` beside the store, a cache: delete it at any time.
     ///
     /// - `/api/version`: `{"version": "<release>"}`, the release it runs, as `lightbox --version` names it.
     ///
@@ -396,6 +397,7 @@ fn help() -> Help {
     #[cfg(feature = "serve")]
     let help = help
         .constant("NOTICED", lightbox_core::NOTICED)
+        .constant("WIDTHS", lightbox_core::thumbnail::widths(", "))
         .constant("DRAIN", agent_cli_runtime::serve::DRAIN.as_secs())
         .constant("VERSION_HEADER", lightbox_core::VERSION_HEADER);
     help

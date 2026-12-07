@@ -37,11 +37,13 @@ const pencil = () => {
 
 const overlay = (canvas) =>
   Promise.all([load(canvas.dataset.base), load(canvas.dataset.new)]).then(([base, now]) => {
+    if (!canvas.near) return;
     const width = Math.max(base.naturalWidth, now.naturalWidth);
     const height = Math.max(base.naturalHeight, now.naturalHeight);
     canvas.width = width;
     canvas.height = height;
     canvas.style.width = `${width / (Number(canvas.dataset.scale) || 1)}px`;
+    canvas.style.aspectRatio = `${width} / ${height}`;
     const context = canvas.getContext("2d");
     const sample = (image) => {
       context.clearRect(0, 0, width, height);
@@ -68,12 +70,20 @@ const overlay = (canvas) =>
     if (said) said.textContent = `${differ} of ${width * height} pixels differ.`;
   });
 
-// One folded away is drawn once its button opens it.
-for (const canvas of document.querySelectorAll("canvas[data-new]")) {
-  const folded = canvas.closest("details:not([open])");
-  if (folded) folded.addEventListener("toggle", () => overlay(canvas), { once: true });
-  else overlay(canvas);
-}
+// Each is drawn while it is near the window (one folded away, once it is
+// opened) and let go past it, its place kept: an inbox of clashes holds
+// many, each of whole pictures, more than a browser holds at once.
+const nearing = new IntersectionObserver(
+  (seen) => {
+    for (const { isIntersecting, target } of seen) {
+      target.near = isIntersecting;
+      if (isIntersecting) overlay(target);
+      else if (target.style.aspectRatio) target.width = target.height = 0;
+    }
+  },
+  { rootMargin: "100%" },
+);
+for (const canvas of document.querySelectorAll("canvas[data-new]")) nearing.observe(canvas);
 
 // A command's Request posted to the pages' own path (a browser speaks
 // only to the pages): `done` given the answer on success, else what went
@@ -110,12 +120,22 @@ const button = (text, type = "button") => {
   return made;
 };
 
+// Where a picture `width` pixels wide is, sharp on a 2x screen drawn
+// `shown` CSS pixels wide: scaled down to the least width the server
+// offers that is enough, else whole.
+const pictured = (sha256, width, shown) => {
+  const offered = document.documentElement.dataset.thumbnails.split(" ").map(Number);
+  const enough = offered.find((one) => one >= shown * 2 && one < width);
+  return enough ? `/thumbnails/${sha256}/${enough}` : `/blobs/${sha256}`;
+};
+// The widest a crop is, page.css's token.
+const cropWide = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--crop-wide"));
+
 // A small crop of a version's picture around `geometry`, the mark
 // drawn on it; with none, the whole picture.
 const crop = (one, geometry) => {
   const frame = element("span", "crop");
   const picture = element("img");
-  picture.src = `/blobs/${one.sha256}`;
   picture.alt = "";
   picture.loading = "lazy";
   frame.append(picture);
@@ -126,6 +146,7 @@ const crop = (one, geometry) => {
     : [0, 0, width, height];
   const wide = geometry ? Math.max(across * 1.6, down * 1.6 * aspect, width * 0.3) : Math.max(width, height * aspect);
   const tall = wide / aspect;
+  picture.src = pictured(one.sha256, width, (cropWide * width) / wide);
   const fit = (at, size, room, whole) =>
     room >= whole ? (whole - room) / 2 : Math.min(Math.max(at + size / 2 - room / 2, 0), whole - room);
   const left = fit(x, across, wide, width);
