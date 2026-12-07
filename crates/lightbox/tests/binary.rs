@@ -1490,6 +1490,76 @@ fn two_variant_sets_at_one_path_are_a_clash_not_a_change_shown_apart_and_named_b
     );
 }
 
+#[cfg(feature = "serve")]
+#[test]
+fn a_picture_its_manifest_renders_at_scale_3_is_shown_at_a_third_of_its_pixels() {
+    use std::collections::BTreeMap;
+    let scratch = Scratch::new("scale");
+    let name = unique("scale");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    let out = dir.join("out");
+    write(&out, "phone.png", &png(6, 9, &format!("{name}-phone")));
+    write(&out, "page.png", &png(4, 4, &format!("{name}-page")));
+    let shot = |state: &str, scale: Option<u32>| {
+        let mut shot = serde_json::json!({"screen": "home", "state": state});
+        if let Some(scale) = scale {
+            shot["scale"] = scale.into();
+        }
+        shot
+    };
+    let manifest = serde_json::json!({"kind": "lightbox.manifest", "version": 1,
+        "images": {"phone.png": shot("phone", Some(3)), "page.png": shot("page", None)}});
+    write(&out, "lightbox.json", manifest.to_string().as_bytes());
+    let mut command = binary(&scratch, &["add"]);
+    command.arg(&out).env_remove(SERVER);
+    let (added, code) = run(command);
+    assert_eq!(code, 0, "{added}");
+    let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
+    let page = served.json(&format!("/batches/{}", added["batch"]));
+    let shown: Vec<&serde_json::Value> = page["screens"][0]["states"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|state| &state["variants"][0])
+        .collect();
+    let scales: BTreeMap<&str, &serde_json::Value> = shown
+        .iter()
+        .map(|one| (one["path"].as_str().unwrap(), &one["version"]["scale"]))
+        .collect();
+    let (one, three) = (serde_json::json!(1), serde_json::json!(3));
+    assert_eq!(
+        scales,
+        BTreeMap::from([("out/page.png", &one), ("out/phone.png", &three)]),
+        "{page}"
+    );
+    // The page gives the browser its density: drawn at 2×3 points.
+    let phone = shown
+        .iter()
+        .find(|one| one["path"] == "out/phone.png")
+        .unwrap();
+    let html = served.page(&format!("/images/{}/versions/1", phone["image"]));
+    let sha = phone["version"]["sha256"].as_str().unwrap();
+    assert!(
+        html.contains(&format!("srcset=\"/blobs/{sha} 3x\"")),
+        "{html}"
+    );
+    assert!(html.contains("6×9 @3x"), "{html}");
+    // No `src` beside it: a browser takes that as the picture at 1x.
+    assert!(!html.contains(&format!("src=/blobs/{sha}")), "{html}");
+
+    // A scale below 1 is refused.
+    let manifest = serde_json::json!({"kind": "lightbox.manifest", "version": 1,
+        "images": {"phone.png": shot("phone", Some(0)), "page.png": shot("page", None)}});
+    write(&out, "lightbox.json", manifest.to_string().as_bytes());
+    let (answer, code) = add(&scratch, &[&out], &[]);
+    assert_eq!(
+        (code, &answer["faults"][0]["code"]),
+        (1, &"bad_manifest".into()),
+        "{answer}"
+    );
+}
+
 #[test]
 fn a_manifest_add_cannot_read_is_refused_naming_it() {
     let scratch = Scratch::new("manifest");

@@ -15,9 +15,11 @@ pub const MANIFEST: &str = "lightbox.json";
 /// The manifest's `kind`.
 pub const KIND: &str = "lightbox.manifest";
 
-/// What one picture shows: its screen, the state of that screen, and its
+/// What one picture shows: its screen, the state of that screen, its
 /// variant, each dimension it was rendered in by name, such as
-/// `{"language": "ar", "appearance": "dark"}`.
+/// `{"language": "ar", "appearance": "dark"}`, and its scale, the pixels
+/// it was rendered at to a point (a CSS pixel), such as 3 for an iPhone's;
+/// 1 when left out.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
@@ -26,6 +28,13 @@ pub struct Shot {
     pub state: String,
     #[serde(default)]
     pub variants: BTreeMap<String, String>,
+    #[serde(default = "one")]
+    pub scale: u32,
+}
+
+/// A picture's scale when its manifest gives none.
+fn one() -> u32 {
+    1
 }
 
 /// A renderer's manifest: each image under its directory, by its path
@@ -40,8 +49,8 @@ pub struct Manifest {
 
 impl Manifest {
     /// What is wrong with it, the manifest at `file`: a kind or version
-    /// lightbox does not read, or an image with no screen, no state, or a
-    /// dimension or value of its variant empty.
+    /// lightbox does not read, or an image with no screen, no state, a
+    /// dimension or value of its variant empty, or a scale below 1.
     pub fn faults(&self, file: &str) -> Vec<Fault> {
         let mut faults = Vec::new();
         if self.kind != KIND || self.version != 1 {
@@ -62,6 +71,10 @@ impl Manifest {
                 let message = format!(
                     "{file} names `{path}` with an empty path, screen, state, or variant's name or value"
                 );
+                faults.push(Fault::bad_manifest(message));
+            }
+            if shot.scale == 0 {
+                let message = format!("{file} gives `{path}` the scale 0: a scale is 1 or more");
                 faults.push(Fault::bad_manifest(message));
             }
         }

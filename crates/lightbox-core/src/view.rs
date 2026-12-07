@@ -533,6 +533,9 @@ pub struct Version {
     pub sha256: String,
     pub width: u32,
     pub height: u32,
+    /// The pixels it was rendered at to a point (a CSS pixel), as its
+    /// manifest said: a page draws it at its width and height over it.
+    pub scale: u32,
     /// The batch that made it, and when.
     pub batch: i64,
     pub created_at: i64,

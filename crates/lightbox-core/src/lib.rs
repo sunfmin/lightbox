@@ -258,6 +258,9 @@ pub const STEPS: &[&str] = &[
          state TEXT NOT NULL DEFAULT 'unread' CHECK (state IN ('unread', 'read', 'done')),
          done_note TEXT
      );",
+    // Each version's scale, the pixels it was rendered at to a point, as
+    // its manifest said; 1 for one no manifest scaled.
+    "ALTER TABLE versions ADD COLUMN scale INTEGER NOT NULL DEFAULT 1;",
 ];
 
 /// The store's tables, as `doctor` counts them.
@@ -746,7 +749,7 @@ pub enum Refusal {
     ManyWorktrees,
     /// A file named as an image is not one lightbox can read the size of (a png, jpeg, webp or gif): render it again, or leave it out.
     BadImage,
-    /// A manifest beside the images (`lightbox.json`) is not one `add` reads: it does not parse, is of another kind or version, leaves a screen, state or variant empty, or names an image another manifest names too. Write it as `lightbox add --help` describes it.
+    /// A manifest beside the images (`lightbox.json`) is not one `add` reads: it does not parse, is of another kind or version, leaves a screen, state or variant empty, gives a scale of 0, or names an image another manifest names too. Write it as `lightbox add --help` describes it.
     BadManifest,
     /// The flow file at the repo's root (`lightbox.flows.json`) is not one `add` reads: it does not parse, is of another kind or version, names a flow twice, has a flow with no step, or leaves a name, description, screen or state empty or of more than one line. Write it as `lightbox add --help` describes it.
     BadFlows,

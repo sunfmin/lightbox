@@ -468,9 +468,16 @@ fn persist(
             .map_err(failed)?;
         transaction
             .execute(
-                "INSERT OR IGNORE INTO versions (image, seq, sha256, width, height)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
-                rusqlite::params![image_id, seen.version, seen.sha256, seen.width, seen.height],
+                "INSERT OR IGNORE INTO versions (image, seq, sha256, width, height, scale)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                rusqlite::params![
+                    image_id,
+                    seen.version,
+                    seen.sha256,
+                    seen.width,
+                    seen.height,
+                    image.shot.map_or(1, |shot| shot.scale),
+                ],
             )
             .map_err(failed)?;
         if seen.outcome != lightbox_core::Change::Unchanged {

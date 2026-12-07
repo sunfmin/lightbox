@@ -17,7 +17,8 @@ for (const time of document.querySelectorAll("time[data-epoch]")) {
 }
 
 // The comparison's overlay: this version faded, each pixel that differs
-// from the baseline's in the pencil.
+// from the baseline's in the pencil, drawn at the version's scale as its
+// picture is.
 const load = (src) =>
   new Promise((done, failed) => {
     const image = new Image();
@@ -38,6 +39,7 @@ const overlay = (canvas) =>
     const height = Math.max(base.naturalHeight, now.naturalHeight);
     canvas.width = width;
     canvas.height = height;
+    canvas.style.width = `${width / (Number(canvas.dataset.scale) || 1)}px`;
     const context = canvas.getContext("2d");
     const sample = (image) => {
       context.clearRect(0, 0, width, height);
@@ -72,8 +74,8 @@ for (const canvas of document.querySelectorAll("canvas[data-new]")) {
 }
 
 // A command's Request posted to the pages' own path (a browser speaks
-// only to the pages): `done` on success, else what went wrong in `said`;
-// whether it was taken.
+// only to the pages): `done` given the answer on success, else what went
+// wrong in `said`; whether it was taken.
 const post = async (path, request, said, failed, done = () => {}) => {
   try {
     const response = await fetch(path, {
@@ -86,7 +88,7 @@ const post = async (path, request, said, failed, done = () => {}) => {
       said.textContent = answer.error || `refused: ${response.status}`;
       return false;
     }
-    done();
+    done(answer);
     return true;
   } catch (error) {
     said.textContent = `${failed}: ${error}`;
@@ -106,7 +108,7 @@ if (languages) {
 }
 
 // The comparisons' scale: each picture fitted to its column's width, or
-// at its actual pixels; the choice kept in this browser.
+// at its actual size; the choice kept in this browser.
 const zoom = document.querySelector("button.zoom");
 if (zoom) {
   const pairs = document.querySelectorAll(".pair");
@@ -118,7 +120,8 @@ if (zoom) {
     show(localStorage.getItem("lightbox-zoom") === "actual");
   } catch {}
   zoom.addEventListener("click", () => {
-    show(zoom.getAttribute("aria-pressed") !== "true");
+    const actual = zoom.getAttribute("aria-pressed") !== "true";
+    show(actual);
     try {
       localStorage.setItem("lightbox-zoom", actual ? "actual" : "fit");
     } catch {}
@@ -157,6 +160,9 @@ if (section) {
     if (inbox) one.batch = made;
     return one;
   };
+
+  // Each image's drafted comments drawn again, once the draft changed whole.
+  const redraws = [];
 
   for (const select of document.querySelectorAll("select.verdict")) {
     const { image, version } = select.dataset;
@@ -401,14 +407,33 @@ if (section) {
       } else close();
     });
     draw();
+    redraws.push(() => {
+      close();
+      draw();
+    });
   }
 
+  // Where a submitted review went, in a few words.
+  const went = ({ review, delivery }) => {
+    if (delivery.state === "delivered")
+      return `review #${review}, ${delivery.issue ? `filed as ${delivery.issue}` : "taken by the agent waiting for it"}`;
+    if (delivery.state === "undelivered") return `review #${review}, not delivered: ${delivery.reason}`;
+    return `review #${review}, not delivered yet`;
+  };
+
   // Submitted as `lightbox submit`'s Request: an inbox's as one review
-  // of each batch its images' versions came from, each image taken off
-  // the draft once its review is in.
+  // of each batch its images' versions came from, a summary with no image
+  // judged as one of the newest batch waiting there, each image taken off
+  // the draft once its review is in. Said here, the page kept as it is:
+  // the draft emptied, its marks and verdicts cleared.
   const said = section.querySelector("output.said");
   section.querySelector("button.submit").addEventListener("click", async () => {
     const images = Object.values(draft.images).filter((one) => one.verdict || one.comments.length);
+    const texts = Object.values(draft.texts).filter((one) => one.verdict);
+    if (!images.length && !texts.length && !draft.summary.trim()) {
+      said.textContent = "Write a summary, or give a picture or a text item a verdict, or a picture a comment.";
+      return;
+    }
     const reviews = new Map(inbox ? [] : [[draft.batch, []]]);
     for (const { batch: made, ...one } of images) {
       const of = inbox ? made : draft.batch;
@@ -416,25 +441,34 @@ if (section) {
       reviews.get(of).push(one);
     }
     // The text items judged go in one review of no batch (ADR 0013).
-    const texts = Object.values(draft.texts).filter((one) => one.verdict);
     if (texts.length && !reviews.has(null)) reviews.set(null, []);
-    if (!reviews.size && inbox) {
-      said.textContent = "Give a picture or a text item a verdict, or a picture a comment, first.";
-      return;
+    if (!reviews.size) {
+      const batches = [...document.querySelectorAll("article[data-batch]")].map((one) => Number(one.dataset.batch));
+      reviews.set(batches.length ? Math.max(...batches) : null, []);
     }
     said.textContent = "Submitting…";
+    const submitted = [];
     for (const [of, judged] of reviews) {
       const review = { batch: of, summary: draft.summary, images: judged };
       if (of === null && texts.length) review.texts = texts;
-      if (!(await post("/api/submit", { command: "submit", review }, said, "not submitted"))) return;
+      const taken = await post("/api/submit", { command: "submit", review }, said, "not submitted", (answer) =>
+        submitted.push(went(answer)),
+      );
+      if (!taken) return;
       for (const one of judged) delete draft.images[`${one.image}:${one.version}`];
       if (review.texts) for (const one of texts) delete draft.texts[one.text];
       save();
     }
+    draft = empty();
     try {
       localStorage.removeItem(key);
     } catch {}
-    location.reload();
+    summary.value = "";
+    for (const select of document.querySelectorAll("select.verdict")) select.value = "";
+    for (const control of document.querySelectorAll(".text-field")) control.value = "";
+    for (const redraw of redraws) redraw();
+    if (drafted) drafted.textContent = "";
+    said.textContent = `Submitted: ${submitted.join("; ")}.`;
   });
 }
 
