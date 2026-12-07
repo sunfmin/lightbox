@@ -344,6 +344,8 @@ fn a_review_goes_to_the_first_checkout_of_its_project_else_nowhere_with_why() {
     use lightbox_core::delivery::{Checkout, Route, body, route};
     let checkout = |name: &str, origin: Option<&str>| Checkout {
         name: name.to_owned(),
+        path: format!("/checkouts/{name}"),
+        proving: None,
         origin: origin.map(str::to_owned),
     };
     let checkouts = [

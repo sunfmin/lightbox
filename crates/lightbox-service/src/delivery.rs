@@ -115,7 +115,7 @@ fn read(
 
 /// The checkouts `factorium checkout list` answers, each with its origin;
 /// or why they cannot be had.
-fn checkouts() -> Result<Vec<Checkout>, String> {
+pub(crate) fn checkouts() -> Result<Vec<Checkout>, String> {
     let listed = run(TRACKER, &["checkout", "list"], None)?;
     let listed: serde_json::Value = serde_json::from_slice(&listed.stdout)
         .map_err(|error| format!("`factorium checkout list` answered no JSON: {error}"))?;
@@ -131,6 +131,8 @@ fn checkouts() -> Result<Vec<Checkout>, String> {
         let origin = origin.map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned());
         checkouts.push(Checkout {
             name: name.to_owned(),
+            path: path.to_owned(),
+            proving: row["proving"].as_str().map(str::to_owned),
             origin,
         });
     }
@@ -192,7 +194,7 @@ fn shown(program: &str, args: &[&str]) -> String {
 
 /// `program` with `args`, `stdin` written to it: its output when it exits
 /// 0; else why not, with what it said.
-fn run(program: &str, args: &[&str], stdin: Option<&str>) -> Result<Output, String> {
+pub(crate) fn run(program: &str, args: &[&str], stdin: Option<&str>) -> Result<Output, String> {
     spawn(program, args, stdin).and_then(|output| checked(&shown(program, args), output))
 }
 

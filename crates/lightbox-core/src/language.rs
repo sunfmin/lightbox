@@ -87,3 +87,29 @@ pub fn folds(variant: &BTreeMap<String, String>, chosen: &[String]) -> bool {
         && variant.contains_key(DIMENSION)
         && !chosen.iter().any(|language| speaks(variant, language))
 }
+
+/// Of `pictures`, each with the screen state it shows (none when no
+/// manifest named it) and its variant, whether each waits for a verdict
+/// when the person chose `chosen` (ADR 0012): one in a language chosen,
+/// or in none, does; one in another does not, but for the first of a
+/// state none of whose pictures waits so, its one picture. With none
+/// chosen every one does.
+pub fn waiting<S: Ord>(
+    pictures: &[(Option<S>, &BTreeMap<String, String>)],
+    chosen: &[String],
+) -> Vec<bool> {
+    // The states with a picture that waits by its language; then each
+    // other state as its first picture is met.
+    let mut shown = std::collections::BTreeSet::new();
+    for (state, variant) in pictures {
+        if !folds(variant, chosen) {
+            shown.insert(state);
+        }
+    }
+    let mut waits = Vec::new();
+    for (state, variant) in pictures {
+        let first = state.is_some() && shown.insert(state);
+        waits.push(first || !folds(variant, chosen));
+    }
+    waits
+}
