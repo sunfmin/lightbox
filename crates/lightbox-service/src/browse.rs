@@ -4,6 +4,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+pub mod deleted;
+
 use agent_cli_runtime::Refusal;
 use agent_cli_runtime::db::Store;
 use lightbox_core::language::{folds, waiting};
@@ -64,12 +66,15 @@ pub fn batches(process: &Process, id: i64) -> Result<Option<Batches>, Refusal> {
     let Some(project) = project(connection, id)? else {
         return Ok(None);
     };
+    let landing = settle(connection, Some(id))?;
+    let deleted = deleted::gone(connection, id, &landing)?.count();
     let batches = batch_rows(connection, "i.project = ?1", id)?;
     let mut texts = text::shown(connection, id, false)?;
     texts.reverse();
     Ok(Some(Batches {
         project,
         batches,
+        deleted,
         texts,
     }))
 }
@@ -165,7 +170,7 @@ pub fn batch(process: &Process, id: i64, all: bool) -> Result<Option<BatchPage>,
         if let Some(state) = rendered.get(&key) {
             return Ok(Found::Rendered(state.clone()));
         }
-        latest(connection, project_id, step, None, id)
+        latest(connection, project_id, step, None, id, "[]")
     })?;
     let reviews = reviews(connection, "r.batch = ?1", [id])?;
     Ok(Some(BatchPage {
@@ -252,7 +257,7 @@ fn variants(
 
 /// Project `id`'s flows page: the flows of the latest batch on `branch`
 /// that declared any, each step with the latest picture of it a batch on
-/// `branch` rendered.
+/// `branch` rendered; what is deleted (ADR 0016) left out.
 pub fn flows(process: &Process, id: i64, branch: &str) -> Result<Option<ProjectFlows>, Refusal> {
     let mut store = open(process)?;
     let connection = store.connection();
@@ -274,10 +279,14 @@ pub fn flows(process: &Process, id: i64, branch: &str) -> Result<Option<ProjectF
         Some(batch) => declared(connection, batch)?,
         None => Vec::new(),
     };
+    let landing = settle(connection, Some(id))?;
+    let gone = deleted::gone(connection, id, &landing)?;
+    let declared = lightbox_core::deleted::kept(declared, &gone.flows);
+    let deleted = serde_json::Value::from_iter(gone.images.keys().copied()).to_string();
     let used = used(connection, id)?;
     let languages = offered(connection, Some(id))?;
     let flows = shown_flows(declared, &used, &languages.chosen, |step| {
-        latest(connection, id, step, Some(branch), i64::MAX)
+        latest(connection, id, step, Some(branch), i64::MAX, &deleted)
     })?;
     Ok(Some(ProjectFlows {
         project,
@@ -384,21 +393,24 @@ fn shown_flows(
 
 /// What of `step`'s screen state in project `project` the latest batch,
 /// up to batch `upto` and on `branch` when one is named, rendered: each
-/// of its variants; a gap when none did.
+/// of its variants; a gap when none did. The images `but`, a JSON array of
+/// their ids, do not count.
 fn latest(
     connection: &Connection,
     project: i64,
     step: &Step,
     branch: Option<&str>,
     upto: i64,
+    but: &str,
 ) -> Result<Found, Refusal> {
     let batch: Option<i64> = connection
         .query_row(
             "SELECT max(bi.batch) FROM batch_images bi JOIN images i ON i.id = bi.image
              JOIN batches b ON b.id = bi.batch
              WHERE i.project = ?1 AND bi.screen = ?2 AND bi.state = ?3
-             AND (?4 IS NULL OR b.branch = ?4) AND bi.batch <= ?5",
-            params![project, step.screen, step.state, branch, upto],
+             AND (?4 IS NULL OR b.branch = ?4) AND bi.batch <= ?5
+             AND bi.image NOT IN (SELECT value FROM json_each(?6))",
+            params![project, step.screen, step.state, branch, upto, but],
             |row| row.get(0),
         )
         .map_err(failed)?;
@@ -810,7 +822,8 @@ fn versions_of(
 /// person's verdict, each with its project and its variant, the one
 /// waiting longest first (ADR 0011): an image waits at the latest version
 /// a batch counted saw, of a project in `landing` only one landed, and
-/// only in the languages the person chose (ADR 0012).
+/// only in the languages the person chose (ADR 0012). One deleted (ADR
+/// 0016) does not wait.
 fn pending_images(
     connection: &Connection,
     project: Option<i64>,
@@ -820,6 +833,11 @@ fn pending_images(
     let mut by_image: BTreeMap<Of, Vec<Version>> = BTreeMap::new();
     for (of, version) in versions_of(connection, None, project)? {
         by_image.entry(of).or_default().push(version);
+    }
+    let owners: BTreeSet<i64> = by_image.keys().map(|(_, owner, _)| *owner).collect();
+    for owner in owners {
+        let gone = deleted::gone(connection, owner, landing)?;
+        by_image.retain(|(image, _, _), _| !gone.images.contains_key(image));
     }
     let images: Vec<(i64, i64)> = by_image
         .keys()
@@ -988,7 +1006,7 @@ fn awaited(connection: &Connection, project: Option<i64>) -> Result<Vec<(i64, Aw
 /// one waiting longest (ADR 0011).
 pub fn inbox(process: &Process) -> Result<Inbox, Refusal> {
     let mut store = open(process)?;
-    let landing = settle(store.connection())?;
+    let landing = settle(store.connection(), None)?;
     let connection = store.connection();
     // By project: how many wait, since when, and the reviews awaited.
     let mut waiting: BTreeMap<i64, (Pendings, Option<i64>, Vec<Awaited>)> = BTreeMap::new();
@@ -1032,7 +1050,7 @@ pub fn inbox(process: &Process) -> Result<Inbox, Refusal> {
 /// waiting for the person's verdict, the one waiting longest first.
 pub fn project_inbox(process: &Process, id: i64) -> Result<Option<ProjectInbox>, Refusal> {
     let mut store = open(process)?;
-    let landing = settle(store.connection())?;
+    let landing = settle(store.connection(), Some(id))?;
     let connection = store.connection();
     let Some(project) = project(connection, id)? else {
         return Ok(None);
@@ -1043,6 +1061,7 @@ pub fn project_inbox(process: &Process, id: i64) -> Result<Option<ProjectInbox>,
     Ok(Some(ProjectInbox {
         project,
         awaited: awaited.into_iter().map(|(_, awaited)| awaited).collect(),
+        deleted: deleted::gone(connection, id, &landing)?.count(),
         languages,
         images: images.into_iter().map(|(_, image)| image).collect(),
         texts: text::shown(connection, id, true)?,

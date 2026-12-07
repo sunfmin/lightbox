@@ -3726,6 +3726,254 @@ fn the_inbox_holds_only_landed_pictures_of_a_project_with_a_proving_branch() {
 
 #[cfg(feature = "serve")]
 #[test]
+fn a_landed_run_of_a_directory_deletes_what_it_lacks_until_one_draws_it_again() {
+    let scratch = Scratch::new("deleted");
+    let name = unique("deleted");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let project = origin.trim_start_matches("https://");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    let checkouts = serde_json::json!([
+        {"name": "shots", "path": dir, "base": "main", "proving": "proving"},
+    ]);
+    let path = format!("{}:/usr/bin:/bin", tracker(&scratch, &checkouts).display());
+    let mut serve = binary(&scratch, &["serve", "--port", "0"]);
+    serve.env_remove(SERVER).env("PATH", &path);
+    let served = Served::spawn(serve).expect("it serves");
+    let on_server = |args: &[&str]| {
+        run(binary(
+            &scratch,
+            &[args, &["--server", &served.url]].concat(),
+        ))
+    };
+    let land = || {
+        let proving = ["update-ref", "refs/remotes/origin/proving", "HEAD"];
+        git(&scratch, &dir, &proving);
+    };
+    let shots = dir.join("shots");
+    let add_here = |flags: &[&str]| {
+        let shots = shots.to_str().unwrap();
+        let (answer, code) = on_server(&[&["add", shots], flags].concat());
+        assert_eq!(code, 0, "{answer}");
+        answer["batch"].clone()
+    };
+    let deleted = || {
+        let (answer, code) = on_server(&["deleted", project]);
+        assert_eq!(code, 0, "{answer}");
+        answer
+    };
+    let gone = || -> Vec<String> {
+        let answer = deleted();
+        let states = answer["screens"].as_array().unwrap().iter();
+        let states = states.flat_map(|screen| screen["states"].as_array().unwrap());
+        let groups = states.chain(answer["directories"].as_array().unwrap());
+        groups
+            .flat_map(|group| group["pictures"].as_array().unwrap())
+            .map(|picture| picture["path"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let waiting = || -> Vec<String> {
+        let Some(entry) = inboxed(&served.json("/"), &origin).pop() else {
+            return Vec::new();
+        };
+        let page = served.json(entry["page"].as_str().unwrap());
+        let mut paths: Vec<String> = (page["images"].as_array().unwrap().iter())
+            .map(|image| image["path"].as_str().unwrap().to_owned())
+            .collect();
+        paths.sort();
+        paths
+    };
+    let step = |state: &str| serde_json::json!({"name": state, "description": "One line", "screen": "home", "state": state});
+    let declare = |flows: serde_json::Value| {
+        let file = serde_json::json!({"kind": "lightbox.flows", "version": 1, "flows": flows});
+        write(&dir, "lightbox.flows.json", file.to_string().as_bytes());
+        git(&scratch, &dir, &["add", "lightbox.flows.json"]);
+        commit(&scratch, &dir, "flows");
+    };
+    let none = Vec::<String>::new();
+
+    // Two suites, each its own directory, and a picture no manifest names.
+    let (a, b) = (
+        png(4, 3, &format!("{name}a")),
+        png(4, 3, &format!("{name}b")),
+    );
+    let b_file = write(&dir, "shots/b.png", &b);
+    write(&dir, "shots/a.png", &a);
+    manifest(
+        &shots,
+        &[
+            (String::from("a.png"), "home", "start", "en"),
+            (String::from("b.png"), "home", "done", "en"),
+        ],
+    );
+    let other = write(&dir, "shots-mac/c.png", &png(4, 3, &format!("{name}c")));
+    git(&scratch, &dir, &["add", "."]);
+    declare(serde_json::json!([
+        {"name": "Sign in", "description": "In", "steps": [step("start"), step("done")]},
+        {"name": "Leave", "description": "Out", "steps": [step("done")]},
+    ]));
+    land();
+    let first = add_here(&[]);
+    let (_, code) = on_server(&["add", other.parent().unwrap().to_str().unwrap()]);
+    assert_eq!(code, 0);
+    let all = ["shots-mac/c.png", "shots/a.png", "shots/b.png"];
+    assert_eq!(waiting(), all);
+
+    // b judged, then no longer drawn: a partial run, a file given alone, a
+    // run of another directory and an unlanded run delete nothing.
+    let id = served.json("/projects")["projects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["project"] == project)
+        .unwrap()["id"]
+        .clone();
+    let inbox = served.json(&format!("/projects/{id}/inbox"));
+    let b_image = inbox["images"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|image| image["path"] == "shots/b.png")
+        .unwrap()["image"]
+        .clone();
+    let review = serde_json::json!({
+        "kind": "lightbox.review", "version": 1, "batch": null, "summary": "",
+        "images": [{"image": b_image, "version": 1, "verdict": "pass", "comments": []}],
+    });
+    let (submitted, code) = submit(
+        binary(&scratch, &["submit", "-", "--server", &served.url]),
+        &review,
+    );
+    assert_eq!(code, 0, "{submitted}");
+    std::fs::remove_file(&b_file).unwrap();
+    add_here(&["--partial"]);
+    for path in ["shots/a.png", "shots-mac"] {
+        let (answer, code) = on_server(&["add", dir.join(path).to_str().unwrap()]);
+        assert_eq!(code, 0, "{answer}");
+    }
+    commit(&scratch, &dir, "not landed yet");
+    let dropping = add_here(&[]);
+    assert_eq!(gone(), none);
+
+    // Landed, that run deletes it; nothing it drew, and nothing of the
+    // other directory.
+    land();
+    assert_eq!(gone(), ["shots/b.png"]);
+    let answer = deleted();
+    let picture = &answer["screens"][0]["states"][0]["pictures"][0];
+    assert_eq!(
+        answer["screens"][0]["states"][0]["state"], "done",
+        "{answer}"
+    );
+    assert_eq!(
+        (&picture["last"]["batch"], &picture["dropped"]["batch"]),
+        (&first, &dropping)
+    );
+    assert_eq!(
+        picture["dropped"]["commit"],
+        git(&scratch, &dir, &["rev-parse", "HEAD"]).trim()
+    );
+    assert_eq!(waiting(), all[..2]);
+    let count = serde_json::json!({"flows": 0, "pictures": 1});
+    for page in [format!("/projects/{id}"), format!("/projects/{id}/inbox")] {
+        assert_eq!(served.json(&page)["deleted"], count, "{page}");
+        assert!(
+            served.page(&page).contains(&format!(
+                "/projects/{id}/deleted>Deleted</a> <span class=quiet>1 picture"
+            )),
+            "{page}"
+        );
+    }
+    let flows = served.json(&format!("/projects/{id}/flows?branch=main"));
+    assert_eq!(flows["flows"][0]["steps"][1]["picture"], "gap", "{flows}");
+    assert_eq!(served.json(&format!("/projects/{id}/deleted")), answer);
+    let html = served.page(&format!("/projects/{id}/deleted"));
+    assert!(
+        html.contains("Last drawn") && !html.contains("class=verdict"),
+        "{html}"
+    );
+
+    // Drawn again by a landed run, changed, it is back with its verdict: its
+    // baseline is the version passed.
+    write(&dir, "shots/b.png", &png(4, 3, &format!("{name}b2")));
+    git(&scratch, &dir, &["add", "shots"]);
+    commit(&scratch, &dir, "again");
+    land();
+    add_here(&[]);
+    assert_eq!(gone(), none);
+    let inbox = served.json(&format!("/projects/{id}/inbox"));
+    let back = inbox["images"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|image| image["path"] == "shots/b.png")
+        .unwrap();
+    assert_eq!(
+        (&back["pending"], &back["baseline"]["verdict"]),
+        (&"changed".into(), &"pass".into())
+    );
+
+    // A run at an older commit, another worktree's, deletes nothing newer.
+    let old = scratch.0.join("old");
+    git(
+        &scratch,
+        &dir,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "--detach",
+            old.to_str().unwrap(),
+            "HEAD~1",
+        ],
+    );
+    std::fs::remove_file(old.join("shots/b.png")).unwrap();
+    let (answer, code) = on_server(&["add", old.join("shots").to_str().unwrap()]);
+    assert_eq!(code, 0, "{answer}");
+    assert_eq!(gone(), none);
+
+    // A flow and a step taken out of the file are deleted, with the last
+    // picture; the last flow taken out is too.
+    declare(
+        serde_json::json!([{"name": "Sign in", "description": "In", "steps": [step("start")]}]),
+    );
+    land();
+    add_here(&[]);
+    let listed = |answer: &serde_json::Value| -> Vec<(String, bool, usize)> {
+        let mut flows: Vec<_> = (answer["flows"].as_array().unwrap().iter())
+            .map(|flow| {
+                let steps = flow["steps"].as_array().unwrap();
+                assert!(
+                    steps.iter().all(|step| step["picture"] == "latest"),
+                    "{flow}"
+                );
+                (
+                    flow["name"].as_str().unwrap().to_owned(),
+                    flow["whole"] == true,
+                    steps.len(),
+                )
+            })
+            .collect();
+        flows.sort();
+        flows
+    };
+    let (leave, signed) = (
+        (String::from("Leave"), true, 1),
+        (String::from("Sign in"), false, 1),
+    );
+    assert_eq!(listed(&deleted()), [leave.clone(), signed.clone()]);
+    declare(serde_json::json!([]));
+    land();
+    add_here(&[]);
+    let whole = (String::from("Sign in"), true, 1);
+    assert_eq!(listed(&deleted()), [leave, signed, whole]);
+    assert_eq!(
+        on_server(&["deleted", "example.test/none"]).0["faults"][0]["code"],
+        "not_found"
+    );
+}
+
+#[cfg(feature = "serve")]
+#[test]
 fn serve_s_first_page_is_the_inbox_awaited_first_then_waiting_longest_each_judged_off_its_page() {
     let scratch = Scratch::new("inbox-page");
     let name = unique("inbox-page");

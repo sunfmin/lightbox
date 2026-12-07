@@ -72,6 +72,14 @@ struct Global {
     server: Option<String>,
 }
 
+/// The flag of a run that drew part of its suite.
+#[derive(clap::Args)]
+struct Partial {
+    /// The run drew only part of its suite: a picture it lacks is not deleted.
+    #[arg(long, verbatim_doc_comment)]
+    partial: bool,
+}
+
 #[derive(Subcommand)]
 enum Command {
     /// Reads everything lightbox needs, changes nothing, and names the fix of each finding.
@@ -92,12 +100,14 @@ enum Command {
     Db(DbCommand),
     /// Answers what the store's writes changed after a cursor, oldest first, and the cursor to pass next: a stream with `--follow`.
     ///
-    /// It answers `{"changes": [{"cursor", "at", "kind", "id", "from", "to"}, …], "cursor": "<cursor>"}`: each change is what one write did to one thing, `from` and `to` its JSON before and after, `null` for one created. The kinds: `batch` (one `add` made it; `review` marks it `awaited`; `inbox` and the inbox pages mark it `landed`), `version` (an image's version a batch made, new or changed), `review` (opened by `review`, submitted, delivered, its summary read or done), `verdict` (a review's verdict on a version, `<review>:<version>` its id) `comment` (made, read by `feedback`, marked done), `text` (a text item `add-text` added), `text_verdict` (a review's verdict on a text item, the item's id its id, read by `feedback`, marked done) and `settings` (the languages the person chose, `lightbox languages`). A `--dry-run` and a write that left a thing as it was change nothing. `db export` answers the cursor of what it read: `--since` it answers every write after that read, once. A cursor older than the changes the store keeps, 7 days, is refused `cursor_expired`: read the store whole again. With `--follow` it prints each change as `{"event": <change>}` as its write commits, until its reader closes it (`| head -1`) or `--limit` were printed, then the cursor past them (`agent-cli help database`). It reads the store of the machine `handle` runs on.
+    /// It answers `{"changes": [{"cursor", "at", "kind", "id", "from", "to"}, …], "cursor": "<cursor>"}`: each change is what one write did to one thing, `from` and `to` its JSON before and after, `null` for one created. The kinds: `batch` (one `add` made it; `review` marks it `awaited`; `inbox`, `deleted` and a project's pages mark it `landed`), `version` (an image's version a batch made, new or changed), `review` (opened by `review`, submitted, delivered, its summary read or done), `verdict` (a review's verdict on a version, `<review>:<version>` its id) `comment` (made, read by `feedback`, marked done), `text` (a text item `add-text` added), `text_verdict` (a review's verdict on a text item, the item's id its id, read by `feedback`, marked done) and `settings` (the languages the person chose, `lightbox languages`). A `--dry-run` and a write that left a thing as it was change nothing. `db export` answers the cursor of what it read: `--since` it answers every write after that read, once. A cursor older than the changes the store keeps, 7 days, is refused `cursor_expired`: read the store whole again. With `--follow` it prints each change as `{"event": <change>}` as its write commits, until its reader closes it (`| head -1`) or `--limit` were printed, then the cursor past them (`agent-cli help database`). It reads the store of the machine `handle` runs on.
     #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
     Changes(ChangesCommand),
     /// Adds the images under the paths to the store as one batch: a write.
     ///
     /// It takes image files (png, jpg, jpeg, webp, gif) and directories, every image under them but in `.git`. Each image is known by its project, its repo's `origin` URL without scheme, user, port or `.git` (`git@host:a/b.git` and `https://host/a/b` are both `host/a/b`), so every worktree of a repo shares one history, and by its path from the repo's root. The batch records the worktree, its branch and commit, whether it has changes not committed (what `git status` lists, ignored files aside, but for the paths given and what is under them; such a batch never lands, `lightbox inbox --help`), the time and `--submitter`, and sends the commits its HEAD descends from, at most {const:ANCESTORS}. Each image is measured against the version its own code descends from: the one the latest batch at one of those commits saw; with none, the one the latest batch of the same worktree and branch saw; with none, the image's latest version. Another branch's or worktree's pictures never count. `changed` means its content differs from that version's, and makes a new version, numbered after the image's latest; `unchanged` means it is that version's, and makes none. An image is one variant set: a picture a manifest names (below) whose variant set differs from the one the version it is measured against was rendered in, as the latest batch that saw that version recorded it, is `clash`, two pictures sharing one path, not a change; its content differs, so it makes a new version as `changed` does. Only a picture a manifest named both then and now can be one. A renderer that writes two variant sets at one path makes every add of either a clash: give each its own path. Each version's bytes are kept once, by their sha256, in `blobs/` beside the store, written before the rows that point at them.
+    ///
+    /// A directory given is a whole run of it: the batch speaks for every picture known under it, at any depth, and one the batch lacks is deleted as of it, once the batch lands (`lightbox deleted --help`). So give the directory one suite writes, never one it shares with another, and empty it before the run. A file given alone speaks only for itself and deletes nothing. A run that drew only part of its suite says so with `--partial`, and deletes nothing.
     ///
     /// What each picture shows its renderer says in a manifest, a file `lightbox.json` in the images' directory or in one above it up to the repo's root, which the render test writes from its own declarations of what it renders, never by hand: `{"kind": "lightbox.manifest", "version": 1, "images": {"<path from the manifest's directory>": {"screen": "<name>", "state": "<name>", "variants": {"<dimension>": "<value>", …}, "scale": <n>}}}`. `screen` is the screen the picture shows, such as `people`; `state` that screen's state, such as `failed-move-out`; `variants` each dimension it was rendered in, by name, such as `{"language": "ar", "size": "smallest", "appearance": "dark", "text": "ax5"}`, left out or empty for none. `scale` is the pixels it was rendered at to a point, the device scale factor, such as `3` for an iPhone's or `2` for a Retina Mac's, a whole number of 1 or more, 1 when left out; the pages draw the picture at its pixels over its scale, the size it has on its screen. A manifest names an image by its path from the manifest's own directory, `/` between its parts (`ar/people-failed-move-out.png`); an image is named by one manifest at most, and a name of an image not added is left alone. `add` sends each image's screen, state and variant with it, and the store records them; the batch's page groups those pictures by screen, then state (`lightbox serve --help`), and an image no manifest names is recorded and grouped by its directory, as without one.
     ///
@@ -114,6 +124,8 @@ enum Command {
         /// Who submits the batch, such as the agent or the render test; else the environment variable the manual names here, else the user's name.
         #[arg(long, env = "LIGHTBOX_SUBMITTER", verbatim_doc_comment)]
         submitter: Option<String>,
+        #[command(flatten)]
+        partial: Partial,
         #[command(flatten)]
         dry_run: agent_help::DryRun,
     },
@@ -163,6 +175,8 @@ enum Command {
         /// Who submits the batch, such as the agent or the render test; else the environment variable the manual names here, else the user's name.
         #[arg(long, env = "LIGHTBOX_SUBMITTER", verbatim_doc_comment)]
         submitter: Option<String>,
+        #[command(flatten)]
+        partial: Partial,
     },
     /// Prints the unread comments and summaries of every review, or of one, and marks them read: a write.
     ///
@@ -208,11 +222,26 @@ enum Command {
     ///
     /// Only landed pictures wait. An image's latest version here is the latest one a landed batch saw: a batch lands once its commit is reachable from its project's proving branch, as git answers it in the project's checkout, the one `factorium checkout list` names whose origin is the project's, against `refs/remotes/origin/<proving>` there. It is asked each time until it is, then kept, so a batch added before its commit landed waits from its landing on, with no other `add`; a newer version not landed neither hides nor replaces the landed one waiting. A batch rendered from a worktree with changes not committed never lands, whatever its commit (`lightbox add --help`). A project with no checkout on this host, or no proving branch there, or a host where `factorium checkout list` fails, has no landing to wait for: every batch of it counts.
     ///
+    /// A picture its tests no longer draw does not wait (`lightbox deleted --help`).
+    ///
     /// Only the languages chosen wait (`lightbox languages --help`): an image in a language the person did not choose does not, but a screen state drawn in none of those chosen waits by one picture, its first by variant. An image that names no language always waits; with none chosen every language does.
     ///
     /// It answers `{"inbox": [{"id": <project>, "project": "<host/owner/repo>", "pending": {"new": <n>, "changed": <n>, "unjudged": <n>, "text": <n>}, "since": <seconds> | null, "awaited": [{"review": <id>, "batch": <id>, "since": <seconds>}], "page": "/projects/<id>/inbox"}]}`. `pending` counts the images waiting, by what the latest version is measured against, its baseline as the comparison page shows it (`lightbox serve --help`): `new`, none, an image never rendered before; `changed`, a version the person passed; `unjudged`, a version nobody passed; and `text` counts the text items no review judged yet (`lightbox add-text --help`). `since` is when the image or text item waiting longest began to, an image at its first version after the latest one judged, a text item when it was added, in seconds since the epoch; null when none waits. `awaited` lists each review a `lightbox review` opened and the person has yet to submit, an agent waiting on it (ADR 0005) or past its `--timeout` reading it later, with when its batch was added. `page` is the path, on `serve`'s address, of the project's inbox page, each image waiting beside its baseline, which `lightbox open --inbox <id>` shows, and each text item waiting. A project with nothing waiting and no review awaited is left out; the list puts those with a review awaited first, landed or not, then the one waiting longest. It reads the store of the machine `handle` runs on, and writes only each batch found landed, one `batch` change each (`lightbox changes --help`).
     #[command(next_help_heading = "Run by the operator", verbatim_doc_comment)]
     Inbox,
+    /// Answers what a project's tests no longer draw: its flows, steps and pictures deleted, each with its last picture (ADR 0016).
+    ///
+    /// A picture is deleted when a later run of its own directory lacks it. A batch that was given a directory speaks for all of it (`lightbox add --help`): a picture known under it and absent from the batch is deleted as of that batch. Only a landed batch does, as `lightbox inbox --help` says what lands and which projects have no landing to wait for, and only of what its code had seen: the batch that last drew the picture is at a commit its own descends from, or of its worktree and branch, so a run at an older commit deletes nothing newer. A partial run, files given alone and a run of another directory delete nothing. A flow, known by its name, or a step, by its flow, screen and state, is deleted when a later landed flow file lacks it; a repo without the file declares nothing and deletes nothing, so to delete the last flow keep the file with `"flows": []`.
+    ///
+    /// What is deleted leaves the inbox and the project's flows page, and is listed here and on its page, `/projects/<id>/deleted` on `serve`. Nothing is removed from the store: it is read from the batches each time, and a picture or flow a landed batch holds again is back, with its history and its verdicts. A batch stored before lightbox recorded the directories speaks for the one that holds its pictures only where that is certain: its submitter drew the very same pictures again later, and no later batch drew one known there that it lacks.
+    ///
+    /// It answers `{"id": <project>, "project": "<host/owner/repo>", "flows": [{"whole": <bool>, "name", "description", "steps": [{"name", "description", "screen", "state", "picture": "latest" | "gap", "latest": {"batch": <id>, "variant": {…}, <picture>}}], <gone>}], "screens": [{"screen", "states": [{"state", "pictures": [{"image": <id>, "path", "variant": {…}, "version": <version>, <gone>}]}]}], "directories": [{"directory", "pictures": […]}]}`, in each list the latest dropped first. `whole` is false for a flow that stays and lost only these steps; `directories` holds the pictures no manifest named. `<gone>` is `"last": <moment>, "dropped": <moment>`: the last batch that drew or declared it, and the one that dropped it, each `{"batch": <id>, "commit": "<sha>" | null, "at": <seconds since the epoch>}`. `<version>` is the version last drawn, its number `seq`, its `sha256`, its size and its `verdict`. It refuses a project the store does not hold (`not_found`). It reads the store of the machine `handle` runs on, and writes only each batch found landed, as `lightbox inbox` does.
+    #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
+    Deleted {
+        /// The project, `<host/owner/repo>` as `lightbox add` answered it.
+        #[arg(verbatim_doc_comment)]
+        project: String,
+    },
     /// Answers the languages the person reads the browse pages in, and sets them when given some: a write then.
     ///
     /// Where pictures were rendered in many languages, the pages show only those the person chose, one or several side by side, and fold the others behind a button, closed until pressed (ADR 0012). A picture's language is the dimension `language` of its variant, as its manifest says (`lightbox add --help`). A chosen language holds every narrower one: `zh` shows `zh-Hans` and `zh-Hant`, `zh-Hans` only itself. A picture that names no language is always shown, and a screen state in none of those chosen still shows one picture. A folded picture does not wait in the inbox, but for that one picture of a state in none of them (`lightbox inbox --help`).
@@ -263,7 +292,8 @@ enum Command {
     ///
     /// - `/`: the inbox, what waits for the person's verdict, `lightbox inbox`'s answer itself: each project with an image waiting or a review an agent waits on, those an agent waits on first, then the one waiting longest, with how many wait (`new`, `changed`, `unjudged`) and for how long, each linked to its inbox page; with none, a page saying nothing waits. Both lead to `/projects`.
     /// - `/projects`: every project on the machine, the latest batch first.
-    /// - `/projects/<id>/flows`: the app's flows (`lightbox add --help`) as the latest batch on the branch `?branch=` names, else `proving`, declared them, under `"flows"`, `"batch"` that batch, null when none declared any; each flow's `steps` in order, each with the latest picture of its screen state a batch on that branch rendered, `"picture": "latest"` and under `"latest"` one variant of the latest such batch, chosen as `/batches/<id>` says, and its `batch`; `"picture": "gap"` when none rendered it. A person reads the whole journey without picking a batch.
+    /// - `/projects/<id>/flows`: the app's flows (`lightbox add --help`) as the latest batch on the branch `?branch=` names, else `proving`, declared them, under `"flows"`, `"batch"` that batch, null when none declared any; each flow's `steps` in order, each with the latest picture of its screen state a batch on that branch rendered, `"picture": "latest"` and under `"latest"` one variant of the latest such batch, chosen as `/batches/<id>` says, and its `batch`; `"picture": "gap"` when none rendered it. What is deleted is left out. A person reads the whole journey without picking a batch.
+    /// - `/projects/<id>/deleted`: what its tests no longer draw, `lightbox deleted`'s answer itself. The project's page and its inbox page link it with its count, `"deleted": {"flows": <n>, "pictures": <n>}`, when there is any.
     /// - `/projects/<id>`: its batches, the latest first, each with how many pictures it made new, changed and saw unchanged, and `"clash"`, left out for none, how many were a clash (`lightbox add --help`), and, when a manifest named any, `"states": {"new", "changed", "unchanged"}`, the same of its screens' states. Under `"texts"`, left out for none, its text items (`lightbox add-text --help`), the latest first, each with its `title`, `body`, `submitter`, `branch`, `commit`, `created_at`, the `image` version it is about (`image`, `path`, `seq`, or null), and its `verdict` and `note`, null while it waits.
     /// - `/projects/<id>/inbox`: what waits for the person's verdict in it, as `lightbox inbox` counts it: under `"awaited"` the reviews agents wait on, each linked to its batch's page; under `"images"` each image waiting, the one waiting longest first, landed and in a language chosen as `lightbox inbox --help` says, with its `pending` (`new`, `changed` or `unjudged`), its `since`, and its latest version beside its baseline as `/images/<id>/versions/<n>` shows them. The page judges them in place: each version is commented on and given its verdict as on its own page, and one summary goes with them; it submits one review per batch the versions came from, each delivered as one made on that batch's page (to the `lightbox review` waiting on it, else as an issue), and a version judged leaves the page. Under `"texts"` each text item waiting, the first first, as `/projects/<id>` lists them: the page shows its body, a link to the version it is about, and its verdict to choose, accept or ignore, with a note, which an ignore needs; the text items judged go in one review of no batch, delivered as any review is.
     /// - `/batches/<id>`: first the flows its repo declared, under `"flows"`, left out when it declared none: one strip per flow, its steps in order, each with its `name`, `description`, `screen` and `state`, and its picture: `"picture": "rendered"` when the batch rendered its screen state, under `"rendered"` that state as `"screens"` gives one, its `outcome` marked on the page when new or changed; else `"picture": "latest"`, under `"latest"` the project's latest picture of it up to this batch, in one variant, and its `batch`; else `"picture": "gap"`, no picture of it in the project at all. Then, under `"clashes"`, left out for none, the pictures that were a clash, apart from the others and never folded, each as `"directories"` gives an image with its `variants` and the `against` variant set, as `add` answered them. The page shows them first, under a heading of their own. Every step is shown, whatever the batch did to it. A flow's `variant` is the one most of its steps have a picture in (of those tied, the one the project's images were rendered in most, then the first); each step is shown in it where it has it, else in its representative, labelled on the page with its own variant. The page lines a strip's steps up row by row: text, picture, caption, each picture in one box. Then the pictures a manifest named of a screen state no step is (`lightbox add --help`) under `"screens"`, by screen, then state: each state with its `outcome`, new when each of its pictures is, unchanged when each is, else changed; its `variants`, each picture with its `variant`; and `representative`, the index of the one shown for it, the variant the project's images were rendered in most, the first of those tied. The page shows the representative, and the others in a matrix that opens on a click, each marked new, changed or unchanged. The other pictures are under `"directories"`, by directory. Only what is new or changed is shown: an unchanged picture no manifest named, and every picture of an unchanged state, are folded, shown with `?all=1`. The page takes a review of the batch: a verdict per image, pass or needs change, and one summary; and lists the reviews of it, each with where it was delivered or why not.
@@ -499,8 +529,9 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
         Command::Add {
             paths,
             submitter,
+            partial: Partial { partial },
             dry_run: agent_help::DryRun { dry_run },
-        } => match submit::batch(&paths, submitter_or_user(submitter)) {
+        } => match submit::batch(&paths, submitter_or_user(submitter), partial) {
             Ok(batch) => Request::Add { batch, dry_run },
             Err(refused) => return Printed::Answer(refused),
         },
@@ -525,6 +556,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
             paths,
             timeout,
             submitter,
+            partial: Partial { partial },
         } => {
             let Some(seconds) = lightbox_core::seconds(&timeout) else {
                 let message = format!(
@@ -540,7 +572,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
                 Ok(pages) => pages,
                 Err(refused) => return Printed::Answer(refused),
             };
-            let batch = match submit::batch(&paths, submitter_or_user(submitter)) {
+            let batch = match submit::batch(&paths, submitter_or_user(submitter), partial) {
                 Ok(batch) => batch,
                 Err(refused) => return Printed::Answer(refused),
             };
@@ -567,6 +599,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
         }
         Command::Deliver { review } => Request::Deliver { review },
         Command::Inbox => Request::Inbox,
+        Command::Deleted { project } => Request::Deleted { project },
         Command::Languages { languages, every } => Request::Languages {
             choose: (every || !languages.is_empty()).then_some(languages),
         },

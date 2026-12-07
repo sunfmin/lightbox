@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod agent;
 pub mod changed;
+pub mod deleted;
 pub mod delivery;
 pub mod flow;
 mod image;
@@ -267,6 +268,44 @@ pub const STEPS: &[&str] = &[
     // 0011). The batches stored before are taken as clean.
     "ALTER TABLE batches ADD COLUMN dirty INTEGER NOT NULL DEFAULT 0;
      ALTER TABLE batches ADD COLUMN landed INTEGER NOT NULL DEFAULT 0;",
+    // What a batch says is gone (ADR 0016): the directories it speaks for,
+    // those `add` was given, and the batches before it its code comes
+    // after, each a JSON array. A batch stored before is taken to come after
+    // every one before it, and to speak for the deepest directory that holds
+    // its pictures, never the root, only where that is certain: a later batch of the same
+    // submitter drew the very same pictures, and no later batch drew one
+    // known there before it that it lacks.
+    "ALTER TABLE batches ADD COLUMN directories TEXT NOT NULL DEFAULT '[]';
+     ALTER TABLE batches ADD COLUMN descends TEXT NOT NULL DEFAULT '[]';
+     UPDATE batches SET descends = (SELECT json_group_array(b.id) FROM batches b
+         WHERE b.id < batches.id);
+     WITH RECURSIVE drew AS MATERIALIZED (
+         SELECT bi.batch, min(i.project) AS project, min(i.path) AS low, max(i.path) AS high,
+             group_concat(bi.image ORDER BY bi.image) AS images
+         FROM batch_images bi JOIN images i ON i.id = bi.image GROUP BY bi.batch
+     ), cut (batch, project, high, directory) AS (
+         SELECT batch, project, high, rtrim(low, replace(low, '/', '')) FROM drew
+         UNION ALL
+         SELECT batch, project, high, rtrim(rtrim(directory, '/'), replace(directory, '/', ''))
+         FROM cut WHERE substr(high, 1, length(directory)) != directory
+     ), spoke AS MATERIALIZED (
+         SELECT batch, project, directory FROM cut
+         WHERE directory != '' AND substr(high, 1, length(directory)) = directory
+     ), known AS MATERIALIZED (
+         SELECT i.id, i.project, i.path, min(bi.batch) AS first, max(bi.batch) AS last
+         FROM batch_images bi JOIN images i ON i.id = bi.image GROUP BY i.id
+     )
+     UPDATE batches SET directories = json_array(rtrim(s.directory, '/'))
+     FROM spoke s JOIN drew d ON d.batch = s.batch
+     WHERE s.batch = batches.id
+     AND EXISTS (SELECT 1 FROM drew again JOIN batches b ON b.id = again.batch
+             WHERE again.images = d.images AND again.batch > d.batch
+             AND b.submitter = batches.submitter)
+     AND NOT EXISTS (SELECT 1 FROM known k
+             WHERE k.project = s.project AND k.first < s.batch AND k.last > s.batch
+             AND substr(k.path, 1, length(s.directory)) = s.directory
+             AND NOT EXISTS (SELECT 1 FROM batch_images bi
+                 WHERE bi.batch = s.batch AND bi.image = k.id));",
 ];
 
 /// The store's tables, as `doctor` counts them.
@@ -320,6 +359,9 @@ pub enum Request {
     /// `lightbox inbox`: each project with something waiting for the
     /// person's verdict (ADR 0011).
     Inbox,
+    /// `lightbox deleted <project>`: what a project's tests no longer draw
+    /// (ADR 0016).
+    Deleted { project: String },
     /// `lightbox languages [<language>…|--every]`: the languages the person
     /// reads the pages in (ADR 0012), set to `choose` when given, a write,
     /// none of them for every language.
@@ -352,14 +394,20 @@ pub struct Batch {
     /// batch never lands (ADR 0011). False from a client that sends none.
     #[serde(default)]
     pub dirty: bool,
+    /// The directories `add` was given, from the worktree's root, empty for
+    /// the root: the batch holds every picture of each, so one known there
+    /// and not in it is deleted (ADR 0016). None of a partial run, of files
+    /// given alone, or from a client that sends none.
+    #[serde(default)]
+    pub directories: Vec<String>,
     /// Who submitted it, as `--submitter` says.
     pub submitter: String,
     /// Each image, by its path in the worktree.
     pub images: Vec<Image>,
-    /// The app's flows, as its repo's flow file declares them; none
-    /// without one.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub flows: Vec<Flow>,
+    /// The app's flows, as its repo's flow file declares them, which may
+    /// be no flow; none without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flows: Option<Vec<Flow>>,
 }
 
 /// One image of a batch.
@@ -423,6 +471,8 @@ pub enum Answer {
     Redelivered(delivery::Redelivered),
     /// `inbox`'s answer.
     Inbox(view::Inbox),
+    /// `deleted`'s answer.
+    Deleted(deleted::Deleted),
     /// `languages`' answer.
     Languages(Languages),
     /// `install`'s answer: the agent's label and plist, whether it is
@@ -766,7 +816,7 @@ pub enum Refusal {
     BadFlows,
     /// `serve` was given no `--port`, or `install` or `open` ran, and `DEV_PORT_BASE` holds no port base: `serve` listens on the base plus 95. Set `DEV_PORT_BASE`, or give `serve` `--port <n>`.
     NoPort,
-    /// A review, comment, batch or image version named is not in the store: name one `lightbox serve` shows, or one `lightbox feedback` printed.
+    /// A project, review, comment, batch or image version named is not in the store: name one `lightbox serve` shows, or one `lightbox add` or `lightbox feedback` printed.
     NotFound,
     /// A review `submit` was given cannot be taken: a version judged twice or with neither verdict nor comment, a comment with no text or off its image's pixels, or nothing at all. Judge each version once, each comment with text, on the image.
     BadReview,

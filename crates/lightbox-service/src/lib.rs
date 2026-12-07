@@ -85,6 +85,11 @@ pub fn handle(
             Err(refusal) => Answer::from(refusal),
         },
         Request::Inbox => browse::inbox(process).map_or_else(Answer::from, Answer::Inbox),
+        Request::Deleted { project } => match browse::deleted::of(process, &project) {
+            Ok(Some(deleted)) => Answer::Deleted(deleted),
+            Ok(None) => Answer::refused(vec![Fault::not_found(&format!("project {project}"))]),
+            Err(refusal) => Answer::from(refusal),
+        },
         Request::Languages { choose } => {
             language::languages(process, choose).unwrap_or_else(Answer::from)
         }
@@ -319,7 +324,15 @@ fn add(process: &Process, batch: Batch, dry_run: bool) -> Result<Answer, Refusal
         });
     }
     if !dry_run {
-        let edits = persist(&transaction, &blobs, id, &project, &batch, &read, &seen)?;
+        let edits = persist(
+            &transaction,
+            &blobs,
+            id,
+            (&project, &commits),
+            &batch,
+            &read,
+            &seen,
+        )?;
         transaction.append(&edits)?;
         transaction.commit().map_err(failed)?;
     }
@@ -386,8 +399,7 @@ fn against(
              JOIN images i ON i.id = v.image JOIN projects p ON p.id = i.project
              LEFT JOIN versions s ON s.id = (SELECT bi.version FROM batch_images bi
                  JOIN batches b ON b.id = bi.batch WHERE bi.image = i.id
-                 AND (b.commit_sha IN (SELECT value FROM json_each(?3))
-                      OR (b.worktree = ?4 AND b.branch IS ?5))
+                 AND {DESCENDS}
                  ORDER BY b.commit_sha IN (SELECT value FROM json_each(?3)) DESC, b.id DESC
                  LIMIT 1)
              WHERE p.origin = ?1 AND i.path = ?2 ORDER BY v.seq DESC LIMIT 1",
@@ -407,23 +419,30 @@ fn against(
         .map_err(failed)
 }
 
-/// Writes batch `id` of `project`: its row, each new version's blob, then
+/// The batches `b` whose code a batch comes after (ADR 0006), as an SQL
+/// condition: at one of its commits, `?3`, a JSON array, or of its
+/// worktree, `?4`, and branch, `?5`.
+const DESCENDS: &str = "(b.commit_sha IN (SELECT value FROM json_each(?3))
+                      OR (b.worktree = ?4 AND b.branch IS ?5))";
+
+/// Writes batch `id` of `project`, at `commits`, a JSON array: its row, each new version's blob, then
 /// each image's rows, in `transaction`, which the caller commits. Its
 /// changes: the batch created, and each version it made.
 fn persist(
     transaction: &rusqlite::Transaction<'_>,
     blobs: &Path,
     id: i64,
-    project: &str,
+    (project, commits): (&str, &str),
     batch: &Batch,
     read: &[Read<'_>],
     seen: &[Seen],
 ) -> Result<Vec<Edit>, Refusal> {
     let created_at = now();
     let mut versions = Vec::new();
-    // The flows as the repo declared them, as a JSON array; null for none.
-    let flows = (!batch.flows.is_empty())
-        .then(|| serde_json::to_string(&batch.flows))
+    // The flows as the repo declared them, as a JSON array; null without a
+    // flow file.
+    let flows = (batch.flows.as_ref())
+        .map(serde_json::to_string)
         .transpose()
         .map_err(|error| Refusal::Store {
             message: format!("the batch's flows could not be written: {error}"),
@@ -436,18 +455,23 @@ fn persist(
         .map_err(failed)?;
     transaction
         .execute(
-            "INSERT INTO batches (id, worktree, branch, commit_sha, created_at, submitter, flows,
-                                  dirty)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            &format!(
+                "INSERT INTO batches (id, worktree, branch, commit_sha, created_at, submitter,
+                                      flows, dirty, directories, descends)
+                 VALUES (?1, ?4, ?5, ?2, ?6, ?7, ?8, ?9, ?10,
+                         (SELECT json_group_array(b.id) FROM batches b WHERE {DESCENDS}))"
+            ),
             rusqlite::params![
                 id,
+                batch.commit,
+                commits,
                 batch.worktree,
                 batch.branch,
-                batch.commit,
                 created_at,
                 batch.submitter,
                 flows,
                 batch.dirty,
+                serde_json::Value::from(batch.directories.clone()).to_string(),
             ],
         )
         .map_err(failed)?;
