@@ -77,7 +77,7 @@ pub struct Review {
     /// When it was submitted, in seconds since the epoch; none while a
     /// `lightbox review` awaits it.
     pub submitted_at: Option<i64>,
-    /// `pending`, `delivered` or `undelivered`.
+    /// `pending`, `delivered`, `undelivered` or `nothing_to_act_on`.
     pub delivery: String,
     /// The issue it was delivered as, `<checkout>#<n>`.
     pub issue: Option<String>,

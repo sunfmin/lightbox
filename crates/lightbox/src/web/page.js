@@ -164,12 +164,16 @@ const finished = (root) => {
 };
 finished(document);
 
-// The part `selector` finds of the page at `path`, as the server draws it
-// now; a failure to read it thrown.
-const part = async (path, selector) => {
+// The page at `path`, as the server draws it now; a failure to read it
+// thrown.
+const drawn = async (path) => {
   const response = await fetch(path);
   if (!response.ok) throw new Error(`${path}: ${response.status}`);
-  const read = new DOMParser().parseFromString(await response.text(), "text/html").querySelector(selector);
+  return new DOMParser().parseFromString(await response.text(), "text/html");
+};
+// The part `selector` finds of it.
+const part = async (path, selector) => {
+  const read = (await drawn(path)).querySelector(selector);
   if (!read) throw new Error(`${path} has no ${selector}`);
   return finished(document.adoptNode(read));
 };
@@ -307,24 +311,39 @@ const kept = { ...keeper(() => localStorage), tab: keeper(() => sessionStorage) 
 // An inbox's cards (docs/design.md, Layout): which are open, and which
 // fold of a step's other states, kept for this tab while it goes to a
 // comparison and back; a fold's states open in a row of their own.
-const cards = document.querySelectorAll("details.card");
-if (cards.length) {
+const unfold = (card) => {
   const key = `lightbox-open-${location.pathname}`;
-  const opened = new Set(kept.tab.get(key) ?? []);
-  const name = (fold) => `${fold.closest("details.card").dataset.key}#${fold.dataset.under ?? ""}`;
+  const name = (fold) => `${card.dataset.key}#${fold.dataset.under ?? ""}`;
   const row = (fold) => fold.closest(".flow").querySelector(`.off[data-under="${fold.dataset.under}"]`);
-  const folds = document.querySelectorAll("details.card, details.fold");
-  for (const fold of folds) {
-    if (opened.has(name(fold))) fold.open = true;
+  const before = new Set(kept.tab.get(key) ?? []);
+  for (const fold of [card, ...card.querySelectorAll("details.fold")]) {
+    if (before.has(name(fold))) fold.open = true;
     if (fold.matches(".fold")) row(fold).hidden = !fold.open;
     fold.addEventListener("toggle", () => {
       if (fold.matches(".fold")) row(fold).hidden = !fold.open;
+      const opened = new Set(kept.tab.get(key) ?? []);
       if (fold.open) opened.add(name(fold));
       else opened.delete(name(fold));
       kept.tab.set(key, [...opened]);
     });
   }
-}
+  return card;
+};
+for (const card of document.querySelectorAll("details.card")) unfold(card);
+// The card `key` of `page`; none for one nothing waits on.
+const cardOf = (page, key) => [...page.querySelectorAll("details.card")].find((card) => card.dataset.key === key);
+// The cards `keys` laid on this page as the server deals them now, each in
+// place of `at(key)`, else of the one there; one nothing waits on any more
+// leaves. A failure to read them thrown.
+const deal = async (keys, at = () => null) => {
+  const page = await drawn(location.pathname);
+  for (const key of keys) {
+    const now = cardOf(page, key);
+    const [place, old] = [at(key), cardOf(document, key)];
+    if (place) old?.remove();
+    (place ?? old)?.replaceWith(...(now ? [unfold(finished(document.adoptNode(now)))] : []));
+  }
+};
 
 // The review being written: one draft per project, whatever page it was
 // written on, kept in this browser until it is submitted. Each version in
@@ -509,13 +528,13 @@ const reviewing = (panel) => {
     records(fresh);
   };
 
-  for (const select of document.querySelectorAll("select.verdict")) {
-    select.addEventListener("change", () => {
-      const one = entry(select, true);
-      one.verdict = select.value || null;
-      refresh(one.verdict && `verdict ${id(one)}`);
-    });
-  }
+  // On the document: a card is dealt anew in place.
+  document.addEventListener("change", ({ target }) => {
+    if (!target.matches("select.verdict")) return;
+    const one = entry(target, true);
+    one.verdict = target.value || null;
+    refresh(one.verdict && `verdict ${id(one)}`);
+  });
   // Each text item's verdict and note (ADR 0013), kept as a picture's is.
   for (const control of document.querySelectorAll(".text-field")) {
     const { text, field, title } = control.dataset;
@@ -884,12 +903,96 @@ const reviewing = (panel) => {
     });
   }
 
+  // A card looked through (ADR 0018): each version the page showed on it
+  // passed at once, in one review of no batch, which files no issue. One
+  // this review comments on, or judges needs change, stays in it as needs
+  // change, and the card stays for it. A line in the card's place says
+  // what was passed, with Undo.
+  const look = async (pressed) => {
+    const card = pressed.closest("details.card");
+    const { key } = card.dataset;
+    const { name, one, passes } = pressed.dataset;
+    const shown = JSON.parse(passes).map((pass) => ({ ...pass, drafted: draft.images[id(pass)] }));
+    const stays = ({ drafted }) => drafted && (drafted.comments.length || drafted.verdict === "needs_change");
+    const held = shown.filter(stays);
+    const passed = shown.filter((pass) => !stays(pass));
+    const line = element("div", "passed");
+    const said = element("p");
+    said.setAttribute("role", "status");
+    line.append(said);
+    pressed.disabled = true;
+    let review = null;
+    if (passed.length) {
+      const images = passed.map(({ image, version }) => ({ image, version, verdict: "pass", comments: [] }));
+      const request = { command: "submit", review: { batch: null, summary: "", images } };
+      const taken = await post("/api/submit", request, said, `${name}: not passed`, (answer) => (review = answer.review));
+      if (!taken) {
+        card.querySelector(":scope > .passed")?.remove();
+        card.querySelector("summary").after(line);
+        card.open = true;
+        pressed.disabled = false;
+        return;
+      }
+    }
+    for (const { drafted } of held) drafted.verdict = "needs_change";
+    for (const pass of passed) delete draft.images[id(pass)];
+    // A state is passed once none of its pictures stays.
+    const states = new Set(passed.map(({ state }) => state));
+    for (const { state } of held) states.delete(state);
+    const what = states.size ? counted(states.size, one) : passed.length ? counted(passed.length, "picture") : "nothing";
+    said.append(element("b", "", name), `: ${what} passed`);
+    if (held.length) said.append(`; ${counted(held.length, "picture")} in your review, to submit as needs change`);
+    card.before(line);
+    // Not reached, the card leaves: what it passed is in.
+    await deal([key]).catch(() => card.remove());
+    refresh();
+    if (review === null) return;
+    const undo = button("Undo");
+    const failed = element("output");
+    line.append(undo, failed);
+    undo.focus({ preventScroll: true });
+    undo.addEventListener("click", async () => {
+      undo.disabled = true;
+      if (!(await post("/api/undo", { command: "undo", review }, failed, "not undone"))) {
+        undo.disabled = false;
+        return;
+      }
+      // A verdict drafted before is drafted again.
+      for (const pass of passed) if (pass.drafted) draft.images[id(pass)] ??= pass.drafted;
+      save();
+      await deal([key], () => line).catch(() => location.reload());
+      refresh();
+      cardOf(document, key)?.querySelector("button.looked").focus({ preventScroll: true });
+    });
+  };
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest("button.looked");
+    if (!button) return;
+    // The card's summary is not pressed with it.
+    event.preventDefault();
+    look(button);
+  });
+
   // Where a submitted review went, in a few words.
   const went = ({ review, delivery }) => {
     if (delivery.state === "delivered")
       return `review #${review}, ${delivery.issue ? `filed as ${delivery.issue}` : "taken by the agent waiting for it"}`;
     if (delivery.state === "undelivered") return `review #${review}, not delivered: ${delivery.reason}`;
+    if (delivery.state === "nothing_to_act_on") return `review #${review}, nothing to act on`;
     return `review #${review}, not delivered yet`;
+  };
+
+  // The cards that show one of the versions `judged`, dealt anew: one
+  // nothing waits on leaves. Not reached, they stay as they were.
+  const recard = async (judged) => {
+    const sent = new Set(judged.map(id));
+    const holds = (card) => [...card.querySelectorAll("select.verdict")].some((select) => sent.has(id(select.dataset)));
+    const cards = [...document.querySelectorAll("details.card")].filter(holds);
+    if (!cards.length) return;
+    try {
+      await deal(cards.map((card) => card.dataset.key));
+      refresh();
+    } catch {}
   };
 
   // What was not sent, said over the receipts of what was.
@@ -929,6 +1032,7 @@ const reviewing = (panel) => {
     said.textContent = "Submitting…";
     submitButton.disabled = true;
     const sent = [];
+    const left = [];
     const unsent = [];
     for (const [batch, judged] of reviews) {
       const review = {
@@ -944,6 +1048,7 @@ const reviewing = (panel) => {
         unsent.push({ batch, what: words(tally({ images: judged, texts: items })) || "the summary", why: why.textContent });
         continue;
       }
+      left.push(...judged);
       for (const one of judged) delete draft.images[id(one)];
       for (const one of items) delete draft.texts[one.text];
       save();
@@ -960,6 +1065,7 @@ const reviewing = (panel) => {
     ].join(" ");
     if (!sent.length) return;
     relist();
+    recard(left);
     await showReceipts(sent.map(({ review }) => review), unsent.map(notSent));
   });
 

@@ -21,7 +21,7 @@ pub fn receipt(process: &Process, id: i64) -> Result<Option<Receipt>, Refusal> {
     };
     let filed = match &review.delivery {
         Delivery::Delivered { issue: Some(_) } => {
-            let project = delivery::read(connection, id)?.and_then(|(project, _, _)| project);
+            let project = delivery::read(connection, id)?.and_then(|read| read.project);
             Some(issue(id, &project.unwrap_or_default()))
         }
         _ => None,

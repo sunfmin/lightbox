@@ -354,6 +354,8 @@ esac
             ("inbox", "cards", f"/projects/{harbor_id}/inbox", None, None),
             ("inbox", "card-open", f"/projects/{harbor_id}/inbox", None, "card"),
             ("inbox", "others-open", f"/projects/{harbor_id}/inbox", None, "card-others"),
+            ("inbox", "looked-through", f"/projects/{harbor_id}/inbox", None, "look"),
+            ("inbox", "looked-commented", f"/projects/{harbor_id}/inbox", draft, "look"),
             ("inbox", "with-deleted", f"/projects/{beacon_id}/inbox", None, None),
             ("deleted", "listed", f"/projects/{beacon_id}/deleted", None, None),
             ("deleted", "none", f"/projects/{ledger_id}/deleted", None, None),
@@ -483,7 +485,7 @@ def picture(browser, fixture: Fixture, pages: list, out: Path) -> None:
             for width, pixels in WIDTHS.items():
                 for appearance in APPEARANCES:
                     name = f"{width}-{appearance}/{page}-{state}.png"
-                    if page == "receipt":
+                    if page == "receipt" or action == "look":
                         # Submitted on a store of its own, so each picture
                         # is of the same review and no other page has it.
                         with fixture.copied() as own:
@@ -539,7 +541,8 @@ def receipt(page) -> None:
 # panel folded on a wide window, or opened as a sheet on a narrow one (each
 # pictured as it is at the other width), the comparison shown at its actual pixels, a
 # state's other languages opened, the languages to choose from opened, the
-# draft submitted, or a submitted review's receipt opened.
+# draft submitted, a submitted review's receipt opened, or a card looked
+# through, the line in its place.
 ACTIONS = {
     "drawing": lambda page: drag(page, finish=False),
     "writing": lambda page: drag(page, finish=True),
@@ -550,12 +553,20 @@ ACTIONS = {
     "submit-one": lambda page: submit(page, refused=True),
     "receipt": receipt,
     "others": lambda page: page.locator(".grid details.others > summary").first.click(),
+    "look": lambda page: look(page),
     "card": lambda page: open_card(page, others=False),
     "card-others": lambda page: open_card(page, others=True),
     "picker": lambda page: page.locator("details.languages > summary").click(),
     # A page before the toggle has none to press: pictured as it is.
     "actual": lambda page: page.locator("button.zoom").click() if page.locator("button.zoom").count() else None,
 }
+
+
+def look(page) -> None:
+    """The inbox's first flow card looked through, the line in its place."""
+    page.locator("details.card[data-key^='flow:'] button.looked").first.click()
+    page.get_by_role("button", name="Undo").wait_for()
+    page.wait_for_load_state("networkidle")
 
 
 def open_card(page, others: bool) -> None:

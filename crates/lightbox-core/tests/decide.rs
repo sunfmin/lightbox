@@ -178,6 +178,7 @@ fn a_browser_s_get_is_a_page_and_anything_else_a_command() {
     // A review the page submits is the pages', which a browser only speaks to.
     assert!(is_page(b"POST /api/submit HTTP/1.1"));
     assert!(is_page(b"POST /api/languages HTTP/1.1"));
+    assert!(is_page(b"POST /api/undo HTTP/1.1"));
     assert!(!is_page(b"POST /languages HTTP/1.1"));
     assert!(
         !is_page(b"POST /api/submitted HTTP/1.1"),
@@ -358,15 +359,19 @@ fn a_review_goes_to_the_first_checkout_of_its_project_else_nowhere_with_why() {
     let issue = Route::Issue {
         checkout: String::from("todo"),
     };
-    assert_eq!(route(todo, false, &checkouts), issue);
-    assert_eq!(route(todo, true, &checkouts), Route::Awaited);
-    let Route::Undelivered { reason } = route(Some("github.com/sunfmin/gone"), false, &checkouts)
+    assert_eq!(route(todo, false, true, &checkouts), issue);
+    // One that only passes goes nowhere, but to an agent that waits.
+    assert_eq!(route(todo, false, false, &checkouts), Route::Nothing);
+    assert_eq!(route(todo, true, false, &checkouts), Route::Awaited);
+    assert_eq!(route(todo, true, true, &checkouts), Route::Awaited);
+    let Route::Undelivered { reason } =
+        route(Some("github.com/sunfmin/gone"), false, true, &checkouts)
     else {
         panic!("no checkout is of it");
     };
     assert!(reason.contains("github.com/sunfmin/gone"), "{reason}");
     assert!(matches!(
-        route(None, false, &checkouts),
+        route(None, false, true, &checkouts),
         Route::Undelivered { .. }
     ));
     let text = delivery::issue(12, "github.com/sunfmin/todo").body;
@@ -382,7 +387,12 @@ fn a_review_goes_to_the_first_checkout_of_its_project_else_nowhere_with_why() {
     };
     assert_eq!(delivered.parts(), ("delivered", Some("todo#3"), None));
     assert_eq!(Delivery::Pending.parts(), ("pending", None, None));
-    for delivery in [undelivered, delivered, Delivery::Pending] {
+    for delivery in [
+        undelivered,
+        delivered,
+        Delivery::Pending,
+        Delivery::NothingToActOn,
+    ] {
         let (state, issue, reason) = delivery.parts();
         let read = Delivery::of(state, issue.map(str::to_owned), reason.map(str::to_owned));
         assert_eq!(read, Some(delivery));

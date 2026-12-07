@@ -85,6 +85,7 @@ pub fn handle(
             ))]),
             Err(refusal) => Answer::from(refusal),
         },
+        Request::Undo { review } => review::undo(process, review).unwrap_or_else(Answer::from),
         Request::Inbox => inbox::inbox(process).map_or_else(Answer::from, Answer::Inbox),
         Request::Deleted { project } => match browse::deleted::of(process, &project) {
             Ok(Some(deleted)) => Answer::Deleted(deleted),

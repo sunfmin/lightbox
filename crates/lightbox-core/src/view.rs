@@ -17,25 +17,22 @@ pub fn port(base: Option<&str>) -> Option<u16> {
     base.checked_add(95)
 }
 
-/// The path the browse pages submit a review to, as `POST`: under `/api`,
-/// where no command's path is.
-pub const SUBMIT: &str = "/api/submit";
-
-/// The path the browse pages deliver a review again at, as `POST`, as
-/// they submit one.
-pub const DELIVER: &str = "/api/deliver";
-
-/// The path the browse pages choose their languages at, as `POST`, as
-/// they submit a review.
-pub const LANGUAGES: &str = "/api/languages";
+/// The paths the browse pages `POST` a command's `Request` to: a review
+/// submitted, delivered again or undone, the languages chosen.
+pub const POSTS: [&str; 4] = ["/api/submit", "/api/deliver", "/api/languages", "/api/undo"];
 
 /// Whether a request whose first bytes are `head` is a browser's, for the
 /// pages: a `GET` or `HEAD` of any path but the load balancer's `/healthz`
-/// and `/readyz`, or a `POST` to [`SUBMIT`], [`DELIVER`] or [`LANGUAGES`].
+/// and `/readyz`, or a `POST` to one of [`POSTS`].
 /// Anything else is a command's, for the API.
 pub fn is_page(head: &[u8]) -> bool {
     if let Some(path) = head.strip_prefix(b"POST ") {
-        return posted(path, SUBMIT) || posted(path, DELIVER) || posted(path, LANGUAGES);
+        for page in POSTS {
+            if posted(path, page) {
+                return true;
+            }
+        }
+        return false;
     }
     let path = match head.strip_prefix(b"GET ") {
         Some(path) => path,
@@ -769,6 +766,20 @@ pub struct Card {
     /// The state shown closed, by its place in a flow's `steps`, a
     /// screen's `states` or a directory's `images` ([`crate::card::cover`]).
     pub cover: usize,
+    /// What "Looked through" passes (ADR 0018), by state: each picture
+    /// counted on it whose latest version no review judged, one in a
+    /// language not chosen too, which does not wait.
+    pub passes: Vec<Passes>,
+}
+
+/// A version a card passes once looked through.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct Passes {
+    /// Its `<screen>/<state>`, else the path of a picture no manifest named.
+    pub state: String,
+    pub image: i64,
+    /// The version shown, by its number.
+    pub version: i64,
 }
 
 /// What a card gathers, under `"card"`.

@@ -37,7 +37,7 @@ pub use image::{dimensions, is_image, media_type};
 pub use language::Languages;
 pub use review::{
     Doable, Geometry, Judged, Marked, MarkedSummary, Remark, Review, State, Submitted, Summary,
-    Unread, Verdict,
+    Undone, Unread, Verdict,
 };
 pub use shot::{MANIFEST, Manifest, Shot, together};
 pub use text::{About, MarkedText, Text, TextAdded, TextJudged, TextRead, TextVerdict};
@@ -307,6 +307,41 @@ pub const STEPS: &[&str] = &[
              AND substr(k.path, 1, length(s.directory)) = s.directory
              AND NOT EXISTS (SELECT 1 FROM batch_images bi
                  WHERE bi.batch = s.batch AND bi.image = k.id));",
+    // A review that only passes has `nothing_to_act_on` (ADR 0018). Rebuilt
+    // so `delivery` may be it, the rows that point at a review set aside
+    // meanwhile: SQLite refuses to drop a table others point into.
+    "CREATE TEMP TABLE verdicts_aside AS SELECT * FROM verdicts;
+     CREATE TEMP TABLE comments_aside AS SELECT * FROM comments;
+     CREATE TEMP TABLE text_verdicts_aside AS SELECT * FROM text_verdicts;
+     DELETE FROM verdicts;
+     DELETE FROM comments;
+     DELETE FROM text_verdicts;
+     CREATE TABLE reviews_next (
+         id INTEGER PRIMARY KEY,
+         batch INTEGER REFERENCES batches (id),
+         summary TEXT NOT NULL,
+         submitted_at INTEGER,
+         delivery TEXT NOT NULL CHECK (delivery IN
+             ('pending', 'delivered', 'undelivered', 'nothing_to_act_on')),
+         issue TEXT,
+         reason TEXT,
+         summary_state TEXT NOT NULL DEFAULT 'unread'
+             CHECK (summary_state IN ('unread', 'read', 'done')),
+         summary_note TEXT,
+         CHECK (submitted_at IS NOT NULL OR (delivery = 'pending' AND batch IS NOT NULL))
+     );
+     INSERT INTO reviews_next (id, batch, summary, submitted_at, delivery, issue, reason,
+             summary_state, summary_note)
+         SELECT id, batch, summary, submitted_at, delivery, issue, reason,
+             summary_state, summary_note FROM reviews;
+     DROP TABLE reviews;
+     ALTER TABLE reviews_next RENAME TO reviews;
+     INSERT INTO verdicts SELECT * FROM verdicts_aside;
+     INSERT INTO comments SELECT * FROM comments_aside;
+     INSERT INTO text_verdicts SELECT * FROM text_verdicts_aside;
+     DROP TABLE verdicts_aside;
+     DROP TABLE comments_aside;
+     DROP TABLE text_verdicts_aside;",
 ];
 
 /// The store's tables, as `doctor` counts them.
@@ -349,6 +384,9 @@ pub enum Request {
     /// `lightbox deliver <review>`: a submitted review not yet delivered
     /// delivered again, a write.
     Deliver { review: i64 },
+    /// `lightbox undo <review>`: the passes of a review that only passes
+    /// taken back, a write.
+    Undo { review: i64 },
     /// `lightbox review <file|dir…>`, its first call: the batch added as
     /// `add` adds it, and a review of it opened that the person has yet to
     /// submit, which an agent waits for.
@@ -470,6 +508,8 @@ pub enum Answer {
     TextAdded(TextAdded),
     /// `deliver`'s answer.
     Redelivered(delivery::Redelivered),
+    /// `undo`'s answer.
+    Undone(Undone),
     /// `inbox`'s answer.
     Inbox(view::Inbox),
     /// `deleted`'s answer.
@@ -821,6 +861,8 @@ pub enum Refusal {
     NotFound,
     /// A review `submit` was given cannot be taken: a version judged twice or with neither verdict nor comment, a comment with no text or off its image's pixels, or nothing at all. Judge each version once, each comment with text, on the image.
     BadReview,
+    /// A review given to `undo` does more than pass (a comment, a summary, a needs change or a text item's verdict), or went to the agent that waited for it: judge its versions again in a new review, the latest verdict holds.
+    NotUndoable,
     /// `open` found nothing answering where `serve` listens: install the LaunchAgent that runs it, `lightbox install`, then `lightbox doctor` says whether it answers.
     NotServing,
     /// `install` could not write the LaunchAgent's plist, or launchctl refused it: the message says which and why.
@@ -850,6 +892,7 @@ impl Refusal {
             | Refusal::BadFlows
             | Refusal::NotFound
             | Refusal::BadReview
+            | Refusal::NotUndoable
             | Refusal::BadText
             | Refusal::NotServing
             | Refusal::InstallFailed

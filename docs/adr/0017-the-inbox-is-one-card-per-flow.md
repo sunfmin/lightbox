@@ -9,7 +9,7 @@ A project's inbox page shows what waits by flow, as cards, not one picture after
 - One card per flow with a state waiting, in the flow file's order: one picture, the flow's name and description, its number of steps and how many are new or changed. The picture is the first step changed against a version the person passed, or new beside passed ones; else the first step.
 - A state no step is lies under the first step on its screen of the first flow with one; a screen in no flow is a card of its own, after the flows; pictures no manifest named are a card per folder, last. Each state is on exactly one card, and counted there only. Clashes (ADR 0010), text items (ADR 0013) and awaited reviews keep their own places.
 - Opened in place, a card is the flow's strip, the batch page's: each step numbered, its name and new or changed above its picture, its description under it; the states under a step fold behind a count, opening as a row of their own. Variants fold behind a state's picture as on a batch's page.
-- A picture opens its comparison, where it is commented on; its verdict is given on the card.
+- A picture opens its comparison, where it is commented on; its verdict is given on the card, or the whole card's at once, "Looked through" (ADR 0018).
 - `lightbox inbox` answers each project's `cards` and `clashes`, dealt by the same function as the page; the first page shows cards, not images.
 
 ## Why
