@@ -266,6 +266,8 @@ pub struct Unread {
     pub path: String,
     /// The version commented on, by its number.
     pub version: i64,
+    /// That version's image: an absolute path on the store's machine.
+    pub file: String,
     pub geometry: Geometry,
     pub text: String,
     /// The verdict of the version in the review, if it has one.

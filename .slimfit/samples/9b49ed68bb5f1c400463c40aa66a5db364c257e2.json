@@ -1,0 +1,29 @@
+{
+  "tip": "9b49ed68bb5f1c400463c40aa66a5db364c257e2",
+  "from": "14d1e36100f8337539be1bfa5ca571141c0d603f",
+  "pool": 144,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox-service/src/browse.rs:905:5: replace counted -> Result<BTreeMap<i64, i64>, Refusal> with Ok(BTreeMap::from_iter([(-1, 1)]))",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:830:5: replace about -> String with String::new()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-core/src/language.rs:103:5: replace waiting -> Vec<bool> with vec![false]",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/browse.rs:929:5: replace named -> Result<BTreeMap<i64, Shows>, Refusal> with Ok(BTreeMap::from_iter([(0, Default::default())]))",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/browse.rs:559:5: replace comments -> Result<Vec<Comment>, Refusal> with Ok(vec![])",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
