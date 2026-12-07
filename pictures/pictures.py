@@ -663,12 +663,21 @@ def open_card(page, others: bool) -> None:
         card.locator(".off:not([hidden])").first.wait_for(state="visible")
 
 
+# Whether an overlay is drawn, or need not be: folded away, or let go by the
+# page (page.js's `nearing`), as one far below a receipt's window is. One in
+# the window is waited for even so: the page is about to draw it again.
+DRAWN = """(canvas) => {
+    const { top, bottom, left, right } = canvas.getBoundingClientRect();
+    const inside = bottom >= 0 && top <= innerHeight && right >= 0 && left <= innerWidth;
+    return !canvas.checkVisibility() || (canvas.near === false && !inside) || (canvas.style.aspectRatio && canvas.width);
+}"""
+
+
 def loaded(page) -> None:
     """Waits until every picture not folded away is loaded, and every
-    overlay drawn: the window as tall as the page, so each is near it."""
+    overlay the page keeps drawn: all of them, in a window as tall as it."""
     page.wait_for_function("[...document.images].every((image) => image.complete || !image.checkVisibility())", timeout=20000)
-    page.wait_for_function("[...document.querySelectorAll('canvas[data-new]')]"
-                           ".every((canvas) => !canvas.checkVisibility() || (canvas.style.aspectRatio && canvas.width))", timeout=20000)
+    page.wait_for_function(f"[...document.querySelectorAll('canvas[data-new]')].every({DRAWN})", timeout=20000)
 
 
 # How tall the page is: the document, or the desk's list, which scrolls
