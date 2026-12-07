@@ -17,7 +17,7 @@ use rusqlite::{OptionalExtension, Transaction, params};
 use crate::browse::open;
 use crate::changed::{self, Tracked};
 use crate::delivery::{self, deliver};
-use crate::{Process, failed, now};
+use crate::{Process, blobs, failed, io, now};
 
 /// `submit`: `review` checked whole, then its row, its verdicts and its
 /// comments written in one transaction, with their changes.
@@ -272,11 +272,13 @@ pub fn feedback(process: &Process, review: Option<i64>) -> Result<Answer, Refusa
         let fault = Fault::not_found(&format!("review {review}"));
         return Ok(Answer::refused(vec![fault]));
     }
+    let blobs = blobs(process)?;
+    let blobs = std::path::absolute(&blobs).map_err(|error| io(&blobs, &error))?;
     let feedback = {
         let mut statement = transaction
             .prepare(
                 "SELECT c.id, c.review, p.origin, i.path, v.seq, c.x, c.y, c.width, c.height,
-                        c.text, vd.verdict
+                        c.text, vd.verdict, v.sha256
                  FROM comments c JOIN reviews r ON r.id = c.review
                  JOIN versions v ON v.id = c.version JOIN images i ON i.id = v.image
                  JOIN projects p ON p.id = i.project
@@ -287,12 +289,14 @@ pub fn feedback(process: &Process, review: Option<i64>) -> Result<Answer, Refusa
         let rows = statement
             .query_map([review], |row| {
                 let verdict: Option<String> = row.get(10)?;
+                let sha256: String = row.get(11)?;
                 Ok(Unread {
                     id: row.get(0)?,
                     review: row.get(1)?,
                     project: row.get(2)?,
                     path: row.get(3)?,
                     version: row.get(4)?,
+                    file: blobs.join(sha256).display().to_string(),
                     geometry: geometry_at(row, 5)?,
                     text: row.get(9)?,
                     verdict: verdict.as_deref().and_then(Verdict::parse),

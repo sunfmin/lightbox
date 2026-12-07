@@ -19,7 +19,7 @@ When your task cannot go on without the person's judgement, run `lightbox review
 
 ## Acting on feedback
 
-`lightbox feedback [<review>]` prints each unread comment and each review's unread summary once, and marks them read, so act on what it printed rather than run it again. Each comment names the image's path and version, where on it in the image's pixels, and what the person said, beside the image's verdict; each summary is what the person said of the whole review, and a review may have a summary and no comment.
+`lightbox feedback [<review>]` prints each unread comment and each review's unread summary once, and marks them read, so act on what it printed rather than run it again. Each comment names the image's path and version, the `file` that holds that version (look at it first; `lightbox feedback --help` says how), where on it in the image's pixels, and what the person said, beside the image's verdict; each summary is what the person said of the whole review, and a review may have a summary and no comment.
 
 Deal with each, then run `lightbox done <id> --note "<what you did>"` for a comment, and `lightbox done --summary <review> --note "<what you did>"` for a summary. The person reads each note beside its comment on the image's next version: render again and `lightbox add` the new screenshots.
 
