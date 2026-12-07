@@ -1,0 +1,33 @@
+{
+  "tip": "e56b7ab20caefd23193b814d2fa41b621a8c00e6",
+  "from": "d4c8d3906749f2bd040a78d3114505d25df6186c",
+  "pool": 86,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox-core/src/card.rs:68:5: replace within -> String with String::new()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:740:5: replace choice -> String with \"xyzzy\".into()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:1107:5: replace figure -> String with String::new()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/inbox.rs:103:5: replace desk -> Result<Desk, Refusal> with Ok(Default::default())",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:316:5: replace projects -> String with String::new()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:303:5: replace summarize -> String with String::new()",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
