@@ -351,6 +351,9 @@ esac
             ("inbox", "unsent", "/", many, None),
             ("inbox", "project", f"/projects/{compass_id}/inbox", None, None),
             ("inbox", "languages", f"/projects/{harbor_id}/inbox", None, None),
+            ("inbox", "cards", f"/projects/{harbor_id}/inbox", None, None),
+            ("inbox", "card-open", f"/projects/{harbor_id}/inbox", None, "card"),
+            ("inbox", "others-open", f"/projects/{harbor_id}/inbox", None, "card-others"),
             ("inbox", "with-deleted", f"/projects/{beacon_id}/inbox", None, None),
             ("deleted", "listed", f"/projects/{beacon_id}/deleted", None, None),
             ("deleted", "none", f"/projects/{ledger_id}/deleted", None, None),
@@ -547,10 +550,22 @@ ACTIONS = {
     "submit-one": lambda page: submit(page, refused=True),
     "receipt": receipt,
     "others": lambda page: page.locator(".grid details.others > summary").first.click(),
+    "card": lambda page: open_card(page, others=False),
+    "card-others": lambda page: open_card(page, others=True),
     "picker": lambda page: page.locator("details.languages > summary").click(),
     # A page before the toggle has none to press: pictured as it is.
     "actual": lambda page: page.locator("button.zoom").click() if page.locator("button.zoom").count() else None,
 }
+
+
+def open_card(page, others: bool) -> None:
+    """The inbox's first flow card opened; with `others`, the first fold of
+    a step's other states too, its row shown."""
+    card = page.locator("details.card[data-key^='flow:']").first
+    card.locator(":scope > summary").click()
+    if others:
+        card.locator("details.fold > summary").first.click()
+        card.locator(".off:not([hidden])").first.wait_for(state="visible")
 
 
 def loaded(page) -> None:
