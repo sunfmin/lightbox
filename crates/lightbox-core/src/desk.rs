@@ -7,7 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::card::words;
+use crate::card::{file, words};
 use crate::deleted::Count;
 use crate::difference::{Area, Difference};
 use crate::language::Languages;
@@ -199,10 +199,7 @@ pub fn laid(card: &Card) -> Laid {
         Gathers::Directory { directory } => {
             let mut steps = Vec::new();
             for shown in &directory.images {
-                let file = match shown.path.rsplit_once('/') {
-                    Some((_, file)) => file.to_owned(),
-                    None => shown.path.clone(),
-                };
+                let file = file(&shown.path).to_owned();
                 steps.push(Placed {
                     number: None,
                     name: file.clone(),

@@ -5,7 +5,7 @@ test.use(reader);
 
 test('[finding:deleted-counted] a project says how much of it is no longer drawn', async ({ page }) => {
   await open(page, '/projects');
-  await page.getByRole('link', { name: 'example.test/fixtures/beacon' }).click();
+  await page.getByRole('link', { name: 'beacon', exact: true }).click();
   const deleted = page.getByRole('link', { name: 'Deleted' });
   await deleted.waitFor();
   await picture(page, '[step:Pick a project]');
@@ -17,8 +17,8 @@ test('[finding:dropped-by] what went says the batch that dropped it', async ({ p
   await page.getByRole('link', { name: 'Deleted' }).click();
   await page.getByRole('heading', { name: 'Deleted' }).waitFor();
   await picture(page, '[step:Open Deleted]');
-  await expect(page.getByText('The flow is deleted.')).toContainText(/Last declared .* by #8 .*; dropped .* by #9 /);
-  await expect(page.locator('figure', { hasText: 'listing-2.png' })).toContainText(/Last drawn .* by #8 .*; dropped .* by #9 /);
+  await expect(page.getByText('The flow is deleted.')).toContainText(/Last declared .* by batch #8 .*; dropped .* by batch #9 /);
+  await expect(page.locator('figure', { hasText: 'listing-2.png' })).toContainText(/Last drawn .* by batch #8 .*; dropped .* by batch #9 /);
 });
 
 test('[finding:deleted-flow-named] each flow that went, whole or in part, is named', async ({ page }) => {

@@ -9,7 +9,7 @@ its comment written in the page's own box.
     uv run pictures/annotate.py [--binary target/debug/lightbox]
 
 It adds two versions of one tall picture to a store of its own, serves it,
-and on the second version's comparison page, in a 1920 px window, the review panel beside it, checks:
+and on the second version's comparison page, in a 1920 px window, checks:
 
 - the picture is shown at its column's width, taller than the 720 px it was
   once capped at;

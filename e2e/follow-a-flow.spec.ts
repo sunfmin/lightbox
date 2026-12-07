@@ -5,7 +5,7 @@ test.use(reader);
 
 test("[finding:steps-in-order] a flow's steps are in its order, each with its latest picture", async ({ page }) => {
   await open(page, '/projects');
-  await page.getByRole('link', { name: 'example.test/fixtures/harbor' }).click();
+  await page.getByRole('link', { name: 'harbor', exact: true }).click();
   await page.getByRole('link', { name: 'Its flows' }).waitFor();
   await picture(page, '[step:Pick a project]');
   await page.getByRole('link', { name: 'Its flows' }).click();

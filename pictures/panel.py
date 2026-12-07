@@ -2,8 +2,8 @@
 # requires-python = ">=3.12"
 # dependencies = ["playwright==1.65.3"]
 # ///
-"""The review panel, tested in the page picture run's browser: a comment
-saved on a tall picture lands in the panel in view, one draft per project
+"""The review column, tested in the page picture run's browser: a comment
+saved on a tall picture lands in the column in view, one draft per project
 whatever page it was written on, drafts under the old keys moved into it,
 and no browser dialog.
 
@@ -12,19 +12,21 @@ and no browser dialog.
 It adds two versions of one tall picture to a store of its own, serves it,
 and checks, in a window 1440 px wide and 640 tall unless it says:
 
-- on the second version's comparison page, opened without `?batch=`, a box
-  drawn and its comment saved appears as a record in the panel in view, no
-  scroll, marked in the pencil, the submit button in view and counting it;
-- the same record shows in the panel of the batch that made the version;
-  back on the comparison, a record is edited in
-  place, and removing one removes its mark;
+- on the second version's comparison page, opened without `?batch=`, there is
+  no column until a box drawn and its comment saved appears as a record in it
+  in view, no scroll, marked in the pencil, the button that sends it in view
+  and counting it;
+- the same record shows beside the batch that made the version; back on the
+  comparison, a record is edited in place, and removing one removes its mark;
 - the project list names the project's unsent count, linked to the desk at
   it, whose column gathers it;
 - submitted from the batch's page, it is one review of that batch, and the count
   leaves the first page;
-- drafts under the three old keys appear in the panel after a load, the
+- a summary is written and sent with nothing else, and one left empty takes
+  the column with it;
+- drafts under the three old keys appear in the column after a load, the
   old keys gone;
-- at 390 px the panel is a bar at the window's foot, its submit button in
+- at 390 px the column is a bar at the window's foot, its button in
   view, its count opening it as a sheet;
 - no `prompt`, `confirm`, `alert` or `beforeunload` is ever used.
 
@@ -36,7 +38,8 @@ gate.
 import json
 
 from annotate import run, tall
-from pictures import Fixture, Served, drag
+from pictures import Fixture, Served, drag, summarize
+from pictures import submit as submit_draft
 
 # Every dialog a page could open, and leaving's, each recorded if used.
 DIALOGS = """
@@ -79,9 +82,10 @@ def check(fixture: Fixture) -> list:
         box = page.locator(".annotate img").bounding_box()
         assert box["height"] > 640, f"the picture is not taller than the window: {box}"
         scrolled = page.evaluate("scrollY")
+        assert page.locator("aside#review").is_hidden(), "a column with nothing to send"
         drag(page, finish=True, save=True, comment="The tide times are too small")
         record = "aside#review .record[data-record^=comment]"
-        assert page.locator(record).count() == 1, "the saved comment is no record in the panel"
+        assert page.locator(record).count() == 1, "the saved comment is no record in the column"
         assert page.evaluate("scrollY") == scrolled, "the page scrolled"
         assert in_view(page, record), "the record is out of view"
         assert in_view(page, "aside#review button.submit"), "the submit button is out of view"
@@ -90,9 +94,9 @@ def check(fixture: Fixture) -> list:
         pencil = page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--pencil').trim()")
         assert fresh == rgb(pencil), f"the new record is marked in {fresh}, not the pencil"
         submit = page.locator("aside#review button.submit").inner_text()
-        assert submit == "Submit 1 comment", f"the button says {submit!r}"
+        assert submit == "Send 1 comment", f"the button says {submit!r}"
         unsent = page.locator("aside#review button.unsent").inner_text()
-        assert unsent == "1 comment, not sent yet", f"the panel says {unsent!r}"
+        assert unsent == "1 comment, not sent yet", f"the column says {unsent!r}"
         crop = page.locator(f"{record} .crop").bounding_box()
         mark = page.locator(f"{record} .crop-mark").bounding_box()
         inside = crop["x"] <= mark["x"] and mark["x"] + mark["width"] <= crop["x"] + crop["width"] + 1 \
@@ -104,7 +108,7 @@ def check(fixture: Fixture) -> list:
 
         # The same draft on the batch's page.
         load(f"/batches/{second}")
-        assert page.locator(record).count() == 1, "the batch's panel lacks the comment"
+        assert page.locator(record).count() == 1, "the batch's column lacks the comment"
         checked.append("the comment shows on the batch's page")
 
         # Back on the comparison.
@@ -140,7 +144,7 @@ def check(fixture: Fixture) -> list:
 
         # The project list counts it, and the desk's column gathers it.
         for path, where, leads in (("/projects", "#unsent", f"/?project={project}"),
-                                   ("/", ".desk .column", f"/projects/{project}")):
+                                   ("/", "aside#review", f"/projects/{project}")):
             load(path)
             said = page.locator(where).inner_text()
             assert "1 comment, not sent yet" in said.lower() and "tall" in said, f"{path} says {said!r}"
@@ -150,17 +154,28 @@ def check(fixture: Fixture) -> list:
 
         # Submitted from the batch's page: one review of it.
         load(f"/batches/{second}")
-        page.locator("aside#review textarea[name=summary]").fill("Larger times, please.")
-        page.locator("aside#review button.submit").click()
-        page.wait_for_function("document.querySelector('aside#review output.said').textContent.startsWith('Submitted')")
+        summarize(page, "Larger times, please.")
+        submit_draft(page)
         reviews = [row for row in fixture.run(["db", "export"])["tables"]["reviews"] if row["submitted_at"]]
         assert [(row["batch"], row["summary"]) for row in reviews] == [(second, "Larger times, please.")], reviews
         comments = fixture.run(["db", "export"])["tables"]["comments"]
         assert [row["text"] for row in comments] == ["The tide times are far too small"], comments
         assert drafted() is None, f"the draft stayed: {drafted()}"
         load("/")
-        assert page.locator(".desk .column").is_hidden(), "the desk still gathers it"
+        assert page.locator("aside#review").is_hidden(), "the desk still gathers it"
         checked.append(f"submitted as one review of batch {second}; the count is gone")
+
+        # A summary alone: started, left empty, then written and sent.
+        load(f"/batches/{first}")
+        page.locator("button.summarize").click()
+        assert page.locator("aside#review textarea").is_visible(), "no summary to write"
+        page.locator("h1").click()
+        assert page.locator("aside#review").is_hidden(), "an empty summary keeps the column"
+        summarize(page, "All of it reads well.")
+        submit_draft(page)
+        *_, last = [row for row in fixture.run(["db", "export"])["tables"]["reviews"] if row["submitted_at"]]
+        assert (last["batch"], last["summary"]) == (first, "All of it reads well."), last
+        checked.append(f"a summary alone sent as a review of batch {first}")
 
         assert page.evaluate("window.dialogs ?? []") == [], page.evaluate("window.dialogs")
         context.close()
@@ -185,7 +200,7 @@ def check(fixture: Fixture) -> list:
         load(f"/batches/{second}")
         page.wait_for_selector(record)
         texts = sorted(page.locator(f"{record} .words").all_inner_texts())
-        assert texts == ["batch", "inbox", "own"], f"the panel shows {texts}"
+        assert texts == ["batch", "inbox", "own"], f"the column shows {texts}"
         keys = page.evaluate("Object.keys(localStorage).filter((key) => key.startsWith('lightbox-review-'))")
         assert keys == [], f"the old keys stay: {keys}"
         moved = drafted()

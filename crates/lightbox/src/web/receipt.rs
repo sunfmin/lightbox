@@ -8,7 +8,7 @@ use std::fmt::Write;
 use lightbox_core::view::{Receipt, ReceiptImage};
 use lightbox_core::{Delivery, Geometry, State};
 
-use super::{deliver_again, escape, nav, time, verdict};
+use super::{Names, badge, bar, deliver_again, escape, time, verdict};
 
 /// The dialog the script shows receipts in: what it holds is read from
 /// each review's own page.
@@ -18,11 +18,10 @@ pub const DIALOG: &str = "<dialog class=receipts aria-labelledby=receipts-title>
 
 /// A review's page: its receipt alone; its title.
 pub fn page(out: &mut String, view: &Receipt) -> String {
-    let title = format!("review #{}", view.review.id);
-    nav(out, None, &[(&title, None)]);
+    bar(out, None, &Names::new());
     out.push_str("<h1>What you submitted</h1>");
     receipt(out, view);
-    title
+    format!("Review #{}", view.review.id)
 }
 
 /// The receipt itself.
@@ -84,10 +83,10 @@ fn receipt(out: &mut String, view: &Receipt) {
     for text in &view.texts {
         let _ = write!(
             out,
-            "<section><h4>{title} <span class=\"badge {verdict}\">{verdict}</span></h4>\
+            "<section><h4>{title} {verdict}</h4>\
              <p class=words>{note}</p>{progress}</section>",
             title = escape(&text.title),
-            verdict = text.verdict.as_str(),
+            verdict = badge(text.verdict.as_str()),
             note = escape(&text.note),
             progress = progress(text.state, text.done_note.as_deref()),
         );
@@ -107,9 +106,10 @@ fn receipt(out: &mut String, view: &Receipt) {
 fn pictured(out: &mut String, image: &ReceiptImage) {
     let _ = write!(
         out,
-        "<section><h4><a class=path href=/images/{id}/versions/{seq}>{path} v{seq}</a>{verdict}</h4>",
+        "<section><h4><a href=/images/{id}/versions/{seq}>{title} v{seq}</a> {verdict}</h4><p class=path>{path}</p>",
         id = image.image,
         seq = image.version,
+        title = escape(&image.title),
         path = escape(&image.path),
         verdict = verdict(image.verdict),
     );
@@ -149,10 +149,9 @@ fn crop(image: &ReceiptImage, geometry: Option<Geometry>) -> String {
 /// How far the agent is with a comment, a summary or a text verdict, and
 /// its note.
 fn progress(state: State, note: Option<&str>) -> String {
-    let state = state.as_str();
     let note = match note {
         Some(note) => format!(" <span class=note>Agent: {}</span>", escape(note)),
         None => String::new(),
     };
-    format!("<p class=progress><span class=\"badge {state}\">{state}</span>{note}</p>")
+    format!("<p class=progress>{}{note}</p>", badge(state.as_str()))
 }

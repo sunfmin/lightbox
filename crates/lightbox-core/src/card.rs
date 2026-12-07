@@ -46,6 +46,36 @@ pub fn home(flows: &[Flow], screen: &str, state: &str) -> Home {
     under.unwrap_or(Home::Screen)
 }
 
+/// What a picture at `path` is called, `shows` its screen and state: the
+/// first of `flows` with a step of it, and that step; else its screen and
+/// state in words; its file's name when no manifest named it.
+pub fn title(flows: &[Flow], shows: Option<(&str, &str)>, path: &str) -> String {
+    let Some((screen, state)) = shows else {
+        return file(path).to_owned();
+    };
+    if let Home::Step { flow, step } = home(flows, screen, state)
+        && let Some(flow) = flows.get(flow)
+        && let Some(step) = flow.steps.get(step)
+    {
+        return within(&flow.name, &step.name);
+    }
+    within(&words(screen), &words(state))
+}
+
+/// What a picture is called by `whole`, its flow or screen, and `part`, its
+/// step or state there.
+pub fn within(whole: &str, part: &str) -> String {
+    format!("{whole}, {part}")
+}
+
+/// The file's name at the end of `path`.
+pub fn file(path: &str) -> &str {
+    match path.rsplit_once('/') {
+        Some((_, file)) => file,
+        None => path,
+    }
+}
+
 /// What a card weighs of one of its states (a step, or a picture no
 /// manifest named) to pick its cover: why it waits, none when it does
 /// not; whether a version of its pictures was passed; whether it has a

@@ -2,10 +2,8 @@
 // and beside it the chosen card's flow and one picture, a project's text
 // items, or its clashes, laid here from the view's JSON. Nothing navigates
 // away: a card, a step, a state and a variant are each an address, kept in
-// the history. A comment is drawn on
-// the picture, and every project's draft gathered in the review column at
-// the right while anything is not sent (ADR 0014). It runs after page.js,
-// whose helpers it uses.
+// the history. A comment is drawn on the picture, and gathered in the
+// review column. It runs after page.js, whose helpers and column it uses.
 (() => {
   const desk = document.querySelector(".desk");
   const laid = document.getElementById("laid");
@@ -58,40 +56,24 @@
   // The text items and clashes judged and sent from this page, by the key
   // each has here; and how many of a card's are left to judge.
   const judged = new Set();
-  const textKey = (id) => `text ${id}`;
-  const clashKey = ({ image, version }) => draftKey({ image, version: version.seq });
+  const picKey = ({ image, version }) => draftKey({ image, version: version.seq });
   const unjudged = ({ card }) =>
-    [...(card.texts ?? []).map(({ id }) => textKey(id)), ...card.steps.map((step) => clashKey(step.states[0].pictures[0]))].filter(
+    [...(card.texts ?? []).map(({ id }) => textKey(id)), ...card.steps.map((step) => picKey(step.states[0].pictures[0]))].filter(
       (key) => !judged.has(key),
     ).length;
   // Whether nothing of card `c` waits any more.
   const settled = (c) => passed.has(c) || (apart(cards[c].card) && !unjudged(cards[c]));
-  // Every project's draft this browser keeps, by project, each named by
-  // its origin where the desk knows it, as its panel names it.
-  const origins = new Map(view.inbox.map((row) => [row.id, row.project]));
-  const drafts = new Map();
-  const draftOf = (project) => {
-    if (!drafts.has(project)) {
-      const draft = drafted(project, origins.get(project));
-      draft.name = origins.get(project) ?? draft.name;
-      drafts.set(project, draft);
-    }
-    return drafts.get(project);
-  };
-  for (const key of kept.keys()) if (key.startsWith(DRAFT)) draftOf(Number(key.slice(DRAFT.length)));
-  // The desk's short name of a draft's project, else its origin.
-  const nameOf = (draft) => view.desk.find((one) => one.project === draft.project)?.name ?? draft.name;
   // What `card` holds in its project's draft, in words; empty for nothing.
   const notes = ({ project, card }) => {
-    const { images, texts } = draftOf(project.project);
-    const keys = card.kind === "clashes" ? card.steps.map((step) => clashKey(step.states[0].pictures[0])) : card.passes.map(draftKey);
+    const { images, texts } = column.draftOf(project.project);
+    const keys = card.kind === "clashes" ? card.steps.map((step) => picKey(step.states[0].pictures[0])) : card.passes.map(draftKey);
     const drafted = { images: keys.map((key) => images[key]).filter(Boolean), texts: (card.texts ?? []).map(({ id }) => texts[id]).filter(Boolean) };
     const { comments, verdicts, texts: agreed } = tally(drafted);
     return words({ comments, verdicts: card.kind === "clashes" ? verdicts : 0, texts: agreed });
   };
   // Whether a press of `card` would leave a picture in the review.
   const holds = ({ project, card }) => {
-    const { images } = draftOf(project.project);
+    const { images } = column.draftOf(project.project);
     return card.passes.some((pass) => held(images[draftKey(pass)]));
   };
   // Whether a changed picture's baseline is shown beside it (B).
@@ -211,6 +193,10 @@
       else link.removeAttribute("aria-current");
     });
     desk.classList.toggle("flowing", at !== null);
+    // Where every other page leads back to.
+    try {
+      sessionStorage.setItem(CAME, JSON.stringify(at && { address: address(at), name: cards[at.c].card.name }));
+    } catch {}
   };
 
   // A version's picture as large as `room`, never larger than its points:
@@ -334,7 +320,6 @@
   // What follows the draft on the card open: the picture's marks, the
   // verdicts pressed.
   let follows = [];
-  const verdictSaid = { pass: "Pass", needs_change: "Needs change", accept: "Accept", ignore: "Ignore" };
   // The verdicts `offered` as buttons, the one `now()` gives pressed; a
   // press gives it to `choose`, none when it was pressed already.
   const verdicts = (offered, now, choose) => {
@@ -363,19 +348,18 @@
   // A clash's verdict, and where it came from.
   const clash = (project, pic) => {
     const made = element("div", "clash");
-    const draft = () => draftOf(project.project);
-    const now = () => draft().images[clashKey(pic)]?.verdict ?? null;
+    const draft = () => column.draftOf(project.project);
+    const now = () => draft().images[picKey(pic)]?.verdict ?? null;
     const choose = (verdict) => {
-      entry(draft(), pic).verdict = verdict;
-      keep(draft());
-      changed(verdict && clashKey(pic));
+      entry(draft(), described(pic)).verdict = verdict;
+      column.changed(draft(), verdict && `verdict ${picKey(pic)}`);
     };
     const from = element("p", "quiet");
     const { baseline: before, version } = pic;
     from.append(`v${version.seq} from `, linked(`batch #${version.batch}`, `/batches/${version.batch}`));
     if (before) from.append(`, against v${before.seq}${before.verdict === "pass" ? ", which you passed" : ""}`);
     from.append(", waiting since ", since(pic.since));
-    made.append(judged.has(clashKey(pic)) ? sentAlready() : verdicts(["pass", "needs_change"], now, choose), from);
+    made.append(judged.has(picKey(pic)) ? sentAlready() : verdicts(["pass", "needs_change"], now, choose), from);
     times(made);
     return made;
   };
@@ -386,21 +370,20 @@
     const { project, card } = here();
     const section = element("section", "texts");
     for (const text of card.texts) {
-      const draft = () => draftOf(project.project);
+      const draft = () => column.draftOf(project.project);
       const now = () => draft().texts[text.id];
       const write = (field, value) => {
         const one = (draft().texts[text.id] ??= { text: text.id, verdict: null, note: "", title: text.title });
         one[field] = value;
-        keep(draft());
-        changed(now() && textKey(text.id));
+        column.changed(draft(), textKey(text.id));
       };
       const item = element("article", "text-item");
       item.id = `text-${text.id}`;
       const from = element("p", "quiet");
       from.append(`By ${text.submitter} on ${text.branch ?? "(detached)"} ${(text.commit ?? "").slice(0, 7)}, `, since(text.created_at));
       if (text.image) {
-        const { image, path, seq } = text.image;
-        from.append(", about ", linked(`${path} v${seq}`, `/images/${image}/versions/${seq}`));
+        const { image, title, seq } = text.image;
+        from.append(", about ", linked(`${title} v${seq}`, `/images/${image}/versions/${seq}`));
       }
       item.append(element("h2", "", text.title), from, element("div", "text-body", text.body));
       if (judged.has(textKey(text.id))) item.append(sentAlready());
@@ -580,35 +563,24 @@
     made.decoding = "sync";
     return made;
   };
-  // `pic`'s entry in `draft`, made when it has none.
-  const entry = (draft, { image, path, version }) =>
-    (draft.images[draftKey({ image, version: version.seq })] ??= {
-      image,
-      version: version.seq,
-      verdict: null,
-      comments: [],
-      batch: version.batch,
-      path,
-      sha256: version.sha256,
-      width: version.width,
-      height: version.height,
-    });
+  // `pic`, of the card open, as a draft keeps it.
+  const described = ({ image, path, version: { seq, batch, sha256, width, height } }) => ({
+    image,
+    version: seq,
+    batch,
+    path,
+    title: flowOf(at),
+    sha256,
+    width,
+    height,
+  });
   // This version, commented on in its project's draft: its change
   // outlined, its comments' marks numbered.
   const commentable = (frame, pic) => {
     const { project } = here();
     Object.assign(frame.dataset, { image: pic.image, version: pic.version.seq, width: pic.version.width, height: pic.version.height });
     if (pic.outline) frame.append(outline(pic));
-    const draft = () => draftOf(project.project);
-    const marks = annotate(frame, {
-      comments: () => draft().images[draftKey({ image: pic.image, version: pic.version.seq })]?.comments ?? [],
-      add: (comment) => entry(draft(), pic).comments.push(comment),
-      saved: (number) => {
-        keep(draft());
-        changed(number && `${draftKey({ image: pic.image, version: pic.version.seq })} ${number}`);
-      },
-    });
-    follows.push(marks);
+    follows.push(column.commented(frame, project.project, described(pic)));
   };
   const GAP = 24;
   const CAPTION = 28;
@@ -649,13 +621,13 @@
   const pass = async (c) => {
     if (passed.has(c) || apart(cards[c].card)) return;
     const { project, card } = cards[c];
-    const draft = draftOf(project.project);
+    const draft = column.draftOf(project.project);
     const said = element("p");
     status.replaceChildren(said);
     const done = await pressPass(draft, card.passes, card.name, said);
     if (!done) return;
     keep(draft);
-    gather();
+    column.gather();
     passed.set(c, done);
     const { states, held, review } = done;
     said.append(element("b", "", card.name), `: ${counted(states.size, card.kind === "directory" ? "picture" : "state")} passed`);
@@ -679,37 +651,14 @@
     if (!done || done.review === null) return;
     const said = element("p");
     status.replaceChildren(said);
-    const draft = draftOf(cards[c].project.project);
+    const draft = column.draftOf(cards[c].project.project);
     if (!(await undoPass(draft, done, said))) return;
     keep(draft);
-    gather();
+    column.gather();
     passed.delete(c);
     status.replaceChildren();
     go({ c, s: 0, x: 0, v: 0 });
   };
-
-  // The review column (ADR 0014): there only while a draft holds
-  // anything, every project's by project. Each comment a record, its crop
-  // numbered as its mark, its words and flow, a way back to its picture
-  // and a way to remove it; a verdict given on another page, and a text
-  // item judged, a record too. A project's summary folded behind "Add a
-  // summary"; one button, always in view, sends it all.
-  const column = element("aside", "column");
-  column.setAttribute("aria-label", "Your review");
-  column.hidden = true;
-  desk.append(column);
-  const records = element("div", "records");
-  const sendButton = button("Send");
-  sendButton.className = "submit";
-  const sent = element("output", "said");
-  const foot = element("footer");
-  foot.append(sendButton, sent);
-  const heading = element("h2");
-  column.append(element("header"), records, foot);
-  column.firstChild.append(heading);
-  // Why each project's last send failed, said under it until it is sent.
-  const failed = new Map();
-  const holding = () => [...drafts.values()].filter((draft) => tally(draft).total || draft.summary.trim());
 
   // Where a version of `one` lies on the desk; none when no card shows it.
   const find = (one) => {
@@ -731,26 +680,11 @@
   const aim = (one, number) => {
     const place = find(one);
     if (!place) {
-      location.href = `/images/${one.image}/versions/${one.version}?batch=${one.batch}${number ? `#draft-${number}` : ""}`;
+      location.href = comparisonOf(one, number);
       return;
     }
     go(place);
     document.getElementById(`draft-${one.image}-${one.version}-${number}`)?.querySelector(".tag").focus();
-  };
-  const remover = (act) => {
-    const made = button("Remove");
-    made.addEventListener("click", act);
-    return made;
-  };
-  // A record: what is shown of it, its words, and where it is.
-  const record = (shown, said, one, removed) => {
-    const made = element("li", "record");
-    const place = one.image ? find(one) : null;
-    const where = element("p", "quiet flow", place ? flowOf(place) : (one.path ?? ""));
-    const actions = element("p", "actions");
-    actions.append(remover(removed));
-    made.append(shown, said, where, actions);
-    return made;
   };
   // Text item `one` of `draft`, read again; nothing for one not here.
   const reread = (draft, one) => {
@@ -761,121 +695,7 @@
     item.scrollIntoView({ block: "nearest" });
     item.querySelector("button")?.focus({ preventScroll: true });
   };
-  const drafting = (draft) => {
-    const save = () => {
-      keep(draft);
-      changed();
-    };
-    const section = element("section", "drafted");
-    section.dataset.project = draft.project;
-    const title = element("h3");
-    title.append(linked(nameOf(draft), `/projects/${draft.project}`));
-    section.append(title);
-    for (const why of failed.get(draft.project) ?? []) section.append(element("p", "reason", `Not sent: ${why}`));
-    const list = element("ol");
-    for (const one of Object.values(draft.images)) {
-      one.comments.forEach((comment, index) => {
-        const number = index + 1;
-        const back = button("");
-        back.className = "go";
-        back.setAttribute("aria-label", `Go to comment +${number} on ${one.path}`);
-        back.append(crop(one, comment.geometry), element("span", "number", `+${number}`));
-        back.addEventListener("click", () => aim(one, number));
-        const made = record(back, element("p", "words", comment.text), one, () => {
-          one.comments.splice(index, 1);
-          save();
-        });
-        made.dataset.record = `${draftKey(one)} ${number}`;
-        list.append(made);
-      });
-      if (!one.comments.length && one.verdict) {
-        const back = button("");
-        back.className = "go";
-        back.setAttribute("aria-label", `Go to ${one.path}`);
-        back.append(crop(one, null));
-        back.addEventListener("click", () => aim(one, 0));
-        const said = element("p", "words");
-        said.append(element("span", `badge ${one.verdict}`, verdictSaid[one.verdict]));
-        const made = record(back, said, one, () => {
-          one.verdict = null;
-          save();
-        });
-        made.dataset.record = draftKey(one);
-        list.append(made);
-      }
-    }
-    for (const one of Object.values(draft.texts)) {
-      const said = element("p", "words");
-      if (one.verdict) said.append(element("span", `badge ${one.verdict}`, verdictSaid[one.verdict]), " ");
-      said.append(one.note);
-      if (one.verdict === "ignore" && !one.note.trim()) said.append(element("span", "reason", "Say why: an ignore needs it"));
-      const back = button(one.title ?? `text item #${one.text}`);
-      back.className = "go";
-      back.addEventListener("click", () => reread(draft, one));
-      const made = record(back, said, {}, () => {
-        delete draft.texts[one.text];
-        save();
-      });
-      made.classList.add("text");
-      made.dataset.record = textKey(one.text);
-      list.append(made);
-    }
-    section.append(list);
-    const fold = element("details", "summary");
-    fold.open = Boolean(draft.summary.trim());
-    const field = element("textarea");
-    Object.assign(field, { rows: 3, value: draft.summary, placeholder: `What ${nameOf(draft)} should know of it all` });
-    field.setAttribute("aria-label", `${nameOf(draft)}'s summary`);
-    field.addEventListener("input", () => {
-      draft.summary = field.value;
-      keep(draft);
-      counts();
-    });
-    fold.append(element("summary", "", "Add a summary"), field);
-    section.append(fold);
-    return section;
-  };
-  // What is not sent, counted on the heading and the button.
-  const counts = () => {
-    const all = holding().map(tally);
-    const total = { comments: 0, verdicts: 0, texts: 0 };
-    for (const one of all) for (const name of Object.keys(total)) total[name] += one[name];
-    const said = words(total) || "the summaries";
-    heading.textContent = `${said[0].toUpperCase()}${said.slice(1)}, not sent yet`;
-    sendButton.textContent = `Send ${said}`;
-  };
-  // The column drawn anew; `fresh`, the record just saved, marked and in
-  // view. Whether it was there or not before, the picture is fitted anew.
-  const gather = (fresh = null) => {
-    const shown = holding();
-    const was = !column.hidden;
-    column.hidden = !shown.length;
-    desk.classList.toggle("noting", shown.length > 0);
-    records.replaceChildren(...shown.map(drafting));
-    if (shown.length) counts();
-    const saved = fresh && records.querySelector(`[data-record="${fresh}"]`);
-    if (saved) {
-      saved.classList.add("fresh");
-      saved.scrollIntoView({ block: "nearest" });
-    }
-    return was !== shown.length > 0;
-  };
-  // A draft changed: the column, the list's counts, the card's head and
-  // what `follows` it.
-  const changed = (fresh = null) => {
-    if (gather(fresh) && !reading()) draw();
-    else {
-      mark();
-      if (at !== null) work.querySelector(".head")?.replaceWith(head());
-      for (const follow of follows) follow();
-    }
-  };
-
-  // Every draft sent (`sendDraft`), a comment meaning needs change: the
-  // desk gives a verdict only on a clash. A summary alone goes to the
-  // project's newest batch waiting here. What one project fails to send
-  // stays, with why; the receipts of what was sent open over the desk, and
-  // a review an agent waited on is no longer listed.
+  // The project's newest batch waiting here: what a summary alone is of.
   const newest = (project) => {
     const batches = view.desk
       .filter((one) => one.project === project)
@@ -883,35 +703,34 @@
       .map((pic) => pic.version.batch);
     return batches.length ? Math.max(...batches) : null;
   };
-  sendButton.addEventListener("click", async () => {
-    sendButton.disabled = true;
-    sent.textContent = "Sending…";
-    const reviews = [];
-    const unsent = [];
-    failed.clear();
-    for (const draft of holding()) {
-      for (const one of Object.values(draft.images)) if (one.comments.length && !one.verdict) one.verdict = "needs_change";
-      const done = await sendDraft(draft, newest(draft.project));
-      reviews.push(...done.sent.map(({ review }) => review));
-      for (const one of done.images) judged.add(draftKey(one));
-      for (const one of done.texts) judged.add(textKey(one.text));
-      unsent.push(...done.unsent.map((one) => ({ ...one, what: `${one.what} of ${nameOf(draft)}` })));
-      if (done.unsent.length) failed.set(draft.project, done.unsent.map(({ why }) => why));
-    }
-    sendButton.disabled = false;
-    sent.textContent = unsent.length ? `${counted(unsent.length, "review")} not sent, still here.` : "";
-    for (const review of reviews) list.querySelector(`.awaited[data-review="${review}"]`)?.remove();
-    gather();
-    draw();
-    if (reviews.length) await showReceipts(reviews, unsent.map(notSent));
-  });
-  // A draft changed in another tab of this browser: taken as it is now.
-  addEventListener("storage", (event) => {
-    if (!event.key?.startsWith(DRAFT)) return;
-    const project = Number(event.key.slice(DRAFT.length));
-    drafts.delete(project);
-    draftOf(project);
-    changed();
+  // The review column beside the desk. A draft changed is followed by the
+  // list's counts, the card's head and what `follows` it, the picture
+  // fitted anew where its room is another; once sent, what was judged is
+  // settled, and a review an agent waited on is no longer listed.
+  const column = reviewing({
+    names: new Map(view.desk.map(({ project, name }) => [project, name])),
+    title: (one) => {
+      const place = find(one);
+      return place && flowOf(place);
+    },
+    aim,
+    reread,
+    home: newest,
+    redraw: (moved) => {
+      if (moved && !reading()) {
+        draw();
+        return;
+      }
+      mark();
+      if (at !== null) work.querySelector(".head")?.replaceWith(head());
+      for (const follow of follows) follow();
+    },
+    sent: ({ sent, images, texts }) => {
+      for (const one of images) judged.add(draftKey(one));
+      for (const one of texts) judged.add(textKey(one.text));
+      for (const { review } of sent) list.querySelector(`.awaited[data-review="${review}"]`)?.remove();
+      draw();
+    },
   });
 
   // The list's links open their card here.
@@ -956,7 +775,7 @@
   });
 
   at = start();
-  gather();
+  column.gather();
   draw();
   aside();
 })();

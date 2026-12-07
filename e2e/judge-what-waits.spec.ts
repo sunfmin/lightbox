@@ -22,7 +22,7 @@ test('[finding:awaited-first] the project an agent waits on is first, the review
   await expect(first.locator('h2')).toHaveText('compass');
   await expect(first.locator('h2 + .awaited')).toContainText('An agent waits');
   await first.getByRole('link', { name: 'An agent waits' }).click();
-  await expect(page.getByRole('heading', { name: 'batch #7', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Batch #7', exact: true })).toBeVisible();
 });
 
 test('[finding:awaited-line-leaves] once the review an agent waits on is sent, the desk no longer says one waits', async ({ page }) => {

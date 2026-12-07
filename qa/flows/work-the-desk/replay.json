@@ -1,37 +1,37 @@
 {
   "kind": "trot-cli.replay",
   "version": 1,
-  "commit": "5bfd296ab5216ef3efb9b11db3e1fe42e612a726",
+  "commit": "912ec761cd7c7370b0ba11d36c968a6fd51f0284",
   "verdict": "green",
   "findings": [
     {
       "id": "close-up",
       "result": "passed",
-      "commit": "5bfd296ab5216ef3efb9b11db3e1fe42e612a726",
+      "commit": "912ec761cd7c7370b0ba11d36c968a6fd51f0284",
       "red": null
     },
     {
       "id": "hold-before-alone",
       "result": "passed",
-      "commit": "5bfd296ab5216ef3efb9b11db3e1fe42e612a726",
+      "commit": "912ec761cd7c7370b0ba11d36c968a6fd51f0284",
       "red": null
     },
     {
       "id": "hold-before",
       "result": "passed",
-      "commit": "5bfd296ab5216ef3efb9b11db3e1fe42e612a726",
+      "commit": "912ec761cd7c7370b0ba11d36c968a6fd51f0284",
       "red": null
     },
     {
       "id": "place-kept",
       "result": "passed",
-      "commit": "5bfd296ab5216ef3efb9b11db3e1fe42e612a726",
+      "commit": "912ec761cd7c7370b0ba11d36c968a6fd51f0284",
       "red": null
     },
     {
       "id": "walk-by-keys",
       "result": "passed",
-      "commit": "5bfd296ab5216ef3efb9b11db3e1fe42e612a726",
+      "commit": "912ec761cd7c7370b0ba11d36c968a6fd51f0284",
       "red": null
     }
   ],

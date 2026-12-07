@@ -20,7 +20,7 @@ a stand-in `factorium` files, and checks:
 - it opens again from the review listed on the batch's page, with each
   comment's state and the agent's note;
 - a submit spanning two batches shows both issues; when one of the two is
-  refused, which was sent and which was not, the unsent still in the panel;
+  refused, which was sent and which was not, the unsent still in the column;
 - an undelivered review shows its reason, and is delivered again from there;
 - one a `lightbox review` waits on says the agent has it.
 
@@ -33,7 +33,7 @@ import json
 import re
 
 from annotate import run, tall
-from pictures import LISTED, Fixture, Served, loaded, receipt, submit
+from pictures import LISTED, Fixture, Served, loaded, receipt, submit, summarize
 
 OVERLAY = "dialog.receipts"
 
@@ -70,7 +70,8 @@ def check(fixture: Fixture) -> list:
             page.keyboard.press("Enter")
 
         def send(summary: str) -> None:
-            page.locator("aside#review textarea[name=summary]").fill(summary)
+            if summary:
+                summarize(page, summary)
             submit(page)
 
         def closed(how: str, scrolled: float) -> None:
@@ -90,7 +91,7 @@ def check(fixture: Fixture) -> list:
         title, body = filed.read_text().split("\n", 1)
         said = overlay.inner_text()
         for part in (f"tall#{filed.name}", title, "The tide times are too small", "Is this <low> water?",
-                     "Larger times, please.", "screens/tides.png v2"):
+                     "Larger times, please.", "tides.png v2", "screens/tides.png"):
             assert part in said, f"the overlay lacks {part!r}: {said}"
         loaded(page)
         crops = page.evaluate(f"""[...document.querySelectorAll('{OVERLAY} .record .crop')].map((crop) => {{
@@ -122,8 +123,8 @@ def check(fixture: Fixture) -> list:
         scrolled = page.evaluate("scrollY")
         receipt(page)
         records = overlay.locator(".record").all_inner_texts()
-        assert "done" in records[0] and "Set at 17 pt" in records[0], records
-        assert re.search(r"\bread\b", records[1]), records
+        assert "Done" in records[0] and "Set at 17 pt" in records[0], records
+        assert re.search(r"\bRead\b", records[1]), records
         overlay.get_by_role("button", name="Close").click()
         closed("its button", scrolled)
         receipt(page)
@@ -165,10 +166,10 @@ def check(fixture: Fixture) -> list:
         assert "tall#44" in overlay.locator("article.delivered").inner_text(), overlay.inner_text()
         page.keyboard.press("Escape")
         left = page.locator("aside#review .record .words").all_inner_texts()
-        assert left == ["On the first"], f"the panel keeps {left}"
+        assert left == ["On the first"], f"the column keeps {left}"
         assert page.locator("aside#review textarea[name=summary]").input_value() == "Once more.", "the summary left with it"
         page.unroute("**/api/submit")
-        checked.append("one of two refused: the overlay says which, and it stays in the panel with the summary")
+        checked.append("one of two refused: the overlay says which, and it stays in the column with the summary")
 
         # The tracker down: why, and delivered again from the overlay.
         failing.touch()

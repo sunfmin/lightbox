@@ -10,7 +10,7 @@ use lightbox_core::{Answer, Fault, Text, TextAdded, TextVerdict};
 use rusqlite::TransactionBehavior::Immediate;
 use rusqlite::{Connection, OptionalExtension, params};
 
-use crate::browse::open;
+use crate::browse::{open, titled};
 use crate::{Process, changed, failed, now};
 
 /// `add-text`: `text` checked, the version it is about found in its
@@ -116,6 +116,7 @@ pub(crate) fn shown(
                     Some(image) => Some(TextImage {
                         image,
                         path: row.get(8)?,
+                        title: String::new(),
                         seq: row.get(9)?,
                     }),
                     None => None,
@@ -125,7 +126,11 @@ pub(crate) fn shown(
             })
         })
         .map_err(failed)?;
-    rows.collect::<Result<_, _>>().map_err(failed)
+    let mut texts: Vec<TextShown> = rows.collect::<Result<_, _>>().map_err(failed)?;
+    for image in texts.iter_mut().filter_map(|text| text.image.as_mut()) {
+        image.title = titled(connection, image.image, &image.path)?;
+    }
+    Ok(texts)
 }
 
 /// The text items no review judged yet, by project: its id, how many,
