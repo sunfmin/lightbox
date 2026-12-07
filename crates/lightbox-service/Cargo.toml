@@ -26,6 +26,13 @@ features = [
 # The runtime's, at its version: `handle` writes the tool's tables with it.
 version = "=0.42.0"
 
+[dependencies.image]
+# The thumbnails: the formats `add` takes, decoded and scaled down (ADR
+# 0019); no other format, and no thread pool.
+version = "0.25.10"
+default-features = false
+features = ["gif", "jpeg", "png", "webp"]
+
 [dependencies.sha2]
 # An image's blob is named by its sha256; the runtime's own, at its major.
 version = "0.11"

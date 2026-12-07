@@ -1,6 +1,7 @@
 //! What the core decides, at its public functions: each expected value
 //! worked by hand.
 
+use lightbox_core::thumbnail::Width;
 use lightbox_core::{
     Answer, Change, Fault, Refusal, alternates, apart, baseline, change, dimensions, is_image,
     is_page, media_type, port, project,
@@ -758,4 +759,34 @@ fn a_path_is_under_a_directory_by_whole_parts_and_every_path_under_the_root() {
     assert!(under("a.png", ""));
     assert!(!under("out-mac/a.png", "out"));
     assert!(!under("out/a.png", "out/mac"));
+}
+
+#[test]
+fn a_thumbnail_is_the_least_width_sharp_at_2x_where_it_is_shown_and_never_wider() {
+    let enough = |size, fitted| Width::enough(size, fitted).map(Width::pixels);
+    // A phone's 1206×2622 in 416×520 is 239 wide: 478 pixels at 2x.
+    assert_eq!(enough((1206, 2622), (416, 520)), Some(560));
+    // In 496×882 it is 405.7 wide: 811 pixels.
+    assert_eq!(enough((1206, 2622), (496, 882)), Some(832));
+    // A window's 2880×1800 is as wide as its box: 832 pixels, then 992.
+    assert_eq!(enough((2880, 1800), (416, 520)), Some(832));
+    assert_eq!(enough((2880, 1800), (496, 882)), Some(1120));
+    assert_eq!(enough((2880, 1800), (140, 520)), Some(280));
+    // Only the whole is enough, or it is no wider than what would be.
+    assert_eq!(enough((2880, 1800), (561, 882)), None);
+    assert_eq!(enough((832, 400), (416, 520)), None);
+    assert_eq!(enough((0, 0), (416, 520)), None);
+}
+
+#[test]
+fn a_picture_scaled_down_keeps_its_ratio_and_is_never_enlarged() {
+    let width = Width::asked("560").unwrap();
+    assert_eq!(width.scaled((1200, 600)), Some((560, 280)));
+    // 2622 × 560 / 1206 = 1217.5, rounded.
+    assert_eq!(width.scaled((1206, 2622)), Some((560, 1218)));
+    assert_eq!(width.scaled((20000, 1)), Some((560, 1)), "never no height");
+    assert_eq!(width.scaled((560, 100)), None);
+    assert_eq!(width.scaled((200, 100)), None);
+    assert_eq!(Width::asked("561"), None);
+    assert_eq!(Width::asked("wide"), None);
 }

@@ -1,6 +1,6 @@
 //! The browse pages: each path's view read from the store
 //! (`lightbox_service::browse`), answered as HTML, or as JSON under `/api`;
-//! the blobs; and the page's own style and script, built into the binary.
+//! the blobs, whole or scaled down; and the page's own style and script, built into the binary.
 
 use std::fmt::Write;
 
@@ -8,6 +8,7 @@ use agent_cli_runtime::{Refusal, Refused};
 use lightbox_core::card::words;
 use lightbox_core::deleted::Deleted;
 use lightbox_core::language::DIMENSION;
+use lightbox_core::thumbnail::{Width, widths};
 use lightbox_core::view::POSTS;
 use lightbox_core::view::{
     BatchPage, BatchRow, Batches, Clashed, Comment, Compared, Comparison, FlowShown, History,
@@ -15,7 +16,7 @@ use lightbox_core::view::{
     Receipt, ReviewRow, ScreenState, Shown, TextShown, Variant, Version,
 };
 use lightbox_core::{Change, Delivery, Geometry, Languages, Verdict};
-use lightbox_service::{Process, browse, inbox};
+use lightbox_service::{Process, browse, inbox, thumbnail};
 
 mod cards;
 mod deleted;
@@ -110,13 +111,18 @@ fn answered(process: &Process, method: &str, url: &str) -> Answered {
         _ => {}
     }
     if let Some(sha256) = path.strip_prefix("/blobs/") {
-        return match browse::blob(process, sha256) {
-            Ok(Some(bytes)) => {
-                let media = lightbox_core::media_type(&bytes);
-                (200, media.unwrap_or("application/octet-stream"), bytes)
-            }
-            Ok(None) => text(404, "no version is this blob"),
-            Err(refusal) => refused(refusal),
+        return picture(browse::blob(process, sha256));
+    }
+    if let Some((sha256, width)) = path
+        .strip_prefix("/thumbnails/")
+        .and_then(|asked| asked.split_once('/'))
+    {
+        return match Width::asked(width) {
+            Some(width) => picture(thumbnail::thumbnail(process, sha256, width)),
+            None => text(
+                400,
+                &format!("a thumbnail's width is one of {}", widths(", ")),
+            ),
         };
     }
     let (api, path) = match path.strip_prefix("/api") {
@@ -131,6 +137,18 @@ fn answered(process: &Process, method: &str, url: &str) -> Answered {
         ),
         Ok(Some(view)) => (200, "text/html; charset=utf-8", html(&view).into_bytes()),
         Ok(None) => text(404, "nothing is at this path"),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// A version's picture, as its bytes say what it is; none, no version's.
+fn picture(read: Result<Option<Vec<u8>>, Refusal>) -> Answered {
+    match read {
+        Ok(Some(bytes)) => {
+            let media = lightbox_core::media_type(&bytes);
+            (200, media.unwrap_or("application/octet-stream"), bytes)
+        }
+        Ok(None) => text(404, "no version is this blob"),
         Err(refusal) => refused(refusal),
     }
 }
@@ -229,11 +247,12 @@ fn html(view: &View) -> String {
         (" class=reviewing", receipt::DIALOG)
     };
     format!(
-        "<!doctype html><html lang=en><head><meta charset=utf-8>\
+        "<!doctype html><html lang=en data-thumbnails=\"{widths}\"><head><meta charset=utf-8>\
          <meta name=viewport content=\"width=device-width, initial-scale=1\">\
          <title>{title} · lightbox</title><link rel=stylesheet href=/page.css></head>\
          <body{reviewing}><main>{body}</main>{aside}{dialog}<script src=/page.js></script></body></html>",
-        title = escape(&title)
+        title = escape(&title),
+        widths = widths(" "),
     )
 }
 
@@ -806,7 +825,7 @@ fn earlier(out: &mut String, variant: &Variant, batch: i64, commons: &[&Variants
          <figcaption>{caption}{label}<span class=quiet>v{seq}, from batch</span> <a href=/batches/{batch}>#{batch}</a></figcaption></figure>",
         image = shown.image,
         seq = version.seq,
-        src = source(version),
+        src = scaled_down(version, STRIP),
     );
 }
 
@@ -994,7 +1013,7 @@ fn card(out: &mut String, shown: &Shown, batch: Option<i64>, note: &str) {
          <span class=quiet>v{seq}, {size}</span> <a href=/images/{image}>history</a><br>",
         image = shown.image,
         seq = version.seq,
-        src = source(version),
+        src = scaled_down(version, GRID),
         outcome = shown.outcome.as_str(),
         path = escape(&shown.path),
         size = size(version),
@@ -1065,7 +1084,7 @@ fn screen_state(
             image = variant.shown.image,
             seq = version.seq,
             batch = batch.unwrap_or(version.batch),
-            src = source(version),
+            src = scaled_down(version, if strip.is_some() { STRIP } else { GRID }),
             label = other(&variant.variant, commons),
             values = escape(&values(&variant.variant)),
         );
@@ -1161,7 +1180,7 @@ fn history(out: &mut String, view: &History) -> String {
              <span class=quiet>{time}</span></figcaption></figure>",
             image = view.image,
             seq = version.seq,
-            src = source(version),
+            src = scaled_down(version, GRID),
             time = time(version.created_at),
             batch = version.batch,
         );
@@ -1337,6 +1356,29 @@ fn source(version: &Version) -> String {
         0 | 1 => format!("src=/blobs/{sha}"),
         scale => format!("srcset=\"/blobs/{sha} {scale}x\""),
     }
+}
+
+/// The widest box, in CSS pixels, page.css gives a thumbnail: in a grid, a
+/// lone column just short of two (`--thumb`) and `--thumb-height`; in a
+/// strip, `--step-wide` by 9:16; on a card, a lone column just short of
+/// two (`--card`) by 9:16.
+const GRID: (u32, u32) = (416, 520);
+const STRIP: (u32, u32) = (280, 498);
+const COVER: (u32, u32) = (496, 882);
+
+/// As [`source`], scaled down to what is sharp in `fitted`, the box it is
+/// shown in, where that is less than the whole: drawn at the same size, by
+/// its density.
+fn scaled_down(version: &Version, fitted: (u32, u32)) -> String {
+    let Some(width) = Width::enough((version.width, version.height), fitted) else {
+        return source(version);
+    };
+    let pixels = width.pixels();
+    let density = f64::from(pixels) * f64::from(version.scale.max(1)) / f64::from(version.width);
+    format!(
+        "srcset=\"/thumbnails/{sha}/{pixels} {density:.4}x\"",
+        sha = version.sha256
+    )
 }
 
 /// `version`'s size in pixels, with its scale past 1.

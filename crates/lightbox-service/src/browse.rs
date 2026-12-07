@@ -3,6 +3,7 @@
 //! a blob. Each answers none when what it was asked for is not there.
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 pub mod deleted;
 
@@ -646,6 +647,12 @@ pub(crate) fn reviews(
 
 /// The bytes of the blob `sha256`: only one a version names.
 pub fn blob(process: &Process, sha256: &str) -> Result<Option<Vec<u8>>, Refusal> {
+    let file = blob_file(process, sha256)?;
+    file.map(|file| bytes(&file)).transpose()
+}
+
+/// The file of the blob `sha256`: only one a version names.
+pub(crate) fn blob_file(process: &Process, sha256: &str) -> Result<Option<PathBuf>, Refusal> {
     let mut store = open(process)?;
     let known: Option<i64> = store
         .connection()
@@ -659,10 +666,12 @@ pub fn blob(process: &Process, sha256: &str) -> Result<Option<Vec<u8>>, Refusal>
     if known.is_none() {
         return Ok(None);
     }
-    let file = blobs(process)?.join(sha256);
-    std::fs::read(&file)
-        .map(Some)
-        .map_err(|error| io(&file, &error))
+    Ok(Some(blobs(process)?.join(sha256)))
+}
+
+/// The bytes of `file`, a blob's.
+pub(crate) fn bytes(file: &Path) -> Result<Vec<u8>, Refusal> {
+    std::fs::read(file).map_err(|error| io(file, &error))
 }
 
 /// Project `id`, none when there is none.
