@@ -1,0 +1,23 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "hold-before",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "While H or its button is held, the baseline lies exactly where this version is; let go, or the window losing focus, this version is back",
+  "seen": "It does",
+  "repro": [
+    "open / and choose the card shots, its picture warnings",
+    "hold H, then let go",
+    "hold H, then switch to another window",
+    "hold the button, then let go away from it"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

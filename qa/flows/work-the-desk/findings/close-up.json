@@ -1,0 +1,21 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "close-up",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "A small change is enlarged, before over now; a new picture and a change of the whole picture have no close-up",
+  "seen": "It is, and they have none",
+  "repro": [
+    "open / and choose the card shots",
+    "look at its pictures warnings, welcome and home"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}
