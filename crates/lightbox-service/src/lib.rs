@@ -15,6 +15,7 @@ pub mod agent;
 pub mod browse;
 mod changed;
 mod delivery;
+mod difference;
 pub mod inbox;
 mod landed;
 mod language;

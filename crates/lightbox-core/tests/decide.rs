@@ -1,6 +1,7 @@
 //! What the core decides, at its public functions: each expected value
 //! worked by hand.
 
+use lightbox_core::difference::{Area, Difference, Pixels, measure};
 use lightbox_core::thumbnail::Width;
 use lightbox_core::{
     Answer, Change, Fault, Refusal, alternates, apart, baseline, change, dimensions, is_image,
@@ -470,6 +471,7 @@ fn a_flow_s_common_variant_is_the_one_most_steps_have_then_the_most_used_and_eac
                     verdict: None,
                 },
                 baseline: None,
+                difference: None,
             },
         },
     };
@@ -789,4 +791,96 @@ fn a_picture_scaled_down_keeps_its_ratio_and_is_never_enlarged() {
     assert_eq!(width.scaled((200, 100)), None);
     assert_eq!(Width::asked("561"), None);
     assert_eq!(Width::asked("wide"), None);
+}
+
+/// A picture `width` by `height` of one colour, its pixels RGBA.
+fn plain(width: u32, height: u32) -> Vec<u8> {
+    [200, 210, 220, 255].repeat((width * height) as usize)
+}
+
+/// Pixel `(x, y)` of `picture`, `width` wide, set to `rgba`.
+fn painted(mut picture: Vec<u8>, width: u32, (x, y): (u32, u32), rgba: [u8; 4]) -> Vec<u8> {
+    let at = ((y * width + x) * 4) as usize;
+    picture[at..at + 4].copy_from_slice(&rgba);
+    picture
+}
+
+#[test]
+fn equal_pictures_but_for_one_faint_pixel_are_no_visible_change() {
+    let before = Pixels::new((40, 30), plain(40, 30));
+    // 24 of 255 off in one channel: no eye finds it.
+    let after = Pixels::new(
+        (40, 30),
+        painted(plain(40, 30), 40, (7, 9), [224, 210, 220, 255]),
+    );
+    let difference = measure(&before, &after);
+    assert_eq!(difference, Difference::Unseen);
+    assert_eq!(difference.said((40, 30)), "No visible change");
+    assert_eq!(difference.outline((40, 30)), None);
+    assert_eq!(measure(&before, &before), Difference::Unseen);
+}
+
+#[test]
+fn a_changed_corner_gives_its_box_and_share() {
+    let (width, height) = (100, 50);
+    let mut after = plain(width, height);
+    // A 10 by 5 corner at the bottom right, its last pixel off in alpha alone.
+    for y in 45..50 {
+        for x in 90..100 {
+            after = painted(after, width, (x, y), [0, 0, 0, 255]);
+        }
+    }
+    after = painted(after, width, (99, 49), [200, 210, 220, 200]);
+    let before = Pixels::new((width, height), plain(width, height));
+    let difference = measure(&before, &Pixels::new((width, height), after));
+    let corner = Area {
+        x: 90,
+        y: 45,
+        width: 10,
+        height: 5,
+    };
+    assert_eq!(
+        difference,
+        Difference::Seen {
+            pixels: 50,
+            area: corner
+        }
+    );
+    // 50 of 5000 pixels.
+    assert_eq!(difference.said((width, height)), "1.0% changed");
+    assert_eq!(difference.outline((width, height)), Some(corner));
+}
+
+#[test]
+fn a_share_is_said_to_a_tenth_of_a_percent_and_most_of_a_picture_is_not_outlined() {
+    let seen = |pixels, area| Difference::Seen { pixels, area };
+    let whole = Area {
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 100,
+    };
+    let half = Area {
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 50,
+    };
+    assert_eq!(seen(14, half).said((1206, 2622)), "Under 0.1% changed");
+    assert_eq!(seen(280, half).said((100, 100)), "2.8% changed");
+    assert_eq!(seen(3456, half).said((100, 100)), "34% changed");
+    assert_eq!(seen(10000, whole).said((100, 100)), "100% changed");
+    // Half of it is still outlined; past half it is most of it.
+    assert_eq!(seen(10, half).outline((100, 100)), Some(half));
+    assert_eq!(seen(10, whole).outline((100, 100)), None);
+}
+
+#[test]
+fn a_picture_of_another_size_says_so_and_its_pixels_are_not_compared() {
+    let before = Pixels::new((40, 30), plain(40, 30));
+    let after = Pixels::new((30, 40), plain(30, 40));
+    let difference = measure(&before, &after);
+    assert_eq!(difference, Difference::Resized);
+    assert_eq!(difference.said((30, 40)), "Changed size");
+    assert_eq!(difference.outline((30, 40)), None);
 }

@@ -40,11 +40,7 @@ pub fn thumbnail(
 /// `width` as a PNG of 8 bits a channel in its own colour space; none when
 /// it is no wider.
 fn drawn(bytes: &[u8], width: Width) -> ImageResult<Option<Vec<u8>>> {
-    let reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format()?;
-    let mut decoder = reader.into_decoder()?;
-    let (colours, upright) = (decoder.icc_profile()?, decoder.orientation()?);
-    let mut picture = DynamicImage::from_decoder(decoder)?;
-    picture.apply_orientation(upright);
+    let (picture, colours) = decoded(bytes)?;
     let Some((across, down)) = width.scaled((picture.width(), picture.height())) else {
         return Ok(None);
     };
@@ -61,4 +57,15 @@ fn drawn(bytes: &[u8], width: Width) -> ImageResult<Option<Vec<u8>>> {
     }
     scaled.write_with_encoder(encoder)?;
     Ok(Some(png))
+}
+
+/// The picture `bytes` hold, its first frame, upright as a browser shows
+/// it, and its colour profile, if it has one.
+pub(crate) fn decoded(bytes: &[u8]) -> ImageResult<(DynamicImage, Option<Vec<u8>>)> {
+    let reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format()?;
+    let mut decoder = reader.into_decoder()?;
+    let (colours, upright) = (decoder.icc_profile()?, decoder.orientation()?);
+    let mut picture = DynamicImage::from_decoder(decoder)?;
+    picture.apply_orientation(upright);
+    Ok((picture, colours))
 }

@@ -730,8 +730,9 @@ fn places(out: &mut String, places: &[Place<'_>], commons: &[&Variants], batch: 
             Pictured::Rendered(rendered) if rendered.outcome != Change::Unchanged => (
                 " marked",
                 format!(
-                    " <span class=\"badge {outcome}\">{outcome}</span>",
-                    outcome = rendered.outcome.as_str()
+                    " <span class=\"badge {outcome}\">{outcome}</span>{amount}",
+                    outcome = rendered.outcome.as_str(),
+                    amount = amount(representative(rendered)),
                 ),
             ),
             Pictured::Gap => (" gap", String::new()),
@@ -775,6 +776,13 @@ fn places(out: &mut String, places: &[Place<'_>], commons: &[&Variants], batch: 
         out.push_str("</li>");
     }
     out.push_str("</ol>");
+}
+
+/// The picture shown for `state` beside its baseline, when the batch
+/// changed it.
+fn representative(state: &ScreenState) -> Option<&Compared> {
+    let variant = state.variants.get(state.representative)?;
+    changed(variant.shown.outcome, &variant.shown.compared)
 }
 
 /// The fold of the states under `place`, with how many and how many of
@@ -1006,15 +1014,17 @@ fn verdict(verdict: Option<Verdict>) -> String {
 fn card(out: &mut String, shown: &Shown, batch: Option<i64>, note: &str) {
     let version = &shown.compared.version;
     let batch = batch.unwrap_or(version.batch);
+    let changed = changed(shown.outcome, &shown.compared);
     let _ = write!(
         out,
-        "<figure><a href=/images/{image}/versions/{seq}?batch={batch}><img loading=lazy {src} alt=\"\"></a>\
-         <figcaption><span class=\"badge {outcome}\">{outcome}</span> <span class=path>{path}</span><br>\
+        "<figure><a href=/images/{image}/versions/{seq}?batch={batch}>{img}</a>\
+         <figcaption><span class=\"badge {outcome}\">{outcome}</span>{amount} <span class=path>{path}</span><br>\
          <span class=quiet>v{seq}, {size}</span> <a href=/images/{image}>history</a><br>",
         image = shown.image,
         seq = version.seq,
-        src = scaled_down(version, GRID),
+        img = thumbnail(version, GRID, changed),
         outcome = shown.outcome.as_str(),
+        amount = amount(changed),
         path = escape(&shown.path),
         size = size(version),
     );
@@ -1068,23 +1078,26 @@ fn screen_state(
             0 => state.outcome,
             _ => variant.shown.outcome,
         };
+        let changed = changed(variant.shown.outcome, &variant.shown.compared);
         let named = match (strip, place) {
             (Some(description), 0) => description.to_owned(),
             (Some(_), _) => String::new(),
             (None, _) => format!(
-                "<span class=\"badge {outcome}\">{outcome}</span> <b>{state}</b><br>",
+                "<span class=\"badge {outcome}\">{outcome}</span>{amount} <b>{state}</b><br>",
                 outcome = outcome.as_str(),
+                amount = amount(changed),
                 state = escape(&state.state),
             ),
         };
+        let fitted = if strip.is_some() { STRIP } else { GRID };
         let _ = write!(
             out,
-            "<figure><a href=/images/{image}/versions/{seq}?batch={batch}><img loading=lazy {src} alt=\"\"></a>\
+            "<figure><a href=/images/{image}/versions/{seq}?batch={batch}>{img}</a>\
              <figcaption>{named}{label}<span class=quiet>{values}</span>",
             image = variant.shown.image,
             seq = version.seq,
             batch = batch.unwrap_or(version.batch),
-            src = scaled_down(version, if strip.is_some() { STRIP } else { GRID }),
+            img = thumbnail(version, fitted, changed),
             label = other(&variant.variant, commons),
             values = escape(&values(&variant.variant)),
         );
@@ -1168,19 +1181,26 @@ fn values(variant: &Variants) -> String {
 fn history(out: &mut String, view: &History) -> String {
     nav(out, Some(&view.project), &[(&view.path, None)]);
     let _ = write!(out, "<h1>{}</h1><div class=grid>", escape(&view.path));
-    for Compared { version, baseline } in &view.versions {
+    for compared in &view.versions {
+        let Compared {
+            version, baseline, ..
+        } = compared;
         let against = match baseline {
-            Some(baseline) => format!("against v{}", baseline.seq),
+            Some(baseline) => format!(
+                "against v{}{}",
+                baseline.seq,
+                how_much(Some(compared)).map_or_else(String::new, |said| format!(", {said}"))
+            ),
             None => String::from("the first version"),
         };
         let _ = write!(
             out,
-            "<figure><a href=/images/{image}/versions/{seq}><img loading=lazy {src} alt=\"\"></a>\
+            "<figure><a href=/images/{image}/versions/{seq}>{img}</a>\
              <figcaption><b>v{seq}</b> <span class=quiet>from batch</span> <a href=/batches/{batch}>#{batch}</a><span class=quiet>, {against}</span><br>\
              <span class=quiet>{time}</span></figcaption></figure>",
             image = view.image,
             seq = version.seq,
-            src = scaled_down(version, GRID),
+            img = thumbnail(version, GRID, Some(compared)),
             time = time(version.created_at),
             batch = version.batch,
         );
@@ -1197,7 +1217,9 @@ const ZOOM: &str = "<p><button type=button class=zoom aria-pressed=false>Actual 
 /// A version beside its baseline, side by side and overlaid, its comments
 /// and the review being written of it: its title.
 fn comparison(out: &mut String, view: &Comparison) -> String {
-    let Compared { version, baseline } = &view.compared;
+    let Compared {
+        version, baseline, ..
+    } = &view.compared;
     let history = format!("/images/{}", view.image);
     let title = format!("{} v{}", view.path, version.seq);
     nav(
@@ -1218,8 +1240,10 @@ fn comparison(out: &mut String, view: &Comparison) -> String {
             };
             let _ = write!(
                 out,
-                "<p class=quiet>Its baseline is v{base}, {why}.</p>",
-                base = baseline.seq
+                "<p class=quiet>Its baseline is v{base}, {why}.{how_much}</p>",
+                base = baseline.seq,
+                how_much = how_much(Some(&view.compared))
+                    .map_or_else(String::new, |said| format!(" {said}.")),
             );
         }
     }
@@ -1243,11 +1267,13 @@ fn comparison(out: &mut String, view: &Comparison) -> String {
 /// and overlaid with the pixels that differ marked; the version is the one
 /// to comment on, marked with those of `comments` made on it.
 fn pair(out: &mut String, image: i64, path: &str, compared: &Compared, comments: &[Comment]) {
-    let Compared { version, baseline } = compared;
+    let Compared {
+        version, baseline, ..
+    } = compared;
     let new = figure(
         version,
         &format!("This version, v{}", version.seq),
-        Some((image, path, comments)),
+        Some((image, path, comments, &outline(compared))),
     );
     match baseline {
         None => {
@@ -1322,10 +1348,15 @@ fn remark(out: &mut String, comment: &Comment) {
 
 /// `version`'s image, captioned `caption`; with `annotated`, its image's
 /// id and path and the comments on it, it is the version reviewed, marked
-/// with those on it, to comment on, in a review of the batch that made it.
-fn figure(version: &Version, caption: &str, annotated: Option<(i64, &str, &[Comment])>) -> String {
+/// with those on it, to comment on, in a review of the batch that made it,
+/// and drawn over with its last, HTML (the box it differs in).
+fn figure(
+    version: &Version,
+    caption: &str,
+    annotated: Option<(i64, &str, &[Comment], &str)>,
+) -> String {
     let mut image = format!("<img loading=lazy {} alt=\"\">", source(version));
-    if let Some((id, path, comments)) = annotated {
+    if let Some((id, path, comments, over)) = annotated {
         image = format!(
             "<div class=annotate {about}><img loading=lazy {src} alt=\"\" draggable=false>",
             about = about(id, path, version, version.batch),
@@ -1336,6 +1367,7 @@ fn figure(version: &Version, caption: &str, annotated: Option<(i64, &str, &[Comm
                 mark(&mut image, comment.geometry, version, number + 1);
             }
         }
+        image.push_str(over);
         image.push_str("</div>");
     }
     format!(
@@ -1378,6 +1410,64 @@ fn scaled_down(version: &Version, fitted: (u32, u32)) -> String {
     format!(
         "srcset=\"/thumbnails/{sha}/{pixels} {density:.4}x\"",
         sha = version.sha256
+    )
+}
+
+/// `compared`, when a picture `outcome` made it changed: what the pages
+/// say of how much and where.
+fn changed(outcome: Change, compared: &Compared) -> Option<&Compared> {
+    (outcome == Change::Changed).then_some(compared)
+}
+
+/// How much `changed`'s version differs from its baseline, in quiet ink
+/// after a space: "2.8% changed"; nothing while it is not known.
+fn amount(changed: Option<&Compared>) -> String {
+    how_much(changed).map_or_else(String::new, |said| {
+        format!(" <span class=amount>{said}</span>")
+    })
+}
+
+/// What the pages say of how much `changed`'s version differs from its
+/// baseline, none while it is not known.
+fn how_much(changed: Option<&Compared>) -> Option<String> {
+    let compared = changed?;
+    let version = &compared.version;
+    Some(compared.difference?.said((version.width, version.height)))
+}
+
+/// `version`'s thumbnail in `fitted`, as [`scaled_down`], with the box
+/// `changed`'s version differs in outlined over it.
+fn thumbnail(version: &Version, fitted: (u32, u32), changed: Option<&Compared>) -> String {
+    let img = format!(
+        "<img loading=lazy {} alt=\"\">",
+        scaled_down(version, fitted)
+    );
+    match changed.map(outline) {
+        Some(drawn) if !drawn.is_empty() => format!("<span class=outlined>{img}{drawn}</span>"),
+        _ => img,
+    }
+}
+
+/// The box `compared`'s version differs from its baseline in, dashed in
+/// the pencil, to lay over its picture: drawn in the picture's own pixels,
+/// so it fits it however the picture is fitted in its box; nothing when
+/// there is none to outline ([`Difference::outline`]).
+///
+/// [`Difference::outline`]: lightbox_core::difference::Difference::outline
+fn outline(compared: &Compared) -> String {
+    let (width, height) = (compared.version.width, compared.version.height);
+    let Some(area) =
+        (compared.difference).and_then(|difference| difference.outline((width, height)))
+    else {
+        return String::new();
+    };
+    format!(
+        "<svg class=outline viewBox=\"0 0 {width} {height}\" preserveAspectRatio=\"xMidYMid meet\" aria-hidden=true>\
+         <rect x={x} y={y} width={across} height={down}></rect></svg>",
+        x = area.x,
+        y = area.y,
+        across = area.width,
+        down = area.height,
     )
 }
 

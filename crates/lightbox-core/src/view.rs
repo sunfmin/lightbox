@@ -577,6 +577,11 @@ pub struct History {
 pub struct Compared {
     pub version: Version,
     pub baseline: Option<Version>,
+    /// How much the version differs from its baseline, and where: left out
+    /// for a version with none, and until `serve` has measured it, which it
+    /// does once a page shows it, apart from the page (ADR 0020).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub difference: Option<crate::difference::Difference>,
 }
 
 /// The comparison page: one version of an image beside its baseline.
