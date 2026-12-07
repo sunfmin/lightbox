@@ -250,7 +250,14 @@ details.card[open] .head { margin-top: 0; }
 .card .name::before { content: "▸ "; color: var(--quiet); }
 details.card[open] .name::before { content: "▾ "; }
 .card .holds { color: var(--quiet); }
-.card .slot { margin-left: auto; }
+/* Closed, at the card's foot; opened, at the right of its name. */
+.card .looked { margin-top: var(--space-2); }
+details.card[open] > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-4); }
+details.card[open] > summary > * { grid-column: 1; }
+details.card[open] > summary > .looked { grid-column: 2; grid-row: 1 / span 2; align-self: start; margin: 0; }
+/* What a card looked through passed, in its place, with Undo. */
+.passed { padding: var(--space-3) 0; border-top: var(--hairline) solid var(--rule); overflow-wrap: anywhere; }
+.passed p { margin-bottom: var(--space-2); }
 .card .line { display: block; font-size: var(--size-small); color: var(--quiet); overflow-wrap: anywhere; }
 .card .line:empty { display: none; }
 .card .line.why { color: var(--ink); margin-top: var(--space-1); }

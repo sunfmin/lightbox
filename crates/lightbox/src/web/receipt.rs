@@ -53,6 +53,9 @@ fn receipt(out: &mut String, view: &Receipt) {
                 again = deliver_again(review.id),
             );
         }
+        (Delivery::NothingToActOn, _) => out.push_str(
+            "<p class=went><span class=\"badge nothing_to_act_on\">Nothing to act on</span> It only passes: no issue is filed.</p>",
+        ),
         (Delivery::Pending, _) => out.push_str(
             "<p class=went><span class=\"badge undelivered\">Not delivered yet</span></p>",
         ),

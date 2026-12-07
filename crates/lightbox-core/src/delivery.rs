@@ -7,7 +7,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{BINARY, project};
 
-/// Where a review went: not yet anywhere, to an agent, or nowhere and why.
+/// Where a review went: not yet anywhere, to an agent, nowhere and why, or
+/// nowhere since it asks nothing of one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 #[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
@@ -19,6 +20,9 @@ pub enum Delivery {
     Delivered { issue: Option<String> },
     /// Not delivered, `reason` saying why.
     Undelivered { reason: String },
+    /// It only passes: no agent has anything to do, so none is told (ADR
+    /// 0018).
+    NothingToActOn,
 }
 
 impl Delivery {
@@ -28,6 +32,7 @@ impl Delivery {
             Delivery::Pending => ("pending", None, None),
             Delivery::Delivered { issue } => ("delivered", issue.as_deref(), None),
             Delivery::Undelivered { reason } => ("undelivered", None, Some(reason.as_str())),
+            Delivery::NothingToActOn => ("nothing_to_act_on", None, None),
         }
     }
 
@@ -39,6 +44,7 @@ impl Delivery {
             "undelivered" => Some(Delivery::Undelivered {
                 reason: reason.unwrap_or_default(),
             }),
+            "nothing_to_act_on" => Some(Delivery::NothingToActOn),
             _ => None,
         }
     }
@@ -68,6 +74,8 @@ pub fn checkout_of<'a>(wanted: &str, checkouts: &'a [Checkout]) -> Option<&'a Ch
 pub enum Route {
     /// To the `lightbox review` that waits for it: no issue.
     Awaited,
+    /// Nowhere: it only passes.
+    Nothing,
     /// As an issue on the checkout named.
     Issue { checkout: String },
     /// Nowhere, the reason said.
@@ -75,11 +83,15 @@ pub enum Route {
 }
 
 /// Where the review of `project`, none when its versions name none, goes:
-/// to the `lightbox review` that waits for it when `awaited`; else to the
+/// to the `lightbox review` that waits for it when `awaited`; else nowhere
+/// unless it `asks` something of an agent, more than passes; else to the
 /// first of `checkouts` whose origin, normalized as a project is, is it.
-pub fn route(project_of: Option<&str>, awaited: bool, checkouts: &[Checkout]) -> Route {
+pub fn route(project_of: Option<&str>, awaited: bool, asks: bool, checkouts: &[Checkout]) -> Route {
     if awaited {
         return Route::Awaited;
+    }
+    if !asks {
+        return Route::Nothing;
     }
     let Some(wanted) = project_of else {
         let reason = String::from("the review judges no version, so it is of no project");

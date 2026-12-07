@@ -13,7 +13,7 @@ use lightbox_core::view::{
     Inbox, Latest, Pending, PendingImage, Picture, Project, ProjectFlows, ProjectInbox, Projects,
     Receipt, ReviewRow, ScreenState, Shown, TextShown, Variant, Version,
 };
-use lightbox_core::view::{DELIVER, LANGUAGES, SUBMIT};
+use lightbox_core::view::{DELIVER, LANGUAGES, SUBMIT, UNDO};
 use lightbox_core::{Change, Delivery, Geometry, Languages, Verdict};
 use lightbox_service::{Process, browse, inbox};
 
@@ -55,7 +55,7 @@ type Variants = std::collections::BTreeMap<String, String>;
 /// `process`'s store, on this thread.
 pub fn converse(process: &Process, client: std::net::TcpStream) {
     http::converse(client, |method, url, body| {
-        if method == "POST" && [SUBMIT, DELIVER, LANGUAGES].contains(&url) {
+        if method == "POST" && [SUBMIT, DELIVER, LANGUAGES, UNDO].contains(&url) {
             post(process, body)
         } else {
             answered(process, method, url)
@@ -67,8 +67,8 @@ pub fn converse(process: &Process, client: std::net::TcpStream) {
 const REVIEW_LIMIT: u64 = 1024 * 1024;
 
 /// A review the page submits at [`SUBMIT`], or delivers again at
-/// [`DELIVER`], or the languages it chooses at [`LANGUAGES`]: the body,
-/// that command's `Request`, answered by the one `handle` with its
+/// [`DELIVER`], or undoes at [`UNDO`], or the languages it chooses at
+/// [`LANGUAGES`]: the body, that command's `Request`, answered by the one `handle` with its
 /// `Answer`, as the command's path answers it.
 fn post(process: &Process, body: &mut dyn std::io::Read) -> Answered {
     use agent_cli_runtime::Outcome;
@@ -80,13 +80,13 @@ fn post(process: &Process, body: &mut dyn std::io::Read) -> Answered {
     if bytes.len() as u64 > REVIEW_LIMIT {
         return text(413, "a review is at most 1 MiB");
     }
-    use lightbox_core::Request::{self, Deliver, Submit};
+    use lightbox_core::Request::{self, Deliver, Submit, Undo};
     let answer = match serde_json::from_slice(&bytes) {
-        Ok(request @ (Submit { .. } | Deliver { .. } | Request::Languages { .. })) => {
-            lightbox_service::answer(process, request)
-        }
+        Ok(
+            request @ (Submit { .. } | Deliver { .. } | Undo { .. } | Request::Languages { .. }),
+        ) => lightbox_service::answer(process, request),
         Ok(_) => lightbox_core::Answer::usage(String::from(
-            "only `submit`, `deliver` and `languages` are answered here",
+            "only `submit`, `deliver`, `undo` and `languages` are answered here",
         )),
         Err(error) => {
             lightbox_core::Answer::usage(format!("the body is not a page's Request: {error}"))
@@ -410,7 +410,8 @@ fn project_inbox(out: &mut String, view: &ProjectInbox) -> String {
     out.push_str(
         "<h1>Waiting for your verdict</h1><p class=quiet>One card per flow with a picture whose latest version \
          no review judged, then each screen in no flow, then pictures no manifest named, by folder. \
-         Open a card to see its steps; a picture opens its comparison. A verdict, pass or needs change, takes it off.</p>",
+         Open a card to see its steps; a picture opens its comparison, to comment on it. A verdict, pass or needs change, takes it off; \
+         “Looked through” passes every picture of a card without a comment.</p>",
     );
     out.push_str(&deleted::link(&view.project, view.deleted, "<p>"));
     picker(out, &view.languages);
@@ -906,7 +907,7 @@ fn submitted(out: &mut String, reviews: &[ReviewRow]) {
     }
     for review in reviews {
         let went = match &review.delivery {
-            Delivery::Pending => String::new(),
+            Delivery::Pending | Delivery::NothingToActOn => String::new(),
             Delivery::Delivered { issue: Some(issue) } => format!("as the issue {}", escape(issue)),
             Delivery::Delivered { issue: None } => {
                 String::from("to the <code>lightbox review</code> that waited for it")
@@ -917,10 +918,11 @@ fn submitted(out: &mut String, reviews: &[ReviewRow]) {
         };
         let _ = write!(
             out,
-            "<li><span class=\"badge {state}\">{state}</span> {went} \
+            "<li><span class=\"badge {state}\">{said}</span> {went} \
              <span class=quiet>review #{id}, {time}</span> \
              <a href=/reviews/{id}>What you submitted</a><br>{summary}</li>",
             state = review.delivery.parts().0,
+            said = review.delivery.parts().0.replace('_', " "),
             id = review.id,
             time = time(review.submitted_at),
             summary = escape(&review.summary),

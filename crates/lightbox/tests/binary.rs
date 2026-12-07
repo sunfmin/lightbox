@@ -4946,3 +4946,261 @@ fn the_inbox_is_one_card_per_flow_with_a_picture_waiting_each_state_on_one_its_c
         .collect();
     assert_eq!(screens, ["detail", "list"], "{page}");
 }
+
+#[cfg(feature = "serve")]
+#[test]
+fn a_card_looked_through_passes_the_versions_shown_files_no_issue_and_is_undone_exactly() {
+    let scratch = Scratch::new("looked");
+    let name = unique("looked");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    let bin = tracker(
+        &scratch,
+        &serde_json::json!([{"name": "shots", "path": dir, "base": "main"}]),
+    );
+    let path = format!("{}:/usr/bin:/bin", bin.display());
+    let local = |args: &[&str]| {
+        let mut command = binary(&scratch, args);
+        command.env_remove(SERVER).env("PATH", &path);
+        command
+    };
+    let answered = |args: &[&str]| {
+        let (answer, code) = run(local(args));
+        assert_eq!(code, 0, "{answer}");
+        answer
+    };
+    let step = |name: &str, state: &str| serde_json::json!({"name": name, "description": name, "screen": "search", "state": state});
+    let flows = serde_json::json!({"kind": "lightbox.flows", "version": 1, "flows": [
+        {"name": "Search photos", "description": "A person finds a photo",
+         "steps": [step("No query yet", "empty"), step("Results", "results")]}]});
+    write(&dir, "lightbox.flows.json", flows.to_string().as_bytes());
+    let out = dir.join("out");
+    // Two steps, one of them dark and in Arabic too, and a state folded
+    // under the first; `changed` drawn anew.
+    let shots = [
+        ("empty.png", "empty", "en", "light"),
+        ("results.png", "results", "en", "light"),
+        ("results-dark.png", "results", "en", "dark"),
+        ("results-ar.png", "results", "ar", "light"),
+        ("error.png", "error", "en", "light"),
+    ];
+    let render = |changed: &[(&str, &str)]| {
+        let mut images = serde_json::Map::new();
+        for (file, state, language, appearance) in shots {
+            let round = changed.iter().find(|(path, _)| *path == file);
+            let salt = format!("{name}-{file}-{}", round.map_or("1", |(_, round)| round));
+            write(&out, file, &png(4, 8, &salt));
+            let appearance = match round {
+                Some((_, "clash")) => "dark",
+                _ => appearance,
+            };
+            images.insert(
+                file.to_owned(),
+                serde_json::json!({"screen": "search", "state": state,
+                    "variants": {"language": language, "appearance": appearance}}),
+            );
+        }
+        let manifest =
+            serde_json::json!({"kind": "lightbox.manifest", "version": 1, "images": images});
+        write(&out, "lightbox.json", manifest.to_string().as_bytes());
+        answered(&["add", out.to_str().unwrap()])
+    };
+    render(&[]);
+    // Arabic is not chosen: folded, and not waiting.
+    answered(&["languages", "en"]);
+    let served = Served::spawn(local(&["serve", "--port", "0"])).expect("it serves");
+    let entry = || {
+        let inbox = answered(&["inbox"]);
+        assert_eq!(served.json("/"), inbox, "the page and the command agree");
+        inbox["inbox"].as_array().unwrap().first().cloned()
+    };
+    let page_path = entry().unwrap()["page"].as_str().unwrap().to_owned();
+    // The page's cards, as many as `lightbox inbox` counts.
+    let cards = || {
+        let cards = served.json(&page_path)["cards"].as_array().unwrap().clone();
+        let counted = entry().map_or(0, |entry| entry["cards"].as_u64().unwrap());
+        assert_eq!(cards.len() as u64, counted, "{cards:?}");
+        cards
+    };
+    let post = |path: &str, request: serde_json::Value| {
+        let (status, _, answer) = served.call("POST", path, &request.to_string());
+        let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
+        (status, answer)
+    };
+    // A card looked through, as the page's button submits it, but for the
+    // images `held` by a comment.
+    let look = |card: &serde_json::Value, held: &[i64]| {
+        let images: Vec<serde_json::Value> = (card["passes"].as_array().unwrap().iter())
+            .filter(|pass| !held.contains(&pass["image"].as_i64().unwrap()))
+            .map(|pass| serde_json::json!({"image": pass["image"], "version": pass["version"], "verdict": "pass", "comments": []}))
+            .collect();
+        let review = serde_json::json!({"batch": null, "summary": "", "images": images});
+        let (status, answer) = post(
+            "/api/submit",
+            serde_json::json!({"command": "submit", "review": review}),
+        );
+        assert_eq!(status, 200, "{answer}");
+        assert_eq!(
+            answer["delivery"],
+            serde_json::json!({"state": "nothing_to_act_on"}),
+            "{answer}"
+        );
+        answer["review"].clone()
+    };
+    let undo = |review: &serde_json::Value| {
+        post(
+            "/api/undo",
+            serde_json::json!({"command": "undo", "review": review}),
+        )
+    };
+    let issues = || std::fs::read_to_string(scratch.0.join("issues")).unwrap_or_default();
+
+    // The card passes each of its pictures, the folded state, the dark one
+    // and the Arabic one too; the page holds them on its button.
+    let shown = cards();
+    let of: Vec<&str> = (shown[0]["passes"].as_array().unwrap().iter())
+        .map(|pass| pass["state"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        of,
+        [
+            "search/empty",
+            "search/error",
+            "search/results",
+            "search/results",
+            "search/results"
+        ],
+        "{shown:?}"
+    );
+    let html = served.page(&page_path);
+    assert!(
+        html.contains("<button type=button class=looked data-name=\"Search photos\" data-one=state data-passes=\"[{"),
+        "{html}"
+    );
+
+    // A version that arrived since the page was read still waits.
+    render(&[("results-dark.png", "2")]);
+    let passed = look(&shown[0], &[]);
+    let left = cards();
+    let still = left[0]["passes"].as_array().unwrap();
+    assert_eq!(
+        (still.len(), &still[0]["version"]),
+        (1, &2.into()),
+        "{left:?}"
+    );
+    let dark = look(&left[0], &[]);
+    assert_eq!(cards(), Vec::<serde_json::Value>::new());
+    assert_eq!(entry(), None, "nothing waits");
+    // Nor does the Arabic one, once its language is chosen.
+    answered(&["languages", "--every"]);
+    assert_eq!(entry(), None, "every language passed");
+    assert_eq!(issues(), "", "no issue is filed");
+
+    // Its receipt says so, and delivering it again files nothing either.
+    let receipt = served.page(&format!("/reviews/{passed}"));
+    assert!(receipt.contains("Nothing to act on"), "{receipt}");
+    assert!(
+        !receipt.contains("Not delivered") && !receipt.contains("class=deliver"),
+        "{receipt}"
+    );
+    let listed = served.page(&format!("/images/{}/versions/1", still[0]["image"]));
+    assert!(
+        listed.contains("<span class=\"badge nothing_to_act_on\">nothing to act on</span>"),
+        "{listed}"
+    );
+    let again = answered(&["deliver", &passed.to_string()]);
+    assert_eq!(again["changed"], false, "{again}");
+    assert_eq!(issues(), "");
+
+    // Undone, exactly what that review passed waits again, once.
+    let before = answered(&["db", "export"])["cursor"].clone();
+    let (status, undone) = undo(&dark);
+    assert_eq!(status, 200, "{undone}");
+    assert_eq!(undone, serde_json::json!({"undone": dark, "passes": 1}));
+    let changes = answered(&["changes", "--since", before.as_str().unwrap()])["changes"].clone();
+    assert_eq!(changes.as_array().unwrap().len(), 1, "{changes:?}");
+    assert_eq!(
+        (&changes[0]["kind"], changes[0]["to"].is_null()),
+        (&"verdict".into(), true)
+    );
+    let back = cards();
+    assert_eq!(back[0]["passes"], left[0]["passes"], "{back:?}");
+    assert_eq!(
+        answered(&["undo", &dark.to_string()]),
+        serde_json::json!({"undone": dark, "passes": 0})
+    );
+    look(&back[0], &[]);
+    assert_eq!(entry(), None);
+
+    // A passed step changed brings its flow's card back, that step its
+    // picture. Commented on, it is not passed with the rest.
+    render(&[
+        ("results-dark.png", "2"),
+        ("results.png", "2"),
+        ("error.png", "2"),
+    ]);
+    let shown = cards();
+    assert_eq!((shown.len(), &shown[0]["cover"]), (1, &1.into()));
+    assert_eq!(
+        shown[0]["flow"]["steps"][1]["rendered"]["outcome"],
+        "changed"
+    );
+    let results = shown[0]["passes"]
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap()
+        .clone();
+    assert_eq!(results["state"], "search/results");
+    look(&shown[0], &[results["image"].as_i64().unwrap()]);
+    let held = cards();
+    assert_eq!(held[0]["passes"], serde_json::json!([results]), "{held:?}");
+    assert_eq!(issues(), "");
+    let review = serde_json::json!({"batch": null, "summary": "", "images": [
+        {"image": results["image"], "version": results["version"], "verdict": "needs_change",
+         "comments": [{"geometry": {"shape": "point", "x": 1, "y": 1}, "text": "too dim"}]}]});
+    let (_, sent) = post(
+        "/api/submit",
+        serde_json::json!({"command": "submit", "review": review}),
+    );
+    assert_eq!(sent["delivery"]["issue"], "shots#41", "{sent}");
+    assert_eq!(entry(), None);
+
+    // A review an agent has is not undone, nor one not there.
+    let (status, refused) = undo(&sent["review"]);
+    assert_eq!(
+        (status, &refused["faults"][0]["code"]),
+        (400, &"not_undoable".into()),
+        "{refused}"
+    );
+    let (status, refused) = undo(&999_999.into());
+    assert_eq!(
+        (status, &refused["faults"][0]["code"]),
+        (404, &"not_found".into()),
+        "{refused}"
+    );
+    assert_eq!(entry(), None);
+
+    // A clash is shown apart, so no card passes it, in a language not
+    // chosen either.
+    answered(&["languages", "en"]);
+    render(&[
+        ("results-dark.png", "2"),
+        ("results.png", "2"),
+        ("error.png", "2"),
+        ("empty.png", "2"),
+        ("results-ar.png", "clash"),
+    ]);
+    let shown = cards();
+    let passes = shown[0]["passes"].as_array().unwrap();
+    assert_eq!(
+        (passes.len(), &passes[0]["state"]),
+        (1, &"search/empty".into()),
+        "{passes:?}"
+    );
+    look(&shown[0], &[]);
+    assert_eq!(entry(), None);
+    answered(&["languages", "--every"]);
+    let clash = entry().expect("the clash waits");
+    assert_eq!((&clash["cards"], &clash["clashes"]), (&0.into(), &1.into()));
+}

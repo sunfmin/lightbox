@@ -29,13 +29,21 @@ pub const DELIVER: &str = "/api/deliver";
 /// they submit a review.
 pub const LANGUAGES: &str = "/api/languages";
 
+/// The path the browse pages undo a card looked through at, as `POST`, as
+/// they submit a review.
+pub const UNDO: &str = "/api/undo";
+
 /// Whether a request whose first bytes are `head` is a browser's, for the
 /// pages: a `GET` or `HEAD` of any path but the load balancer's `/healthz`
-/// and `/readyz`, or a `POST` to [`SUBMIT`], [`DELIVER`] or [`LANGUAGES`].
+/// and `/readyz`, or a `POST` to [`SUBMIT`], [`DELIVER`], [`LANGUAGES`] or
+/// [`UNDO`].
 /// Anything else is a command's, for the API.
 pub fn is_page(head: &[u8]) -> bool {
     if let Some(path) = head.strip_prefix(b"POST ") {
-        return posted(path, SUBMIT) || posted(path, DELIVER) || posted(path, LANGUAGES);
+        return posted(path, SUBMIT)
+            || posted(path, DELIVER)
+            || posted(path, LANGUAGES)
+            || posted(path, UNDO);
     }
     let path = match head.strip_prefix(b"GET ") {
         Some(path) => path,
@@ -769,6 +777,20 @@ pub struct Card {
     /// The state shown closed, by its place in a flow's `steps`, a
     /// screen's `states` or a directory's `images` ([`crate::card::cover`]).
     pub cover: usize,
+    /// What "Looked through" passes (ADR 0018), by state: each picture
+    /// counted on it whose latest version no review judged, one in a
+    /// language not chosen too, which does not wait.
+    pub passes: Vec<Passes>,
+}
+
+/// A version a card passes once looked through.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct Passes {
+    /// Its `<screen>/<state>`, else the path of a picture no manifest named.
+    pub state: String,
+    pub image: i64,
+    /// The version shown, by its number.
+    pub version: i64,
 }
 
 /// What a card gathers, under `"card"`.

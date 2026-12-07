@@ -24,7 +24,7 @@ A 4 px step (4, 8, 12, 16, 24, 32, 48). The page takes the full window, its gutt
 
 Lists are full-width tables, a cell on one line (a phone wraps the first), counts in words ("8 changed"). A batch is a grid as wide as the window, a flow a strip of its steps, rows level, each step numbered. Chosen languages lie side by side, the others behind a button.
 
-A project's inbox is cards (ADR 0017): closed, one picture over its name and counts; opened in place, its strip as wide as the table, a step's other states folded under it, counting those changed.
+A project's inbox is cards (ADR 0017): closed, one picture over its name and counts; opened in place, its strip as wide as the table, a step's other states folded under it, counting those changed. Passed, a line with Undo.
 
 A comparison sets the baseline, this version and their overlay side by side at one scale, never cut to a height; a toggle shows the actual size.
 
@@ -32,7 +32,7 @@ On a version, a drag draws a box in the pencil (a click a point), its comment wr
 
 The review is a sheet beside the pictures (ADR 0014): a column at the right, folding to an edge with its count; on a phone a bar at the foot. Each record is a crop around its numbered mark, a new one edged in the pencil; what is not sent is said above the summary.
 
-A submit opens its receipt over the dimmed page (at a phone's foot), from what the server holds: per review where it went, undelivered first, the issue, the summary, each comment by its crop with its state and note; the issue's text folded.
+A submit opens its receipt over the dimmed page (at a phone's foot), from what the server holds: per review where it went, undelivered first, the issue, the summary, each comment by its crop with its state and note; its text folded.
 
 ## Tone
 
