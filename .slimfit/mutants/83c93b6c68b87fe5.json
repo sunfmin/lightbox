@@ -1,0 +1,40 @@
+{
+  "tree": "54b3e11a7f0bcb963d812c751bd40ff60a49d98d+d1fba762150c532c",
+  "picker": "codex:01a24e50-8a66-7f23-bf50-0b60757e6269:default",
+  "author": "claude-code:e50974f3-e0eb-5d0e-8c4a-8f570b3c3443:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox-core/src/language.rs:47:9: replace Languages::is_empty -> bool with false",
+        "why": "The language fixture always offers choices, so it may miss an empty picker and an unexpected languages field on pages with no language tags.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-core/src/view.rs:407:48: replace > with >= in pick",
+        "why": "The explicit tie test covers the flow-wide common variant, so choosing the last equally ranked picture within one state may go unnoticed.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:495:45: replace + with * in strip",
+        "why": "The width assertion covers a rendered batch step, while the latest-picture step is checked through JSON and could get the wrong column span.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:786:13: delete match arm 0 in screen_state",
+        "why": "Every picture in the new fixture is new, so the HTML checks may miss a representative badge that disagrees with the aggregate outcome of a mixed state.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:51:29: replace && with || in converse",
+        "why": "The successful language POST still works, and the routing tests may leave a GET to the same endpoint unchecked.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 508
+}

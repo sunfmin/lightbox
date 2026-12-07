@@ -1,0 +1,37 @@
+{
+  "tip": "54b3e11a7f0bcb963d812c751bd40ff60a49d98d",
+  "from": "3b0c1125206a803faa0f518c4f038f08363f44ad",
+  "pool": 108,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox-core/src/view.rs:357:5: replace each -> Vec<T> with vec![Default::default()]",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-core/src/view.rs:407:48: replace > with == in pick",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/browse.rs:87:5: replace batch -> Result<Option<BatchPage>, Refusal> with Ok(Some(Default::default()))",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-core/src/view.rs:325:5: replace meet with ()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:339:31: replace && with || in project_inbox",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:403:5: replace picker with ()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/browse.rs:799:5: replace pending_images -> Result<Vec<(i64, PendingImage)>, Refusal> with Ok(vec![])",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
