@@ -1,0 +1,29 @@
+/* B: one at a time. A dark room, no list: the next picture, as large as the window, and two answers. */
+.vB{background:#1b1c1e;color:#f0f1f1;overflow:hidden;--quiet:#a3a8ad;--rule:#45494d;--sheet:#2a2c2f;--fresh:#7db4ff;--pencil:#ff5a47;--pass:#2c9a5b}
+.b{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+.b .top{display:flex;gap:3px;padding:12px 24px 0}
+.b .top button{flex:var(--n) 1 0;padding:0 0 6px;font-size:12px;color:var(--quiet);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.b .top button::before{content:"";display:block;height:4px;margin-bottom:5px;background:linear-gradient(90deg,var(--pass) var(--d),#45494d var(--d))}
+.b .top button.on{color:#fff;font-weight:600}.b .top button.on::before{background:linear-gradient(90deg,var(--pass) var(--d),#f0f1f1 var(--d))}
+.b .mid{display:grid;grid-template-columns:minmax(200px,280px) minmax(0,1fr) minmax(170px,210px);gap:24px;padding:20px 24px}
+.b .say{align-self:center}
+.b .say h1{font-size:30px;line-height:1.12;letter-spacing:-.02em;font-weight:650;margin:4px 0 10px}
+.b .say .o{font-weight:600;margin-top:14px;font-size:16px}
+.b .show{display:flex;gap:24px;justify-content:center;align-items:center}
+.b .show figure{margin:0;position:relative}
+.b .show .pic{outline-color:#fff2}
+.b .flip{position:relative}
+.b .flip .under{position:absolute;inset:0;visibility:hidden}.b .flip.was .under{visibility:visible}
+.b .do{align-self:center;display:grid;gap:10px}
+.b .do .btn{display:flex;justify-content:space-between;align-items:center;padding:13px 16px}
+.b .do .big{padding:20px 16px;font-size:17px}
+.b .do p{font-size:13px}
+.b .film{display:flex;gap:8px;justify-content:safe center;overflow-x:auto;padding:4px 24px 58px;align-items:flex-end}
+.b .film button{flex:none;opacity:.45}.b .film .seen{opacity:.75}.b .film .on{opacity:1}.b .film .on .pic{outline:2px solid #fff}
+.b .film .sep{width:1px;height:60px;background:#45494d;margin:0 8px;flex:none}
+.b .gap{height:72px;width:34px;border:1px dashed #666}
+.b .end{grid-column:1/-1;overflow:auto;display:grid;align-content:safe center;justify-items:center;gap:24px;text-align:center}
+.b .end h1{font-size:34px;letter-spacing:-.02em;line-height:1.1}
+.b .sheet{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;max-width:1180px}
+.b .end .acts{display:flex;gap:12px}
+.b .end .btn{padding:14px 22px;font-size:16px}

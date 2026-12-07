@@ -1,0 +1,34 @@
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{font:14px/1.45 system-ui,-apple-system,"PingFang SC",sans-serif;-webkit-font-smoothing:antialiased;
+ --pencil:#d6301f;--fresh:#1f62b8;--pass:#1f7a45;--ink:#17191b;--quiet:#5d646a;--rule:#d5d8d7;--sheet:#fff}
+#app{height:100%}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid var(--pencil);outline-offset:2px}
+h1,h2,h3,p{margin:0}
+kbd{font:600 11px/1 system-ui;border:1px solid currentColor;border-radius:3px;padding:2px 5px;opacity:.6;margin-left:8px}
+.btn{padding:8px 14px;border-radius:6px;border:1px solid var(--rule);background:var(--sheet);font-weight:550;white-space:nowrap}
+.btn:hover{border-color:var(--quiet)}
+.btn.go{background:var(--pass);border-color:var(--pass);color:#fff}
+.btn.send{background:var(--pencil);border-color:var(--pencil);color:#fff}
+.quiet{color:var(--quiet)}
+.o-new{color:var(--fresh)}.o-changed{color:var(--pencil)}.o-same,.o-unchanged{color:var(--quiet)}
+/* a picture, and what lies on it */
+.pic{position:relative;display:block;overflow:hidden;background:#8882;outline:1px solid #0002;flex:none}
+.pic img{display:block;width:100%;height:100%;object-fit:cover;object-position:top;user-select:none;-webkit-user-drag:none}
+.pic.draw{cursor:crosshair;touch-action:none}
+.box{position:absolute;pointer-events:none;border:2px solid var(--pencil);border-radius:2px}
+.box.diff{border:0;outline:1.5px dashed var(--pencil);outline-offset:3px}
+.box.note{background:#d6301f1f}
+.box b{position:absolute;left:-2px;top:-20px;min-width:18px;height:18px;padding:0 5px;background:var(--pencil);color:#fff;font:700 12px/18px system-ui;text-align:center;border-radius:2px}
+.composer{position:fixed;z-index:60;width:300px;background:#fff;color:#17191b;border:1px solid var(--pencil);border-radius:6px;padding:10px}
+.composer textarea{width:100%;height:72px;border:0;outline:0;resize:none;font:inherit;background:none;color:inherit}
+.composer div{display:flex;gap:8px;justify-content:flex-end}
+.crop{position:relative;overflow:hidden;flex:none;border-radius:3px;background:#8882}
+.crop img{position:absolute;max-width:none}
+.toast{position:fixed;left:50%;top:20px;transform:translateX(-50%);z-index:80;background:#17191b;color:#fff;padding:10px 16px;border-radius:6px;display:flex;gap:16px;border:1px solid #fff3}
+.toast button{text-decoration:underline;text-underline-offset:3px}
+/* the prototype's own bar, no part of any design */
+#switch{position:fixed;z-index:70;left:50%;bottom:12px;transform:translateX(-50%);display:flex;align-items:center;background:#ffe600;color:#000;border-radius:99px;font-weight:600;font-size:13px;box-shadow:0 2px 12px #0006;white-space:nowrap}
+#switch button{padding:8px 14px;font-size:16px}
+#switch small{font-weight:400;margin-left:10px}

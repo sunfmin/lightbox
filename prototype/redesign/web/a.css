@@ -1,0 +1,39 @@
+/* A: a desk. One window, nothing navigates; the list at the left, the flow's steps across, one big picture. */
+.vA{background:#fff;color:var(--ink);overflow:hidden}
+.a{display:grid;grid-template-columns:272px minmax(0,1fr) auto;height:100%}
+.a .rail{overflow:auto;border-right:1px solid var(--rule);background:#f4f5f4;padding:16px 0 72px}
+.a .rail>h1{font-size:15px;padding:0 16px 12px;display:flex;justify-content:space-between}
+.a .rail h2{font-size:12px;font-weight:600;color:var(--quiet);padding:16px 16px 4px;display:flex;justify-content:space-between;position:sticky;top:-16px;background:#f4f5f4;z-index:1}
+.a .row{display:grid;grid-template-columns:36px 1fr auto;gap:10px;align-items:center;width:100%;padding:5px 16px}
+.a .row .crop,.a .row .pic{width:36px!important;height:36px!important;border-radius:3px}
+.a .row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:550}
+.a .row small{display:block;font-weight:400;color:var(--quiet);font-size:12px;overflow:hidden;text-overflow:ellipsis}
+.a .row:hover{background:#e8eae9}
+.a .row.on{background:var(--ink);color:#fff}.a .row.on small{color:#c9cdcb}
+.a .row.done{opacity:.45}
+.a .row em{font:600 12px system-ui;color:var(--pencil)}
+.a .main{display:grid;grid-template-rows:auto auto minmax(0,1fr);height:100vh}
+.a .head{display:flex;gap:16px;align-items:center;padding:14px 24px 10px}
+.a .head h1{font-size:20px;letter-spacing:-.01em;line-height:1.2}
+.a .head>div:first-child{flex:1}
+.a .steps{display:flex;gap:14px;overflow-x:auto;padding:4px 24px 12px;border-bottom:1px solid var(--rule)}
+.a .steps button{flex:none}
+.a .steps .cap{display:block;font-size:12px;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.a .steps .on .pic{outline:3px solid var(--ink)}
+.a .steps .on .cap{font-weight:650}
+.a .gap{height:112px;width:52px;border:1px dashed #9aa09d;display:grid;place-items:center;font-size:11px;color:var(--quiet);text-align:center}
+.a .stage{background:#d3d6d5;display:grid;grid-template-columns:200px minmax(0,1fr);overflow:hidden}
+.a .side{padding:20px 0 70px 24px;overflow:auto}
+.a .side h2{font-size:16px;line-height:1.25}
+.a .side .o{font-weight:650;margin:6px 0}
+.a .states{margin-top:18px;display:grid;gap:1px}
+.a .states button{padding:5px 8px;margin-left:-8px;border-radius:4px;display:flex;justify-content:space-between;gap:8px;overflow-wrap:anywhere}
+.a .states button.on{background:#fff;font-weight:600}
+.a .states i{width:7px;height:7px;border-radius:9px;background:currentColor;flex:none;margin-top:7px}
+.a .view{display:flex;gap:28px;justify-content:center;align-items:flex-start;padding:20px 24px 64px;overflow:auto}
+.a .view figure{margin:0}.a .view figcaption{font-size:12px;margin-bottom:6px;color:#444b48}
+.a .notes{width:280px;border-left:1px solid var(--rule);display:flex;flex-direction:column;height:100vh}
+.a .notes h2{font-size:15px;padding:16px}
+.a .notes ol{flex:1;overflow:auto;margin:0;padding:0 16px;list-style:none}
+.a .notes li{margin-bottom:18px}
+.a .notes .foot{padding:16px 16px 64px}.a .notes .foot .btn{width:100%;text-align:center}
