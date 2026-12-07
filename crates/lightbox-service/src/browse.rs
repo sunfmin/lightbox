@@ -868,10 +868,10 @@ pub fn inbox(process: &Process) -> Result<Inbox, Refusal> {
         pending.add(image.pending);
         *since = Some(since.map_or(image.since, |since| since.min(image.since)));
     }
-    for (id, added) in text::waiting(connection)? {
+    for (id, count, first) in text::waiting(connection)? {
         let (pending, since, _) = waiting.entry(id).or_default();
-        pending.text = pending.text.saturating_add(1);
-        *since = Some(since.map_or(added, |since| since.min(added)));
+        pending.text = count;
+        *since = Some(since.map_or(first, |since| since.min(first)));
     }
     for (id, awaited) in awaited(connection, None)? {
         waiting.entry(id).or_default().2.push(awaited);

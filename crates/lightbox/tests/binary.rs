@@ -3825,8 +3825,8 @@ fn a_text_item_waits_in_the_inbox_and_its_accept_and_ignore_go_back_as_feedback(
     let html = served.page(page);
     for part in [
         "The export says how many meals it holds",
-        "select class=text-verdict",
-        "input class=text-note",
+        "select class=text-field data-field=verdict",
+        "input class=text-field data-field=note",
         "Submit the review",
     ] {
         assert!(html.contains(part), "{part}: {html}");

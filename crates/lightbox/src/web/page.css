@@ -234,5 +234,5 @@ article.waiting ol.draft { padding-left: var(--space-5); max-width: var(--column
 article.text-item { margin-top: var(--space-5); max-width: var(--column); }
 article.text-item h3 { margin: 0; }
 .text-body { white-space: pre-wrap; }
-input.text-note { width: 100%; }
+input.text-field { width: 100%; }
 .badge.awaited { color: var(--pencil); }

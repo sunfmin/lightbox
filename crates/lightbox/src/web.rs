@@ -428,10 +428,10 @@ fn text_item(out: &mut String, text: &TextShown, judging: bool) {
     if judging {
         let _ = write!(
             out,
-            "<p><label>Verdict <select class=text-verdict data-text={id}>\
+            "<p><label>Verdict <select class=text-field data-field=verdict data-text={id}>\
              <option value=\"\">no verdict</option><option value=accept>accept</option>\
              <option value=ignore>ignore</option></select></label></p>\
-             <p><input class=text-note data-text={id} placeholder=\"Why: an ignore needs it\"></p>",
+             <p><input class=text-field data-field=note data-text={id} placeholder=\"Why: an ignore needs it\"></p>",
             id = text.id,
         );
     } else if let Some(verdict) = text.verdict {

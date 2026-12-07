@@ -128,17 +128,18 @@ pub(crate) fn shown(
     rows.collect::<Result<_, _>>().map_err(failed)
 }
 
-/// The text items no review judged yet, of every project: each one's
-/// project and when it was added.
-pub(crate) fn waiting(connection: &Connection) -> Result<Vec<(i64, i64)>, Refusal> {
+/// The text items no review judged yet, by project: its id, how many,
+/// and when the first was added.
+pub(crate) fn waiting(connection: &Connection) -> Result<Vec<(i64, u32, i64)>, Refusal> {
     let mut statement = connection
         .prepare_cached(
-            "SELECT t.project, t.created_at FROM texts t
-             WHERE NOT EXISTS (SELECT 1 FROM text_verdicts tv WHERE tv.text = t.id)",
+            "SELECT t.project, count(*), min(t.created_at) FROM texts t
+             WHERE NOT EXISTS (SELECT 1 FROM text_verdicts tv WHERE tv.text = t.id)
+             GROUP BY t.project",
         )
         .map_err(failed)?;
     let rows = statement
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
         .map_err(failed)?;
     rows.collect::<Result<_, _>>().map_err(failed)
 }

@@ -374,74 +374,73 @@ fn texts_read(
 /// item's verdict `done` names marked done, with the agent's `note`, and
 /// its change appended unless it was so already.
 pub fn done(process: &Process, done: Doable, note: Option<String>) -> Result<Answer, Refusal> {
-    let (update, id, named) = match done {
-        Doable::Comment(id) => (
-            "UPDATE comments SET state = 'done', note = ?2 WHERE id = ?1",
-            id,
-            "comment",
-        ),
-        Doable::Summary(id) => (
-            "UPDATE reviews SET summary_state = 'done', summary_note = ?2
-             WHERE id = ?1 AND submitted_at IS NOT NULL",
-            id,
-            "submitted review",
-        ),
-        Doable::Text(id) => (
-            "UPDATE text_verdicts SET state = 'done', done_note = ?2 WHERE text = ?1",
-            id,
-            "judged text",
-        ),
-    };
     let mut store = open(process)?;
     let mut transaction = locked(&mut store)?;
-    let before = Before::of(&transaction, done)?;
-    let marked = transaction
+    let state = State::Done;
+    let (marked, answer) = match done {
+        Doable::Comment(id) => (
+            marked::<Comment>(
+                &transaction,
+                id,
+                "UPDATE comments SET state = 'done', note = ?2 WHERE id = ?1",
+                &note,
+            )?,
+            Answer::Marked(Marked { id, state, note }),
+        ),
+        Doable::Summary(review) => (
+            marked::<ReviewRow>(
+                &transaction,
+                review,
+                "UPDATE reviews SET summary_state = 'done', summary_note = ?2
+                 WHERE id = ?1 AND submitted_at IS NOT NULL",
+                &note,
+            )?,
+            Answer::MarkedSummary(MarkedSummary {
+                review,
+                state,
+                note,
+            }),
+        ),
+        Doable::Text(text) => (
+            marked::<TextJudgement>(
+                &transaction,
+                text,
+                "UPDATE text_verdicts SET state = 'done', done_note = ?2 WHERE text = ?1",
+                &note,
+            )?,
+            Answer::MarkedText(MarkedText { text, state, note }),
+        ),
+    };
+    let Some(edit) = marked else {
+        let named = match done {
+            Doable::Comment(id) => format!("comment {id}"),
+            Doable::Summary(id) => format!("submitted review {id}"),
+            Doable::Text(id) => format!("judged text {id}"),
+        };
+        return Ok(Answer::refused(vec![Fault::not_found(&named)]));
+    };
+    transaction.append(edit.as_slice())?;
+    transaction.commit().map_err(failed)?;
+    Ok(answer)
+}
+
+/// Thing `id` of kind `T` marked done by `update`, of the parameters `id`
+/// and `note`: its change, if the update made one; none when it found no
+/// row to mark.
+fn marked<T: changed::Row>(
+    transaction: &Transaction<'_>,
+    id: i64,
+    update: &str,
+    note: &Option<String>,
+) -> Result<Option<Option<Edit>>, Refusal> {
+    let before = Tracked::<T>::before(transaction, id)?;
+    let rows = transaction
         .execute(update, params![id, note])
         .map_err(failed)?;
-    if marked == 0 {
-        let fault = Fault::not_found(&format!("{named} {id}"));
-        return Ok(Answer::refused(vec![fault]));
+    if rows == 0 {
+        return Ok(None);
     }
-    let edits: Vec<Edit> = before.after(&transaction)?.into_iter().collect();
-    transaction.append(&edits)?;
-    transaction.commit().map_err(failed)?;
-    let state = State::Done;
-    Ok(match done {
-        Doable::Comment(id) => Answer::Marked(Marked { id, state, note }),
-        Doable::Summary(review) => Answer::MarkedSummary(MarkedSummary {
-            review,
-            state,
-            note,
-        }),
-        Doable::Text(text) => Answer::MarkedText(MarkedText { text, state, note }),
-    })
-}
-
-/// What `done` marks, read before it does.
-enum Before {
-    Comment(Tracked<Comment>),
-    Summary(Tracked<ReviewRow>),
-    Text(Tracked<TextJudgement>),
-}
-
-impl Before {
-    /// `done`'s thing, as `connection` holds it now.
-    fn of(connection: &rusqlite::Connection, done: Doable) -> Result<Before, Refusal> {
-        Ok(match done {
-            Doable::Comment(id) => Before::Comment(Tracked::before(connection, id)?),
-            Doable::Summary(id) => Before::Summary(Tracked::before(connection, id)?),
-            Doable::Text(id) => Before::Text(Tracked::before(connection, id)?),
-        })
-    }
-
-    /// Its change, once marked.
-    fn after(self, connection: &rusqlite::Connection) -> Result<Option<Edit>, Refusal> {
-        match self {
-            Before::Comment(tracked) => tracked.after(connection),
-            Before::Summary(tracked) => tracked.after(connection),
-            Before::Text(tracked) => tracked.after(connection),
-        }
-    }
+    before.after(transaction).map(Some)
 }
 
 /// The geometry of a comment whose columns `x`, `y`, `width` and

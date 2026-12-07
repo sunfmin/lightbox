@@ -169,17 +169,11 @@ if (section) {
 
   // Each text item's verdict and note (ADR 0013), kept as a picture's is.
   const texted = (id) => (draft.texts[id] ??= { text: Number(id), verdict: null, note: "" });
-  for (const select of document.querySelectorAll("select.text-verdict")) {
-    select.value = draft.texts[select.dataset.text]?.verdict ?? "";
-    select.addEventListener("change", () => {
-      texted(select.dataset.text).verdict = select.value || null;
-      save();
-    });
-  }
-  for (const input of document.querySelectorAll("input.text-note")) {
-    input.value = draft.texts[input.dataset.text]?.note ?? "";
-    input.addEventListener("input", () => {
-      texted(input.dataset.text).note = input.value;
+  for (const control of document.querySelectorAll(".text-field")) {
+    const { text, field } = control.dataset;
+    control.value = draft.texts[text]?.[field] ?? "";
+    control.addEventListener("input", () => {
+      texted(text)[field] = control.value || (field === "verdict" ? null : "");
       save();
     });
   }
