@@ -1,0 +1,49 @@
+{
+  "tip": "f200b658e6b1e9faadd1edc07dcce94d3507bf22",
+  "from": "fb3f60da47fea98da026f82572f41692e008859e",
+  "pool": 106,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox-service/src/review.rs:436:5: replace marked -> Result<Option<Option<Edit>>, Refusal> with Ok(Some(Some(Default::default())))",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-service/src/text.rs:93:5: replace shown -> Result<Vec<TextShown>, Refusal> with Ok(vec![])",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/delivery.rs:90:5: replace read -> Result<Option<(Option<String>, bool, Delivery)>, Refusal> with Ok(Some((Some(\"xyzzy\".into()), true, Default::default())))",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-service/src/review.rs:331:5: replace texts_read -> Result<(Vec<TextRead>, Vec<Tracked<TextJudgement>>), Refusal> with Ok((vec![Default::default()], vec![Tracked::new(Default::default())]))",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-service/src/review.rs:331:5: replace texts_read -> Result<(Vec<TextRead>, Vec<Tracked<TextJudgement>>), Refusal> with Ok((vec![], vec![Tracked::from(Default::default())]))",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-service/src/text.rs:134:5: replace waiting -> Result<Vec<(i64, u32, i64)>, Refusal> with Ok(vec![(-1, 1, 0)])",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/text.rs:134:5: replace waiting -> Result<Vec<(i64, u32, i64)>, Refusal> with Ok(vec![(0, 0, 1)])",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/delivery.rs:90:5: replace read -> Result<Option<(Option<String>, bool, Delivery)>, Refusal> with Ok(None)",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/lib.rs:55:5: replace handle -> Answer with Default::default()",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-core/src/text.rs:66:13: delete match arm \"ignore\" in TextVerdict::parse",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
