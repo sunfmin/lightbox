@@ -1227,6 +1227,32 @@ fn serve_shows_batches_by_directory_changed_only_each_history_and_its_baseline()
             format!("<a href=/images/{image}/versions/{seq}><img loading=lazy src=/blobs/{sha}");
         assert!(history.contains(&picture), "{picture}: {history}");
     }
+    // The review is a panel beside the pages that judge: the project's,
+    // a summary alone going to the page's batch; each version judged there
+    // names the batch it is judged in and its picture. Pages that judge
+    // nothing have none; the first page and the list hold the drafts' counts.
+    let panel = format!("<aside id=review data-project={} ", row["id"]);
+    let batch_page = served.page(&format!("/batches/{}", second["batch"]));
+    assert!(batch_page.contains(&panel), "{batch_page}");
+    assert!(
+        batch_page.contains(&format!("data-sha256={sha} ")),
+        "{batch_page}"
+    );
+    let made_in = format!("data-batch={}", second["batch"]);
+    assert!(compare.contains(&panel), "{compare}");
+    assert!(
+        compare.contains(&format!(
+            "class=annotate data-image={image} data-version=2 "
+        )),
+        "{compare}"
+    );
+    assert!(compare.contains(&made_in), "{compare}");
+    assert!(!history.contains("<aside"), "{history}");
+    for page in ["/", "/projects"] {
+        let html = served.page(page);
+        assert!(html.contains("<div id=unsent></div>"), "{page}: {html}");
+        assert!(!html.contains("<aside"), "{page}: {html}");
+    }
     let (status, content_type, bytes) = served.call("GET", &format!("/blobs/{sha}"), "");
     assert_eq!((status, content_type.as_str()), (200, "image/png"));
     assert_eq!(bytes, changed);

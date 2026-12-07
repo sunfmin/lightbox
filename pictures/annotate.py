@@ -9,7 +9,7 @@ its comment written in the page's own box.
     uv run pictures/annotate.py [--binary target/debug/lightbox]
 
 It adds two versions of one tall picture to a store of its own, serves it,
-and on the second version's comparison page, in a 1440 px window, checks:
+and on the second version's comparison page, in a 1920 px window, the review panel beside it, checks:
 
 - the picture is shown at its column's width, taller than the 720 px it was
   once capped at;
@@ -68,9 +68,11 @@ def check(fixture: Fixture) -> list:
         fixture.screen(picture, "tides", "list", "en", "light", round_)
         fixture.run(["add", "--submitter", "annotate test", str(picture.parent)], cwd=repo)
     (image,) = fixture.images().values()
+    (project,) = fixture.project_ids().values()
+    draft = f"lightbox-draft-{project}"
     checked = []
     with Served(fixture, fixture.env) as served:
-        context = fixture.browser.new_context(viewport={"width": 1440, "height": 900})
+        context = fixture.browser.new_context(viewport={"width": 1920, "height": 1080})
         context.add_init_script("window.prompt = () => { window.prompted = true; throw new Error('prompt'); };")
         page = context.new_page()
         page.goto(f"{served.url}/images/{image}/versions/2")
@@ -113,7 +115,7 @@ def check(fixture: Fixture) -> list:
         page.keyboard.type("The tide times are too small")
         page.keyboard.press("Enter")
         comments = page.evaluate(
-            f"JSON.parse(localStorage.getItem('lightbox-review-own')).images['{image}:2'].comments")
+            f"JSON.parse(localStorage.getItem('{draft}')).images['{image}:2'].comments")
         assert comments == [{"geometry": expected, "text": "The tide times are too small"}], \
             f"kept {comments}, expected {expected}"
         assert page.locator(".composer").count() == 0, "the comment box stayed open after Enter"
@@ -127,7 +129,7 @@ def check(fixture: Fixture) -> list:
         page.keyboard.press("Escape")
         assert page.locator(".composer, .mark.live").count() == 0, "Escape left the comment box"
         kept = page.evaluate(
-            f"JSON.parse(localStorage.getItem('lightbox-review-own')).images['{image}:2'].comments.length")
+            f"JSON.parse(localStorage.getItem('{draft}')).images['{image}:2'].comments.length")
         assert kept == 1, f"Escape kept a comment: {kept}"
         checked.append("a click opens a point's box; Escape discards it")
 
