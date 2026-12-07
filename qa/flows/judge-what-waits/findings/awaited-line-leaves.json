@@ -1,0 +1,22 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "awaited-line-leaves",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "Once the review an agent waits on is sent from the desk, the list no longer says an agent waits",
+  "seen": "It does not",
+  "repro": [
+    "open /",
+    "comment on a picture of the project an agent waits on",
+    "send the review"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

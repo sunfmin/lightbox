@@ -4,12 +4,12 @@
   "id": "draft-sent-once",
   "type": "baseline",
   "severity": null,
-  "should_hold": "A draft submitted from the inbox is sent, and the first page no longer counts it",
+  "should_hold": "A draft sent from the desk is sent, and the first page no longer counts it",
   "seen": "It is",
   "repro": [
     "comment on a picture",
-    "open the project's inbox",
-    "submit",
+    "open /",
+    "send the review",
     "open /"
   ],
   "history": [

@@ -37,7 +37,6 @@ const pencil = () => {
 
 const overlay = (canvas) =>
   Promise.all([load(canvas.dataset.base), load(canvas.dataset.new)]).then(([base, now]) => {
-    if (!canvas.near) return;
     const width = Math.max(base.naturalWidth, now.naturalWidth);
     const height = Math.max(base.naturalHeight, now.naturalHeight);
     canvas.width = width;
@@ -70,20 +69,7 @@ const overlay = (canvas) =>
     if (said) said.textContent = `${differ} of ${width * height} pixels differ.`;
   });
 
-// Each is drawn while it is near the window (one folded away, once it is
-// opened) and let go past it, its place kept: an inbox of clashes holds
-// many, each of whole pictures, more than a browser holds at once.
-const nearing = new IntersectionObserver(
-  (seen) => {
-    for (const { isIntersecting, target } of seen) {
-      target.near = isIntersecting;
-      if (isIntersecting) overlay(target);
-      else if (target.style.aspectRatio) target.width = target.height = 0;
-    }
-  },
-  { rootMargin: "100%" },
-);
-for (const canvas of document.querySelectorAll("canvas[data-new]")) nearing.observe(canvas);
+for (const canvas of document.querySelectorAll("canvas[data-new]")) overlay(canvas);
 
 // A command's Request posted to the pages' own path (a browser speaks
 // only to the pages): `done` given the answer on success, else what went
@@ -297,72 +283,33 @@ if (zoom) {
   });
 }
 
-// What this browser keeps (`kept.tab`: this tab, while it is open): a
-// key's JSON, nothing when it holds none or storage is closed to the page;
-// a write that fails is lost quietly.
-const keeper = (storage) => ({
+// What this browser keeps: a key's JSON, nothing when it holds none or
+// storage is closed to the page; a write that fails is lost quietly.
+const kept = {
   get(key) {
     try {
-      return JSON.parse(storage().getItem(key));
+      return JSON.parse(localStorage.getItem(key));
     } catch {
       return null;
     }
   },
   set(key, value) {
     try {
-      storage().setItem(key, JSON.stringify(value));
+      localStorage.setItem(key, JSON.stringify(value));
     } catch {}
   },
   remove(key) {
     try {
-      storage().removeItem(key);
+      localStorage.removeItem(key);
     } catch {}
   },
   keys() {
     try {
-      return Object.keys(storage());
+      return Object.keys(localStorage);
     } catch {
       return [];
     }
   },
-});
-const kept = { ...keeper(() => localStorage), tab: keeper(() => sessionStorage) };
-
-// An inbox's cards (docs/design.md, Layout): which are open, and which
-// fold of a step's other states, kept for this tab while it goes to a
-// comparison and back; a fold's states open in a row of their own.
-const unfold = (card) => {
-  const key = `lightbox-open-${location.pathname}`;
-  const name = (fold) => `${card.dataset.key}#${fold.dataset.under ?? ""}`;
-  const row = (fold) => fold.closest(".flow").querySelector(`.off[data-under="${fold.dataset.under}"]`);
-  const before = new Set(kept.tab.get(key) ?? []);
-  for (const fold of [card, ...card.querySelectorAll("details.fold")]) {
-    if (before.has(name(fold))) fold.open = true;
-    if (fold.matches(".fold")) row(fold).hidden = !fold.open;
-    fold.addEventListener("toggle", () => {
-      if (fold.matches(".fold")) row(fold).hidden = !fold.open;
-      const opened = new Set(kept.tab.get(key) ?? []);
-      if (fold.open) opened.add(name(fold));
-      else opened.delete(name(fold));
-      kept.tab.set(key, [...opened]);
-    });
-  }
-  return card;
-};
-for (const card of document.querySelectorAll("details.card")) unfold(card);
-// The card `key` of `page`; none for one nothing waits on.
-const cardOf = (page, key) => [...page.querySelectorAll("details.card")].find((card) => card.dataset.key === key);
-// The cards `keys` laid on this page as the server deals them now, each in
-// place of `at(key)`, else of the one there; one nothing waits on any more
-// leaves. A failure to read them thrown.
-const deal = async (keys, at = () => null) => {
-  const page = await drawn(location.pathname);
-  for (const key of keys) {
-    const now = cardOf(page, key);
-    const [place, old] = [at(key), cardOf(document, key)];
-    if (place) old?.remove();
-    (place ?? old)?.replaceWith(...(now ? [unfold(finished(document.adoptNode(now)))] : []));
-  }
 };
 
 // The review being written: one draft per project, whatever page it was
@@ -474,8 +421,8 @@ const migrate = async () => {
 };
 
 // Every project's draft this browser keeps and has not sent, listed where
-// the page has room for it (the first page, the project list): how many
-// of what, each linked to its project's inbox, where it is submitted.
+// the page has room for it (the project list): how many of what, each
+// linked to the desk at its project, whose column sends it.
 const unsent = (list) => {
   const drafts = kept
     .keys()
@@ -487,12 +434,12 @@ const unsent = (list) => {
   heading.textContent = "Not sent yet";
   const said = document.createElement("p");
   said.className = "quiet";
-  said.textContent = "Kept in this browser until you submit them, on the project's inbox or any page of it with the review beside.";
+  said.textContent = "Kept in this browser until you submit them, on the desk or any page of the project with the review beside.";
   const items = document.createElement("ul");
   for (const draft of drafts) {
     const item = document.createElement("li");
     const link = document.createElement("a");
-    link.href = `/projects/${draft.project}/inbox`;
+    link.href = `/?project=${draft.project}`;
     link.textContent = draft.name;
     const counts = tally(draft);
     const count = document.createElement("span");
@@ -573,7 +520,7 @@ const writer = ({ className, text, label, placeholder = "", keep, leave, extra =
 };
 
 // A version to comment on (`area`, web.rs `about`'s data on it: a
-// comparison page's, an inbox's each, the desk's picture): a drag a region
+// comparison page's, the desk's picture): a drag a region
 // and a click a point, in the image's own pixels at whatever scale it is
 // shown; each comment written in a box beside its mark, never a browser
 // dialog. `comments()` are its comments in the draft, `add` keeps a new
@@ -769,8 +716,9 @@ const notSent = ({ batch, what, why }) => {
 // its versions were judged in, the text items in one of no batch (ADR
 // 0013), each with the summary; a summary alone goes to `batch`. Each
 // version leaves the draft once its review is in; one refused stays, with
-// the summary, and the others are sent still. Answers what was sent, the
-// versions it judged, and what was not, with why.
+// the summary, and the others are sent still. Answers the reviews sent,
+// the versions and the text items they judged, and what was not sent, with
+// why.
 const sendDraft = async (draft, batch) => {
   const images = Object.values(draft.images).filter((one) => one.verdict || one.comments.length);
   const texts = Object.values(draft.texts).filter((one) => one.verdict);
@@ -782,7 +730,7 @@ const sendDraft = async (draft, batch) => {
   if (texts.length && !reviews.has(null)) reviews.set(null, []);
   if (!reviews.size) reviews.set(batch, []);
   const sent = [];
-  const left = [];
+  const done = { images: [], texts: [] };
   const unsent = [];
   for (const [batch, judged] of reviews) {
     const review = {
@@ -798,14 +746,15 @@ const sendDraft = async (draft, batch) => {
       unsent.push({ batch, what: words(tally({ images: judged, texts: items })) || "the summary", why: why.textContent });
       continue;
     }
-    left.push(...judged);
+    done.images.push(...judged);
+    done.texts.push(...items);
     for (const one of judged) delete draft.images[draftKey(one)];
     for (const one of items) delete draft.texts[one.text];
     keep(draft);
   }
   if (!unsent.length) draft.summary = "";
   keep(draft);
-  return { sent, left, unsent };
+  return { sent, ...done, unsent };
 };
 
 // The review panel beside a page where a project's pictures are judged
@@ -844,30 +793,16 @@ const reviewing = (panel) => {
   const refresh = (fresh = null) => {
     save();
     for (const select of document.querySelectorAll("select.verdict")) select.value = entry(select)?.verdict ?? "";
-    for (const control of document.querySelectorAll(".text-field")) {
-      const { text, field } = control.dataset;
-      if (control !== document.activeElement) control.value = draft.texts[text]?.[field] ?? "";
-    }
     for (const draw of draws) draw();
     records(fresh);
   };
 
-  // On the document: a card is dealt anew in place.
   document.addEventListener("change", ({ target }) => {
     if (!target.matches("select.verdict")) return;
     const one = entry(target, true);
     one.verdict = target.value || null;
     refresh(one.verdict && `verdict ${id(one)}`);
   });
-  // Each text item's verdict and note (ADR 0013), kept as a picture's is.
-  for (const control of document.querySelectorAll(".text-field")) {
-    const { text, field, title } = control.dataset;
-    control.addEventListener("input", () => {
-      const one = (draft.texts[text] ??= { text: Number(text), verdict: null, note: "", title });
-      one[field] = control.value || (field === "verdict" ? null : "");
-      refresh(`text ${text}`);
-    });
-  }
   const summary = panel.querySelector("textarea[name=summary]");
   summary.value = draft.summary;
   summary.addEventListener("input", () => {
@@ -1037,8 +972,8 @@ const reviewing = (panel) => {
     unsentButton.setAttribute("aria-expanded", String(open));
   });
 
-  // Each version to comment on (a comparison page's one, an inbox's
-  // each): a record in the panel once saved.
+  // The version to comment on, a comparison page's: a record in the panel
+  // once saved.
   for (const area of document.querySelectorAll(".annotate")) {
     draws.push(
       annotate(area, {
@@ -1049,91 +984,17 @@ const reviewing = (panel) => {
     );
   }
 
-
-  // A card looked through (ADR 0018): each version the page showed on it
-  // passed at once, in one review of no batch, which files no issue. One
-  // this review comments on, or judges needs change, stays in it as needs
-  // change, and the card stays for it. A line in the card's place says
-  // what was passed, with Undo.
-  const look = async (pressed) => {
-    const card = pressed.closest("details.card");
-    const { key } = card.dataset;
-    const { name, one, passes } = pressed.dataset;
-    const line = element("div", "passed");
-    const said = element("p");
-    said.setAttribute("role", "status");
-    line.append(said);
-    pressed.disabled = true;
-    const done = await pressPass(draft, JSON.parse(passes), name, said);
-    if (!done) {
-      card.querySelector(":scope > .passed")?.remove();
-      card.querySelector("summary").after(line);
-      card.open = true;
-      pressed.disabled = false;
-      return;
-    }
-    save();
-    const { states, passed, held } = done;
-    const what = states.size ? counted(states.size, one) : passed.length ? counted(passed.length, "picture") : "nothing";
-    said.append(element("b", "", name), `: ${what} passed`);
-    if (held.length) said.append(`; ${counted(held.length, "picture")} in your review, to submit as needs change`);
-    card.before(line);
-    // Not reached, the card leaves: what it passed is in.
-    await deal([key]).catch(() => card.remove());
-    refresh();
-    if (done.review === null) return;
-    const undo = button("Undo");
-    const failed = element("output");
-    line.append(undo, failed);
-    undo.focus({ preventScroll: true });
-    undo.addEventListener("click", async () => {
-      undo.disabled = true;
-      if (!(await undoPass(draft, done, failed))) {
-        undo.disabled = false;
-        return;
-      }
-      save();
-      await deal([key], () => line).catch(() => location.reload());
-      refresh();
-      cardOf(document, key)?.querySelector("button.looked").focus({ preventScroll: true });
-    });
-  };
-  document.addEventListener("click", (event) => {
-    const button = event.target.closest("button.looked");
-    if (!button) return;
-    // The card's summary is not pressed with it.
-    event.preventDefault();
-    look(button);
-  });
-
-
-  // The cards that show one of the versions `judged`, dealt anew: one
-  // nothing waits on leaves. Not reached, they stay as they were.
-  const recard = async (judged) => {
-    const sent = new Set(judged.map(id));
-    const holds = (card) => [...card.querySelectorAll("select.verdict")].some((select) => sent.has(id(select.dataset)));
-    const cards = [...document.querySelectorAll("details.card")].filter(holds);
-    if (!cards.length) return;
-    try {
-      await deal(cards.map((card) => card.dataset.key));
-      refresh();
-    } catch {}
-  };
-
   // Submitted as the draft is sent (`sendDraft`); a summary alone goes to
-  // the page's batch (an inbox's newest waiting). What was sent is then
-  // shown over the page.
+  // the page's batch. What was sent is then shown over the page.
   const said = panel.querySelector("output.said");
   submitButton.addEventListener("click", async () => {
     if (!tally(draft).total && !draft.summary.trim()) {
       said.textContent = "Write a summary, or give a picture or a text item a verdict, or a picture a comment.";
       return;
     }
-    const batches = [...document.querySelectorAll("main [data-batch]")].map((one) => Number(one.dataset.batch));
-    const batch = Number(panel.dataset.batch) || (batches.length ? Math.max(...batches) : null);
     said.textContent = "Submitting…";
     submitButton.disabled = true;
-    const { sent, left, unsent } = await sendDraft(draft, batch);
+    const { sent, unsent } = await sendDraft(draft, Number(panel.dataset.batch));
     submitButton.disabled = false;
     if (!unsent.length) summary.value = "";
     refresh();
@@ -1143,7 +1004,6 @@ const reviewing = (panel) => {
     ].join(" ");
     if (!sent.length) return;
     relist();
-    recard(left);
     await showReceipts(sent.map(({ review }) => review), unsent.map(notSent));
   });
 

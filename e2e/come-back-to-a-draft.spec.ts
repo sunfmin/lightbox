@@ -9,8 +9,9 @@ const leave = async (page: Page, text: string) => {
   await page.locator('li.step', { hasText: 'Signed in' }).locator('figure a').first().click();
   await comment(page, text);
 };
+const column = (page: Page) => page.getByRole('complementary', { name: 'Your review' });
 /** The harbor project's draft in the desk's review column. */
-const unsent = (page: Page) => page.getByRole('complementary', { name: 'Your review' }).locator('section.drafted', { hasText: 'harbor' });
+const unsent = (page: Page) => column(page).locator('section.drafted', { hasText: 'harbor' });
 
 test('[finding:draft-found-again] the first page gathers what is not sent, and leads to where it is', async ({ page }) => {
   await leave(page, 'Name the harbour in full');
@@ -18,16 +19,16 @@ test('[finding:draft-found-again] the first page gathers what is not sent, and l
   await unsent(page).waitFor();
   await picture(page, '[step:Open lightbox]');
   await expect(unsent(page)).toContainText('Name the harbour in full');
-  await unsent(page).getByRole('link', { name: 'harbor' }).click();
-  await panel(page).locator('.record').first().waitFor();
-  await picture(page, '[step:Open its inbox]');
-  await expect(panel(page).locator('.record')).toContainText('Name the harbour in full');
+  await unsent(page).locator('.record .go').first().click();
+  await expect(page.locator('.work .about h2')).toHaveText('Signed in');
+  await picture(page, '[step:Go back to its picture]');
+  await expect(page.locator('.work .mark.drafted')).toHaveCount(1);
 });
 
-test('[finding:draft-sent-once] submitted from the inbox, the draft is sent and no longer counted', async ({ page }) => {
+test('[finding:draft-sent-once] sent from the desk, the draft is no longer counted', async ({ page }) => {
   await leave(page, 'Say which tide is next');
-  await page.goto('/projects/1/inbox');
-  await panel(page).getByRole('button', { name: 'Submit 1 comment' }).click();
+  await page.goto('/');
+  await column(page).getByRole('button', { name: /^Send/ }).click();
   await expect(receipt(page)).toContainText('Say which tide is next');
   await page.goto('/');
   await page.locator('.work .head h1').waitFor();

@@ -3,44 +3,38 @@
   "version": 1,
   "name": "judge-what-waits",
   "title": "Judge what waits",
-  "description": "A person opens lightbox, sees what waits for them in each project, and judges a project's pictures flow by flow",
+  "description": "A person opens lightbox, sees what waits for them in each project, and judges what is no card: the text agents expect, and the clashes",
   "order": 1,
   "engine": "playwright",
   "script": "e2e/judge-what-waits.spec.ts",
   "steps": [
     {
       "name": "Open lightbox",
-      "description": "Each project with cards waiting, the one an agent waits on first",
+      "description": "Each project with something waiting, the one an agent waits on first",
       "screen": "desk",
       "state": "waiting"
     },
     {
-      "name": "Open a project's inbox",
-      "description": "One card per flow with something waiting, one picture each, the step it is named",
-      "screen": "inbox",
-      "state": "cards"
+      "name": "Read the text to agree on",
+      "description": "What agents expect of a project, one under the other, each to accept or ignore",
+      "screen": "desk",
+      "state": "texts"
     },
     {
-      "name": "Open a card",
-      "description": "The flow's strip in place: each step numbered, its name and outcome over its picture, its description under it",
-      "screen": "inbox",
-      "state": "card-open"
+      "name": "Accept one, ignore another",
+      "description": "Each judged a record in the review column, an ignore with its reason",
+      "screen": "desk",
+      "state": "texts-judged"
     },
     {
-      "name": "Open a step's other states",
-      "description": "The states off the main line under their step, a row of their own",
-      "screen": "inbox",
-      "state": "others-open"
-    },
-    {
-      "name": "Press Pass this flow",
-      "description": "Every picture of the card passed, a line in its place saying how many, with Undo",
-      "screen": "inbox",
-      "state": "looked-through"
+      "name": "Look at a clash",
+      "description": "Two pictures at one path, side by side, saying what to fix",
+      "screen": "desk",
+      "state": "clashes"
     },
     {
       "name": "Nothing waits",
-      "description": "Every picture judged, and the way to every project",
+      "description": "Everything judged, and the way to every project",
       "screen": "desk",
       "state": "empty"
     }

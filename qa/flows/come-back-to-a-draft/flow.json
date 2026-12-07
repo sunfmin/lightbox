@@ -15,10 +15,10 @@
       "state": "unsent"
     },
     {
-      "name": "Open its inbox",
-      "description": "The project's one draft beside its pictures, whatever page it was written on",
-      "screen": "inbox",
-      "state": "drafted"
+      "name": "Go back to its picture",
+      "description": "The comment chosen in the column, its picture open with its mark",
+      "screen": "desk",
+      "state": "commented"
     },
     {
       "name": "Fold the review",

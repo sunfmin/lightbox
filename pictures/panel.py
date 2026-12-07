@@ -15,12 +15,12 @@ and checks, in a window 1440 px wide and 640 tall unless it says:
 - on the second version's comparison page, opened without `?batch=`, a box
   drawn and its comment saved appears as a record in the panel in view, no
   scroll, marked in the pencil, the submit button in view and counting it;
-- the same record shows in the panel of the batch that made the version and
-  of the project's inbox; back on the comparison, a record is edited in
+- the same record shows in the panel of the batch that made the version;
+  back on the comparison, a record is edited in
   place, and removing one removes its mark;
-- the project list names the project's unsent count, and the desk's
-  column gathers it;
-- submitted from the inbox, it is one review of that batch, and the count
+- the project list names the project's unsent count, linked to the desk at
+  it, whose column gathers it;
+- submitted from the batch's page, it is one review of that batch, and the count
   leaves the first page;
 - drafts under the three old keys appear in the panel after a load, the
   old keys gone;
@@ -102,14 +102,12 @@ def check(fixture: Fixture) -> list:
         assert kept["batch"] == second, f"kept in batch {kept['batch']}, not the version's {second}"
         checked.append(f"saved on a {box['height']:.0f} px picture: a record in view, no scroll, the button saying {submit!r}")
 
-        # The same draft on the batch's page and the project's inbox.
+        # The same draft on the batch's page.
         load(f"/batches/{second}")
         assert page.locator(record).count() == 1, "the batch's panel lacks the comment"
-        load(f"/projects/{project}/inbox")
-        assert page.locator(record).count() == 1, "the inbox's panel lacks the comment"
-        checked.append("the comment shows on the batch's page and the inbox")
+        checked.append("the comment shows on the batch's page")
 
-        # Back on the comparison, where the inbox's pictures open.
+        # Back on the comparison.
         load(f"/images/{image}/versions/2")
         assert page.locator(".mark.drafted").count() == 1, "the picture lacks the mark"
 
@@ -141,17 +139,17 @@ def check(fixture: Fixture) -> list:
         checked.append("choosing a record focuses its mark")
 
         # The project list counts it, and the desk's column gathers it.
-        for path, where, said_by in (("/projects", "#unsent", "1 comment, not sent yet"),
-                                     ("/", ".desk .column", "1 comment, not sent yet")):
+        for path, where, leads in (("/projects", "#unsent", f"/?project={project}"),
+                                   ("/", ".desk .column", f"/projects/{project}")):
             load(path)
             said = page.locator(where).inner_text()
-            assert said_by.lower() in said.lower() and "tall" in said, f"{path} says {said!r}"
+            assert "1 comment, not sent yet" in said.lower() and "tall" in said, f"{path} says {said!r}"
             href = page.locator(f"{where} a").first.get_attribute("href")
-            assert href == f"/projects/{project}/inbox", f"{path} links to {href}"
+            assert href == leads, f"{path} links to {href}"
         checked.append("the project list says 1 comment, not sent yet; the desk gathers it")
 
-        # Submitted from the inbox: one review of the version's batch.
-        load(f"/projects/{project}/inbox")
+        # Submitted from the batch's page: one review of it.
+        load(f"/batches/{second}")
         page.locator("aside#review textarea[name=summary]").fill("Larger times, please.")
         page.locator("aside#review button.submit").click()
         page.wait_for_function("document.querySelector('aside#review output.said').textContent.startsWith('Submitted')")
@@ -162,7 +160,7 @@ def check(fixture: Fixture) -> list:
         assert drafted() is None, f"the draft stayed: {drafted()}"
         load("/")
         assert page.locator(".desk .column").is_hidden(), "the desk still gathers it"
-        checked.append(f"submitted from the inbox as one review of batch {second}; the count is gone")
+        checked.append(f"submitted as one review of batch {second}; the count is gone")
 
         assert page.evaluate("window.dialogs ?? []") == [], page.evaluate("window.dialogs")
         context.close()

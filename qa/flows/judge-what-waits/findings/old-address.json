@@ -1,0 +1,20 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "old-address",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "The address a project's inbox had opens the desk at that project, one with only text items too",
+  "seen": "It does",
+  "repro": [
+    "open /projects/6/inbox"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

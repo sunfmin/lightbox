@@ -1,14 +1,14 @@
 //! `serve`'s first page, the desk (ADR 0021; docs/design.md, Layout): the
 //! list of what waits, drawn here, beside the place where web/desk.js lays
-//! the chosen card's flow and picture from the view's JSON, written into
-//! the page once.
+//! the chosen card's flow and picture, the text items or the clashes from
+//! the view's JSON, written into the page once.
 
 use std::fmt::Write;
 
 use lightbox_core::desk::{Desk, Desked, Laid};
 use lightbox_core::view::{Inboxed, Tally};
 
-use super::{escape, plural, said};
+use super::{deleted, escape, picker, plural, said, time};
 
 /// The desk: its title.
 pub(super) fn page(out: &mut String, view: &Desk) -> String {
@@ -31,6 +31,7 @@ pub(super) fn page(out: &mut String, view: &Desk) -> String {
             left_said(left)
         );
     }
+    picker(out, &view.languages);
     for (row, desked) in view.inbox.inbox.iter().zip(&view.desk) {
         project(out, row, desked);
     }
@@ -50,52 +51,51 @@ fn left_said(left: usize) -> String {
     format!("{} left", plural(left, "card"))
 }
 
-/// A project in the list: its short name, linked to its inbox page, what
-/// waits there beside its cards, then its cards.
+/// A project in the list: its short name, linked to its page; the reviews
+/// agents wait on, each leading to its batch; its cards; then one row for
+/// its text items and one for its clashes, however many there are.
 fn project(out: &mut String, row: &Inboxed, desked: &Desked) {
+    let id = desked.project;
     let _ = write!(
         out,
-        "<section class=project><h2><a href={page} title=\"{origin}\">{name}</a></h2>",
-        page = escape(&row.page),
+        "<section class=project data-project={id}><h2><a href=/projects/{id} title=\"{origin}\">{name}</a></h2>",
         origin = escape(&row.project.project),
         name = escape(&desked.name),
     );
-    let mut also = Vec::new();
-    if !row.awaited.is_empty() {
-        also.push(String::from("an agent waits"));
-    }
-    if row.pending.text > 0 {
-        also.push(plural(row.pending.text as usize, "text item"));
-    }
-    if row.clashes > 0 {
-        let one = if row.clashes == 1 { "clash" } else { "clashes" };
-        also.push(format!("{} {one}", row.clashes));
-    }
-    if !also.is_empty() {
+    for awaited in &row.awaited {
         let _ = write!(
             out,
-            "<p class=also><a href={page}>{also}, on its page</a></p>",
-            page = escape(&row.page),
-            also = escape(&capital(&also.join(", "))),
+            "<p class=awaited data-review={review}><a href=/batches/{batch}><b class=\"badge awaited\">An agent waits</b> \
+             for your review of batch #{batch}, since {since}</a></p>",
+            review = awaited.review,
+            batch = awaited.batch,
+            since = time(awaited.since),
         );
     }
-    if !desked.cards.is_empty() {
-        out.push_str("<ol>");
-        for card in &desked.cards {
-            listed(out, desked.project, card);
+    out.push_str("<ol>");
+    for card in &desked.cards {
+        listed(out, id, card);
+    }
+    let texts = ("texts", "Text to agree on", "What agents expect");
+    let clashes = ("clashes", "Clashes", "Two pictures at one path");
+    for ((key, name, what), count) in [(texts, desked.texts.len()), (clashes, desked.clashes.len())]
+    {
+        if count > 0 {
+            let _ = write!(
+                out,
+                "<li><a class=listed href=\"/?project={id}&amp;card={key}\"><span class=\"told many\">{count}</span>\
+                 <span class=words><b class=name>{name}</b><span class=counts>{what}</span></span>\
+                 <span class=tick aria-hidden=true></span></a></li>",
+            );
         }
-        out.push_str("</ol>");
     }
+    out.push_str("</ol>");
+    out.push_str(&deleted::link(
+        &row.project,
+        desked.deleted,
+        "<p class=also>",
+    ));
     out.push_str("</section>");
-}
-
-/// `text` with its first letter upper case.
-fn capital(text: &str) -> String {
-    let mut characters = text.chars();
-    match characters.next() {
-        Some(first) => first.to_uppercase().chain(characters).collect(),
-        None => String::new(),
-    }
 }
 
 /// A card in the list: the crop that tells it apart, its name and its

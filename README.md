@@ -22,7 +22,7 @@ What it does besides:
 - Each review that does more than pass becomes one factorium issue on the checkout of its project's origin, which only points at `lightbox feedback`; one undelivered says why, and `lightbox deliver <review>` (a button there) delivers it again. A submit opens its receipt: the issue and all the agent reads.
 - `lightbox review <file|dir…>` adds a batch, opens its page, waits until the person submits its review, and prints its feedback; past `--timeout` it exits with its own code.
 - `lightbox feedback [<review>]` prints the comments and review summaries no agent has read yet, and marks them read; `lightbox done` marks each done with a note, which the person sees on the image's next version.
-- `lightbox inbox` answers per project what waits for the person's verdict, pictures and `lightbox add-text`'s expectations (ADR 0013). `serve`'s first page is the desk (ADR 0021).
+- `lightbox inbox` answers per project what waits for the person's verdict, pictures and `lightbox add-text`'s expectations (ADR 0013). It is judged on `serve`'s first page, the desk (ADR 0021).
 - `lightbox deleted <project>`: what its tests no longer draw (ADR 0016).
 - `lightbox languages zh en` chooses the languages the pages show, the others folded and not waiting (ADR 0012).
 - `lightbox install` keeps `serve` running as the LaunchAgent `orca-studio.lightbox` (`--off` removes it), restarted on its own when an upgrade replaces its binary (ADR 0008), and `lightbox open` shows its pages in Orca, else answers their address.
@@ -31,4 +31,4 @@ An agent learns from [the skill](skills/lightbox/SKILL.md) when to `add` and go 
 
 ## Develop
 
-`./gate.sh` is the definition of "may land": the same for a person and for factorium. How the tool is built is `agent-cli --help`. The pages' look is [docs/design.md](docs/design.md); `uv run pictures/pictures.py` pictures every page of a fixture store, narrow and wide, light and dark, into `pictures/out` and adds them to the `lightbox` on the PATH as one batch, outside the gate; `pictures/{annotate,panel,receipt,looked}.py`, run so too, test the pages. `trot-cli replay`, after `npm ci`, walks their flows (`qa/`), `lightbox.flows.json`'s source.
+`./gate.sh` is the definition of "may land": the same for a person and for factorium. How the tool is built is `agent-cli --help`. The pages' look is [docs/design.md](docs/design.md); `uv run pictures/pictures.py` pictures every page of a fixture store, narrow and wide, light and dark, into `pictures/out` and adds them to the `lightbox` on the PATH as one batch, outside the gate; `pictures/{annotate,panel,receipt}.py`, run so too, test the pages. `trot-cli replay`, after `npm ci`, walks their flows (`qa/`), `lightbox.flows.json`'s source.

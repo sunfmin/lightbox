@@ -63,6 +63,7 @@ LEDGER = "https://example.test/fixtures/ledger"
 COMPASS = "https://example.test/fixtures/compass"
 BEACON = "https://example.test/fixtures/beacon"
 LANTERN = "https://example.test/fixtures/lantern"
+ALMANAC = "https://example.test/fixtures/almanac"
 
 # The window a web app's page is drawn at, as a web render test writes it.
 WEB = {"width": 1440, "height": 900}
@@ -242,6 +243,7 @@ esac
         compass = self.repo("compass", COMPASS)
         beacon = self.repo("beacon", BEACON)
         lantern = self.repo("lantern", LANTERN)
+        almanac = self.repo("almanac", ALMANAC)
         self.tracker([{"name": "harbor", "path": str(harbor), "base": "main"}])
         flows = {"kind": "lightbox.flows", "version": 1, "flows": [
             {"name": "Check today's tide", "description": "A sailor opens Harbor and reads the next high water",
@@ -347,11 +349,18 @@ esac
         seventh = self.run(["add", "--submitter", "compass agent", str(shots)], cwd=compass)
         self.beacon(beacon)
         self.lantern(lantern)
+        # What agents expect (ADR 0013): of the harbor project, one about a
+        # picture; of the almanac project, which has no picture at all.
+        self.expects(harbor, "The tides say which harbour they are of",
+                     "Flow *Check today's tide*, step 3: the list names no harbour,\nso a sailor with two cannot tell them apart.",
+                     "--image", "render/en-light/tides-list.png", "--version", "2")
+        self.expects(harbor, "An alert can be turned off where it was turned on", "Flow *Set an alert*: no step turns it off.")
+        self.expects(almanac, "A year's moons fit one page", "Twelve months, four phases each.")
         self.fix_times(awaited=seventh["batch"])
 
         projects = self.project_ids()
         harbor_id, ledger_id, compass_id = projects[HARBOR], projects[LEDGER], projects[COMPASS]
-        beacon_id = projects[BEACON]
+        beacon_id, almanac_id = projects[BEACON], projects[ALMANAC]
         versions = {(row["image"], row["seq"]): row for row in self.run(["db", "export"])["tables"]["versions"]}
 
         def judged(image_id, path, seq, batch, verdict, comments):
@@ -378,6 +387,14 @@ esac
                           "text": "The rows sit too close in Japanese"},
                          {"geometry": {"shape": "point", "x": 1100, "y": 90}, "text": "Is this the right symbol?"}]),
         })
+        # The text items judged, one of them with no reason yet; the clash.
+        texts = [row for row in self.run(["db", "export"])["tables"]["texts"] if row["project"] == harbor_id]
+        agreed = dict(draft, summary="", images={}, texts={
+            str(row["id"]): {"text": row["id"], "verdict": verdict, "note": "", "title": row["title"]}
+            for row, verdict in zip(texts, ("accept", "ignore"))})
+        clash_path = "render/en-light/settings-default.png"
+        clashing = dict(draft, summary="", images=judged(
+            image[(HARBOR, clash_path)], clash_path, 2, second["batch"], "needs_change", []))
         assert first["batch"] < second["batch"] < third["batch"]
         lantern_id = projects[LANTERN]
 
@@ -406,14 +423,14 @@ esac
             ("desk", "commented", desk(harbor_id, tide, 2), many, None),
             ("desk", "passed-rest", desk(harbor_id, tide, 2), many, "pass"),
             ("receipt", "desk", desk(harbor_id, tide, 2), many, "send"),
-            ("inbox", "project", f"/projects/{compass_id}/inbox", None, None),
-            ("inbox", "languages", f"/projects/{harbor_id}/inbox", None, None),
-            ("inbox", "cards", f"/projects/{harbor_id}/inbox", None, None),
-            ("inbox", "card-open", f"/projects/{harbor_id}/inbox", None, "card"),
-            ("inbox", "others-open", f"/projects/{harbor_id}/inbox", None, "card-others"),
-            ("inbox", "looked-through", f"/projects/{harbor_id}/inbox", None, "look"),
-            ("inbox", "looked-commented", f"/projects/{harbor_id}/inbox", draft, "look"),
-            ("inbox", "with-deleted", f"/projects/{beacon_id}/inbox", None, None),
+            ("desk", "texts", desk(harbor_id, "texts"), None, None),
+            ("desk", "texts-judged", desk(harbor_id, "texts"), agreed, None),
+            ("desk", "only-texts", f"/?project={almanac_id}", None, None),
+            ("desk", "clashes", desk(harbor_id, "clashes"), None, None),
+            ("desk", "clash-judged", desk(harbor_id, "clashes"), clashing, None),
+            ("receipt", "texts", desk(harbor_id, "texts"), dict(agreed, texts=dict(list(agreed["texts"].items())[:1])), "send"),
+            ("desk", "languages", "/", None, "picker"),
+            ("desk", "at-a-project", f"/?project={beacon_id}", None, None),
             ("deleted", "listed", f"/projects/{beacon_id}/deleted", None, None),
             ("deleted", "none", f"/projects/{ledger_id}/deleted", None, None),
             ("projects", "listed", "/projects", None, None),
@@ -441,7 +458,6 @@ esac
             ("comparison", "folded", f"/images/{signed_in}/versions/3", many, "fold"),
             ("comparison", "sheet", f"/images/{signed_in}/versions/3", many, "sheet"),
             ("batch", "drafted", f"/batches/{second['batch']}", many, None),
-            ("inbox", "drafted", f"/projects/{harbor_id}/inbox", many, None),
             ("comparison", "actual-pixels", f"/images/{signed_in}/versions/3", draft, "actual"),
             ("receipt", "one", f"/images/{signed_in}/versions/3", draft, "submit"),
             ("receipt", "several", f"/images/{signed_in}/versions/3", many, "submit"),
@@ -450,6 +466,10 @@ esac
             ("receipt", "answered", f"/batches/{second['batch']}", None, "receipt"),
             ("receipt", "page", f"/reviews/{submitted['review']}", None, None),
         ]
+
+    def expects(self, repo: Path, title: str, body: str, *about: str) -> None:
+        """A text item of the project `repo` is, `about` one of its versions."""
+        self.run(["add-text", "--title", title, "--body", body, "--submitter", "trot-cli", *about], cwd=repo)
 
     def beacon(self, repo: Path) -> None:
         """The beacon project: a run of every screen, then one whose tests and
@@ -541,12 +561,13 @@ esac
 
     def fix_times(self, awaited: int) -> None:
         """Every time the store holds, fixed: a batch an hour after the one
-        before it, a review twenty minutes after its batch; and batch
-        `awaited` awaited."""
+        before it, a review twenty minutes after its batch, the text items
+        from twelve hours on; and batch `awaited` awaited."""
         store = sqlite3.connect(self.env["LIGHTBOX_DB"])
         store.execute(f"UPDATE batches SET created_at = {EPOCH} + 3600 * id")
         store.execute("UPDATE reviews SET submitted_at = 1200 + (SELECT created_at FROM batches b WHERE b.id = batch)"
                       " WHERE submitted_at IS NOT NULL")
+        store.execute(f"UPDATE texts SET created_at = {EPOCH} + 3600 * (12 + id)")
         store.commit()
         store.close()
         self.await_review(awaited)
@@ -575,7 +596,7 @@ def picture(browser, fixture: Fixture, pages: list, out: Path) -> None:
             for width, pixels in WIDTHS.items():
                 for appearance in APPEARANCES:
                     name = f"{width}-{appearance}/{page}-{state}.png"
-                    if page == "receipt" or action in ("look", "pass"):
+                    if page == "receipt" or action == "pass":
                         # Submitted on a store of its own, so each picture
                         # is of the same review and no other page has it.
                         with fixture.copied() as own:
@@ -651,9 +672,9 @@ def receipt(page) -> None:
 # panel folded on a wide window, or opened as a sheet on a narrow one (each
 # pictured as it is at the other width), the comparison shown at its actual pixels, a
 # state's other languages opened, the languages to choose from opened, the
-# draft submitted (on the desk, every draft sent), a submitted review's receipt opened, a card looked
-# through, the line in its place, or the desk's baseline hidden, or held in
-# this version's place.
+# draft submitted (on the desk, every draft sent), a submitted review's
+# receipt opened, or the desk's baseline hidden, or held in this version's
+# place.
 ACTIONS = {
     "drawing": lambda page: drag(page, finish=False),
     "writing": lambda page: drag(page, finish=True),
@@ -665,23 +686,13 @@ ACTIONS = {
     "send": lambda page: send(page),
     "receipt": receipt,
     "others": lambda page: page.locator(".grid details.others > summary").first.click(),
-    "look": lambda page: look(page),
     "pass": lambda page: passed(page),
     "baseline": lambda page: page.keyboard.press("b"),
     "hold": lambda page: page.keyboard.down("h"),
-    "card": lambda page: open_card(page, others=False),
-    "card-others": lambda page: open_card(page, others=True),
     "picker": lambda page: page.locator("details.languages > summary").click(),
     # A page before the toggle has none to press: pictured as it is.
     "actual": lambda page: page.locator("button.zoom").click() if page.locator("button.zoom").count() else None,
 }
-
-
-def look(page) -> None:
-    """The inbox's first flow card looked through, the line in its place."""
-    page.locator("details.card[data-key^='flow:'] button.looked").first.click()
-    page.get_by_role("button", name="Undo").wait_for()
-    page.wait_for_load_state("networkidle")
 
 
 def passed(page) -> None:
@@ -691,31 +702,12 @@ def passed(page) -> None:
     page.wait_for_load_state("networkidle")
 
 
-def open_card(page, others: bool) -> None:
-    """The inbox's first flow card opened; with `others`, the first fold of
-    a step's other states too, its row shown."""
-    card = page.locator("details.card[data-key^='flow:']").first
-    card.locator(":scope > summary").click()
-    if others:
-        card.locator("details.fold > summary").first.click()
-        card.locator(".off:not([hidden])").first.wait_for(state="visible")
-
-
-# Whether an overlay is drawn, or need not be: folded away, or let go by the
-# page (page.js's `nearing`), as one far below a receipt's window is. One in
-# the window is waited for even so: the page is about to draw it again.
-DRAWN = """(canvas) => {
-    const { top, bottom, left, right } = canvas.getBoundingClientRect();
-    const inside = bottom >= 0 && top <= innerHeight && right >= 0 && left <= innerWidth;
-    return !canvas.checkVisibility() || (canvas.near === false && !inside) || (canvas.style.aspectRatio && canvas.width);
-}"""
-
-
 def loaded(page) -> None:
     """Waits until every picture not folded away is loaded, and every
-    overlay the page keeps drawn: all of them, in a window as tall as it."""
+    overlay drawn."""
     page.wait_for_function("[...document.images].every((image) => image.complete || !image.checkVisibility())", timeout=20000)
-    page.wait_for_function(f"[...document.querySelectorAll('canvas[data-new]')].every({DRAWN})", timeout=20000)
+    page.wait_for_function("[...document.querySelectorAll('canvas[data-new]')]"
+                           ".every((canvas) => !canvas.checkVisibility() || (canvas.style.aspectRatio && canvas.width))", timeout=20000)
 
 
 # How tall the page is: the document, or the desk's list, which scrolls

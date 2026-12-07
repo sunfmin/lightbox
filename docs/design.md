@@ -22,7 +22,7 @@ A 4 px step. The page takes the full window. A picture lies on the table as a pr
 
 ## Layout
 
-The first page is a desk (ADR 0021), one window: at the left the list on the sheet, each card a small crop of what tells it apart, one passed dimmed and ticked; beside it the card's steps, a strip of numbered pictures, over its picture on the table as large as fits, the baseline beside it. Keys are named on their buttons. A phone shows the list, then the card alone.
+The first page is a desk (ADR 0021), one window: at the left the list on the sheet, each card a crop of what tells it apart, one passed ticked, texts and clashes a count; beside it the card's steps, a strip of numbered pictures, over its picture on the table as large as fits, the baseline beside it. Buttons name their keys. A phone shows the list, then the card.
 
 Holding H lays the baseline in this version's place, at its scale. A small change is enlarged, before over now, in the room the pictures leave, else beside the step's words; not one resized or covering most.
 

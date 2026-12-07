@@ -4,7 +4,7 @@ Status: accepted, 2026-12-07; amended 2026-12-08 by ADR 0021 (the button is "Pas
 
 ## Decision
 
-- "Looked through", on each card of a project's inbox (ADR 0017), passes at once every picture counted on the card that no review judged: steps, folded states, variants, and the languages not chosen.
+- "Looked through", on each card (ADR 0017), passes at once every picture counted on the card that no review judged: steps, folded states, variants, and the languages not chosen.
 - It passes the versions the page showed; one added since waits.
 - A picture commented on, or judged needs change, in the review being written is not passed: it is submitted from there as needs change, and the card stays for it.
 - Only the press counts: opening a card or a page judges nothing. No button passes a whole project.
