@@ -219,6 +219,8 @@ fn doctor_answers_its_findings_and_the_store_and_exits_0() {
         "projects",
         "reviews",
         "settings",
+        "text_verdicts",
+        "texts",
         "verdicts",
         "versions",
     ];
@@ -2041,7 +2043,7 @@ fn a_review_of_a_summary_alone_prints_it_once_and_it_is_marked_done_with_a_note(
     let (feedback, code) = run(binary(&scratch, &["feedback", &id]));
     let printed = serde_json::json!({"feedback": [], "summaries": [
         {"review": submitted["review"], "summary": said},
-    ]});
+    ], "texts": []});
     assert_eq!((&feedback, code), (&printed, 0));
     let (again, code) = run(binary(&scratch, &["feedback", &id]));
     let none = serde_json::json!({"feedback": [], "summaries": [], "texts": []});
@@ -2294,7 +2296,7 @@ fn a_review_submitted_to_the_server_is_read_once_marked_done_and_its_pass_is_the
     let (all, code) = run(local(&["feedback"]));
     let first = serde_json::json!({"feedback": [], "summaries": [
         {"review": passed["review"], "summary": "the first is right"},
-    ]});
+    ], "texts": []});
     assert_eq!((&all, code), (&first, 0));
     let (all, code) = run(local(&["feedback"]));
     assert_eq!((&all, code), (&none, 0));
