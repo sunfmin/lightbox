@@ -24,6 +24,8 @@ pub(super) fn all(out: &mut String, cards: &[Card]) {
 /// picture, and why it is the one shown.
 struct Face<'a> {
     kind: &'static str,
+    /// Its button's name (ADR 0021).
+    pass: &'static str,
     name: &'a str,
     description: &'a str,
     one: &'static str,
@@ -77,8 +79,9 @@ fn one(out: &mut String, gathered: &Card) {
 fn looked(passes: &[Passes], face: &Face<'_>) -> String {
     format!(
         "<button type=button class=looked data-name=\"{name}\" data-one={one} data-passes=\"{passes}\" \
-         title=\"Pass every picture here without a comment\">Looked through</button>",
+         title=\"Pass every picture here without a comment\">{pass}</button>",
         name = escape(face.name),
+        pass = face.pass,
         one = face.one,
         passes = escape(&serde_json::to_string(passes).unwrap_or_default()),
     )
@@ -106,6 +109,7 @@ fn face(card: &Card) -> Face<'_> {
             });
             Face {
                 kind: "flow",
+                pass: "Pass this flow",
                 name: &flow.name,
                 description: &flow.description,
                 one: "state",
@@ -119,6 +123,7 @@ fn face(card: &Card) -> Face<'_> {
             let picture = state.and_then(|state| state.variants.get(state.representative));
             Face {
                 kind: "screen",
+                pass: "Pass this screen",
                 name: &screen.screen,
                 description: "A screen in no flow",
                 one: "state",
@@ -142,6 +147,7 @@ fn face(card: &Card) -> Face<'_> {
             };
             Face {
                 kind: "directory",
+                pass: "Pass these pictures",
                 name,
                 description: "Pictures no manifest named",
                 one: "picture",

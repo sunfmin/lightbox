@@ -56,11 +56,14 @@
     return { c, s, x, v: number("variant", state ? pictures(state).length : 0) };
   };
 
-  // Goes to `place`, kept in the history unless `replace`.
-  const go = (place, replace = false) => {
+  // Goes to `place`, kept in the history; a phone shows another card from
+  // its top.
+  const go = (place) => {
+    const another = place?.c !== at?.c;
     at = place;
-    history[replace ? "replaceState" : "pushState"](null, "", address(place));
+    history.pushState(null, "", address(place));
     draw();
+    if (another && narrow.matches) scrollTo(0, 0);
   };
   const step = (by) => {
     const { card } = here();
@@ -375,6 +378,8 @@
       draw();
       status.append(element("p", "", "Nothing else waits on this desk."));
     } else go({ c: next, s: 0, x: 0, v: 0 });
+    // Enter takes it back at once; the other keys go on as before.
+    status.querySelector("button")?.focus({ preventScroll: true });
   };
   // A press undone: what it passed waits again, and the card is open.
   const unpass = async (c) => {

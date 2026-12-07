@@ -1,6 +1,6 @@
 # 0011. lightbox is the owner's acceptance desk
 
-Status: accepted, 2026-12-06; amended 2026-12-07 by ADR 0012, ADR 0015, ADR 0017 and ADR 0018. Builds on ADR 0001 and ADR 0005.
+Status: accepted, 2026-12-06; amended 2026-12-07 by ADR 0012, ADR 0015, ADR 0017 and ADR 0018, and 2026-12-08 by ADR 0021 (the first page is the desk). Builds on ADR 0001 and ADR 0005.
 
 ## Decision
 

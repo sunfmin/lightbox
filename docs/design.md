@@ -22,17 +22,17 @@ A 4 px step. The page takes the full window. A picture lies on the table as a pr
 
 ## Layout
 
-Lists are full-width tables, a cell on one line (a phone wraps the first), counts in words ("8 changed"). A batch is a grid as wide as the window, a flow a strip of its steps, rows level, each step numbered. Chosen languages lie side by side, the others behind a button.
+The first page is a desk (ADR 0021), one window: at the left the list on the sheet, each card a small crop of what tells it apart, one passed dimmed and ticked; beside it the card's steps, a strip of small numbered pictures, over its picture on the table as large as fits, the baseline beside it. Keys are named on their buttons. A phone shows the list, then the card alone.
 
-A project's inbox is cards (ADR 0017): closed, one picture over its name and counts; opened in place, its strip as wide as the table, a step's other states folded under it, counting those changed. Passed, a line with Undo.
+Other lists are full-width tables, counts in words ("8 changed"). A batch is a grid as wide as the window, a flow a strip of numbered steps. Chosen languages lie side by side, the others behind a button.
 
-A comparison sets the baseline, this version and their overlay side by side at one scale, never cut to a height; a toggle shows the actual size. A changed picture says how much in quiet ink ("2.8% changed", ADR 0020); its thumbnail and comparison outline where, dashed in the pencil, unless that is most of it.
+A comparison sets the baseline, this version and their overlay side by side at one scale; a toggle shows the actual size. A changed picture says how much in quiet ink ("2.8% changed", ADR 0020) and outlines where, dashed in the pencil, unless that is most of it.
 
 On a version, a drag draws a box in the pencil (a click a point), its comment written beside the mark, never in a dialog.
 
 The review is a sheet beside the pictures (ADR 0014): a column at the right, folding to an edge with its count; on a phone a bar at the foot. Each record is a crop around its numbered mark, a new one edged in the pencil; what is not sent is said above the summary.
 
-A submit opens its receipt over the dimmed page (at a phone's foot),: per review where it went, undelivered first, the issue, the summary, each comment by its crop with its state and note; its text folded.
+A submit opens its receipt over the dimmed page: per review where it went, undelivered first, the issue, the summary, each comment by its crop with its state and note.
 
 ## Tone
 

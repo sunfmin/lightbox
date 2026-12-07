@@ -11,7 +11,7 @@
     {
       "name": "Open lightbox",
       "description": "Each project's comments not sent yet, linked to its inbox",
-      "screen": "inbox",
+      "screen": "desk",
       "state": "unsent"
     },
     {

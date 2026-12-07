@@ -34,6 +34,9 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import time
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -354,9 +357,26 @@ esac
                          {"geometry": {"shape": "point", "x": 1100, "y": 90}, "text": "Is this the right symbol?"}]),
         })
         assert first["batch"] < second["batch"] < third["batch"]
+        lantern_id = projects[LANTERN]
+
+        def desk(project: int, card: str, step: int = 1, state: int = 1) -> str:
+            """The desk's address of a picture: card `card` of `project`,
+            its step `step` and that step's state `state`."""
+            return "/?" + urllib.parse.urlencode({"project": project, "card": card, "step": step, "state": state})
+
+        tide = "flow:Check today's tide"
+        log = "flow:Read the log"
         return [
-            ("inbox", "waiting", "/", None, None),
-            ("inbox", "unsent", "/", many, None),
+            ("desk", "waiting", "/", None, None),
+            ("desk", "unsent", "/", many, None),
+            ("desk", "changed", desk(harbor_id, tide, 2), None, None),
+            ("desk", "other-states", desk(harbor_id, tide, 3, 2), None, None),
+            ("desk", "new", desk(lantern_id, log, 3), None, None),
+            ("desk", "no-visible-change", desk(lantern_id, log, 2), None, None),
+            ("desk", "gap", desk(lantern_id, log, 4), None, None),
+            ("desk", "web", desk(lantern_id, log, 1), None, None),
+            ("desk", "baseline-hidden", desk(lantern_id, log, 1), None, "baseline"),
+            ("desk", "passed", desk(harbor_id, tide), None, "pass"),
             ("inbox", "project", f"/projects/{compass_id}/inbox", None, None),
             ("inbox", "languages", f"/projects/{harbor_id}/inbox", None, None),
             ("inbox", "cards", f"/projects/{harbor_id}/inbox", None, None),
@@ -518,14 +538,15 @@ def picture(browser, fixture: Fixture, pages: list, out: Path) -> None:
     images = {}
     empty = dict(fixture.env, LIGHTBOX_DB=str(fixture.scratch / "empty" / "lightbox.db"))
     with Served(fixture, fixture.env) as served, Served(fixture, empty) as bare:
-        bare_pages = [("inbox", "empty", "/", None, None), ("projects", "empty", "/projects", None, None)]
+        measured(served.url)
+        bare_pages = [("desk", "empty", "/", None, None), ("projects", "empty", "/projects", None, None)]
         for page, state, path, draft, action in [*pages, *bare_pages]:
             fixture.run(["languages", *CHOSEN.get(state, ["--every"])])
             url = (bare if state == "empty" else served).url + path
             for width, pixels in WIDTHS.items():
                 for appearance in APPEARANCES:
                     name = f"{width}-{appearance}/{page}-{state}.png"
-                    if page == "receipt" or action == "look":
+                    if page == "receipt" or action in ("look", "pass"):
                         # Submitted on a store of its own, so each picture
                         # is of the same review and no other page has it.
                         with fixture.copied() as own:
@@ -535,6 +556,20 @@ def picture(browser, fixture: Fixture, pages: list, out: Path) -> None:
                     images[name] = {"screen": page, "state": state,
                                     "variants": {"width": width, "appearance": appearance}}
     (out / "lightbox.json").write_text(json.dumps({"kind": "lightbox.manifest", "version": 1, "images": images}, indent=1))
+
+
+def measured(url: str) -> None:
+    """Waits until `serve` at `url` has measured how much each changed
+    picture of the desk differs (ADR 0020), which it does apart once a
+    page first shows it: at most 30 seconds, then the pages say what is
+    known."""
+    for _ in range(60):
+        view = json.loads(urllib.request.urlopen(url + "/api/").read())
+        pictures = [picture for project in view["desk"] for card in project["cards"] for step in card["steps"]
+                    for state in step["states"] for picture in state["pictures"] + state.get("folded", [])]
+        if all("said" in picture for picture in pictures if picture["outcome"] == "changed"):
+            return
+        time.sleep(0.5)
 
 
 # The languages chosen while a page in this state is pictured; else every one.
@@ -594,6 +629,8 @@ ACTIONS = {
     "receipt": receipt,
     "others": lambda page: page.locator(".grid details.others > summary").first.click(),
     "look": lambda page: look(page),
+    "pass": lambda page: passed(page),
+    "baseline": lambda page: page.keyboard.press("b"),
     "card": lambda page: open_card(page, others=False),
     "card-others": lambda page: open_card(page, others=True),
     "picker": lambda page: page.locator("details.languages > summary").click(),
@@ -606,6 +643,13 @@ def look(page) -> None:
     """The inbox's first flow card looked through, the line in its place."""
     page.locator("details.card[data-key^='flow:'] button.looked").first.click()
     page.get_by_role("button", name="Undo").wait_for()
+    page.wait_for_load_state("networkidle")
+
+
+def passed(page) -> None:
+    """The desk's card passed by its key, the next card open, Undo said."""
+    page.keyboard.press("p")
+    page.locator(".desk .said button").wait_for()
     page.wait_for_load_state("networkidle")
 
 
@@ -627,6 +671,11 @@ def loaded(page) -> None:
                            ".every((canvas) => !canvas.checkVisibility() || (canvas.style.aspectRatio && canvas.width))", timeout=20000)
 
 
+# How tall the page is: the document, or the desk's list, which scrolls
+# within the window.
+TALL = "Math.max(document.documentElement.scrollHeight, ...[...document.querySelectorAll('.desk .list')].map((list) => list.scrollHeight))"
+
+
 def shoot(browser, url: str, width: int, appearance: str, draft, action, path: Path) -> None:
     """`url` pictured whole at `width`, in `appearance`, every picture on it
     loaded; `draft`, a review being written, kept in the browser first, and
@@ -643,19 +692,19 @@ def shoot(browser, url: str, width: int, appearance: str, draft, action, path: P
     page.goto(url)
     # Every picture loaded, lazy ones too: the window as tall as the page,
     # so each is in view, then back to its height.
-    tall = page.evaluate("document.documentElement.scrollHeight")
+    tall = page.evaluate(TALL)
     page.set_viewport_size({"width": width, "height": min(tall, 30000)})
     loaded(page)
     page.set_viewport_size({"width": width, "height": 900})
     # The whole page, the window made as tall as it: Chromium leaves a
     # full-page shot's part below the window unpainted past a canvas.
-    tall = page.evaluate("document.documentElement.scrollHeight")
+    tall = page.evaluate(TALL)
     page.set_viewport_size({"width": width, "height": max(tall, 900)})
     loaded(page)
     if action is not None:
         ACTIONS[action](page)
         loaded(page)
-        tall = page.evaluate("document.documentElement.scrollHeight")
+        tall = page.evaluate(TALL)
         # A receipt lies over the window, not the page: pictured as it is in one.
         # One just submitted is of now: its time fixed as every other.
         if page.query_selector("dialog[open]"):

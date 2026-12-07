@@ -382,7 +382,7 @@ fn project_inbox(out: &mut String, view: &ProjectInbox) -> String {
         "<h1>Waiting for your verdict</h1><p class=quiet>One card per flow with a picture whose latest version \
          no review judged, then each screen in no flow, then pictures no manifest named, by folder. \
          Open a card to see its steps; a picture opens its comparison, to comment on it. A verdict, pass or needs change, takes it off; \
-         “Looked through” passes every picture of a card without a comment.</p>",
+         “Pass this flow” passes every picture of a card without a comment.</p>",
     );
     out.push_str(&deleted::link(&view.project, view.deleted, "<p>"));
     picker(out, &view.languages);

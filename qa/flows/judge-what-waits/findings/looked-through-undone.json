@@ -4,12 +4,12 @@
   "id": "looked-through-undone",
   "type": "baseline",
   "severity": null,
-  "should_hold": "\"Looked through\" passes every picture of a card and says how many states; Undo makes them wait again",
+  "should_hold": "\"Pass this flow\" passes every picture of a card and says how many states; Undo makes them wait again",
   "seen": "It does",
   "repro": [
     "open a project's inbox",
-    "press \"Looked through\"",
-    "press \"Undo\""
+    "press \"Pass this flow\"",
+    "press Undo"
   ],
   "history": [
     {

@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = ["playwright==1.65.3"]
 # ///
-"""An inbox's "Looked through", tested in the page picture run's browser: one
+"""An inbox's "Pass this flow", tested in the page picture run's browser: one
 press passes what a card shows without a comment, with Undo in its place.
 
     uv run pictures/looked.py [--binary target/debug/lightbox]

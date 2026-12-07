@@ -4,7 +4,7 @@
   "id": "awaited-first",
   "type": "baseline",
   "severity": null,
-  "should_hold": "The project an agent waits on is the first row, and says an agent waits",
+  "should_hold": "The project an agent waits on is the first in the desk's list, and says an agent waits",
   "seen": "It is, above projects waiting longer",
   "repro": [
     "open /"

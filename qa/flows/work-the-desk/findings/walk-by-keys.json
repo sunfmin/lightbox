@@ -1,0 +1,23 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "walk-by-keys",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "From the first page, by keys alone, a flow is walked step by step, passed with P, the next card opens, and Enter on Undo brings it back",
+  "seen": "It is",
+  "repro": [
+    "open /",
+    "press J, then right, right, down",
+    "press P",
+    "press Enter"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

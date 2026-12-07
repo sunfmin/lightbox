@@ -11,7 +11,7 @@
     {
       "name": "Open lightbox",
       "description": "Each project with cards waiting, the one an agent waits on first",
-      "screen": "inbox",
+      "screen": "desk",
       "state": "waiting"
     },
     {
@@ -33,7 +33,7 @@
       "state": "others-open"
     },
     {
-      "name": "Press Looked through",
+      "name": "Press Pass this flow",
       "description": "Every picture of the card passed, a line in its place saying how many, with Undo",
       "screen": "inbox",
       "state": "looked-through"
@@ -41,7 +41,7 @@
     {
       "name": "Nothing waits",
       "description": "Every picture judged, and the way to every project",
-      "screen": "inbox",
+      "screen": "desk",
       "state": "empty"
     }
   ]
