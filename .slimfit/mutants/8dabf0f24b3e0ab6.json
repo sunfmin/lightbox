@@ -1,0 +1,40 @@
+{
+  "tree": "e56b7ab20caefd23193b814d2fa41b621a8c00e6+a811d298431c8fd5",
+  "picker": "codex:01a2527a-4b97-7e92-9534-5b9f66669ed3:default",
+  "author": "claude-code:e1737ef2-280c-51dc-9e14-b0f2730e7a10:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox/src/web.rs:259:9: delete match arm View::Batch(_) | View::Comparison(_) in html",
+        "why": "The Rust assertions check the review controls and their metadata, which can all remain present when the receipt dialog is missing.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:872:18: replace == with != in screen_state",
+        "why": "The representative picture and its badge still render while the variant controls disappear for a single picture or move under another picture.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:581:5: replace earlier with ()",
+        "why": "Flow order and step names still render even if a step loses its latest picture from a previous batch and the link to that batch.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web/deleted.rs:102:5: replace named -> String with String::new()",
+        "why": "Deleted pictures can still show their paths and removal batches while losing the filename or variant used as their caption.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox/src/web/receipt.rs:152:5: replace progress -> String with String::new()",
+        "why": "The comparison renders comment states separately, so its badge assertions can pass even if receipt badges and agent notes disappear.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 315
+}

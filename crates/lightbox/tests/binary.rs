@@ -1256,6 +1256,8 @@ fn serve_shows_batches_by_directory_changed_only_each_history_and_its_baseline()
         );
         assert!(page.contains(&judged), "{judged}: {page}");
         assert!(page.contains("<a class=back href=/>"), "{page}");
+        // Where the script shows the receipt of what was submitted there.
+        assert!(page.contains("<dialog class=receipts "), "{page}");
     }
     assert!(
         compare.contains(&format!(
@@ -4201,6 +4203,11 @@ fn a_landed_run_of_a_directory_deletes_what_it_lacks_until_one_draws_it_again() 
         html.contains("Last drawn") && !html.contains("class=verdict"),
         "{html}"
     );
+    // Captioned by its state and its variant.
+    assert!(
+        html.contains("<figcaption><b>Done</b><br>light, en<br>"),
+        "{html}"
+    );
 
     // Drawn again by a landed run, changed, it is back with its verdict: its
     // baseline is the version passed.
@@ -4279,6 +4286,16 @@ fn a_landed_run_of_a_directory_deletes_what_it_lacks_until_one_draws_it_again() 
     add_here(&[]);
     let whole = (String::from("Sign in"), true, 1);
     assert_eq!(listed(&deleted()), [leave, signed, whole]);
+
+    // A picture no manifest names is captioned by its file's name.
+    std::fs::rename(&other, other.with_file_name("d.png")).unwrap();
+    git(&scratch, &dir, &["add", "."]);
+    commit(&scratch, &dir, "c is d");
+    land();
+    let (answer, code) = on_server(&["add", other.parent().unwrap().to_str().unwrap()]);
+    assert_eq!(code, 0, "{answer}");
+    let html = served.page(&format!("/projects/{id}/deleted"));
+    assert!(html.contains("<figcaption><b>c.png</b><br>"), "{html}");
     assert_eq!(
         on_server(&["deleted", "example.test/none"]).0["faults"][0]["code"],
         "not_found"
