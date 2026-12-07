@@ -70,5 +70,5 @@ check = ["test a_picture_is_served_at_a_width_asked_for_its_ratio_kept_and_never
 [[promise]]
 name = "thumbnails-are-a-cache"
 says = "What is scaled down is a cache, `thumbnails/` beside the store: drawn when first asked for, in no table, deleted at any time and drawn again."
-source = "docs/adr/0019-thumbnails-are-scaled-down-by-serve.md:9"
+source = "docs/adr/0019-thumbnails-are-scaled-down-by-serve.md:10"
 check = ["test a_picture_is_served_at_a_width_asked_for_its_ratio_kept_and_never_enlarged"]
