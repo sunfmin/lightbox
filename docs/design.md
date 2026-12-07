@@ -14,7 +14,7 @@ Every value is a custom property in `:root` of `crates/lightbox/src/web/page.css
 
 ## Type
 
-The system's sans (`system-ui`), no web font. Four sizes: small for captions and meta, body, section, title. Titles heavy and tight, sections semibold; numbers that line up (counts, times) are tabular. Words are sentence case: no all-caps labels, no monospace but for what is code.
+The system's sans (`system-ui`), no web font. Four sizes: small for captions and meta, body, section, title. Titles heavy and tight, sections semibold; numbers that line up are tabular. Words are sentence case: no all-caps labels, no monospace but for what is code.
 
 ## Space and shape
 
@@ -22,7 +22,7 @@ A 4 px step (4, 8, 12, 16, 24, 32, 48). The page takes the full window, its gutt
 
 ## Layout
 
-Lists are full-width tables, each cell on one line (a phone wraps the first), counts in words ("8 changed, 1 clash"). A batch is a grid as wide as the window, a flow a strip of its steps, each row level. Chosen languages lie side by side, the others behind a button.
+Lists are full-width tables, each cell on one line (a phone wraps the first), counts in words ("8 changed, 1 clash"). A batch is a grid as wide as the window, a flow a strip of its steps, rows level. Chosen languages lie side by side, the others behind a button.
 
 A comparison sets the baseline, this version and their overlay side by side at one scale, each at its column's width, never cut to a height; a toggle shows the actual size.
 

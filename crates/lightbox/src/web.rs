@@ -13,7 +13,7 @@ use lightbox_core::view::{
 };
 use lightbox_core::view::{DELIVER, LANGUAGES, SUBMIT};
 use lightbox_core::{Delivery, Geometry, Languages, Verdict};
-use lightbox_service::{Process, browse, receipt::receipt as review_receipt};
+use lightbox_service::{Process, browse};
 
 mod http;
 mod receipt;
@@ -166,7 +166,7 @@ fn read(process: &Process, path: &str, query: &str) -> Result<Option<View>, Refu
             None => None,
         },
         ["reviews", review] => match id(review) {
-            Some(review) => review_receipt(process, review)?.map(View::Receipt),
+            Some(review) => lightbox_service::receipt::receipt(process, review)?.map(View::Receipt),
             None => None,
         },
         ["images", image] => match id(image) {
@@ -785,11 +785,10 @@ fn batch(out: &mut String, view: &BatchPage) -> String {
 /// is there with none too: the script reads it anew once one is submitted.
 fn submitted(out: &mut String, reviews: &[ReviewRow]) {
     out.push_str("<section id=reviews>");
-    if reviews.is_empty() {
-        out.push_str("</section>");
-        return;
+    if !reviews.is_empty() {
+        out.push_str("<h2>Reviews submitted</h2>");
     }
-    out.push_str("<h2>Reviews submitted</h2><ol class=reviews>");
+    out.push_str("<ol class=reviews>");
     for review in reviews {
         let went = match &review.delivery {
             Delivery::Pending => String::new(),

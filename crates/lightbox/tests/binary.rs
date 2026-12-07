@@ -3120,7 +3120,11 @@ fn review_adds_opens_the_batch_page_waits_for_the_submit_and_prints_its_feedback
 
     let open = served.json(&format!("/batches/{batch}"));
     assert_eq!(open["reviews"], serde_json::json!([]), "none submitted yet");
+    let receipt = format!("/reviews/{}", waiting["waiting"]);
+    assert_eq!(served.call("GET", &receipt, "").0, 404, "none yet");
     let submitted = submit_on_page(&served, batch, "the corner is clipped");
+    let receipt = served.page(&receipt);
+    assert!(receipt.contains("The agent has it"), "{receipt}");
     assert_eq!(
         submitted["review"], waiting["waiting"],
         "the review it waits for"
@@ -4186,11 +4190,13 @@ fn a_review_s_receipt_shows_what_was_stored_and_filed_and_marks_nothing_read() {
     std::fs::write(scratch.0.join("fail"), "").unwrap();
     let mut alone = submit;
     alone["review"]["texts"] = serde_json::json!([]);
+    alone["review"]["batch"] = serde_json::Value::Null;
     let failed = post("/api/submit", alone);
     let path = format!("/reviews/{}", failed["review"]);
     let receipt = served.json(&path);
     assert_eq!(receipt["delivery"], failed["delivery"], "{receipt}");
     assert!(receipt.get("filed").is_none(), "{receipt}");
+    assert!(receipt["batch"].is_null(), "{receipt}");
     let html = served.page(&path);
     assert!(html.contains("the daemon is not running"), "{html}");
     assert!(
