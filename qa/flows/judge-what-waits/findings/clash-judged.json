@@ -1,0 +1,23 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "clash-judged",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "A clash opens beside the picture it is measured against, says both variant sets and what to fix, and takes a verdict",
+  "seen": "It does",
+  "repro": [
+    "open /",
+    "open \"Clashes\"",
+    "press Needs change",
+    "send the review"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

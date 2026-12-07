@@ -4,10 +4,11 @@
   "id": "awaited-first",
   "type": "baseline",
   "severity": null,
-  "should_hold": "The project an agent waits on is the first in the desk's list, and says an agent waits",
+  "should_hold": "The project an agent waits on is the first in the desk's list, the review it waits for before its cards, leading to its batch",
   "seen": "It is, above projects waiting longer",
   "repro": [
-    "open /"
+    "open /",
+    "follow \"An agent waits\""
   ],
   "history": [
     {

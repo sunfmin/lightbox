@@ -4,11 +4,12 @@
   "id": "nothing-waits",
   "type": "baseline",
   "severity": null,
-  "should_hold": "With every picture judged the first page says nothing waits, and links every project",
+  "should_hold": "With everything judged on the desk, its cards, text items and clashes, the first page says nothing waits, and links every project",
   "seen": "It does",
   "repro": [
-    "judge every picture of every project's inbox",
-    "open /"
+    "pass every card of the desk",
+    "judge every text item and clash, and send",
+    "reload"
   ],
   "history": [
     {

@@ -1,17 +1,20 @@
 //! The desk (ADR 0021): `serve`'s first page, the list of what waits, a
-//! flow's steps and one picture in one window. What a card of a project's
-//! inbox (ADR 0017) lays on it: its steps in order, each step's states, each
-//! state's pictures, the one shown first, and the picture that tells the card
-//! apart in the list. A project's name there, short.
+//! flow's steps and one picture in one window. What a card (ADR 0017) lays on
+//! it: its steps in order, each step's states, each state's pictures, the one
+//! shown first, and the picture that tells the card apart in the list; and
+//! what is no card, the text items and the clashes. A project's name there,
+//! short.
 
 use serde::{Deserialize, Serialize};
 
-use crate::Change;
 use crate::card::words;
+use crate::deleted::Count;
 use crate::difference::{Area, Difference};
+use crate::language::Languages;
 use crate::view::{
-    Card, Compared, Gathers, Inbox, Passes, Picture, ScreenState, Shown, Tally, Version,
+    Card, Compared, Gathers, Inbox, Passes, Picture, ScreenState, Shown, Tally, TextShown, Version,
 };
+use crate::{Change, Clash};
 
 /// `serve`'s first page: `lightbox inbox`'s answer, and each of its
 /// projects, in its order, its cards laid out.
@@ -19,15 +22,54 @@ use crate::view::{
 pub struct Desk {
     #[serde(flatten)]
     pub inbox: Inbox,
+    /// The languages shown, and those any project's pictures offer; left
+    /// out when none names one.
+    #[serde(default, skip_serializing_if = "Languages::is_empty")]
+    pub languages: Languages,
     pub desk: Vec<Desked>,
 }
 
-/// A project on the desk: its id, its short name ([`short`]), and its cards.
+/// A project on the desk: its id, its short name ([`short`]), its cards,
+/// and what waits beside them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Desked {
     pub project: i64,
     pub name: String,
+    /// Each flow with a state waiting, in the flow file's order; then each
+    /// screen in no flow, by name; then each directory of pictures no
+    /// manifest named, by name ([`crate::card`]).
     pub cards: Vec<Laid>,
+    /// The text items waiting (ADR 0013), the one waiting longest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub texts: Vec<TextShown>,
+    /// The pictures waiting that were a clash (ADR 0010), the one waiting
+    /// longest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub clashes: Vec<Clashing>,
+    /// How much its Deleted page lists.
+    pub deleted: Count,
+}
+
+/// A clash waiting: the picture, beside the one at its path it is measured
+/// against, the variant set of each, and since when it waits.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Clashing {
+    #[serde(flatten)]
+    pub clash: Clash,
+    /// When the first of its versions after the latest one judged was
+    /// made, in seconds since the epoch.
+    pub since: i64,
+    #[serde(flatten)]
+    pub pic: Pic,
+}
+
+/// `shown`, whose variant sets are `clash`, waiting since `since`.
+pub fn clashing(shown: &Shown, clash: Clash, since: i64) -> Clashing {
+    Clashing {
+        pic: pic(shown, &values(&clash.variants)),
+        clash,
+        since,
+    }
 }
 
 /// One card as the desk lays it.
@@ -104,9 +146,8 @@ pub struct Telling {
     pub area: Option<Area>,
 }
 
-/// A card's kind (`flow`, `screen`, `directory`), name and description,
-/// as every page says them.
-pub fn named(gathers: &Gathers) -> (&'static str, &str, &str) {
+/// A card's kind (`flow`, `screen`, `directory`), name and description.
+fn named(gathers: &Gathers) -> (&'static str, &str, &str) {
     match gathers {
         Gathers::Flow { flow } => ("flow", &flow.name, &flow.description),
         Gathers::Screen { screen } => ("screen", &screen.screen, "A screen in no flow"),

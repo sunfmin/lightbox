@@ -119,10 +119,10 @@ pub fn pending(versions: &[Version]) -> Option<(Pending, i64)> {
     Some((why, since))
 }
 
-/// The path of project `id`'s inbox page on `serve`: what waits for the
+/// The path of the desk at project `id` on `serve`: what waits for the
 /// person's verdict in it.
 pub fn inbox_page(id: i64) -> String {
-    format!("/projects/{id}/inbox")
+    format!("/?project={id}")
 }
 
 /// The directory of an image's `path` from its repo's root: all before its
@@ -683,7 +683,7 @@ pub struct Inbox {
 }
 
 /// A project in the inbox: how many of its images wait for a verdict, by
-/// why, since when, the reviews agents wait on, and its inbox page.
+/// why, since when, the reviews agents wait on, and where it is on the desk.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 pub struct Inboxed {
@@ -694,12 +694,12 @@ pub struct Inboxed {
     /// epoch; none when none waits.
     pub since: Option<i64>,
     pub awaited: Vec<Awaited>,
-    /// How many cards its inbox page shows: one per flow, per screen in no
+    /// How many cards the desk shows of it: one per flow, per screen in no
     /// flow and per directory with a picture waiting.
     pub cards: u32,
     /// How many pictures waiting were a clash (ADR 0010), shown apart.
     pub clashes: u32,
-    /// Its inbox page's path on `serve`, [`inbox_page`].
+    /// The desk's path at it on `serve`, [`inbox_page`].
     pub page: String,
 }
 
@@ -738,40 +738,17 @@ pub struct Awaited {
     pub since: i64,
 }
 
-/// A project's inbox page: the reviews agents wait on, what waits for a
-/// verdict as cards, the clashes apart, and the text items.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ProjectInbox {
-    pub project: Project,
-    pub awaited: Vec<Awaited>,
-    /// How much its Deleted page lists.
-    pub deleted: Count,
-    /// As [`BatchPage`]'s.
-    #[serde(default, skip_serializing_if = "Languages::is_empty")]
-    pub languages: Languages,
-    /// Each flow with a state waiting, in the flow file's order; then each
-    /// screen in no flow, by name; then each directory of pictures no
-    /// manifest named, by name ([`crate::card`]).
-    pub cards: Vec<Card>,
-    /// The pictures waiting that were a clash (ADR 0010), apart, the one
-    /// waiting longest first.
-    pub clashes: Vec<PendingImage>,
-    /// The text items waiting (ADR 0013), the one waiting longest first.
-    pub texts: Vec<TextShown>,
-}
-
-/// One card of a project's inbox page: what it gathers, how many of the
+/// One card of what waits in a project: what it gathers, how many of the
 /// states counted on it are new, changed, or unchanged (waiting for
-/// none), and the one shown while it is closed.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// none), and its cover.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Card {
-    #[serde(flatten)]
     pub gathers: Gathers,
     pub tally: Tally,
-    /// The state shown closed, by its place in a flow's `steps`, a
+    /// The state that stands for it, by its place in a flow's `steps`, a
     /// screen's `states` or a directory's `images` ([`crate::card::cover`]).
     pub cover: usize,
-    /// What "Looked through" passes (ADR 0018), by state: each picture
+    /// What its press passes (ADR 0018), by state: each picture
     /// counted on it whose latest version no review judged, one in a
     /// language not chosen too, which does not wait.
     pub passes: Vec<Passes>,
@@ -787,9 +764,8 @@ pub struct Passes {
     pub version: i64,
 }
 
-/// What a card gathers, under `"card"`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "card", rename_all = "snake_case")]
+/// What a card gathers.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Gathers {
     /// A flow: every step with its latest picture, and under each the
     /// states off its main line.
@@ -798,24 +774,6 @@ pub enum Gathers {
     Screen { screen: Screen },
     /// A directory of pictures no manifest named: each one waiting.
     Directory { directory: Directory },
-}
-
-/// An image waiting for a verdict: why, since when, and its latest
-/// version beside its baseline.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PendingImage {
-    pub image: i64,
-    pub path: String,
-    pub pending: Pending,
-    /// When the first of its versions after the latest one judged was
-    /// made, in seconds since the epoch.
-    pub since: i64,
-    /// What it was rendered in, as the latest manifest that named it said;
-    /// empty when none did.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub variant: BTreeMap<String, String>,
-    #[serde(flatten)]
-    pub compared: Compared,
 }
 
 /// A text item as the pages show it (ADR 0013): what it says, where it

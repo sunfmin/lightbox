@@ -1,12 +1,11 @@
-//! How a project's inbox page deals what waits into cards (docs/design.md,
-//! Layout): one per flow, then one per screen in no flow, each state on
-//! exactly one; which picture a closed card shows; and a state's name in
-//! words where no step names it.
+//! How what waits in a project is dealt into cards (ADR 0017): one per flow,
+//! then one per screen in no flow, each state on exactly one; which state
+//! stands for a card; and a state's name in words where no step names it.
 
 use crate::Flow;
 use crate::view::Pending;
 
-/// Where a screen state lies on a project's inbox page.
+/// Where a screen state lies among a project's cards.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Home {
     /// On the card of flow `flow`, the first in the file with a step of
@@ -58,7 +57,7 @@ pub struct Weighed {
     pub pictured: bool,
 }
 
-/// The state a closed card shows, by its place among `states`, in order:
+/// The state that stands for a card, by its place among `states`, in order:
 /// the first changed against a version the person passed, or new beside
 /// states passed; with none, the first with a picture; with none, the
 /// first.

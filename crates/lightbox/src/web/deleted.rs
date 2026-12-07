@@ -43,7 +43,7 @@ pub fn page(out: &mut String, view: &Deleted) -> String {
         out.push_str("<p class=quiet>Nothing is deleted.</p>");
     }
     for gone in &view.flows {
-        flow(out, &gone.flow, None);
+        flow(out, &gone.flow, gone.gone.last.batch);
         let what = if gone.whole {
             "The flow is deleted"
         } else {

@@ -22,7 +22,7 @@ A 4 px step. The page takes the full window. A picture lies on the table as a pr
 
 ## Layout
 
-The first page is a desk (ADR 0021), one window: at the left the list on the sheet, each card a small crop of what tells it apart, one passed dimmed and ticked; beside it the card's steps, a strip of small numbered pictures, over its picture on the table as large as fits, the baseline beside it. Keys are named on their buttons. A phone shows the list, then the card alone.
+The first page is a desk (ADR 0021), one window: at the left the list on the sheet, each card a crop of what tells it apart, one passed ticked, text items and clashes a count; beside it the card's steps, a strip of small numbered pictures, over its picture on the table as large as fits, the baseline beside it. Keys are named on their buttons. A phone shows the list, then the card alone.
 
 Other lists are full-width tables, counts in words ("8 changed"). A batch is a grid as wide as the window, a flow a strip of numbered steps. Chosen languages lie side by side, the others behind a button.
 

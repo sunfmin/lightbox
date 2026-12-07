@@ -1,6 +1,6 @@
 # 0012. The pages show the languages the person chose
 
-Status: accepted, 2026-12-07; amended the same day, a picture folded does not wait. Amends ADR 0007's one representative per state, ADR 0009's one variant per flow, and ADR 0011's inbox.
+Status: accepted, 2026-12-07; amended the same day, a picture folded does not wait, and 2026-12-08 by ADR 0022 (chosen on the desk too). Amends ADR 0007's one representative per state, ADR 0009's one variant per flow, and ADR 0011's inbox.
 
 ## Decision
 
@@ -8,9 +8,9 @@ The person chooses the languages they read the pages in, one or several, for eve
 
 - A picture's language is its variant's dimension `language` (ADR 0007), a tag; a chosen one holds its narrower ones, `zh` both `zh-Hans` and `zh-Hant`. A picture that names none always shows.
 - A screen state, and a flow's step, shows one picture in each language chosen, side by side, a flow's in the variant common to its steps in that language. A state in none of them still shows one: a state never goes missing from its page.
-- Only the languages chosen wait (ADR 0011): an image in a language not chosen does not, and `lightbox inbox` and a project's inbox page leave it out. A screen state drawn in none of the chosen still waits, by one picture, its first by variant.
+- Only the languages chosen wait (ADR 0011): an image in a language not chosen does not, and `lightbox inbox` and the desk leave it out. A screen state drawn in none of the chosen still waits, by one picture, its first by variant.
 - Clashes never fold (ADR 0010), nor do pictures no manifest names.
-- The choice is the store's, its one row of `settings`, written by `lightbox languages`, which the pages' own form posts.
+- The choice is the store's, its one row of `settings`, written by `lightbox languages`, which the pages' own form posts: the desk's, over its list, offers every project's languages; a batch's and the flows page's, the project's.
 
 ## Why
 

@@ -1,21 +1,20 @@
 //! The inbox (ADR 0011): what waits for the person's verdict in every
-//! project, as `lightbox inbox` counts it, and a project's inbox page,
-//! dealt into cards (docs/design.md, Layout). The count and the page deal
-//! what waits by one function, [`dealt`], so they agree.
+//! project, as `lightbox inbox` counts it, and as the desk lays it, dealt
+//! into cards (ADR 0017). The count and the desk deal what waits by one
+//! function, [`dealt`], so they agree.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use agent_cli_runtime::Refusal;
 use lightbox_core::card::{Home, Weighed, cover, home};
 use lightbox_core::deleted::kept;
-use lightbox_core::desk::{Desk, Desked, laid, short};
+use lightbox_core::desk::{Clashing, Desk, Desked, clashing, laid, short};
 use lightbox_core::language::{folds, waiting};
 use lightbox_core::view::{
-    Awaited, Card, Directory, Gathers, Inbox, Inboxed, Passes, Pending, PendingImage, Pendings,
-    ProjectInbox, Screen, ScreenState, Shown, Tally, Variant, Version, directory, inbox_page,
-    pending,
+    Awaited, Card, Directory, Gathers, Inbox, Inboxed, Passes, Pending, Pendings, Screen,
+    ScreenState, Shown, Tally, Variant, Version, directory, inbox_page, pending,
 };
-use lightbox_core::{Change, Flow, Verdict, together};
+use lightbox_core::{Change, Clash, Flow, Verdict, together};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::browse::deleted::gone;
@@ -24,11 +23,11 @@ use crate::browse::{
 };
 use crate::landed::settle;
 use crate::language::{chosen, offered};
-use crate::{Process, difference, failed, text, variant_set};
+use crate::{Process, difference, failed, rendered_in, text, variant_set};
 
 /// `inbox`: each project with an image waiting for the person's verdict
 /// or a review an agent waits on, those an agent waits on first, then the
-/// one waiting longest (ADR 0011), each with how many cards its page shows.
+/// one waiting longest (ADR 0011), each with how many cards the desk shows of it.
 pub fn inbox(process: &Process) -> Result<Inbox, Refusal> {
     let mut store = open(process)?;
     let landing = settle(store.connection(), None)?;
@@ -61,7 +60,7 @@ pub fn inbox(process: &Process) -> Result<Inbox, Refusal> {
         row.pending.text = count;
         row.since = Some(row.since.map_or(first, |since| since.min(first)));
     }
-    for (id, awaited) in awaited(connection, None)? {
+    for (id, awaited) in awaited(connection)? {
         waiting.entry(id).or_default().awaited.push(awaited);
     }
     let mut inbox = Vec::new();
@@ -99,8 +98,7 @@ struct Waiting {
 }
 
 /// `serve`'s first page, the desk (ADR 0021): [`inbox`]'s answer, and each
-/// of its projects, in its order, with its cards as its inbox page deals
-/// them, laid on the desk.
+/// of its projects, in its order, laid out.
 pub fn desk(process: &Process) -> Result<Desk, Refusal> {
     let inbox = inbox(process)?;
     let origins: Vec<&str> = (inbox.inbox.iter())
@@ -109,34 +107,30 @@ pub fn desk(process: &Process) -> Result<Desk, Refusal> {
     let names = short(&origins);
     let mut desk = Vec::new();
     for (row, name) in inbox.inbox.iter().zip(names) {
-        let page = project_inbox(process, row.project.id)?;
-        desk.push(Desked {
-            project: row.project.id,
-            name,
-            cards: page.map_or_else(Vec::new, |page| page.cards.iter().map(laid).collect()),
-        });
+        desk.push(desked(process, row.project.id, name)?);
     }
-    Ok(Desk { inbox, desk })
+    let languages = offered(open(process)?.connection(), None)?;
+    Ok(Desk {
+        inbox,
+        languages,
+        desk,
+    })
 }
 
-/// Project `id`'s inbox page: the reviews agents wait on, what waits for
-/// the person's verdict as cards, the clashes apart, and the text items.
-pub fn project_inbox(process: &Process, id: i64) -> Result<Option<ProjectInbox>, Refusal> {
+/// Project `id` on the desk, named `name`: what waits for the person's
+/// verdict as cards, and the text items and the clashes apart.
+fn desked(process: &Process, id: i64, name: String) -> Result<Desked, Refusal> {
     let mut store = open(process)?;
     let landing = settle(store.connection(), Some(id))?;
     let connection = store.connection();
-    let Some(project) = project(connection, id)? else {
-        return Ok(None);
-    };
-    let deleted = gone(connection, id, &landing)?.count();
-    let languages = offered(connection, Some(id))?;
+    let chosen = chosen(connection)?;
     let counted = counted_images(connection, Some(id), &landing)?;
     let flows = declared_flows(connection, id, &landing)?;
     let dealer = Dealer {
         flows: &flows,
         states: states(&counted),
         used: used(connection, id)?,
-        chosen: &languages.chosen,
+        chosen: &chosen,
     };
     let mut cards = Vec::new();
     let mut clashes = Vec::new();
@@ -147,24 +141,22 @@ pub fn project_inbox(process: &Process, id: i64) -> Result<Option<ProjectInbox>,
             Place::Screen(screen) => cards.push(dealer.screen(&screen, passes)),
             Place::Directory(directory) => cards.push(loose(&directory, &counted, passes)),
             Place::Clash(image) => {
-                let found = counted.iter().find(|counted| counted.image == image);
-                clashes.extend(found.and_then(pending_image));
+                if let Some(found) = counted.iter().find(|counted| counted.image == image) {
+                    clashes.extend(clash(connection, found)?);
+                }
             }
         }
     }
-    clashes.sort_by(|a, b| a.since.cmp(&b.since).then(a.path.cmp(&b.path)));
-    let awaited = awaited(connection, Some(id))?;
-    let mut page = ProjectInbox {
-        project,
-        awaited: awaited.into_iter().map(|(_, awaited)| awaited).collect(),
-        deleted,
-        cards,
-        clashes,
+    clashes.sort_by(|a, b| a.since.cmp(&b.since).then(a.pic.path.cmp(&b.pic.path)));
+    difference::fill(process, |each| difference::cards(&mut cards, each))?;
+    Ok(Desked {
+        project: id,
+        name,
+        cards: cards.iter().map(laid).collect(),
         texts: text::shown(connection, id, true)?,
-        languages,
-    };
-    difference::fill(process, |each| difference::inbox(&mut page, each))?;
-    Ok(Some(page))
+        clashes,
+        deleted: gone(connection, id, &landing)?.count(),
+    })
 }
 
 /// An image as the inbox weighs it: at the latest version a batch it
@@ -237,22 +229,40 @@ fn counted_images(
     Ok(all)
 }
 
-/// `counted` as the page shows it, waiting: why, since when, and its
-/// latest version beside its baseline; none when it does not wait.
-fn pending_image(counted: &Counted) -> Option<PendingImage> {
-    let (why, since) = counted.waits?;
-    let latest = counted.versions.last()?.clone();
-    Some(PendingImage {
-        image: counted.image,
-        path: counted.path.clone(),
-        pending: why,
-        since,
-        variant: counted.variant.clone(),
-        compared: beside(&counted.versions, latest),
-    })
+/// `counted`, a clash, as the desk shows it: its latest version beside its
+/// baseline, with the variant sets the latest batch that found it one
+/// recorded; none when it does not wait.
+fn clash(connection: &Connection, counted: &Counted) -> Result<Option<Clashing>, Refusal> {
+    let (Some((_, since)), Some(shown)) = (counted.waits, shown(counted)) else {
+        return Ok(None);
+    };
+    let (batch, variants, against): (i64, Option<String>, Option<String>) = connection
+        .prepare_cached(&format!(
+            "SELECT bi.batch, bi.variants, {} FROM batch_images bi
+             JOIN versions v ON v.id = bi.version
+             WHERE bi.image = ?1 AND v.seq = ?2 AND bi.outcome = 'clash'
+             ORDER BY bi.batch DESC LIMIT 1",
+            rendered_in("bi.against", "bi.batch")
+        ))
+        .and_then(|mut statement| {
+            let of = params![counted.image, shown.compared.version.seq];
+            statement.query_row(of, |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+        })
+        .map_err(failed)?;
+    let set = |key: Option<String>| match key {
+        Some(key) => variant_set(&key, batch, &counted.path),
+        None => Ok(Variants::new()),
+    };
+    let clash = Clash {
+        against: set(against)?,
+        variants: set(variants)?,
+    };
+    let outcome = Change::Clash;
+    let shown = Shown { outcome, ..shown };
+    Ok(Some(clashing(&shown, clash, since)))
 }
 
-/// Where a picture waiting lies on its project's inbox page: on its
+/// Where a picture waiting lies among its project's: on its
 /// flow's card, its screen's, its directory's, or apart as a clash.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Place {
@@ -277,7 +287,7 @@ fn place(flows: &[Flow], counted: &Counted) -> Place {
 }
 
 /// The places of a project that declares `flows` where one of `counted`
-/// waits, in the page's order: its cards, flows in the file's, then
+/// waits, in the desk's order: its cards, flows in the file's, then
 /// screens, then directories, by name; then each clash, apart.
 fn dealt(flows: &[Flow], counted: &[Counted]) -> BTreeSet<Place> {
     counted
@@ -673,20 +683,19 @@ pub(crate) fn named(
     Ok(named)
 }
 
-/// The reviews agents wait on (ADR 0005) of `project`, else of every
-/// project, each with its project, the first first.
-fn awaited(connection: &Connection, project: Option<i64>) -> Result<Vec<(i64, Awaited)>, Refusal> {
+/// The reviews agents wait on (ADR 0005), each with its project, the first
+/// first.
+fn awaited(connection: &Connection) -> Result<Vec<(i64, Awaited)>, Refusal> {
     let mut statement = connection
         .prepare(
             "SELECT DISTINCT i.project, r.id, r.batch, b.created_at
              FROM reviews r JOIN batches b ON b.id = r.batch
              JOIN batch_images bi ON bi.batch = b.id JOIN images i ON i.id = bi.image
-             WHERE b.awaited = 1 AND r.submitted_at IS NULL
-             AND (?1 IS NULL OR i.project = ?1) ORDER BY r.id",
+             WHERE b.awaited = 1 AND r.submitted_at IS NULL ORDER BY r.id",
         )
         .map_err(failed)?;
     let rows = statement
-        .query_map([project], |row| {
+        .query_map([], |row| {
             Ok((
                 row.get(0)?,
                 Awaited {

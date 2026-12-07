@@ -1,0 +1,23 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "texts-judged",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "A project's text items are one row with their count; each is read and accepted, or ignored with a note, on the desk, and the row is ticked once sent",
+  "seen": "They are",
+  "repro": [
+    "open /",
+    "open \"Text to agree on\"",
+    "accept one, ignore the other, saying why",
+    "send the review"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}
