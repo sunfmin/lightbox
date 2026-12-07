@@ -6,7 +6,7 @@ use rusqlite::Connection;
 /// The step that records the directories a batch speaks for (ADR 0016).
 fn speaks() -> usize {
     let adds = |step: &&str| step.contains("ADD COLUMN directories");
-    STEPS.iter().position(|step| adds(&step)).unwrap()
+    STEPS.iter().position(adds).unwrap()
 }
 
 #[test]
