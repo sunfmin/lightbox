@@ -128,14 +128,19 @@ if (zoom) {
   });
 }
 
+// An image's page reached from a batch carries `?batch=<id>`, and so does
+// each link from it to an image's history or version: what is written
+// there goes in that batch's review.
+const reached = new URLSearchParams(location.search).get("batch");
+if (reached) for (const link of document.querySelectorAll('a[href^="/images/"]')) link.search = `?batch=${reached}`;
+
 // The review being written: kept in this browser until it is submitted,
-// one per batch (a comparison page reached from a batch carries
-// `?batch=<id>`), one per project's inbox, each image there with the
+// one per batch, one per project's inbox, each image there with the
 // batch that made its version, and one for versions reviewed on their own.
 const section = document.querySelector("section#review");
 if (section) {
   const inbox = section.dataset.inbox;
-  const batch = Number(section.dataset.batch || new URLSearchParams(location.search).get("batch")) || null;
+  const batch = Number(section.dataset.batch || reached) || null;
   const key = inbox ? `lightbox-review-inbox-${inbox}` : `lightbox-review-${batch ?? "own"}`;
   const empty = () => ({ batch, summary: "", images: {}, texts: {} });
   const restore = () => {

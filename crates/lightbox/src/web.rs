@@ -812,7 +812,7 @@ fn card(out: &mut String, shown: &Shown, batch: i64, note: &str) {
         out,
         "<figure><a href=/images/{image}/versions/{seq}?batch={batch}><img loading=lazy {src} alt=\"\"></a>\
          <figcaption><span class=\"badge {outcome}\">{outcome}</span> <span class=path>{path}</span><br>\
-         <span class=quiet>v{seq}, {size}</span> <a href=/images/{image}>history</a><br>",
+         <span class=quiet>v{seq}, {size}</span> <a href=/images/{image}?batch={batch}>history</a><br>",
         image = shown.image,
         seq = version.seq,
         src = source(version),
