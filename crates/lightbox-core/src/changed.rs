@@ -10,8 +10,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::{State, TextVerdict, Verdict};
 
-/// A batch: what one `add` submitted, and whether a `lightbox review`
-/// awaits its review.
+/// A batch: what one `add` submitted, whether a `lightbox review` awaits
+/// its review, whether its worktree had changes not committed, and
+/// whether its commit has landed on its project's proving branch (ADR
+/// 0011).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
@@ -26,6 +28,10 @@ pub struct Batch {
     /// When it was added, in seconds since the epoch.
     pub created_at: i64,
     pub awaited: bool,
+    #[serde(default)]
+    pub dirty: bool,
+    #[serde(default)]
+    pub landed: bool,
 }
 
 impl Batch {
@@ -71,7 +77,7 @@ pub struct Review {
     /// When it was submitted, in seconds since the epoch; none while a
     /// `lightbox review` awaits it.
     pub submitted_at: Option<i64>,
-    /// `pending`, `delivered` or `undelivered`.
+    /// `pending`, `delivered`, `undelivered` or `nothing_to_act_on`.
     pub delivery: String,
     /// The issue it was delivered as, `<checkout>#<n>`.
     pub issue: Option<String>,

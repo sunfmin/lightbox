@@ -178,6 +178,7 @@ fn a_browser_s_get_is_a_page_and_anything_else_a_command() {
     // A review the page submits is the pages', which a browser only speaks to.
     assert!(is_page(b"POST /api/submit HTTP/1.1"));
     assert!(is_page(b"POST /api/languages HTTP/1.1"));
+    assert!(is_page(b"POST /api/undo HTTP/1.1"));
     assert!(!is_page(b"POST /languages HTTP/1.1"));
     assert!(
         !is_page(b"POST /api/submitted HTTP/1.1"),
@@ -341,9 +342,11 @@ fn a_review_that_times_out_names_itself_and_exits_with_its_own_code() {
 #[test]
 fn a_review_goes_to_the_first_checkout_of_its_project_else_nowhere_with_why() {
     use lightbox_core::Delivery;
-    use lightbox_core::delivery::{Checkout, Route, body, route};
+    use lightbox_core::delivery::{self, Checkout, Route, route};
     let checkout = |name: &str, origin: Option<&str>| Checkout {
         name: name.to_owned(),
+        path: format!("/checkouts/{name}"),
+        proving: None,
         origin: origin.map(str::to_owned),
     };
     let checkouts = [
@@ -356,18 +359,22 @@ fn a_review_goes_to_the_first_checkout_of_its_project_else_nowhere_with_why() {
     let issue = Route::Issue {
         checkout: String::from("todo"),
     };
-    assert_eq!(route(todo, false, &checkouts), issue);
-    assert_eq!(route(todo, true, &checkouts), Route::Awaited);
-    let Route::Undelivered { reason } = route(Some("github.com/sunfmin/gone"), false, &checkouts)
+    assert_eq!(route(todo, false, true, &checkouts), issue);
+    // One that only passes goes nowhere, but to an agent that waits.
+    assert_eq!(route(todo, false, false, &checkouts), Route::Nothing);
+    assert_eq!(route(todo, true, false, &checkouts), Route::Awaited);
+    assert_eq!(route(todo, true, true, &checkouts), Route::Awaited);
+    let Route::Undelivered { reason } =
+        route(Some("github.com/sunfmin/gone"), false, true, &checkouts)
     else {
         panic!("no checkout is of it");
     };
     assert!(reason.contains("github.com/sunfmin/gone"), "{reason}");
     assert!(matches!(
-        route(None, false, &checkouts),
+        route(None, false, true, &checkouts),
         Route::Undelivered { .. }
     ));
-    let text = body(12);
+    let text = delivery::issue(12, "github.com/sunfmin/todo").body;
     assert!(text.contains("`lightbox feedback 12`") && text.contains("`lightbox done <id>"));
     assert!(text.contains("`lightbox done --summary 12"), "{text}");
 
@@ -380,7 +387,12 @@ fn a_review_goes_to_the_first_checkout_of_its_project_else_nowhere_with_why() {
     };
     assert_eq!(delivered.parts(), ("delivered", Some("todo#3"), None));
     assert_eq!(Delivery::Pending.parts(), ("pending", None, None));
-    for delivery in [undelivered, delivered, Delivery::Pending] {
+    for delivery in [
+        undelivered,
+        delivered,
+        Delivery::Pending,
+        Delivery::NothingToActOn,
+    ] {
         let (state, issue, reason) = delivery.parts();
         let read = Delivery::of(state, issue.map(str::to_owned), reason.map(str::to_owned));
         assert_eq!(read, Some(delivery));
@@ -641,4 +653,109 @@ fn a_text_item_needs_a_one_line_title_and_an_ignore_a_note() {
         messages,
         ["text 1 is ignored with no note", "text 1 is judged twice"]
     );
+}
+
+#[test]
+fn a_state_lies_on_the_first_flow_with_it_as_a_step_else_under_its_screen_s_first_step_else_on_its_screen_s_card()
+ {
+    use lightbox_core::card::{Home, home};
+    use lightbox_core::{Flow, Step};
+    let step = |screen: &str, state: &str| Step {
+        name: state.into(),
+        description: String::new(),
+        screen: screen.into(),
+        state: state.into(),
+    };
+    let flow = |steps: Vec<Step>| Flow {
+        name: String::from("a flow"),
+        description: String::new(),
+        steps,
+    };
+    let flows = [
+        flow(vec![
+            step("home", "start"),
+            step("search", "empty"),
+            step("search", "results"),
+        ]),
+        flow(vec![step("search", "results"), step("settings", "default")]),
+    ];
+    assert_eq!(
+        home(&flows, "search", "results"),
+        Home::Step { flow: 0, step: 2 }
+    );
+    assert_eq!(
+        home(&flows, "settings", "default"),
+        Home::Step { flow: 1, step: 1 }
+    );
+    assert_eq!(
+        home(&flows, "search", "error"),
+        Home::Under { flow: 0, step: 1 }
+    );
+    assert_eq!(
+        home(&flows, "settings", "dark"),
+        Home::Under { flow: 1, step: 1 }
+    );
+    assert_eq!(home(&flows, "help", "faq"), Home::Screen);
+    assert_eq!(home(&[], "home", "start"), Home::Screen);
+}
+
+#[test]
+fn a_closed_card_shows_the_first_step_changed_or_new_beside_one_passed_else_the_first_pictured() {
+    use lightbox_core::card::{Weighed, cover};
+    use lightbox_core::view::Pending;
+    let state = |waits: Option<Pending>, passed: bool| Weighed {
+        waits,
+        passed,
+        pictured: true,
+    };
+    let gap = Weighed {
+        waits: None,
+        passed: false,
+        pictured: false,
+    };
+    let unchanged = state(None, true);
+    let changed = state(Some(Pending::Changed), true);
+    let new = state(Some(Pending::New), false);
+    assert_eq!(cover(&[unchanged, unchanged, changed, changed]), 2);
+    assert_eq!(
+        cover(&[unchanged, new, changed]),
+        1,
+        "new beside one passed"
+    );
+    assert_eq!(cover(&[new, new]), 0, "nothing passed yet: the first");
+    assert_eq!(cover(&[gap, new, new]), 1, "the first with a picture");
+    let unjudged = state(Some(Pending::Unjudged), false);
+    assert_eq!(
+        cover(&[unchanged, unjudged]),
+        0,
+        "unjudged is no change from a pass"
+    );
+    assert_eq!(cover(&[]), 0);
+}
+
+#[test]
+fn a_state_s_slug_reads_as_words() {
+    use lightbox_core::card::words;
+    for (slug, said) in [
+        ("no-query", "No query"),
+        ("noQuery", "No query"),
+        ("no_query", "No query"),
+        ("signed-in.dark", "Signed in dark"),
+        ("error", "Error"),
+        ("step2-done", "Step2 done"),
+        ("--edge--", "Edge"),
+        ("", ""),
+    ] {
+        assert_eq!(words(slug), said, "{slug}");
+    }
+}
+
+#[test]
+fn a_path_is_under_a_directory_by_whole_parts_and_every_path_under_the_root() {
+    use lightbox_core::deleted::under;
+    assert!(under("out/mac/a.png", "out"));
+    assert!(under("out/a.png", "out/a.png"));
+    assert!(under("a.png", ""));
+    assert!(!under("out-mac/a.png", "out"));
+    assert!(!under("out/a.png", "out/mac"));
 }

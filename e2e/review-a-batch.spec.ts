@@ -1,17 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
-import { open, picture, reader } from './walk';
+import { comment, open, panel, picture, reader, receipt } from './walk';
 
 test.use(reader);
 
 const signedIn = (page: Page) => page.locator('li.step', { hasText: 'Signed in' }).locator('figure a').first();
-
-/** A point of this version commented on, and kept in the review being written. */
-const comment = async (page: Page, text: string) => {
-  await page.locator('.annotate img').click({ position: { x: 200, y: 60 } });
-  await page.getByLabel('A comment on this point').fill(text);
-  await page.getByRole('button', { name: 'Save' }).click();
-  await page.locator('ol.draft li', { hasText: text }).waitFor();
-};
 
 test('[finding:unchanged-folded] a batch shows what it changed, the unchanged folded away', async ({ page }) => {
   await open(page, '/');
@@ -22,7 +14,7 @@ test('[finding:unchanged-folded] a batch shows what it changed, the unchanged fo
   await page.getByRole('link', { name: '#2', exact: true }).waitFor();
   await picture(page, '[step:Pick a project]');
   await page.getByRole('link', { name: '#2', exact: true }).click();
-  await page.getByRole('heading', { name: 'Review of batch #2' }).waitFor();
+  await page.getByRole('heading', { name: 'batch #2', exact: true }).waitFor();
   await picture(page, '[step:Open a batch]');
   await expect(page.getByText('unchanged, folded away')).toBeVisible();
   await page.getByRole('link', { name: 'show them' }).click();
@@ -32,19 +24,19 @@ test('[finding:unchanged-folded] a batch shows what it changed, the unchanged fo
 test('[finding:review-filed] a comment and a verdict go in the review of the batch, filed as an issue', async ({ page }) => {
   await open(page, '/batches/2');
   await signedIn(page).click();
-  await page.locator('canvas.diff').waitFor();
   await page.locator('figure output', { hasText: 'pixels differ' }).waitFor();
   await picture(page, '[step:Compare]');
   await comment(page, 'The title sits too high');
-  await page.locator('#review select.verdict').selectOption('needs_change');
-  await page.getByPlaceholder("The review's summary").fill('One more pass on the header.');
   await picture(page, '[step:Comment]');
-  await page.goto('/batches/2?all=1');
-  await page.getByRole('button', { name: 'Submit the review' }).click();
-  await expect(page.locator('output.said')).toHaveText(/^Submitted: review #\d+, filed as harbor#41\.$/);
-  await page.locator('#review').scrollIntoViewIfNeeded();
+  await page.locator('main select.verdict').selectOption('needs_change');
+  await page.getByPlaceholder("The review's summary").fill('One more pass on the header.');
+  await picture(page, '[step:Draft]');
+  await panel(page).getByRole('button', { name: 'Submit 1 comment' }).click();
+  await receipt(page).waitFor();
   await picture(page, '[step:Submit]');
-  await signedIn(page).click();
+  await expect(receipt(page).getByRole('heading', { level: 3 })).toHaveText(/^harbor#\d+ Act on lightbox review \d+/);
+  await expect(receipt(page)).toContainText('The title sits too high');
+  await page.reload();
   await expect(page.locator('ol.comments')).toContainText('The title sits too high');
 });
 
@@ -58,5 +50,28 @@ test("[finding:history-keeps-the-batch] a comment made by way of an image's hist
   await second.locator('a', { has: page.locator('img') }).click();
   await comment(page, 'The card could be one line');
   await page.goto('/batches/2');
-  await expect(page.locator('output.drafted')).toHaveText('1 comment written so far.');
+  await panel(page).getByRole('button', { name: 'Submit 1 comment' }).click();
+  await expect(receipt(page).locator('article', { hasText: 'The card could be one line' })).toContainText('of batch #2');
+});
+
+test('[finding:an-issue-a-batch] comments on two batches, sent together, are an issue each', async ({ page }) => {
+  for (const batch of ['1', '2']) {
+    await open(page, `/batches/${batch}`);
+    await signedIn(page).click();
+    await comment(page, `Seen in batch ${batch}`);
+  }
+  await panel(page).getByRole('button', { name: 'Submit 2 comments' }).click();
+  await receipt(page).waitFor();
+  await picture(page, '[step:Submit two batches]');
+  await expect(receipt(page).getByRole('heading', { level: 3 })).toHaveText([/^harbor#\d+ /, /^harbor#\d+ /]);
+});
+
+test("[finding:receipt-answers] a batch's review opens again with each comment's state and the agent's note", async ({ page }) => {
+  await open(page, '/batches/2');
+  await page.locator('#reviews li', { hasText: 'The tides read well' }).getByRole('link', { name: 'What you submitted' }).click();
+  await receipt(page).waitFor();
+  await picture(page, '[step:See what came of it]');
+  await expect(receipt(page).getByRole('listitem').filter({ hasText: 'The harbour name is clipped' })).toContainText(
+    /done\s*Agent: Shortened to the harbour's own name/,
+  );
 });

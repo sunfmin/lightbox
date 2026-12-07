@@ -15,6 +15,7 @@
   --other: #6a46bd;
   --on-hue: #ffffff;
   --check: #8882;
+  --veil: #1c202599;
 
   --font: system-ui, -apple-system, "Segoe UI", sans-serif;
   --code: ui-monospace, "SF Mono", Menlo, monospace;
@@ -50,10 +51,18 @@
   --thumb-height: 520px;
   --step: var(--thumb);
   --step-wide: 280px;
+  --card: 240px;
   --field-lines: 3;
   --composer: 280px;
   --alone: 480px;
   --column: 72ch;
+  --panel: 360px;
+  --panel-folded: var(--space-7);
+  --crop: 96px;
+  --crop-wide: 168px;
+  --receipt: 720px;
+  --sheet-height: 85vh;
+  --bar-room: 96px;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -74,6 +83,7 @@
 /* A width a custom property cannot hold: where the gutter widens. */
 @media (min-width: 720px) {
   :root { --gutter: var(--space-6); }
+  .receipt { --crop: var(--crop-wide); }
 }
 
 * { box-sizing: border-box; }
@@ -151,14 +161,6 @@ figcaption select { margin-top: var(--space-1); }
 .pair.actual img, .pair.actual canvas, .pair.actual .annotate { max-width: none; }
 button.zoom[aria-pressed=true] { background: var(--ink); color: var(--table); border-color: var(--ink); }
 .pair canvas { outline: var(--hairline) solid var(--rule); }
-/* The review: a sheet laid on the table at the page's foot, its column
-   kept to a reading width. */
-section#review {
-  margin-top: var(--space-6); padding: var(--space-2) var(--space-5) var(--space-5);
-  background: var(--sheet); border-radius: var(--radius);
-}
-section#review > * { max-width: var(--column); }
-section#review ol { padding-left: var(--space-5); }
 select, textarea, button { font: inherit; color: var(--ink); }
 select {
   background: var(--table); border: var(--hairline) solid var(--rule); border-radius: var(--radius);
@@ -175,7 +177,6 @@ button {
 button:hover { border-color: var(--ink); }
 button.submit { background: var(--ink); color: var(--table); border-color: var(--ink); font-weight: var(--weight-section); padding: var(--space-2) var(--space-4); }
 button.submit:hover { background: var(--pencil); border-color: var(--pencil); }
-.draft button { font-size: var(--size-small); padding: 0 var(--space-2); }
 output { color: var(--quiet); }
 .annotate { position: relative; display: inline-block; max-width: 100%; vertical-align: top; cursor: crosshair; touch-action: none; user-select: none; }
 /* A drafted mark's number opens its comment again. */
@@ -197,7 +198,7 @@ output { color: var(--quiet); }
 .mark.region { background: var(--pencil-wash); border: var(--stroke) solid var(--pencil); border-radius: var(--radius); color: var(--pencil); }
 .mark.drafted { background: var(--caution); }
 .mark.drafted.region { background: transparent; border-color: var(--caution); color: var(--caution); }
-.comments li, .draft li, .reviews li { margin: var(--space-2) 0; overflow-wrap: anywhere; }
+.comments li, .reviews li { margin: var(--space-2) 0; overflow-wrap: anywhere; }
 .note { color: var(--quiet); font-style: italic; }
 details summary { cursor: pointer; color: var(--quiet); margin-top: var(--space-1); }
 details table th, details table td { padding: var(--space-1) var(--space-2) var(--space-1) 0; font-size: var(--size-small); }
@@ -212,27 +213,182 @@ details table th, details table td { padding: var(--space-1) var(--space-2) var(
 .languages label { display: inline-block; margin-right: var(--space-3); }
 main > .others { margin-top: var(--space-6); }
 .grid > figure:has(.others[open]) { grid-column: 1 / -1; }
-/* A strip's steps share its three rows (text, picture, caption) through
-   subgrid, so each row is level across the steps however their text wraps;
-   every picture one box, a phone's shape. */
-.strip { display: grid; grid-auto-flow: column; grid-template-rows: auto auto auto; grid-auto-columns: minmax(var(--step), var(--step-wide)); gap: var(--space-2) var(--space-4); overflow-x: auto; list-style: none; padding: 0 0 var(--space-3); margin: var(--space-3) 0 0; counter-reset: step; }
+/* A strip's steps share its four rows (number, name and outcome; picture;
+   description and caption; the fold of the other states) through subgrid,
+   so each row is level across the steps however their text wraps; every
+   picture one box, a phone's shape. */
+.strip { display: grid; grid-auto-flow: column; grid-template-rows: auto auto auto auto; grid-auto-columns: minmax(var(--step), var(--step-wide)); gap: var(--space-2) var(--space-4); overflow-x: auto; list-style: none; padding: 0 0 var(--space-3); margin: var(--space-3) 0 0; }
 /* A step as many columns wide as the languages it is shown in. */
-.strip > li { counter-increment: step; display: grid; grid-row: span 3; grid-column: span var(--together); grid-template-rows: subgrid; grid-template-columns: repeat(var(--together), minmax(0, 1fr)); column-gap: var(--space-2); }
-.strip > li > p { grid-column: 1 / -1; font-size: var(--size-small); margin: 0; overflow-wrap: anywhere; }
-.strip > li > p::before { content: counter(step) ". "; font-weight: var(--weight-title); }
+.strip > li { display: grid; grid-row: span 4; grid-column: span var(--together); grid-template-rows: subgrid; grid-template-columns: repeat(var(--together), minmax(0, 1fr)); column-gap: var(--space-2); }
+.strip > li > p { grid-column: 1 / -1; margin: 0; overflow-wrap: anywhere; }
+.strip .number { font-weight: var(--weight-title); margin-right: var(--space-1); }
 .strip > li > figure { display: grid; grid-row: 2 / span 2; grid-template-rows: subgrid; }
+.strip > li > .fold { grid-column: 1 / -1; grid-row: 4; margin: 0; font-size: var(--size-small); }
+/* A fold's states, open: a row of their own under the strip. */
+.flow > .off { margin-top: var(--space-2); padding-top: var(--space-3); border-top: var(--hairline) dashed var(--rule); }
+.flow > .off > p { margin: 0; font-size: var(--size-small); }
 .strip > li > figure img { width: 100%; max-height: none; aspect-ratio: 9 / 16; object-fit: contain; }
 .strip > li > figure figcaption { margin-top: 0; }
 .strip > li.marked > figure img { outline: var(--stroke) solid var(--pencil); }
 .strip > li.gap > figure { display: block; aspect-ratio: 9 / 16; border: var(--hairline) dashed var(--rule); padding: var(--space-3); color: var(--quiet); }
 .strip > li.gap > figure figcaption { color: var(--quiet); }
-/* An inbox's image: its heading, its comparison, its verdict and the
+/* An inbox's cards (docs/design.md, Layout): closed, prints in a grid,
+   each its one picture over its name, what it holds and why that picture;
+   opened, a row as wide as the table, its strip under its name. */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--card), 1fr)); gap: var(--space-6) var(--space-4); align-items: start; margin-top: var(--space-5); }
+details.card[open] { grid-column: 1 / -1; padding: var(--space-3) 0 var(--space-4); border-top: var(--hairline) solid var(--rule); border-bottom: var(--hairline) solid var(--rule); }
+details.card > summary { display: block; list-style: none; color: var(--ink); margin: 0; }
+details.card > summary::-webkit-details-marker { display: none; }
+.card .cover { display: block; }
+.card .cover img, .card .cover .gap { display: block; width: 100%; max-height: none; aspect-ratio: 9 / 16; object-fit: contain; outline: var(--hairline) solid var(--rule); background: repeating-conic-gradient(var(--check) 0 25%, transparent 0 50%) 0 0 / var(--check-size) var(--check-size); }
+.card .cover .gap { display: grid; place-items: center; outline-style: dashed; color: var(--quiet); }
+details.card > summary:hover .cover img { outline: var(--stroke) solid var(--ink); }
+details.card[open] .cover, details.card[open] .why { display: none; }
+.card .head { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-3); margin-top: var(--space-2); }
+details.card[open] .head { margin-top: 0; }
+.card .name { font-size: var(--size-section); font-weight: var(--weight-section); overflow-wrap: anywhere; }
+.card .name::before { content: "▸ "; color: var(--quiet); }
+details.card[open] .name::before { content: "▾ "; }
+.card .holds { color: var(--quiet); }
+/* Closed, at the card's foot; opened, at the right of its name. */
+.card .looked { margin-top: var(--space-2); }
+details.card[open] > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-4); }
+details.card[open] > summary > * { grid-column: 1; }
+details.card[open] > summary > .looked { grid-column: 2; grid-row: 1 / span 2; align-self: start; margin: 0; }
+/* What a card looked through passed, in its place, with Undo. */
+.passed { padding: var(--space-3) 0; border-top: var(--hairline) solid var(--rule); overflow-wrap: anywhere; }
+.passed p { margin-bottom: var(--space-2); }
+.card .line { display: block; font-size: var(--size-small); color: var(--quiet); overflow-wrap: anywhere; }
+.card .line:empty { display: none; }
+.card .line.why { color: var(--ink); margin-top: var(--space-1); }
+/* An inbox's clash: its heading, its comparison, its verdict and the
    comments drafted on it, one after the other down the table. */
 article.waiting { margin-top: var(--space-6); }
 article.waiting h2 { margin-top: 0; }
-article.waiting ol.draft { padding-left: var(--space-5); max-width: var(--column); }
 article.text-item { margin-top: var(--space-5); max-width: var(--column); }
 article.text-item h3 { margin: 0; }
 .text-body { white-space: pre-wrap; }
 input.text-field { width: 100%; }
 .badge.awaited { color: var(--pencil); }
+/* The review panel (docs/design.md, Layout): a sheet beside the table,
+   the records between what is not sent at its foot and its heading. */
+aside#review { display: flex; flex-direction: column; background: var(--sheet); }
+aside#review header {
+  display: flex; align-items: baseline; gap: var(--space-2);
+  padding: var(--space-4) var(--space-4) var(--space-3); border-bottom: var(--hairline) solid var(--rule);
+}
+aside#review h2 { margin: 0; flex: 1; }
+aside#review .edge { display: none; font-weight: var(--weight-title); color: var(--pencil); }
+aside#review .records { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-3) var(--space-4); }
+aside#review .records ol { list-style: none; padding: 0; margin: 0; }
+aside#review .start { color: var(--quiet); }
+aside#review footer { padding: var(--space-3) var(--space-4) var(--space-4); border-top: var(--hairline) solid var(--rule); }
+aside#review footer textarea { margin: var(--space-2) 0; }
+aside#review footer p { margin: 0; }
+button.unsent { border: 0; padding: 0; background: none; text-align: left; color: var(--quiet); font-weight: var(--weight-section); cursor: auto; }
+button.unsent.waiting { color: var(--pencil); }
+/* Each record: a version's path and batch, its verdict, and each comment
+   with a crop of the picture around its mark, its number and words. */
+.records li.image { margin-bottom: var(--space-4); }
+.record-head { font-size: var(--size-small); margin: 0 0 var(--space-1); overflow-wrap: anywhere; }
+.record {
+  display: grid; grid-template-columns: var(--crop) minmax(0, 1fr); gap: var(--space-1) var(--space-3);
+  padding: var(--space-2); margin-bottom: var(--space-1);
+  border: var(--stroke) solid transparent; border-radius: var(--radius);
+}
+.record.verdict:not(:has(.crop)), .record.text { display: block; }
+.record.fresh { border-color: var(--pencil); }
+.record .go { grid-row: span 2; position: relative; padding: 0; border: 0; align-self: start; }
+.record .go:hover .crop { outline: var(--stroke) solid var(--ink); }
+.record .crop { grid-row: span 2; }
+.record .words { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.record .actions { display: flex; gap: var(--space-2); margin: 0; }
+.record .actions button, .record form button { font-size: var(--size-small); padding: 0 var(--space-2); }
+.record form textarea { margin: 0 0 var(--space-2); }
+.record form p { display: flex; gap: var(--space-2); margin: 0; }
+.record.text label, .record.text .words { display: block; margin: var(--space-1) 0; }
+.crop {
+  position: relative; display: block; width: var(--crop); aspect-ratio: 4 / 3; overflow: hidden;
+  outline: var(--hairline) solid var(--rule);
+  background: repeating-conic-gradient(var(--check) 0 25%, transparent 0 50%) 0 0 / var(--check-size) var(--check-size);
+}
+.crop img { position: absolute; max-width: none; }
+.crop-mark { position: absolute; border: var(--stroke) solid var(--caution); border-radius: var(--radius); }
+.crop-mark.point { width: var(--dot); height: var(--dot); border-radius: 50%; background: var(--caution); transform: translate(-50%, -50%); }
+.record .number {
+  position: absolute; top: var(--space-1); left: var(--space-1); font-size: var(--size-small); line-height: var(--space-4);
+  color: var(--on-hue); background: var(--caution); border-radius: var(--radius-mark); padding: 0 var(--space-1);
+}
+/* A review's receipt (docs/design.md, Layout): a sheet over the table, or
+   its own page. Its marks are in the pencil, as any submitted. */
+dialog.receipts {
+  width: min(var(--receipt), 100vw - 2 * var(--gutter)); max-width: none; max-height: var(--sheet-height);
+  padding: 0; color: var(--ink); background: var(--sheet);
+  border: var(--hairline) solid var(--rule); border-radius: var(--radius);
+}
+dialog.receipts[open] { display: flex; flex-direction: column; }
+dialog.receipts::backdrop { background: var(--veil); }
+dialog.receipts header {
+  display: flex; align-items: baseline; gap: var(--space-3);
+  padding: var(--space-4) var(--space-5) var(--space-3); border-bottom: var(--hairline) solid var(--rule);
+}
+dialog.receipts h2 { flex: 1; margin: 0; }
+dialog.receipts .body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--space-4) var(--space-5) var(--space-5); }
+article.receipt { max-width: var(--receipt); overflow-wrap: anywhere; }
+article.receipt + article.receipt { margin-top: var(--space-5); padding-top: var(--space-5); border-top: var(--hairline) solid var(--rule); }
+.receipt .went, .receipt h3 { margin: 0 0 var(--space-1); }
+.receipt h3 { font-size: var(--size-section); line-height: var(--leading-tight); }
+.receipt .issue { font-weight: var(--weight-title); }
+.receipt .reason { color: var(--caution); }
+.receipt h4 { font-size: var(--size-body); font-weight: var(--weight-section); margin: var(--space-5) 0 var(--space-2); }
+.receipt h4 .badge { margin-left: var(--space-2); }
+.receipt .words { margin: 0; white-space: pre-wrap; }
+.receipt .summary { margin-top: var(--space-4); }
+.receipt .summary .words { font-size: var(--size-section); }
+.receipt .progress { margin: var(--space-1) 0 0; font-size: var(--size-small); }
+.receipt .badge.unread { color: var(--quiet); }
+.receipt ol { list-style: none; padding: 0; margin: 0; }
+.receipt .record { padding: 0; border: 0; margin-bottom: var(--space-3); }
+.receipt .crop-mark { border-color: var(--pencil); }
+.receipt .crop-mark.point { background: var(--pencil); }
+.receipt details { margin-top: var(--space-5); }
+.receipt .filed { margin-top: var(--space-2); white-space: pre-wrap; color: var(--quiet); }
+/* The drafts not sent, by project, on the first page and the project list. */
+#unsent ul { padding-left: var(--space-5); }
+#unsent li { margin: var(--space-1) 0; }
+.badge.unsent { color: var(--pencil); }
+/* Widths a custom property cannot hold: where the panel becomes a column
+   beside the pictures, and below it a bar at the window's foot. */
+@media (min-width: 960px) {
+  body.reviewing { display: grid; grid-template-columns: minmax(0, 1fr) var(--panel); }
+  body.reviewing.folded { grid-template-columns: minmax(0, 1fr) var(--panel-folded); }
+  aside#review { position: sticky; top: 0; height: 100vh; border-left: var(--hairline) solid var(--rule); }
+  .folded aside#review .records, .folded aside#review footer { display: none; }
+  .folded aside#review header {
+    writing-mode: vertical-rl; flex: 1; align-items: center; border-bottom: 0;
+    padding: var(--space-4) var(--space-2);
+  }
+  .folded aside#review h2 { flex: none; }
+  .folded aside#review .edge { display: block; }
+}
+@media (max-width: 959px) {
+  body.reviewing main { padding-bottom: var(--bar-room); }
+  aside#review {
+    position: fixed; left: 0; right: 0; bottom: 0; max-height: var(--sheet-height);
+    border-top: var(--hairline) solid var(--rule);
+  }
+  aside#review button.fold { display: none; }
+  aside#review:not(.open) header, aside#review:not(.open) .records, aside#review:not(.open) textarea { display: none; }
+  aside#review:not(.open) footer { display: flex; align-items: center; gap: var(--space-3); border-top: 0; padding: var(--space-3) var(--gutter); }
+  aside#review:not(.open) footer button.unsent { flex: 1; }
+  aside#review:not(.open) footer output { display: none; }
+  aside#review:not(.open) button.submit .what { display: none; }
+  button.unsent { cursor: pointer; }
+  button.unsent::after { content: " ▴"; }
+  button.unsent[aria-expanded=true]::after { content: " ▾"; }
+}
+/* On a phone the receipt is a sheet at the window's foot, as the review is. */
+@media (max-width: 719px) {
+  dialog.receipts { width: 100%; margin: auto 0 0; border-width: var(--hairline) 0 0; border-radius: 0; }
+  dialog.receipts header, dialog.receipts .body { padding-left: var(--gutter); padding-right: var(--gutter); }
+}

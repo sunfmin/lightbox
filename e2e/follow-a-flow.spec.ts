@@ -12,8 +12,8 @@ test("[finding:steps-in-order] a flow's steps are in its order, each with its la
   const steps = page.locator('ol.strip').first().locator('li.step');
   await steps.first().waitFor();
   await picture(page, '[step:Follow its flows]');
-  await expect(steps.locator('b')).toHaveText(['Open', 'Signed in', 'Tides']);
-  await expect(steps.locator('figcaption')).toHaveText(['v1, from batch #5', 'v3, from batch #5', 'v2, from batch #5']);
+  await expect(steps.locator('b:not(.number)')).toHaveText(['Open', 'Signed in', 'Tides']);
+  await expect(steps.locator('figcaption')).toContainText(['v1, from batch #5', 'v3, from batch #5', 'v2, from batch #5']);
 });
 
 test('[finding:gap-said] a step no render test pictures says so', async ({ page }) => {

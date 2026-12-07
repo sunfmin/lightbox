@@ -1,0 +1,20 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "dropped-by",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "Each flow and picture that went says the batch that last had it and the one that dropped it",
+  "seen": "It does",
+  "repro": [
+    "open a project's Deleted page"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-07",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

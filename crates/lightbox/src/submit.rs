@@ -1,21 +1,23 @@
 //! What `lightbox add` submits, read on the machine it runs on, which may
 //! not be the server's: the image files under the paths it was given, and
-//! from git the worktree they are in, its origin, branch, commit and the
-//! commits that commit descends from. Only
-//! [`git`] builds git's command lines.
+//! from git the worktree they are in, its origin, branch, commit, the
+//! commits that commit descends from, and whether it has changes not
+//! committed. Only [`git`] runs git.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use agent_cli_runtime::File;
+use lightbox_core::deleted::under;
 use lightbox_core::{
     About, Answer, Batch, FLOWS, Fault, Flow, FlowFile, IMAGE_LIMIT, IMAGE_PART, Image, MANIFEST,
     Manifest, Shot, Text, is_image,
 };
 
-/// The batch of the images under `paths`, submitted by `submitter`; or the
-/// refusal naming every path that cannot be in it.
-pub fn batch(paths: &[PathBuf], submitter: String) -> Result<Batch, Answer> {
+/// The batch of the images under `paths`, submitted by `submitter`, which
+/// speaks for each directory of them unless `partial`; or the refusal
+/// naming every path that cannot be in it.
+pub fn batch(paths: &[PathBuf], submitter: String, partial: bool) -> Result<Batch, Answer> {
     let mut faults = Vec::new();
     let mut files = BTreeSet::new();
     for path in paths {
@@ -71,12 +73,33 @@ pub fn batch(paths: &[PathBuf], submitter: String) -> Result<Batch, Answer> {
         return Err(Answer::refused(manifests.faults));
     }
     images.sort_by(|a, b| a.path.cmp(&b.path));
+    let (mut given, mut directories) = (Vec::new(), BTreeSet::new());
+    for path in paths.iter().filter_map(|path| path.canonicalize().ok()) {
+        // A directory the worktree is in holds all of it.
+        let inside = if root.starts_with(&path) {
+            &root
+        } else {
+            &path
+        };
+        if !inside.starts_with(&root) {
+            continue;
+        }
+        let from_root = slashed(&root, inside);
+        if path.is_dir() && !partial {
+            directories.insert(from_root.clone());
+        }
+        given.push(from_root);
+    }
     Ok(Batch {
         worktree: shown(&root),
         origin: origin.unwrap_or_default(),
         branch: git::branch(&root),
         commit: git::commit(&root),
         ancestors: git::ancestors(&root),
+        dirty: git::changed(&root)
+            .iter()
+            .any(|path| !given.iter().any(|given| under(path, given))),
+        directories: directories.into_iter().collect(),
         submitter,
         images,
         flows,
@@ -188,9 +211,9 @@ fn parsed(file: &Path, faults: &mut Vec<Fault>) -> Option<Manifest> {
 
 /// The flows the flow file at `file` declares; none when there is none.
 /// One that cannot be read, does not parse or is wrong is a fault.
-fn flows(file: &Path, faults: &mut Vec<Fault>) -> Vec<Flow> {
+fn flows(file: &Path, faults: &mut Vec<Fault>) -> Option<Vec<Flow>> {
     let bytes = match std::fs::read(file) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
         bytes => bytes.map_err(|error| error.to_string()),
     };
     let read = bytes.and_then(|bytes| {
@@ -200,11 +223,11 @@ fn flows(file: &Path, faults: &mut Vec<Fault>) -> Vec<Flow> {
         // A fault refuses the batch before it is sent.
         Ok(read) => {
             faults.extend(read.faults(&shown(file)));
-            read.flows
+            Some(read.flows)
         }
         Err(error) => {
             faults.push(Fault::bad_flows(format!("{}: {error}", shown(file))));
-            Vec::new()
+            None
         }
     }
 }
@@ -276,8 +299,8 @@ mod git {
     use std::path::{Path, PathBuf};
     use std::process::Command;
 
-    /// What `git -C <dir> <args>` printed, trimmed.
-    fn git(dir: &Path, args: &[&str]) -> Option<String> {
+    /// What `git -C <dir> <args>` printed, as it printed it.
+    fn printed(dir: &Path, args: &[&str]) -> Option<String> {
         let output = Command::new("git")
             .arg("-C")
             .arg(dir)
@@ -285,8 +308,14 @@ mod git {
             .output()
             .ok()?;
         let printed = String::from_utf8(output.stdout).ok()?;
+        output.status.success().then_some(printed)
+    }
+
+    /// What `git -C <dir> <args>` printed, trimmed.
+    fn git(dir: &Path, args: &[&str]) -> Option<String> {
+        let printed = printed(dir, args)?;
         let printed = printed.trim();
-        (output.status.success() && !printed.is_empty()).then(|| printed.to_owned())
+        (!printed.is_empty()).then(|| printed.to_owned())
     }
 
     /// The root of the worktree `dir` is in.
@@ -308,6 +337,29 @@ mod git {
     /// The commit HEAD is at in `root`; none before the first.
     pub fn commit(root: &Path) -> Option<String> {
         git(root, &["rev-parse", "--quiet", "--verify", "HEAD"])
+    }
+
+    /// The paths, from `root`, that `git status` says differ from HEAD,
+    /// each file not tracked among them, the ignored ones aside; none
+    /// when git fails.
+    pub fn changed(root: &Path) -> Vec<String> {
+        let listed = printed(
+            root,
+            &["status", "--porcelain=v1", "-z", "--untracked-files=all"],
+        );
+        let mut paths = Vec::new();
+        let mut entries = listed.as_deref().unwrap_or_default().split('\0');
+        while let Some(entry) = entries.next() {
+            let Some(path) = entry.get(3..).filter(|path| !path.is_empty()) else {
+                continue;
+            };
+            paths.push(path.to_owned());
+            // A rename or a copy names the path it was from next.
+            if entry.starts_with(['R', 'C']) {
+                paths.extend(entries.next().map(str::to_owned));
+            }
+        }
+        paths
     }
 
     /// The commits HEAD descends from in `root`, its own first, at most

@@ -4,7 +4,7 @@
   "name": "deliver-again",
   "title": "Deliver again",
   "description": "A review that reached no issue is sent again",
-  "order": 4,
+  "order": 6,
   "engine": "playwright",
   "script": "e2e/deliver-again.spec.ts",
   "steps": [
@@ -18,6 +18,12 @@
       "name": "Deliver again",
       "description": "The undelivered review, why, and its button",
       "screen": "batch",
+      "state": "undelivered"
+    },
+    {
+      "name": "Open its receipt",
+      "description": "Why no agent has it, the button, and what it says",
+      "screen": "receipt",
       "state": "undelivered"
     }
   ]

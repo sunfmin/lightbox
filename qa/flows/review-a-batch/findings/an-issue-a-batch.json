@@ -1,0 +1,22 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "an-issue-a-batch",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "Comments on pictures of two batches, submitted together, are one review and one issue per batch, each on the receipt",
+  "seen": "They are",
+  "repro": [
+    "comment on a picture of one batch",
+    "comment on a picture of another",
+    "submit"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-07",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

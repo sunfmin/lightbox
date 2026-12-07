@@ -1,0 +1,22 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "states-under-their-step",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "A card opens in place on its flow's steps, a screen's states that are no step folded under their step, named",
+  "seen": "It does",
+  "repro": [
+    "open a project's inbox",
+    "open a card",
+    "open a step's other states"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-07",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

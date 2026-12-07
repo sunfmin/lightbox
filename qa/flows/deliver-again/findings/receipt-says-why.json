@@ -1,0 +1,21 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "receipt-says-why",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "The receipt of a review that reached no issue says no agent has it, and why",
+  "seen": "It does",
+  "repro": [
+    "open the batch",
+    "follow \"What you submitted\""
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-07",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

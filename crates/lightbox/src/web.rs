@@ -5,17 +5,22 @@
 use std::fmt::Write;
 
 use agent_cli_runtime::{Refusal, Refused};
+use lightbox_core::card::words;
+use lightbox_core::deleted::Deleted;
 use lightbox_core::language::DIMENSION;
+use lightbox_core::view::POSTS;
 use lightbox_core::view::{
     BatchPage, BatchRow, Batches, Clashed, Comment, Compared, Comparison, FlowShown, History,
-    Inbox, Pending, PendingImage, Picture, Project, ProjectFlows, ProjectInbox, Projects,
-    ReviewRow, ScreenState, Shown, TextShown, Variant, Version,
+    Inbox, Latest, Pending, PendingImage, Picture, Project, ProjectFlows, ProjectInbox, Projects,
+    Receipt, ReviewRow, ScreenState, Shown, TextShown, Variant, Version,
 };
-use lightbox_core::view::{DELIVER, LANGUAGES, SUBMIT};
-use lightbox_core::{Delivery, Geometry, Languages, Verdict};
-use lightbox_service::{Process, browse};
+use lightbox_core::{Change, Delivery, Geometry, Languages, Verdict};
+use lightbox_service::{Process, browse, inbox};
 
+mod cards;
+mod deleted;
 mod http;
+mod receipt;
 
 /// Every page's style.
 const STYLE: &str = include_str!("web/page.css");
@@ -33,9 +38,11 @@ enum View {
     Batches(Batches),
     Flows(ProjectFlows),
     ProjectInbox(ProjectInbox),
+    Deleted(Deleted),
     Batch(BatchPage),
     History(History),
     Comparison(Comparison),
+    Receipt(Receipt),
 }
 
 /// An answer: its status, its content type and its body.
@@ -48,7 +55,7 @@ type Variants = std::collections::BTreeMap<String, String>;
 /// `process`'s store, on this thread.
 pub fn converse(process: &Process, client: std::net::TcpStream) {
     http::converse(client, |method, url, body| {
-        if method == "POST" && [SUBMIT, DELIVER, LANGUAGES].contains(&url) {
+        if method == "POST" && POSTS.contains(&url) {
             post(process, body)
         } else {
             answered(process, method, url)
@@ -59,9 +66,7 @@ pub fn converse(process: &Process, client: std::net::TcpStream) {
 /// The most bytes a submitted review's `Request` may be.
 const REVIEW_LIMIT: u64 = 1024 * 1024;
 
-/// A review the page submits at [`SUBMIT`], or delivers again at
-/// [`DELIVER`], or the languages it chooses at [`LANGUAGES`]: the body,
-/// that command's `Request`, answered by the one `handle` with its
+/// What the page posts to one of [`POSTS`]: the body, that command's `Request`, answered by the one `handle` with its
 /// `Answer`, as the command's path answers it.
 fn post(process: &Process, body: &mut dyn std::io::Read) -> Answered {
     use agent_cli_runtime::Outcome;
@@ -73,13 +78,13 @@ fn post(process: &Process, body: &mut dyn std::io::Read) -> Answered {
     if bytes.len() as u64 > REVIEW_LIMIT {
         return text(413, "a review is at most 1 MiB");
     }
-    use lightbox_core::Request::{self, Deliver, Submit};
+    use lightbox_core::Request::{self, Deliver, Submit, Undo};
     let answer = match serde_json::from_slice(&bytes) {
-        Ok(request @ (Submit { .. } | Deliver { .. } | Request::Languages { .. })) => {
-            lightbox_service::answer(process, request)
-        }
+        Ok(
+            request @ (Submit { .. } | Deliver { .. } | Undo { .. } | Request::Languages { .. }),
+        ) => lightbox_service::answer(process, request),
         Ok(_) => lightbox_core::Answer::usage(String::from(
-            "only `submit`, `deliver` and `languages` are answered here",
+            "only `submit`, `deliver`, `undo` and `languages` are answered here",
         )),
         Err(error) => {
             lightbox_core::Answer::usage(format!("the body is not a page's Request: {error}"))
@@ -145,7 +150,7 @@ fn read(process: &Process, path: &str, query: &str) -> Result<Option<View>, Refu
         .map(unescaped)
         .unwrap_or_else(|| LINEAGE.to_owned());
     Ok(match parts.as_slice() {
-        [""] => Some(View::Inbox(browse::inbox(process)?)),
+        [""] => Some(View::Inbox(inbox::inbox(process)?)),
         ["projects"] => Some(View::Projects(browse::projects(process)?)),
         ["projects", project] => match id(project) {
             Some(project) => browse::batches(process, project)?.map(View::Batches),
@@ -156,11 +161,19 @@ fn read(process: &Process, path: &str, query: &str) -> Result<Option<View>, Refu
             None => None,
         },
         ["projects", project, "inbox"] => match id(project) {
-            Some(project) => browse::project_inbox(process, project)?.map(View::ProjectInbox),
+            Some(project) => inbox::project_inbox(process, project)?.map(View::ProjectInbox),
+            None => None,
+        },
+        ["projects", project, "deleted"] => match id(project) {
+            Some(project) => browse::deleted::page(process, project)?.map(View::Deleted),
             None => None,
         },
         ["batches", batch] => match id(batch) {
             Some(batch) => browse::batch(process, batch, all)?.map(View::Batch),
+            None => None,
+        },
+        ["reviews", review] => match id(review) {
+            Some(review) => lightbox_service::receipt::receipt(process, review)?.map(View::Receipt),
             None => None,
         },
         ["images", image] => match id(image) {
@@ -198,18 +211,73 @@ fn html(view: &View) -> String {
         View::Batches(view) => batches(&mut body, view),
         View::Flows(view) => project_flows(&mut body, view),
         View::ProjectInbox(view) => project_inbox(&mut body, view),
+        View::Deleted(view) => deleted::page(&mut body, view),
         View::Batch(view) => batch(&mut body, view),
         View::History(view) => history(&mut body, view),
         View::Comparison(view) => comparison(&mut body, view),
+        View::Receipt(view) => receipt::page(&mut body, view),
+    };
+    let aside = match view {
+        View::Batch(view) => panel(&view.project, Some(view.batch.id), ON_ITS_PAGE),
+        View::ProjectInbox(view) => panel(&view.project, None, ON_ITS_PAGE),
+        View::Comparison(view) => panel(&view.project, Some(view.compared.version.batch), IN_PLACE),
+        _ => String::new(),
+    };
+    let (reviewing, dialog) = if aside.is_empty() {
+        ("", "")
+    } else {
+        (" class=reviewing", receipt::DIALOG)
     };
     format!(
         "<!doctype html><html lang=en><head><meta charset=utf-8>\
          <meta name=viewport content=\"width=device-width, initial-scale=1\">\
          <title>{title} · lightbox</title><link rel=stylesheet href=/page.css></head>\
-         <body><main>{body}</main><script src=/page.js></script></body></html>",
+         <body{reviewing}><main>{body}</main>{aside}{dialog}<script src=/page.js></script></body></html>",
         title = escape(&title)
     )
 }
+
+/// How a page's pictures are commented on where it is open: a batch's and
+/// an inbox's on each picture's own page, a comparison's in place.
+const ON_ITS_PAGE: &str = "Nothing written yet. Give a picture a verdict, or open it to draw a box on it: \
+                           each lands here, kept in this browser until you submit.";
+const IN_PLACE: &str = "Nothing written yet. Drag across a picture to comment on a region, click it for a point, \
+                        or give it a verdict: each lands here, kept in this browser until you submit.";
+
+/// The review panel beside a page where `project`'s pictures are judged:
+/// the project's one draft as records, what is not sent, the summary and
+/// the submit button, which the script fills and wires (docs/design.md,
+/// Layout). `batch`, the review a summary alone goes to; `start`, what it
+/// says while empty.
+fn panel(project: &Project, batch: Option<i64>, start: &str) -> String {
+    let batch = batch
+        .map(|batch| format!(" data-batch={batch}"))
+        .unwrap_or_default();
+    format!(
+        "<aside id=review data-project={id} data-name=\"{name}\"{batch}>\
+         <header><h2>Your review</h2><span class=edge></span>\
+         <button type=button class=fold aria-expanded=true aria-label=\"Fold the review\">Fold</button></header>\
+         <div class=records><p class=start>{start}</p><ol></ol></div>\
+         <template class=verdicts><select data-of=image>{VERDICTS}</select><select data-of=text>{TEXT_VERDICTS}</select></template>\
+         <footer><button type=button class=unsent aria-expanded=false>Nothing written yet</button>\
+         <textarea name=summary rows=3 placeholder=\"The review's summary\" aria-label=\"The review's summary\"></textarea>\
+         <p><button type=button class=submit>Submit the review</button> <output class=said></output></p></footer></aside>",
+        id = project.id,
+        name = escape(&project.project),
+    )
+}
+
+/// The verdicts a picture takes, as a select's options.
+const VERDICTS: &str = "<option value=\"\">no verdict</option><option value=pass>pass</option>\
+                        <option value=needs_change>needs change</option>";
+
+/// The verdicts a text item takes (ADR 0013), as a select's options.
+const TEXT_VERDICTS: &str = "<option value=\"\">no verdict</option><option value=accept>accept</option>\
+                             <option value=ignore>ignore</option>";
+
+/// Where the script lists, by project, the comments this browser keeps
+/// and has not sent yet, each linked to where they are submitted.
+const UNSENT: &str = "<div id=unsent></div>";
 
 /// The first page: each project with pictures waiting for the person's
 /// verdict, as `lightbox inbox` answers it (ADR 0011): its title.
@@ -218,6 +286,7 @@ fn inbox(out: &mut String, view: &Inbox) -> String {
     out.push_str(
         "<nav><b>lightbox</b> / <a href=/projects>every project</a></nav><h1>Waiting for you</h1>",
     );
+    out.push_str(UNSENT);
     if view.inbox.is_empty() {
         out.push_str(
             "<p>Nothing waits for you: every picture's latest version, and every text item, has your verdict.</p>",
@@ -226,14 +295,16 @@ fn inbox(out: &mut String, view: &Inbox) -> String {
     }
     out.push_str(
         "<p class=quiet>Each project with pictures or text items no review judged yet, those an agent waits on first, \
-         then the one waiting longest.</p>\
+         then the one waiting longest: how many cards its inbox shows, one per flow with a picture waiting.</p>\
          <div class=rows><table><tr><th>Project<th>Waiting<th>The longest for</tr>",
     );
     for row in &view.inbox {
         let pending = [
-            (row.pending.new, "new"),
-            (row.pending.changed, "changed"),
-            (row.pending.unjudged, "unjudged"),
+            (row.cards, if row.cards == 1 { "card" } else { "cards" }),
+            (
+                row.clashes,
+                if row.clashes == 1 { "clash" } else { "clashes" },
+            ),
             (
                 row.pending.text,
                 if row.pending.text == 1 {
@@ -269,6 +340,7 @@ fn inbox(out: &mut String, view: &Inbox) -> String {
 fn projects(out: &mut String, view: &Projects) -> String {
     nav(out, None, &[("every project", None)]);
     out.push_str("<h1>Projects</h1>");
+    out.push_str(UNSENT);
     if view.projects.is_empty() {
         out.push_str(
             "<p class=quiet>No pictures yet: <code>lightbox add &lt;dir&gt;</code>, run in a repo, records a render's.</p>",
@@ -298,9 +370,10 @@ fn batches(out: &mut String, view: &Batches) -> String {
     nav(out, Some(&view.project), &[]);
     let _ = write!(
         out,
-        "<h1>{name}</h1><p><a href=/projects/{id}/inbox>Its inbox</a> <span class=quiet>what waits for your verdict</span> · <a href=/projects/{id}/flows>Its flows</a> <span class=quiet>each step's latest picture</span></p>",
+        "<h1>{name}</h1><p><a href=/projects/{id}/inbox>Its inbox</a> <span class=quiet>what waits for your verdict</span> · <a href=/projects/{id}/flows>Its flows</a> <span class=quiet>each step's latest picture</span>{deleted}</p>",
         name = escape(&view.project.project),
-        id = view.project.id
+        id = view.project.id,
+        deleted = deleted::link(&view.project, view.deleted, " · "),
     );
     out.push_str(
         "<div class=rows><table><tr><th>Batch<th>Submitted<th>Branch<th>By<th>What it did</tr>",
@@ -326,16 +399,19 @@ fn batches(out: &mut String, view: &Batches) -> String {
     view.project.project.clone()
 }
 
-/// A project's inbox: the reviews agents wait on, then each image waiting
-/// for the person's verdict as its comparison, to judge and comment on
-/// here, and one review of them: its title.
+/// A project's inbox: the reviews agents wait on, the text items, then
+/// what waits as cards, one per flow (`cards`), and the clashes apart,
+/// each as its comparison: its title.
 fn project_inbox(out: &mut String, view: &ProjectInbox) -> String {
     let title = String::from("inbox");
     nav(out, Some(&view.project), &[(&title, None)]);
     out.push_str(
-        "<h1>Waiting for your verdict</h1><p class=quiet>Each image whose latest version no review judged, \
-         the one waiting longest first, beside its baseline. A verdict, pass or needs change, takes it off.</p>",
+        "<h1>Waiting for your verdict</h1><p class=quiet>One card per flow with a picture whose latest version \
+         no review judged, then each screen in no flow, then pictures no manifest named, by folder. \
+         Open a card to see its steps; a picture opens its comparison, to comment on it. A verdict, pass or needs change, takes it off; \
+         “Looked through” passes every picture of a card without a comment.</p>",
     );
+    out.push_str(&deleted::link(&view.project, view.deleted, "<p>"));
     picker(out, &view.languages);
     if !view.awaited.is_empty() {
         out.push_str("<h2>An agent waits</h2><ol class=reviews>");
@@ -359,42 +435,26 @@ fn project_inbox(out: &mut String, view: &ProjectInbox) -> String {
             text_item(out, text, true);
         }
     }
-    if view.images.is_empty() && view.folded.is_empty() {
-        if view.texts.is_empty() {
-            out.push_str("<p class=quiet>Nothing waits.</p>");
-            return title;
-        }
-        out.push_str("<p class=quiet>No image waits.</p>");
-    } else {
-        let _ = write!(out, "<p class=quiet>{COMMENTING}</p>{ZOOM}");
+    if view.cards.is_empty() && view.clashes.is_empty() {
+        let none = if view.texts.is_empty() {
+            "Nothing waits."
+        } else {
+            "No picture waits."
+        };
+        let _ = write!(out, "<p class=quiet>{none}</p>");
+        return title;
     }
-    for image in &view.images {
-        waiting(out, image);
-    }
-    if view.images.is_empty() && !view.folded.is_empty() {
-        out.push_str("<p class=quiet>No image waits in the languages you chose.</p>");
-    }
-    if !view.folded.is_empty() {
+    cards::all(out, &view.cards);
+    if !view.clashes.is_empty() {
         let _ = write!(
             out,
-            "<details class=others><summary>{count} more in {languages}</summary>",
-            count = view.folded.len(),
-            languages = others(view.folded.iter().map(|image| &image.variant)),
+            "<h2>Two pictures at one path</h2><p class=quiet>Each was rendered in another variant set than \
+             the version it is measured against: not a change. {COMMENTING}</p>{ZOOM}"
         );
-        for image in &view.folded {
-            waiting(out, image);
-        }
-        out.push_str("</details>");
     }
-    let _ = write!(
-        out,
-        "<section id=review data-inbox={id}><h2>Your review</h2>\
-         <p class=quiet>A verdict and comments on each picture above, and one summary: each batch's pictures \
-         go as a review of that batch, delivered as one made on its page. <output class=drafted></output></p>",
-        id = view.project.id,
-    );
-    panel(out);
-    out.push_str("</section>");
+    for image in &view.clashes {
+        waiting(out, image);
+    }
     title
 }
 
@@ -428,11 +488,10 @@ fn text_item(out: &mut String, text: &TextShown, judging: bool) {
     if judging {
         let _ = write!(
             out,
-            "<p><label>Verdict <select class=text-field data-field=verdict data-text={id}>\
-             <option value=\"\">no verdict</option><option value=accept>accept</option>\
-             <option value=ignore>ignore</option></select></label></p>\
-             <p><input class=text-field data-field=note data-text={id} placeholder=\"Why: an ignore needs it\"></p>",
+            "<p><label>Verdict <select class=text-field data-field=verdict data-text={id} data-title=\"{title}\">{TEXT_VERDICTS}</select></label></p>\
+             <p><input class=text-field data-field=note data-text={id} data-title=\"{title}\" placeholder=\"Why: an ignore needs it\"></p>",
             id = text.id,
+            title = escape(&text.title),
         );
     } else if let Some(verdict) = text.verdict {
         let note = text.note.as_deref().unwrap_or_default();
@@ -468,10 +527,10 @@ fn waiting(out: &mut String, image: &PendingImage) {
         since = time(image.since),
         id = image.image,
     );
-    pair(out, image.image, &image.compared, &[]);
+    pair(out, image.image, &image.path, &image.compared, &[]);
     out.push_str("<p><label>Verdict ");
-    choice(out, image.image, version);
-    out.push_str("</label></p><ol class=draft></ol></article>");
+    choice(out, image.image, &image.path, version, version.batch);
+    out.push_str("</label></p></article>");
 }
 
 /// The languages the page shows, closed until pressed: those to choose
@@ -549,67 +608,174 @@ fn project_flows(out: &mut String, view: &ProjectFlows) -> String {
         None => out.push_str(": no batch on it declared flows.</p>"),
     }
     picker(out, &view.languages);
-    for flow in &view.flows {
-        strip(out, flow, None);
+    for shown in &view.flows {
+        flow(out, shown, None);
     }
     title
 }
 
-/// One flow: its steps in order, each with its picture; one `batch`
-/// rendered is marked when it made it new or changed it, and takes a
-/// verdict in its review.
-fn strip(out: &mut String, flow: &FlowShown, batch: Option<i64>) {
+/// One flow's heading, its name and description, and its strip.
+fn flow(out: &mut String, flow: &FlowShown, batch: Option<i64>) {
     let _ = write!(
         out,
-        "<h2>{name}</h2><p class=quiet>{description}</p><ol class=strip>",
+        "<h2>{name}</h2><p class=quiet>{description}</p>",
         name = escape(&flow.name),
         description = escape(&flow.description),
     );
+    strip(out, flow, batch);
+}
+
+/// A flow's strip: its steps in order, each numbered, with its picture;
+/// a picture `batch` rendered is marked when it is new or changed, and
+/// takes a verdict in its review (none: in the review of the batch that
+/// made each version). Under a step, the states off the main line an
+/// inbox's card folds there, each fold opening a row of its own.
+fn strip(out: &mut String, flow: &FlowShown, batch: Option<i64>) {
     let commons: Vec<&Variants> = flow.variant.iter().chain(&flow.beside).collect();
-    for step in &flow.steps {
-        let together = match &step.picture {
-            Picture::Rendered { rendered } => 1 + rendered.beside.len(),
-            Picture::Latest { latest } => 1 + latest.beside.len(),
-            Picture::Gap => 1,
-        };
-        let marked = match &step.picture {
-            Picture::Rendered { rendered }
-                if rendered.outcome != lightbox_core::Change::Unchanged =>
-            {
-                " marked"
-            }
-            Picture::Gap => " gap",
-            _ => "",
-        };
+    let steps: Vec<Place<'_>> = (flow.steps.iter().enumerate())
+        .map(|(at, step)| Place {
+            number: Some(at + 1),
+            name: step.step.name.clone(),
+            description: &step.step.description,
+            picture: match &step.picture {
+                Picture::Rendered { rendered } => Pictured::Rendered(rendered),
+                Picture::Latest { latest } => Pictured::Latest(latest),
+                Picture::Gap => Pictured::Gap,
+            },
+            others: &step.others,
+        })
+        .collect();
+    out.push_str("<div class=flow>");
+    places(out, &steps, &commons, batch);
+    for (at, step) in flow.steps.iter().enumerate() {
+        if step.others.is_empty() {
+            continue;
+        }
         let _ = write!(
             out,
-            "<li class=\"step{marked}\" style=\"--together:{together}\"><p><b>{name}</b> <span class=quiet>{screen}, {state}</span><br>{description}</p>",
+            "<div class=off data-under={number} hidden><p class=quiet>Under step {number}, {name}: its screen's other states</p>",
+            number = at + 1,
             name = escape(&step.step.name),
-            screen = escape(&step.step.screen),
-            state = escape(&step.step.state),
-            description = escape(&step.step.description),
         );
-        // Only a batch's page has a step it rendered.
-        match &step.picture {
-            Picture::Rendered { rendered } => {
-                if let Some(batch) = batch {
-                    screen_state(out, rendered, batch, &commons);
+        let others: Vec<Place<'_>> = step.others.iter().map(Place::state).collect();
+        places(out, &others, &commons, batch);
+        out.push_str("</div>");
+    }
+    out.push_str("</div>");
+}
+
+/// One place of a strip: a flow's step, numbered, or a state no step is,
+/// named in words; its picture, its description, and the states folded
+/// under it.
+struct Place<'a> {
+    number: Option<usize>,
+    name: String,
+    description: &'a str,
+    picture: Pictured<'a>,
+    others: &'a [ScreenState],
+}
+
+/// A place's picture, borrowed: a step's [`Picture`], or a state's own.
+#[derive(Clone, Copy)]
+enum Pictured<'a> {
+    Rendered(&'a ScreenState),
+    Latest(&'a Latest),
+    Gap,
+}
+
+impl<'a> Place<'a> {
+    /// A state no step is, unnumbered, named in words.
+    fn state(state: &'a ScreenState) -> Self {
+        Place {
+            number: None,
+            name: words(&state.state),
+            description: "",
+            picture: Pictured::Rendered(state),
+            others: &[],
+        }
+    }
+}
+
+/// `places` side by side, rows level: above each picture its number,
+/// name, and new or changed; the picture; under it its description, its
+/// screen and state, and its variants; then the fold of its other states.
+fn places(out: &mut String, places: &[Place<'_>], commons: &[&Variants], batch: Option<i64>) {
+    out.push_str("<ol class=strip>");
+    for place in places {
+        let together = match place.picture {
+            Pictured::Rendered(rendered) => 1 + rendered.beside.len(),
+            Pictured::Latest(latest) => 1 + latest.beside.len(),
+            Pictured::Gap => 1,
+        };
+        let (marked, badge) = match place.picture {
+            Pictured::Rendered(rendered) if rendered.outcome != Change::Unchanged => (
+                " marked",
+                format!(
+                    " <span class=\"badge {outcome}\">{outcome}</span>",
+                    outcome = rendered.outcome.as_str()
+                ),
+            ),
+            Pictured::Gap => (" gap", String::new()),
+            _ => ("", String::new()),
+        };
+        let number = place
+            .number
+            .map(|number| format!("<b class=number>{number}</b> "))
+            .unwrap_or_default();
+        let _ = write!(
+            out,
+            "<li class=\"step{marked}\" style=\"--together:{together}\"><p>{number}<b>{name}</b>{badge}</p>",
+            name = escape(&place.name),
+        );
+        let description = if place.description.is_empty() {
+            String::new()
+        } else {
+            format!("{}<br>", escape(place.description))
+        };
+        match place.picture {
+            Pictured::Rendered(rendered) => {
+                screen_state(out, rendered, batch, commons, Some(&description));
+            }
+            Pictured::Latest(latest) => {
+                for (at, variant) in std::iter::once(&latest.variant)
+                    .chain(&latest.beside)
+                    .enumerate()
+                {
+                    let caption = if at == 0 { description.as_str() } else { "" };
+                    earlier(out, variant, latest.batch, commons, caption);
                 }
             }
-            Picture::Latest { latest } => {
-                for variant in std::iter::once(&latest.variant).chain(&latest.beside) {
-                    earlier(out, variant, latest.batch, &commons);
-                }
-            }
-            Picture::Gap => {
-                out.push_str(
-                    "<figure><figcaption>No picture of this step yet: no render test draws it.</figcaption></figure>",
+            Pictured::Gap => {
+                let _ = write!(
+                    out,
+                    "<figure><figcaption>{description}No picture of this step yet: no render test draws it.</figcaption></figure>",
                 );
             }
         }
+        fold(out, place);
         out.push_str("</li>");
     }
     out.push_str("</ol>");
+}
+
+/// The fold of the states under `place`, with how many and how many of
+/// them are new or changed, which opens their row; nothing for none.
+fn fold(out: &mut String, place: &Place<'_>) {
+    let (Some(number), false) = (place.number, place.others.is_empty()) else {
+        return;
+    };
+    let waiting = (place.others.iter())
+        .filter(|state| state.outcome != Change::Unchanged)
+        .count();
+    let changed = match waiting {
+        0 => String::new(),
+        waiting => format!(", <span class=\"badge changed\">{waiting} new or changed</span>"),
+    };
+    let _ = write!(
+        out,
+        "<details class=fold data-under={number}><summary>{others}{changed}</summary></details>",
+        others = plural(place.others.len(), "other state"),
+    );
 }
 
 /// A picture in `shown`, a variant none of its flow's `commons`: a badge
@@ -628,15 +794,16 @@ fn other(shown: &Variants, commons: &[&Variants]) -> String {
 }
 
 /// A picture batch `batch` rendered, shown on another batch's page or on
-/// the flows page, labelled when in none of its flow's `commons`.
-fn earlier(out: &mut String, variant: &Variant, batch: i64, commons: &[&Variants]) {
+/// the flows page, labelled when in none of its flow's `commons`;
+/// `caption`, HTML, first under it.
+fn earlier(out: &mut String, variant: &Variant, batch: i64, commons: &[&Variants], caption: &str) {
     let shown = &variant.shown;
     let version = &shown.compared.version;
     let label = other(&variant.variant, commons);
     let _ = write!(
         out,
         "<figure><a href=/images/{image}/versions/{seq}><img loading=lazy {src} alt=\"\"></a>\
-         <figcaption>{label}<span class=quiet>v{seq}, from batch</span> <a href=/batches/{batch}>#{batch}</a></figcaption></figure>",
+         <figcaption>{caption}{label}<span class=quiet>v{seq}, from batch</span> <a href=/batches/{batch}>#{batch}</a></figcaption></figure>",
         image = shown.image,
         seq = version.seq,
         src = source(version),
@@ -691,13 +858,13 @@ fn batch(out: &mut String, view: &BatchPage) -> String {
     );
     picker(out, &view.languages);
     clashes(out, &view.clashes, row.id);
-    for flow in &view.flows {
-        strip(out, flow, Some(row.id));
+    for shown in &view.flows {
+        flow(out, shown, Some(row.id));
     }
     for screen in &view.screens {
         let _ = write!(out, "<h2>{}</h2><div class=grid>", escape(&screen.screen));
         for state in &screen.states {
-            screen_state(out, state, row.id, &[]);
+            screen_state(out, state, Some(row.id), &[], None);
         }
         out.push_str("</div>");
     }
@@ -708,7 +875,7 @@ fn batch(out: &mut String, view: &BatchPage) -> String {
         };
         let _ = write!(out, "<h2>{}</h2><div class=grid>", escape(name));
         for shown in &directory.images {
-            card(out, shown, row.id, "");
+            card(out, shown, Some(row.id), "");
         }
         out.push_str("</div>");
     }
@@ -724,71 +891,82 @@ fn batch(out: &mut String, view: &BatchPage) -> String {
             );
         }
     }
-    let _ = write!(
-        out,
-        "<section id=review data-batch={id}><h2>Review of {title}</h2>\
-         <p class=quiet>A verdict for each image above; comments on an image's own page. <output class=drafted></output></p>",
-        id = row.id,
-    );
     submitted(out, &view.reviews);
-    panel(out);
-    out.push_str("</section>");
     title
 }
 
 /// The reviews submitted, each with where it went: the issue it was
-/// delivered as, or why it was not.
+/// delivered as, or why it was not, and its receipt to open. The section
+/// is there with none too: the script reads it anew once one is submitted.
 fn submitted(out: &mut String, reviews: &[ReviewRow]) {
-    if reviews.is_empty() {
-        return;
+    out.push_str("<section id=reviews>");
+    if !reviews.is_empty() {
+        out.push_str("<h2>Reviews submitted</h2><ol class=reviews>");
     }
-    out.push_str("<h3>Submitted</h3><ol class=reviews>");
     for review in reviews {
         let went = match &review.delivery {
-            Delivery::Pending => String::new(),
+            Delivery::Pending | Delivery::NothingToActOn => String::new(),
             Delivery::Delivered { issue: Some(issue) } => format!("as the issue {}", escape(issue)),
             Delivery::Delivered { issue: None } => {
                 String::from("to the <code>lightbox review</code> that waited for it")
             }
-            Delivery::Undelivered { reason } => format!(
-                "{} <button type=button class=deliver data-review={}>Deliver again</button> \
-                 <output class=delivering></output>",
-                escape(reason),
-                review.id
-            ),
+            Delivery::Undelivered { reason } => {
+                format!("{} {}", escape(reason), deliver_again(review.id))
+            }
         };
         let _ = write!(
             out,
-            "<li><span class=\"badge {state}\">{state}</span> {went} \
-             <span class=quiet>review #{id}, {time}</span><br>{summary}</li>",
+            "<li><span class=\"badge {state}\">{said}</span> {went} \
+             <span class=quiet>review #{id}, {time}</span> \
+             <a href=/reviews/{id}>What you submitted</a><br>{summary}</li>",
             state = review.delivery.parts().0,
+            said = review.delivery.parts().0.replace('_', " "),
             id = review.id,
             time = time(review.submitted_at),
             summary = escape(&review.summary),
         );
     }
-    out.push_str("</ol>");
+    if !reviews.is_empty() {
+        out.push_str("</ol>");
+    }
+    out.push_str("</section>");
 }
 
-/// The review's summary and its submit button, which the script wires.
-fn panel(out: &mut String) {
-    out.push_str(
-        "<textarea name=summary rows=3 placeholder=\"The review's summary\"></textarea>\
-         <p><button type=button class=submit>Submit the review</button> <output class=said></output></p>",
-    );
+/// The button that delivers review `review`, undelivered, again, and where
+/// the script says how that went.
+fn deliver_again(review: i64) -> String {
+    format!(
+        "<button type=button class=deliver data-review={review}>Deliver again</button> \
+         <output class=delivering></output>"
+    )
 }
 
-/// The choice of `version`'s verdict in the review being written, for
-/// the script; its verdict in the latest review that judged it beside.
-fn choice(out: &mut String, image: i64, version: &Version) {
+/// The choice of `version` of image `image`, at `path`, judged in batch
+/// `batch`: its verdict in the review being written, for the script; its
+/// verdict in the latest review that judged it beside.
+fn choice(out: &mut String, image: i64, path: &str, version: &Version, batch: i64) {
     let _ = write!(
         out,
-        "<select class=verdict data-image={image} data-version={seq}>\
-         <option value=\"\">no verdict</option><option value=pass>pass</option>\
-         <option value=needs_change>needs change</option></select>{now}",
-        seq = version.seq,
+        "<select class=verdict {about}>{VERDICTS}</select>{now}",
+        about = about(image, path, version, batch),
         now = verdict(version.verdict),
     );
+}
+
+/// What the draft keeps of a version judged or commented on, as an
+/// element's attributes: which version, of which image at which path, its
+/// picture and size, for the panel's record of it, and the batch it is
+/// judged in, which its review is of.
+fn about(image: i64, path: &str, version: &Version, batch: i64) -> String {
+    format!(
+        "data-image={image} data-version={seq} data-path=\"{path}\" data-sha256={sha} \
+         data-width={width} data-height={height} data-batch={batch}",
+        seq = version.seq,
+        path = escape(path),
+        sha = version.sha256,
+        width = version.width,
+        height = version.height,
+    )
 }
 
 /// A verdict a review gave, as a badge; nothing for none.
@@ -803,16 +981,17 @@ fn verdict(verdict: Option<Verdict>) -> String {
     }
 }
 
-/// One image of batch `batch`: its thumbnail, linked to its comparison
-/// in the batch's review, and its verdict there; `note`, HTML, before the
-/// verdict.
-fn card(out: &mut String, shown: &Shown, batch: i64, note: &str) {
+/// One image of batch `batch` (none: of the batch that made its version):
+/// its thumbnail, linked to its comparison in the batch's review, and its
+/// verdict there; `note`, HTML, before the verdict.
+fn card(out: &mut String, shown: &Shown, batch: Option<i64>, note: &str) {
     let version = &shown.compared.version;
+    let batch = batch.unwrap_or(version.batch);
     let _ = write!(
         out,
         "<figure><a href=/images/{image}/versions/{seq}?batch={batch}><img loading=lazy {src} alt=\"\"></a>\
          <figcaption><span class=\"badge {outcome}\">{outcome}</span> <span class=path>{path}</span><br>\
-         <span class=quiet>v{seq}, {size}</span> <a href=/images/{image}?batch={batch}>history</a><br>",
+         <span class=quiet>v{seq}, {size}</span> <a href=/images/{image}>history</a><br>",
         image = shown.image,
         seq = version.seq,
         src = source(version),
@@ -821,7 +1000,7 @@ fn card(out: &mut String, shown: &Shown, batch: i64, note: &str) {
         size = size(version),
     );
     out.push_str(note);
-    choice(out, shown.image, version);
+    choice(out, shown.image, &shown.path, version, batch);
     out.push_str("</figcaption></figure>");
 }
 
@@ -843,7 +1022,7 @@ fn clashes(out: &mut String, clashes: &[Clashed], batch: i64) {
             variants = escape(&values(&clashed.clash.variants)),
             against = escape(&values(&clashed.clash.against)),
         );
-        card(out, &clashed.shown, batch, &sets);
+        card(out, &clashed.shown, Some(batch), &sets);
     }
     out.push_str("</div>");
 }
@@ -853,7 +1032,15 @@ fn clashes(out: &mut String, clashes: &[Clashed], batch: i64) {
 /// what the batch did to it and its verdict, those folded behind a button
 /// of their own; then the picture in each further language the person
 /// chose. Each is labelled when a flow's step in none of its `commons`.
-fn screen_state(out: &mut String, state: &ScreenState, batch: i64, commons: &[&Variants]) {
+/// In a strip (`strip`, HTML, its description) the state and what the
+/// batch did are above it, not in its caption. `batch` as [`card`]'s.
+fn screen_state(
+    out: &mut String,
+    state: &ScreenState,
+    batch: Option<i64>,
+    commons: &[&Variants],
+    strip: Option<&str>,
+) {
     let shown = std::iter::once(&state.representative).chain(&state.beside);
     for (place, variant) in shown.filter_map(|at| state.variants.get(*at)).enumerate() {
         let version = &variant.shown.compared.version;
@@ -862,17 +1049,24 @@ fn screen_state(out: &mut String, state: &ScreenState, batch: i64, commons: &[&V
             0 => state.outcome,
             _ => variant.shown.outcome,
         };
+        let named = match (strip, place) {
+            (Some(description), 0) => description.to_owned(),
+            (Some(_), _) => String::new(),
+            (None, _) => format!(
+                "<span class=\"badge {outcome}\">{outcome}</span> <b>{state}</b><br>",
+                outcome = outcome.as_str(),
+                state = escape(&state.state),
+            ),
+        };
         let _ = write!(
             out,
             "<figure><a href=/images/{image}/versions/{seq}?batch={batch}><img loading=lazy {src} alt=\"\"></a>\
-             <figcaption>{label}<span class=\"badge {outcome}\">{outcome}</span> <b>{state}</b><br>\
-             <span class=quiet>{values}</span>",
+             <figcaption>{named}{label}<span class=quiet>{values}</span>",
             image = variant.shown.image,
             seq = version.seq,
+            batch = batch.unwrap_or(version.batch),
             src = source(version),
             label = other(&variant.variant, commons),
-            outcome = outcome.as_str(),
-            state = escape(&state.state),
             values = escape(&values(&variant.variant)),
         );
         if place == 0 {
@@ -884,7 +1078,7 @@ fn screen_state(out: &mut String, state: &ScreenState, batch: i64, commons: &[&V
 
 /// Every variant of `state`, closed until pressed: those in the languages
 /// shown in a matrix, those folded as cards behind a button.
-fn every_variant(out: &mut String, state: &ScreenState, batch: i64) {
+fn every_variant(out: &mut String, state: &ScreenState, batch: Option<i64>) {
     let (folded, open): (Vec<_>, Vec<_>) =
         (state.variants.iter().enumerate()).partition(|(at, _)| state.folded.contains(at));
     let open: Vec<&Variant> = open.into_iter().map(|(_, variant)| variant).collect();
@@ -907,7 +1101,7 @@ fn every_variant(out: &mut String, state: &ScreenState, batch: i64) {
 
 /// `variants` of one state in a table that opens on a click: each one's
 /// dimensions, what batch `batch` did to it, and its verdict.
-fn matrix(out: &mut String, variants: &[&Variant], batch: i64) {
+fn matrix(out: &mut String, variants: &[&Variant], batch: Option<i64>) {
     let _ = write!(
         out,
         "<details><summary>{}</summary><table><tr>",
@@ -929,6 +1123,7 @@ fn matrix(out: &mut String, variants: &[&Variant], batch: i64) {
         }
         let shown = &variant.shown;
         let version = &shown.compared.version;
+        let batch = batch.unwrap_or(version.batch);
         let _ = write!(
             out,
             "<td><span class=\"badge {outcome}\">{outcome}</span>\
@@ -938,7 +1133,7 @@ fn matrix(out: &mut String, variants: &[&Variant], batch: i64) {
             seq = version.seq,
             path = escape(&shown.path),
         );
-        choice(out, shown.image, version);
+        choice(out, shown.image, &shown.path, version, batch);
         out.push_str("</tr>");
     }
     out.push_str("</table></details>");
@@ -1010,20 +1205,30 @@ fn comparison(out: &mut String, view: &Comparison) -> String {
         }
     }
     out.push_str(ZOOM);
-    pair(out, view.image, &view.compared, &view.comments);
-    review(out, view);
+    pair(out, view.image, &view.path, &view.compared, &view.comments);
+    let _ = write!(out, "<p class=quiet>{COMMENTING}</p><p><label>Verdict ");
+    choice(out, view.image, &view.path, version, version.batch);
+    out.push_str("</label></p>");
+    if !view.comments.is_empty() {
+        out.push_str("<h2>Comments</h2><ol class=comments>");
+        for comment in &view.comments {
+            remark(out, comment);
+        }
+        out.push_str("</ol>");
+    }
+    submitted(out, &view.reviews);
     title
 }
 
-/// Image `image`'s version beside its baseline, side by side and
-/// overlaid with the pixels that differ marked; the version is the one to
-/// comment on, marked with those of `comments` made on it.
-fn pair(out: &mut String, image: i64, compared: &Compared, comments: &[Comment]) {
+/// Image `image`'s version, at `path`, beside its baseline, side by side
+/// and overlaid with the pixels that differ marked; the version is the one
+/// to comment on, marked with those of `comments` made on it.
+fn pair(out: &mut String, image: i64, path: &str, compared: &Compared, comments: &[Comment]) {
     let Compared { version, baseline } = compared;
     let new = figure(
         version,
         &format!("This version, v{}", version.seq),
-        Some((image, comments)),
+        Some((image, path, comments)),
     );
     match baseline {
         None => {
@@ -1045,30 +1250,6 @@ fn pair(out: &mut String, image: i64, compared: &Compared, comments: &[Comment])
 
 /// How a comment is made on a version's image.
 const COMMENTING: &str = "Drag across this version's image to comment on a region, click it to comment on a point; Escape cancels.";
-
-/// The review of a comparison's version: every comment up to it, with its
-/// state and note; its verdict, and the summary. Its comments are made on
-/// the version's own figure above.
-fn review(out: &mut String, view: &Comparison) {
-    let version = &view.compared.version;
-    let _ = write!(
-        out,
-        "<section id=review><h2>Review</h2><p class=quiet>{COMMENTING}</p>"
-    );
-    if !view.comments.is_empty() {
-        out.push_str("<h3>Comments</h3><ol class=comments>");
-        for comment in &view.comments {
-            remark(out, comment);
-        }
-        out.push_str("</ol>");
-    }
-    submitted(out, &view.reviews);
-    out.push_str("<h3>This review</h3><ol class=draft></ol><p><label>Verdict ");
-    choice(out, view.image, version);
-    out.push_str("</label></p>");
-    panel(out);
-    out.push_str("</section>");
-}
 
 /// A comment's place on `version`'s image, numbered `number`, as a box
 /// drawn over it in percents of its size.
@@ -1121,17 +1302,14 @@ fn remark(out: &mut String, comment: &Comment) {
 }
 
 /// `version`'s image, captioned `caption`; with `annotated`, its image's
-/// id and the comments on it, it is the version reviewed, marked with
-/// those on it, to comment on.
-fn figure(version: &Version, caption: &str, annotated: Option<(i64, &[Comment])>) -> String {
+/// id and path and the comments on it, it is the version reviewed, marked
+/// with those on it, to comment on, in a review of the batch that made it.
+fn figure(version: &Version, caption: &str, annotated: Option<(i64, &str, &[Comment])>) -> String {
     let mut image = format!("<img loading=lazy {} alt=\"\">", source(version));
-    if let Some((id, comments)) = annotated {
+    if let Some((id, path, comments)) = annotated {
         image = format!(
-            "<div class=annotate data-image={id} data-version={seq} data-width={width} data-height={height}>\
-             <img loading=lazy {src} alt=\"\" draggable=false>",
-            seq = version.seq,
-            width = version.width,
-            height = version.height,
+            "<div class=annotate {about}><img loading=lazy {src} alt=\"\" draggable=false>",
+            about = about(id, path, version, version.batch),
             src = source(version),
         );
         for (number, comment) in comments.iter().enumerate() {
@@ -1261,4 +1439,22 @@ fn escape(text: &str) -> String {
         }
     }
     escaped
+}
+
+#[cfg(test)]
+mod tests {
+    /// The pages never ask in a browser dialog, on leaving either: what is
+    /// written is kept as a draft (ADR 0014).
+    #[test]
+    fn the_script_opens_no_browser_dialog() {
+        for dialog in [
+            "prompt(",
+            "confirm(",
+            "alert(",
+            "beforeunload",
+            "onbeforeunload",
+        ] {
+            assert!(!super::SCRIPT.contains(dialog), "page.js uses {dialog}");
+        }
+    }
 }

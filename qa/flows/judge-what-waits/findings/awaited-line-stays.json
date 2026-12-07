@@ -1,0 +1,22 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "awaited-line-stays",
+  "type": "suggestion",
+  "severity": null,
+  "should_hold": "Once the review an agent waits on is submitted, the inbox page no longer says an agent waits",
+  "seen": "The line stays until the page is reloaded; its cards leave at once",
+  "repro": [
+    "open the inbox of a project an agent waits on",
+    "pass each picture",
+    "submit the review"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-07",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

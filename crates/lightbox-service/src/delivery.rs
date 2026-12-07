@@ -11,7 +11,7 @@ use agent_cli_runtime::Refusal;
 use agent_cli_runtime::changes::Log;
 use lightbox_core::Delivery;
 use lightbox_core::agent::TRACKER;
-use lightbox_core::delivery::{Checkout, Redelivered, Route, body, duplicates, route, title};
+use lightbox_core::delivery::{Checkout, Issue, Redelivered, Route, duplicates, issue, route};
 use rusqlite::TransactionBehavior::Immediate;
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -21,7 +21,8 @@ use crate::{Process, failed};
 
 /// Delivers review `review`, submitted, unless it is delivered already,
 /// and keeps where it went: as an issue, to the `lightbox review` that
-/// waits for it, or nowhere with the reason, with the review's change
+/// waits for it, nowhere with the reason, or nowhere since it only passes
+/// (ADR 0018), with the review's change
 /// when it changed; and whether it did.
 /// None when the store holds no such review.
 pub fn deliver(process: &Process, review: i64) -> Result<Option<Redelivered>, Refusal> {
@@ -29,11 +30,17 @@ pub fn deliver(process: &Process, review: i64) -> Result<Option<Redelivered>, Re
         let mut store = open(process)?;
         read(store.connection(), review)?
     };
-    let Some((project, awaited, was)) = read else {
+    let Some(Submitted {
+        project,
+        awaited,
+        asks,
+        was,
+    }) = read
+    else {
         return Ok(None);
     };
-    let routed = match (&was, awaited, &project) {
-        (Delivery::Delivered { .. }, _, _) => {
+    let routed = match (&was, &project) {
+        (Delivery::Delivered { .. }, _) => {
             let delivery = was.clone();
             return Ok(Some(Redelivered {
                 review,
@@ -41,18 +48,19 @@ pub fn deliver(process: &Process, review: i64) -> Result<Option<Redelivered>, Re
                 changed: false,
             }));
         }
-        (_, false, Some(_)) => match checkouts() {
-            Ok(checkouts) => route(project.as_deref(), false, &checkouts),
+        (_, Some(_)) if asks && !awaited => match checkouts() {
+            Ok(checkouts) => route(project.as_deref(), awaited, asks, &checkouts),
             Err(reason) => Route::Undelivered { reason },
         },
-        _ => route(project.as_deref(), awaited, &[]),
+        _ => route(project.as_deref(), awaited, asks, &[]),
     };
     let delivery = match routed {
         Route::Awaited => Delivery::Delivered { issue: None },
+        Route::Nothing => Delivery::NothingToActOn,
         Route::Undelivered { reason } => Delivery::Undelivered { reason },
         Route::Issue { checkout } => {
             let project = project.unwrap_or_default();
-            filed(&checkout, review, &title(review, &project), &body(review))
+            filed(&checkout, review, &issue(review, &project))
         }
     };
     let (state, issue, reason) = delivery.parts();
@@ -78,15 +86,22 @@ pub fn deliver(process: &Process, review: i64) -> Result<Option<Redelivered>, Re
     }))
 }
 
-/// Submitted review `review`'s project, the origin of the first version it
-/// judged, commented on, or its batch saw, else of the first text item it
-/// judged; whether a `lightbox review`
-/// waits on its batch; and where it went so far. None when the store holds
-/// no such review.
-fn read(
-    connection: &Connection,
-    review: i64,
-) -> Result<Option<(Option<String>, bool, Delivery)>, Refusal> {
+/// A submitted review, as its delivery weighs it.
+pub(crate) struct Submitted {
+    /// The origin of the first version it judged, commented on, or its
+    /// batch saw, else of the first text item it judged.
+    pub project: Option<String>,
+    /// Whether a `lightbox review` waits on its batch.
+    awaited: bool,
+    /// Whether it asks something of an agent: it holds a summary, a
+    /// comment, a needs change or a text item's verdict.
+    asks: bool,
+    /// Where it went so far.
+    pub was: Delivery,
+}
+
+/// Submitted review `review`; none when the store holds no such review.
+pub(crate) fn read(connection: &Connection, review: i64) -> Result<Option<Submitted>, Refusal> {
     connection
         .query_row(
             "SELECT coalesce((SELECT p.origin FROM projects p JOIN images i ON i.project = p.id
@@ -99,13 +114,23 @@ fn read(
                      JOIN projects p ON p.id = t.project WHERE tv.review = r.id
                      ORDER BY t.id LIMIT 1)),
                     coalesce((SELECT awaited FROM batches WHERE id = r.batch), 0),
-                    r.delivery, r.issue, r.reason
+                    r.delivery, r.issue, r.reason, r.summary,
+                    EXISTS (SELECT 1 FROM comments WHERE review = r.id)
+                    OR EXISTS (SELECT 1 FROM verdicts WHERE review = r.id AND verdict != 'pass')
+                    OR EXISTS (SELECT 1 FROM text_verdicts WHERE review = r.id)
              FROM reviews r WHERE r.id = ?1 AND r.submitted_at IS NOT NULL",
             [review],
             |row| {
                 let (project, awaited) = (row.get(0)?, row.get(1)?);
                 let was = Delivery::of(&row.get::<_, String>(2)?, row.get(3)?, row.get(4)?);
-                Ok(was.map(|was| (project, awaited, was)))
+                let summary: String = row.get(5)?;
+                let asks = row.get(6)? || !summary.trim().is_empty();
+                Ok(was.map(|was| Submitted {
+                    project,
+                    awaited,
+                    asks,
+                    was,
+                }))
             },
         )
         .optional()
@@ -115,7 +140,7 @@ fn read(
 
 /// The checkouts `factorium checkout list` answers, each with its origin;
 /// or why they cannot be had.
-fn checkouts() -> Result<Vec<Checkout>, String> {
+pub(crate) fn checkouts() -> Result<Vec<Checkout>, String> {
     let listed = run(TRACKER, &["checkout", "list"], None)?;
     let listed: serde_json::Value = serde_json::from_slice(&listed.stdout)
         .map_err(|error| format!("`factorium checkout list` answered no JSON: {error}"))?;
@@ -131,6 +156,8 @@ fn checkouts() -> Result<Vec<Checkout>, String> {
         let origin = origin.map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned());
         checkouts.push(Checkout {
             name: name.to_owned(),
+            path: path.to_owned(),
+            proving: row["proving"].as_str().map(str::to_owned),
             origin,
         });
     }
@@ -141,7 +168,8 @@ fn checkouts() -> Result<Vec<Checkout>, String> {
 /// undelivered with what factorium said. Refused `maybe_duplicate`, it is
 /// filed again naming each issue the refusal lists distinct: a person's
 /// review is no worker's finding.
-fn filed(checkout: &str, review: i64, title: &str, body: &str) -> Delivery {
+fn filed(checkout: &str, review: i64, issue: &Issue) -> Delivery {
+    let Issue { title, body } = issue;
     let args = ["issue", "add", checkout, title, "--body-file", "-"];
     let answer = |output: &Output| -> serde_json::Value {
         serde_json::from_slice(&output.stdout).unwrap_or_default()
@@ -192,7 +220,7 @@ fn shown(program: &str, args: &[&str]) -> String {
 
 /// `program` with `args`, `stdin` written to it: its output when it exits
 /// 0; else why not, with what it said.
-fn run(program: &str, args: &[&str], stdin: Option<&str>) -> Result<Output, String> {
+pub(crate) fn run(program: &str, args: &[&str], stdin: Option<&str>) -> Result<Output, String> {
     spawn(program, args, stdin).and_then(|output| checked(&shown(program, args), output))
 }
 

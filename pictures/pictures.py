@@ -8,13 +8,15 @@ pictured in a headless browser at a narrow and a wide window, light and dark.
     uv run pictures/pictures.py [--binary target/debug/lightbox] [--out pictures/out]
 
 It builds a fixture store with a built `lightbox` (`cargo build -p lightbox
---features local,serve,remote` first): two projects of an invented app, batches
+--features local,serve,remote` first): projects of an invented app, batches
 with manifests and flows, a clash, a folder batch, a review delivered and one
 undelivered, comments and a note. It serves the store, pictures each page, and
 writes the pictures with their manifest (`lightbox add --help`) under `--out`,
 then hands them to the `lightbox` on the PATH, the person's own store, as one
 batch (`keep`): without one there, or when it refuses, one line on stderr says
-so and the run ends as it would. The person's way through the pages is
+so and the run ends as it would. Run it on a committed worktree: the person's
+inbox holds only batches whose commit landed (`lightbox inbox --help`), so
+with changes not committed it keeps nothing and says so. The person's way through the pages is
 `lightbox.flows.json` at the repo's root. Every time in the store
 is fixed and every fixture picture drawn from fixed HTML, so a run of unchanged
 pages writes nearly the same bytes: a few edge pixels of a page may differ.
@@ -25,6 +27,7 @@ gate, and the pages' views are tested through `/api` there.
 """
 
 import argparse
+import contextlib
 import json
 import os
 import shutil
@@ -53,6 +56,7 @@ APPEARANCES = ("light", "dark")
 HARBOR = "https://example.test/fixtures/harbor"
 LEDGER = "https://example.test/fixtures/ledger"
 COMPASS = "https://example.test/fixtures/compass"
+BEACON = "https://example.test/fixtures/beacon"
 
 
 def main() -> None:
@@ -94,6 +98,11 @@ def keep(out: Path) -> None:
     if lightbox is None:
         print(f"pictures: no lightbox on the PATH; the pictures stay only in {out}", file=sys.stderr)
         return
+    changed = uncommitted(out)
+    if changed:
+        print(f"pictures: the worktree has changes not committed ({', '.join(changed[:3])}): commit them and "
+              f"run again, so the batch lands; the pictures stay only in {out}", file=sys.stderr)
+        return
     try:
         done = subprocess.run([lightbox, "add", "--submitter", SUBMITTER, str(out)], capture_output=True, text=True)
     except OSError as error:
@@ -112,6 +121,14 @@ def keep(out: Path) -> None:
         print(f"pictures: lightbox batch {answer['batch']} of {out}: {counts}", file=sys.stderr)
     except (ValueError, KeyError, TypeError):
         print(f"pictures: lightbox added {out}, answering: {said}", file=sys.stderr)
+
+
+def uncommitted(out: Path) -> list[str]:
+    """What `git status` lists of the worktree `out` is in, what is under
+    `out` aside, as `lightbox add` weighs it; none when git cannot say."""
+    done = subprocess.run(["git", "-C", str(out), "status", "--porcelain", "--untracked-files=all", "--",
+                           ":/", f":(exclude){out.resolve()}"], capture_output=True, text=True)
+    return done.stdout.splitlines() if done.returncode == 0 else []
 
 
 class Fixture:
@@ -172,12 +189,20 @@ class Fixture:
         page.close()
 
     def tracker(self, checkouts: list) -> None:
-        """A stand-in `factorium` that lists `checkouts` and files each issue."""
+        """A stand-in `factorium` that lists `checkouts` and files each issue,
+        numbered from 41, its title and body kept in `scratch/filed`; it
+        fails while `scratch/fail` is there."""
+        self.filed = self.scratch / "filed"
+        self.filed.mkdir()
         (self.scratch / "checkouts.json").write_text(json.dumps(checkouts))
         script = f"""#!/bin/sh
 case "$1 $2" in
     "checkout list") cat {self.scratch}/checkouts.json ;;
-    "issue add") cat > /dev/null; echo '{{"number": 41}}' ;;
+    "issue add")
+        if test -f {self.scratch}/fail; then echo "the daemon is not running" >&2; exit 3; fi
+        n=$(($(ls {self.filed} | wc -l) + 41))
+        {{ echo "$4"; cat; }} > {self.filed}/$n
+        echo '{{"number": '$n'}}' ;;
     *) exit 2 ;;
 esac
 """
@@ -191,6 +216,7 @@ esac
         harbor = self.repo("harbor", HARBOR)
         ledger = self.repo("ledger", LEDGER)
         compass = self.repo("compass", COMPASS)
+        beacon = self.repo("beacon", BEACON)
         self.tracker([{"name": "harbor", "path": str(harbor), "base": "main"}])
         flows = {"kind": "lightbox.flows", "version": 1, "flows": [
             {"name": "Check today's tide", "description": "A sailor opens Harbor and reads the next high water",
@@ -252,7 +278,8 @@ esac
 
         image = self.images()
         # The variant the flows show, so a flow's step leads to its comments.
-        signed_in = image[(HARBOR, "render/en-dark/home-signed-in.png")]
+        signed_in_path = "render/en-dark/home-signed-in.png"
+        signed_in = image[(HARBOR, signed_in_path)]
         tides = image[(HARBOR, "render/en-light/tides-list.png")]
         review = {"kind": "lightbox.review", "version": 1, "batch": second["batch"],
                   "summary": "The tides read well; home crowds the harbour name.",
@@ -275,7 +302,7 @@ esac
         render(lambda screen, state: 3 if (screen, state) == ("home", "signed-in") else (2 if (screen, state) in changed else 1),
                clashed)
         self.screen(out / "en-light/settings-default.png", "settings", "default", "en", "dark", 1)
-        self.run(["add", "--submitter", "harbor render test", str(out)], cwd=harbor)
+        fifth = self.run(["add", "--submitter", "harbor render test", str(out)], cwd=harbor)
         # The compass project: a picture passed, then changed, beside a new
         # one, in a batch an agent waits on (`lightbox review`).
         shots = compass / "shots"
@@ -288,23 +315,56 @@ esac
         self.screen(shots / "tides.png", "tides", "list", "en", "light", 2)
         self.screen(shots / "home.png", "home", "signed-in", "en", "light", 1)
         seventh = self.run(["add", "--submitter", "compass agent", str(shots)], cwd=compass)
+        self.beacon(beacon)
         self.fix_times(awaited=seventh["batch"])
 
-        draft = {"batch": None, "summary": "Closer; one more pass on the header.",
-                 "images": {f"{signed_in}:3": {"image": signed_in, "version": 3, "verdict": "needs_change", "comments": [
-                     {"geometry": {"shape": "point", "x": 600, "y": 160}, "text": "Centre the title"},
-                     {"geometry": {"shape": "region", "x": 64, "y": 560, "width": 1076, "height": 360},
-                      "text": "This card could be one line"}]}}}
         projects = self.project_ids()
         harbor_id, ledger_id, compass_id = projects[HARBOR], projects[LEDGER], projects[COMPASS]
+        beacon_id = projects[BEACON]
+        versions = {(row["image"], row["seq"]): row for row in self.run(["db", "export"])["tables"]["versions"]}
+
+        def judged(image_id, path, seq, batch, verdict, comments):
+            """A version in the project's draft, as the pages keep it."""
+            row = versions[(image_id, seq)]
+            return {f"{image_id}:{seq}": {"image": image_id, "version": seq, "verdict": verdict, "comments": comments,
+                                          "batch": batch, "path": path, "sha256": row["sha256"],
+                                          "width": row["width"], "height": row["height"]}}
+
+        # The harbor project's one draft (page.js), as the panel keeps it: a
+        # few records, then many.
+        draft = {"project": harbor_id, "name": HARBOR.removeprefix("https://"),
+                 "summary": "Closer; one more pass on the header.", "texts": {},
+                 "images": judged(signed_in, signed_in_path, 3, fifth["batch"], "needs_change", [
+                     {"geometry": {"shape": "point", "x": 600, "y": 160}, "text": "Centre the title"},
+                     {"geometry": {"shape": "region", "x": 64, "y": 560, "width": 1076, "height": 360},
+                      "text": "This card could be one line"}])}
+        many = dict(draft, images={
+            **draft["images"],
+            **judged(tides, "render/en-light/tides-list.png", 2, second["batch"], "pass", []),
+            **judged(image[(HARBOR, "render/ja-dark/tides-list.png")], "render/ja-dark/tides-list.png", 2,
+                     second["batch"], None, [
+                         {"geometry": {"shape": "region", "x": 40, "y": 300, "width": 1120, "height": 900},
+                          "text": "The rows sit too close in Japanese"},
+                         {"geometry": {"shape": "point", "x": 1100, "y": 90}, "text": "Is this the right symbol?"}]),
+        })
         assert first["batch"] < second["batch"] < third["batch"]
         return [
             ("inbox", "waiting", "/", None, None),
+            ("inbox", "unsent", "/", many, None),
             ("inbox", "project", f"/projects/{compass_id}/inbox", None, None),
             ("inbox", "languages", f"/projects/{harbor_id}/inbox", None, None),
+            ("inbox", "cards", f"/projects/{harbor_id}/inbox", None, None),
+            ("inbox", "card-open", f"/projects/{harbor_id}/inbox", None, "card"),
+            ("inbox", "others-open", f"/projects/{harbor_id}/inbox", None, "card-others"),
+            ("inbox", "looked-through", f"/projects/{harbor_id}/inbox", None, "look"),
+            ("inbox", "looked-commented", f"/projects/{harbor_id}/inbox", draft, "look"),
+            ("inbox", "with-deleted", f"/projects/{beacon_id}/inbox", None, None),
+            ("deleted", "listed", f"/projects/{beacon_id}/deleted", None, None),
+            ("deleted", "none", f"/projects/{ledger_id}/deleted", None, None),
             ("projects", "listed", "/projects", None, None),
             ("batches", "several", f"/projects/{harbor_id}", None, None),
             ("batches", "one", f"/projects/{ledger_id}", None, None),
+            ("batches", "with-deleted", f"/projects/{beacon_id}", None, None),
             ("flows", "proving", f"/projects/{harbor_id}/flows", None, None),
             ("batch", "changed", f"/batches/{second['batch']}", None, None),
             ("batch", "all", f"/batches/{second['batch']}?all=1", None, None),
@@ -321,8 +381,67 @@ esac
             ("comparison", "drawing", f"/images/{signed_in}/versions/3", None, "drawing"),
             ("comparison", "writing", f"/images/{signed_in}/versions/3", None, "writing"),
             ("comparison", "drafting", f"/images/{signed_in}/versions/3", draft, None),
+            ("comparison", "saved", f"/images/{signed_in}/versions/3", None, "saved"),
+            ("comparison", "many", f"/images/{signed_in}/versions/3", many, None),
+            ("comparison", "folded", f"/images/{signed_in}/versions/3", many, "fold"),
+            ("comparison", "sheet", f"/images/{signed_in}/versions/3", many, "sheet"),
+            ("batch", "drafted", f"/batches/{second['batch']}", many, None),
+            ("inbox", "drafted", f"/projects/{harbor_id}/inbox", many, None),
             ("comparison", "actual-pixels", f"/images/{signed_in}/versions/3", draft, "actual"),
+            ("receipt", "one", f"/images/{signed_in}/versions/3", draft, "submit"),
+            ("receipt", "several", f"/images/{signed_in}/versions/3", many, "submit"),
+            ("receipt", "some-unsent", f"/images/{signed_in}/versions/3", many, "submit-one"),
+            ("receipt", "undelivered", f"/batches/{fourth['batch']}", None, "receipt"),
+            ("receipt", "answered", f"/batches/{second['batch']}", None, "receipt"),
+            ("receipt", "page", f"/reviews/{submitted['review']}", None, None),
         ]
+
+    def beacon(self, repo: Path) -> None:
+        """The beacon project: a run of every screen, then one whose tests and
+        flow file dropped a flow, a step, two screen states and a loose
+        picture."""
+        step = lambda name, screen, state: {"name": name, "description": f"The {screen} screen, {state}",
+                                            "screen": screen, "state": state}
+        find = {"name": "Find a light", "description": "A sailor looks up a lighthouse",
+                "steps": [step("Open", "home", "signed-in"), step("Tides", "tides", "list")]}
+        join = {"name": "Join", "description": "A sailor opens the app and signs in",
+                "steps": [step("Welcome", "home", "start"), step("Signed in", "home", "signed-in")]}
+        out = repo / "render"
+
+        def render(states: list, loose: list, flows: list) -> None:
+            shutil.rmtree(out, ignore_errors=True)
+            images = {}
+            for screen, state in states:
+                for language in ("en", "ja"):
+                    path = f"{language}/{screen}-{state}.png"
+                    self.screen(out / path, screen, state, language, "light", 1)
+                    images[path] = {"screen": screen, "state": state, "variants": {"language": language},
+                                    "scale": PHONE_SCALE}
+            for n, name in enumerate(loose):
+                self.screen(out / f"store/{name}.png", "tides", "list", "en", "dark", n + 1)
+            (out / "lightbox.json").write_text(json.dumps({"kind": "lightbox.manifest", "version": 1, "images": images}))
+            (repo / "lightbox.flows.json").write_text(json.dumps({"kind": "lightbox.flows", "version": 1, "flows": flows}))
+            self.git(repo, "commit", "-q", "--allow-empty", "-m", f"{len(states)} states")
+            self.run(["add", "--submitter", "beacon render test", str(out)], cwd=repo)
+
+        render([("home", "start"), ("home", "signed-in"), ("tides", "list"), ("tides", "empty")],
+               ["listing-1", "listing-2"], [find, join])
+        render([("home", "signed-in")], ["listing-1"], [dict(find, steps=find["steps"][:1])])
+
+    @contextlib.contextmanager
+    def copied(self):
+        """A copy of the store, served, and what is filed meanwhile undone."""
+        store = Path(self.env["LIGHTBOX_DB"])
+        copy = self.scratch / "copy"
+        before = set(self.filed.iterdir())
+        shutil.copytree(store.parent, copy)
+        try:
+            with Served(self, dict(self.env, LIGHTBOX_DB=str(copy / store.name))) as served:
+                yield served
+        finally:
+            shutil.rmtree(copy)
+            for issue in set(self.filed.iterdir()) - before:
+                issue.unlink()
 
     def images(self) -> dict:
         export = self.run(["db", "export"])["tables"]
@@ -336,15 +455,22 @@ esac
     def fix_times(self, awaited: int) -> None:
         """Every time the store holds, fixed: a batch an hour after the one
         before it, a review twenty minutes after its batch; and batch
-        `awaited` awaited, its review open, as `lightbox review` leaves it
-        while it waits for the person."""
+        `awaited` awaited."""
         store = sqlite3.connect(self.env["LIGHTBOX_DB"])
         store.execute(f"UPDATE batches SET created_at = {EPOCH} + 3600 * id")
         store.execute("UPDATE reviews SET submitted_at = 1200 + (SELECT created_at FROM batches b WHERE b.id = batch)"
                       " WHERE submitted_at IS NOT NULL")
-        store.execute("UPDATE batches SET awaited = 1 WHERE id = ?", (awaited,))
+        store.commit()
+        store.close()
+        self.await_review(awaited)
+
+    def await_review(self, batch: int) -> None:
+        """Batch `batch` awaited, its review open, as `lightbox review`
+        leaves it while it waits for the person."""
+        store = sqlite3.connect(self.env["LIGHTBOX_DB"])
+        store.execute("UPDATE batches SET awaited = 1 WHERE id = ?", (batch,))
         store.execute("INSERT INTO reviews (batch, summary, submitted_at, delivery) VALUES (?, '', NULL, 'pending')",
-                      (awaited,))
+                      (batch,))
         store.commit()
         store.close()
 
@@ -361,7 +487,13 @@ def picture(browser, fixture: Fixture, pages: list, out: Path) -> None:
             for width, pixels in WIDTHS.items():
                 for appearance in APPEARANCES:
                     name = f"{width}-{appearance}/{page}-{state}.png"
-                    shoot(browser, url, pixels, appearance, draft, action, out / name)
+                    if page == "receipt" or action == "look":
+                        # Submitted on a store of its own, so each picture
+                        # is of the same review and no other page has it.
+                        with fixture.copied() as own:
+                            shoot(browser, own.url + path, pixels, appearance, draft, action, out / name)
+                    else:
+                        shoot(browser, url, pixels, appearance, draft, action, out / name)
                     images[name] = {"screen": page, "state": state,
                                     "variants": {"width": width, "appearance": appearance}}
     (out / "lightbox.json").write_text(json.dumps({"kind": "lightbox.manifest", "version": 1, "images": images}, indent=1))
@@ -371,30 +503,82 @@ def picture(browser, fixture: Fixture, pages: list, out: Path) -> None:
 CHOSEN = {"languages": ["en"], "other-languages": ["en"], "two-languages": ["ja", "en"]}
 
 
-def drag(page, finish: bool) -> None:
+def drag(page, finish: bool, save: bool = False, comment: str = "The tide times could be larger") -> None:
     """A box dragged across the commented picture, from a third down its
-    left side to the right; let go and a comment typed if `finish`."""
+    left side to the right; let go and `comment` typed if `finish`, and
+    saved if `save`."""
     box = page.locator(".annotate img").bounding_box()
     page.mouse.move(box["x"] + box["width"] * 0.1, box["y"] + box["height"] * 0.3)
     page.mouse.down()
     page.mouse.move(box["x"] + box["width"] * 0.85, box["y"] + box["height"] * 0.42, steps=8)
     if finish:
         page.mouse.up()
-        page.keyboard.type("The tide times could be larger")
+        page.keyboard.type(comment)
+    if save:
+        page.keyboard.press("Enter")
+
+
+def submit(page, refused: bool = False) -> None:
+    """The draft submitted, its receipt over the page; with `refused`, the
+    first of its reviews refused."""
+    if refused:
+        answer = {"status": 500, "content_type": "application/json", "body": '{"error": "the store is locked"}'}
+        page.route("**/api/submit", lambda route: route.fulfill(**answer), times=1)
+    page.locator("aside#review button.submit").click()
+    page.wait_for_selector("dialog.receipts[open]")
+
+
+# The link to each listed review's receipt.
+LISTED = "#reviews a[href^='/reviews/']"
+
+
+def receipt(page) -> None:
+    """The receipt of the first review the page lists, opened."""
+    page.locator(LISTED).first.click()
+    page.wait_for_selector("dialog.receipts[open]")
 
 
 # What a person does on a page before it is pictured: a box being drawn on
-# the commented picture, its comment being written, the comparison shown
-# at its actual pixels, a state's other languages opened, the languages to
-# choose from opened.
+# the commented picture, its comment being written, then saved, the review
+# panel folded on a wide window, or opened as a sheet on a narrow one (each
+# pictured as it is at the other width), the comparison shown at its actual pixels, a
+# state's other languages opened, the languages to choose from opened, the
+# draft submitted, a submitted review's receipt opened, or a card looked
+# through, the line in its place.
 ACTIONS = {
     "drawing": lambda page: drag(page, finish=False),
     "writing": lambda page: drag(page, finish=True),
+    "saved": lambda page: drag(page, finish=True, save=True),
+    "fold": lambda page: page.locator("aside#review button.fold").click() if page.viewport_size["width"] >= 960 else None,
+    "sheet": lambda page: page.locator("aside#review button.unsent").click() if page.viewport_size["width"] < 960 else None,
+    "submit": submit,
+    "submit-one": lambda page: submit(page, refused=True),
+    "receipt": receipt,
     "others": lambda page: page.locator(".grid details.others > summary").first.click(),
+    "look": lambda page: look(page),
+    "card": lambda page: open_card(page, others=False),
+    "card-others": lambda page: open_card(page, others=True),
     "picker": lambda page: page.locator("details.languages > summary").click(),
     # A page before the toggle has none to press: pictured as it is.
     "actual": lambda page: page.locator("button.zoom").click() if page.locator("button.zoom").count() else None,
 }
+
+
+def look(page) -> None:
+    """The inbox's first flow card looked through, the line in its place."""
+    page.locator("details.card[data-key^='flow:'] button.looked").first.click()
+    page.get_by_role("button", name="Undo").wait_for()
+    page.wait_for_load_state("networkidle")
+
+
+def open_card(page, others: bool) -> None:
+    """The inbox's first flow card opened; with `others`, the first fold of
+    a step's other states too, its row shown."""
+    card = page.locator("details.card[data-key^='flow:']").first
+    card.locator(":scope > summary").click()
+    if others:
+        card.locator("details.fold > summary").first.click()
+        card.locator(".off:not([hidden])").first.wait_for(state="visible")
 
 
 def loaded(page) -> None:
@@ -409,7 +593,8 @@ def shoot(browser, url: str, width: int, appearance: str, draft, action, path: P
     context = browser.new_context(viewport={"width": width, "height": 900}, color_scheme=appearance,
                                   timezone_id="UTC", locale="en-GB")
     if draft is not None:
-        context.add_init_script(f"localStorage.setItem('lightbox-review-own', {json.dumps(json.dumps(draft))})")
+        key = f"lightbox-draft-{draft['project']}"
+        context.add_init_script(f"localStorage.setItem({json.dumps(key)}, {json.dumps(json.dumps(draft))})")
     page = context.new_page()
     # The reader's clock fixed a day past the fixture's last batch, so a
     # page saying how long a picture waited reads the same each run.
@@ -432,7 +617,15 @@ def shoot(browser, url: str, width: int, appearance: str, draft, action, path: P
         ACTIONS[action](page)
         loaded(page)
         tall = page.evaluate("document.documentElement.scrollHeight")
+        # A receipt lies over the window, not the page: pictured as it is in one.
+        # One just submitted is of now: its time fixed as every other.
+        if page.query_selector("dialog[open]"):
+            tall = 900
+            page.wait_for_load_state("networkidle")
+            page.evaluate("""(now) => { for (const time of document.querySelectorAll("time"))
+                if (Number(time.dataset.epoch) > now) time.textContent = new Date(now * 1000).toLocaleString(); }""", NOW)
         page.set_viewport_size({"width": width, "height": max(tall, 900)})
+        loaded(page)
     page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))")
     path.parent.mkdir(parents=True, exist_ok=True)
     page.screenshot(path=str(path), animations="disabled", caret="hide")

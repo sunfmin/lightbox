@@ -4,19 +4,37 @@
   "flows": [
     {
       "name": "Judge what waits",
-      "description": "A person opens lightbox, sees what waits for them in each project, and judges a project's pictures in place",
+      "description": "A person opens lightbox, sees what waits for them in each project, and judges a project's pictures flow by flow",
       "steps": [
         {
           "name": "Open lightbox",
-          "description": "Each project with pictures waiting, the one an agent waits on first",
+          "description": "Each project with cards waiting, the one an agent waits on first",
           "screen": "inbox",
           "state": "waiting"
         },
         {
           "name": "Open a project's inbox",
-          "description": "Each picture waiting beside its baseline, a verdict and comments on each, one review",
+          "description": "One card per flow with something waiting, one picture each, the step it is named",
           "screen": "inbox",
-          "state": "project"
+          "state": "cards"
+        },
+        {
+          "name": "Open a card",
+          "description": "The flow's strip in place: each step numbered, its name and outcome over its picture, its description under it",
+          "screen": "inbox",
+          "state": "card-open"
+        },
+        {
+          "name": "Open a step's other states",
+          "description": "The states off the main line under their step, a row of their own",
+          "screen": "inbox",
+          "state": "others-open"
+        },
+        {
+          "name": "Press Looked through",
+          "description": "Every picture of the card passed, a line in its place saying how many, with Undo",
+          "screen": "inbox",
+          "state": "looked-through"
         },
         {
           "name": "Nothing waits",
@@ -44,7 +62,7 @@
         },
         {
           "name": "Open a batch",
-          "description": "Its flows, clashes and changed pictures, the review at its foot",
+          "description": "Its flows, clashes and changed pictures, the review beside them",
           "screen": "batch",
           "state": "changed"
         },
@@ -62,15 +80,63 @@
         },
         {
           "name": "Comment",
-          "description": "Points and regions marked on the version, a verdict and a summary",
+          "description": "A box drawn on the version, its comment saved as a record in the review beside",
+          "screen": "comparison",
+          "state": "saved"
+        },
+        {
+          "name": "Draft",
+          "description": "Points and regions marked on the version, a verdict and a summary, what is not sent counted",
           "screen": "comparison",
           "state": "drafting"
         },
         {
           "name": "Submit",
-          "description": "The review sent, delivered as an issue",
-          "screen": "batch",
-          "state": "all"
+          "description": "The receipt over the page: the issue filed, and everything the agent will read",
+          "screen": "receipt",
+          "state": "one"
+        },
+        {
+          "name": "Submit two batches",
+          "description": "One receipt per review, each its own issue",
+          "screen": "receipt",
+          "state": "several"
+        },
+        {
+          "name": "See what came of it",
+          "description": "The receipt opened again from the batch, each comment's state and the agent's note",
+          "screen": "receipt",
+          "state": "answered"
+        }
+      ]
+    },
+    {
+      "name": "Come back to a draft",
+      "description": "A person who left a review unsent finds it again and submits it",
+      "steps": [
+        {
+          "name": "Open lightbox",
+          "description": "Each project's comments not sent yet, linked to its inbox",
+          "screen": "inbox",
+          "state": "unsent"
+        },
+        {
+          "name": "Open its inbox",
+          "description": "The project's one draft beside its pictures, whatever page it was written on",
+          "screen": "inbox",
+          "state": "drafted"
+        },
+        {
+          "name": "Fold the review",
+          "description": "The review folded to an edge that still shows the count",
+          "screen": "comparison",
+          "state": "folded"
+        },
+        {
+          "name": "Open the sheet",
+          "description": "On a phone, the bar at the foot opened as a sheet",
+          "screen": "comparison",
+          "state": "sheet"
         }
       ]
     },
@@ -99,6 +165,24 @@
       ]
     },
     {
+      "name": "Look back at what went",
+      "description": "A person sees which pictures and flows an app's tests no longer draw",
+      "steps": [
+        {
+          "name": "Pick a project",
+          "description": "The project's batches, and how much of it is deleted",
+          "screen": "batches",
+          "state": "with-deleted"
+        },
+        {
+          "name": "Open Deleted",
+          "description": "The flows, then the screens, each with its last picture and what dropped it",
+          "screen": "deleted",
+          "state": "listed"
+        }
+      ]
+    },
+    {
       "name": "Deliver again",
       "description": "A review that reached no issue is sent again",
       "steps": [
@@ -112,6 +196,12 @@
           "name": "Deliver again",
           "description": "The undelivered review, why, and its button",
           "screen": "batch",
+          "state": "undelivered"
+        },
+        {
+          "name": "Open its receipt",
+          "description": "Why no agent has it, the button, and what it says",
+          "screen": "receipt",
           "state": "undelivered"
         }
       ]

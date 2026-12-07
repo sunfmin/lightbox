@@ -1,0 +1,21 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "fold-keeps-the-count",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "The review folded to an edge still shows how much is not sent",
+  "seen": "It does",
+  "repro": [
+    "comment on a picture",
+    "fold the review"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-07",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

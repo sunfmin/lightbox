@@ -17,6 +17,12 @@
       "at": "2026-12-07",
       "issue": null,
       "reason": null
+    },
+    {
+      "status": "withdrawn",
+      "at": "2026-12-07",
+      "issue": null,
+      "reason": "The inbox became cards, and a card leaves as its review is submitted"
     }
   ]
 }

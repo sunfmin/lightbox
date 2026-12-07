@@ -7,7 +7,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{BINARY, project};
 
-/// Where a review went: not yet anywhere, to an agent, or nowhere and why.
+/// Where a review went: not yet anywhere, to an agent, nowhere and why, or
+/// nowhere since it asks nothing of one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 #[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
@@ -19,6 +20,9 @@ pub enum Delivery {
     Delivered { issue: Option<String> },
     /// Not delivered, `reason` saying why.
     Undelivered { reason: String },
+    /// It only passes: no agent has anything to do, so none is told (ADR
+    /// 0018).
+    NothingToActOn,
 }
 
 impl Delivery {
@@ -28,6 +32,7 @@ impl Delivery {
             Delivery::Pending => ("pending", None, None),
             Delivery::Delivered { issue } => ("delivered", issue.as_deref(), None),
             Delivery::Undelivered { reason } => ("undelivered", None, Some(reason.as_str())),
+            Delivery::NothingToActOn => ("nothing_to_act_on", None, None),
         }
     }
 
@@ -39,17 +44,29 @@ impl Delivery {
             "undelivered" => Some(Delivery::Undelivered {
                 reason: reason.unwrap_or_default(),
             }),
+            "nothing_to_act_on" => Some(Delivery::NothingToActOn),
             _ => None,
         }
     }
 }
 
-/// A checkout factorium works, as `factorium checkout list` names it, and
-/// its origin, as git answers it in the checkout; none where git does not.
+/// A checkout factorium works, as `factorium checkout list` names it, with
+/// its path and its proving branch, none where it names none; and its
+/// origin, as git answers it in the checkout, none where git does not.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Checkout {
     pub name: String,
+    pub path: String,
+    pub proving: Option<String>,
     pub origin: Option<String>,
+}
+
+/// The first of `checkouts` whose origin, normalized as a project is, is
+/// `wanted`.
+pub fn checkout_of<'a>(wanted: &str, checkouts: &'a [Checkout]) -> Option<&'a Checkout> {
+    checkouts
+        .iter()
+        .find(|checkout| checkout.origin.as_deref().and_then(project).as_deref() == Some(wanted))
 }
 
 /// Where a review goes.
@@ -57,6 +74,8 @@ pub struct Checkout {
 pub enum Route {
     /// To the `lightbox review` that waits for it: no issue.
     Awaited,
+    /// Nowhere: it only passes.
+    Nothing,
     /// As an issue on the checkout named.
     Issue { checkout: String },
     /// Nowhere, the reason said.
@@ -64,40 +83,42 @@ pub enum Route {
 }
 
 /// Where the review of `project`, none when its versions name none, goes:
-/// to the `lightbox review` that waits for it when `awaited`; else to the
+/// to the `lightbox review` that waits for it when `awaited`; else nowhere
+/// unless it `asks` something of an agent, more than passes; else to the
 /// first of `checkouts` whose origin, normalized as a project is, is it.
-pub fn route(project_of: Option<&str>, awaited: bool, checkouts: &[Checkout]) -> Route {
+pub fn route(project_of: Option<&str>, awaited: bool, asks: bool, checkouts: &[Checkout]) -> Route {
     if awaited {
         return Route::Awaited;
+    }
+    if !asks {
+        return Route::Nothing;
     }
     let Some(wanted) = project_of else {
         let reason = String::from("the review judges no version, so it is of no project");
         return Route::Undelivered { reason };
     };
-    for checkout in checkouts {
-        let theirs = match &checkout.origin {
-            Some(origin) => project(origin),
-            None => None,
+    if let Some(checkout) = checkout_of(wanted, checkouts) {
+        return Route::Issue {
+            checkout: checkout.name.clone(),
         };
-        if theirs.as_deref() == Some(wanted) {
-            return Route::Issue {
-                checkout: checkout.name.clone(),
-            };
-        }
     }
     let reason = format!("no checkout of `factorium checkout list` has the origin {wanted}");
     Route::Undelivered { reason }
 }
 
-/// The title of the issue of review `review` of `project`.
-pub fn title(review: i64, project: &str) -> String {
-    format!("Act on lightbox review {review} of {project}'s screenshots")
+/// An issue as a review is filed: its title and its body.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Issue {
+    pub title: String,
+    pub body: String,
 }
 
-/// The body of the issue of review `review`: only what to run. The
-/// feedback stays in the store; the issue does not copy it.
-pub fn body(review: i64) -> String {
-    format!(
+/// The issue of review `review` of `project`, as it is filed and as its
+/// receipt shows it. Its body is only what to run: the feedback stays in
+/// the store; the issue does not copy it.
+pub fn issue(review: i64, project: &str) -> Issue {
+    let title = format!("Act on lightbox review {review} of {project}'s screenshots");
+    let body = format!(
         "A person reviewed screenshots in lightbox; review {review} holds what they said.\n\n\
          1. Run `{BINARY} feedback {review}`: it prints each comment of the review not read yet \
          (its image, version, place, text and verdict), and the review's summary, what the person \
@@ -111,7 +132,8 @@ pub fn body(review: i64) -> String {
          for each text item, `{BINARY} done --text <text> --note \"<what you did>\"`.\n\n\
          Acceptance: every comment, the summary and each text verdict `{BINARY} feedback {review}` \
          printed are marked done with their notes."
-    )
+    );
+    Issue { title, body }
 }
 
 /// The issues of `checkout` factorium's refusal `maybe_duplicate` lists,

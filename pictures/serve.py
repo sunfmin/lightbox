@@ -15,6 +15,7 @@ so the pages read the same each run.
 """
 
 import argparse
+import json
 import shutil
 import signal
 import sqlite3
@@ -28,13 +29,20 @@ from playwright.sync_api import sync_playwright
 from pictures import Fixture
 
 
+def stop(*_) -> None:
+    """Ends the run through each `finally`, once: `uv` passes on a stop Python
+    may have had itself, and a second one would break off the first's end,
+    the server left running and waited for."""
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    sys.exit(0)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("port", type=int)
     parser.add_argument("--binary", default="target/debug/lightbox")
     args = parser.parse_args()
-    # A stop, whichever signal, ends the run through `finally`.
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    signal.signal(signal.SIGTERM, stop)
     scratch = Path(tempfile.mkdtemp(prefix="lightbox-qa-")).resolve()
     try:
         with sync_playwright() as playwright:
@@ -42,7 +50,8 @@ def main() -> None:
             fixture = Fixture(scratch, Path(args.binary).resolve(), browser)
             fixture.build()
             browser.close()
-        fixture.tracker([{"name": name, "path": str(scratch / name), "base": "main"} for name in ("harbor", "ledger")])
+        checkouts = [{"name": name, "path": str(scratch / name), "base": "main"} for name in ("harbor", "ledger")]
+        (scratch / "checkouts.json").write_text(json.dumps(checkouts))
         store = sqlite3.connect(fixture.env["LIGHTBOX_DB"])
         store.execute("UPDATE batches SET worktree = replace(worktree, ?, '/fixtures')", (str(scratch),))
         store.commit()

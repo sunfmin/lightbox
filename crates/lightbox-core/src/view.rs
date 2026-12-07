@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::deleted::Count;
 use crate::language::{Languages, speaks};
 use crate::{Change, Delivery, Geometry, State, TextVerdict, Verdict};
 
@@ -16,25 +17,22 @@ pub fn port(base: Option<&str>) -> Option<u16> {
     base.checked_add(95)
 }
 
-/// The path the browse pages submit a review to, as `POST`: under `/api`,
-/// where no command's path is.
-pub const SUBMIT: &str = "/api/submit";
-
-/// The path the browse pages deliver a review again at, as `POST`, as
-/// they submit one.
-pub const DELIVER: &str = "/api/deliver";
-
-/// The path the browse pages choose their languages at, as `POST`, as
-/// they submit a review.
-pub const LANGUAGES: &str = "/api/languages";
+/// The paths the browse pages `POST` a command's `Request` to: a review
+/// submitted, delivered again or undone, the languages chosen.
+pub const POSTS: [&str; 4] = ["/api/submit", "/api/deliver", "/api/languages", "/api/undo"];
 
 /// Whether a request whose first bytes are `head` is a browser's, for the
 /// pages: a `GET` or `HEAD` of any path but the load balancer's `/healthz`
-/// and `/readyz`, or a `POST` to [`SUBMIT`], [`DELIVER`] or [`LANGUAGES`].
+/// and `/readyz`, or a `POST` to one of [`POSTS`].
 /// Anything else is a command's, for the API.
 pub fn is_page(head: &[u8]) -> bool {
     if let Some(path) = head.strip_prefix(b"POST ") {
-        return posted(path, SUBMIT) || posted(path, DELIVER) || posted(path, LANGUAGES);
+        for page in POSTS {
+            if posted(path, page) {
+                return true;
+            }
+        }
+        return false;
     }
     let path = match head.strip_prefix(b"GET ") {
         Some(path) => path,
@@ -167,6 +165,8 @@ pub struct ProjectRow {
 pub struct Batches {
     pub project: Project,
     pub batches: Vec<BatchRow>,
+    /// How much its Deleted page lists.
+    pub deleted: Count,
     /// Its text items (ADR 0013), the latest first, each with its verdict;
     /// left out for none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -276,6 +276,7 @@ pub struct ProjectFlows {
 
 /// One flow as a page shows it: its steps in order, each with its picture.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 pub struct FlowShown {
     pub name: String,
     pub description: String,
@@ -415,18 +416,26 @@ fn pick(
     best.map(|(at, _)| at)
 }
 
-/// One step of a flow, and its picture.
+/// One step of a flow, its picture, and on an inbox's card the states
+/// off the flow's main line folded under it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 pub struct StepShown {
     #[serde(flatten)]
     pub step: crate::Step,
     #[serde(flatten)]
     pub picture: Picture,
+    /// The states of its screen no step is that lie under it
+    /// ([`Home::Under`](crate::card::Home)), by name; none on a batch's
+    /// page and the flows page.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub others: Vec<ScreenState>,
 }
 
 /// A step's picture, under `"picture"`: what the batch rendered of it, the
 /// latest the project has, or a gap.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 #[serde(tag = "picture", rename_all = "snake_case")]
 pub enum Picture {
     /// The batch rendered the step's screen state: its pictures, as a
@@ -441,6 +450,7 @@ pub enum Picture {
 
 /// The latest picture of a screen state, and the batch that rendered it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 pub struct Latest {
     pub batch: i64,
     #[serde(flatten)]
@@ -469,6 +479,7 @@ pub struct Screen {
 /// One state of a screen: each variant it was rendered in, and the one
 /// shown for it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 pub struct ScreenState {
     pub state: String,
     /// What the batch did to it, from what it did to each variant: new
@@ -491,6 +502,7 @@ pub struct ScreenState {
 
 /// One picture of a state, in its variant.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 pub struct Variant {
     /// Its dimensions by name, such as `{"language": "ar"}`.
     pub variant: BTreeMap<String, String>,
@@ -518,6 +530,7 @@ pub struct Directory {
 
 /// An image as a batch saw it: the version it saw, and its baseline.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 pub struct Shown {
     pub image: i64,
     pub path: String,
@@ -528,6 +541,7 @@ pub struct Shown {
 
 /// One version of an image.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 pub struct Version {
     pub seq: i64,
     pub sha256: String,
@@ -559,6 +573,7 @@ pub struct History {
 /// A version beside its baseline: the comparison page's, and each entry
 /// of a history.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 pub struct Compared {
     pub version: Version,
     pub baseline: Option<Version>,
@@ -580,7 +595,7 @@ pub struct Comparison {
     pub reviews: Vec<ReviewRow>,
 }
 
-/// A comment on a version, as the comparison page shows it.
+/// A comment on a version, as the comparison page and a receipt show it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Comment {
     pub id: i64,
@@ -604,6 +619,55 @@ pub struct ReviewRow {
     pub delivery: Delivery,
 }
 
+/// A submitted review's receipt: all an agent reads of it, as the store
+/// holds it, and the issue it was filed as. Reading it marks nothing read.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Receipt {
+    #[serde(flatten)]
+    pub review: ReviewRow,
+    /// The batch reviewed; none for a review of no batch.
+    pub batch: Option<i64>,
+    pub summary_state: State,
+    /// What the agent said when it marked the summary done.
+    pub summary_note: Option<String>,
+    /// The issue's title and body; left out when it was filed as none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filed: Option<crate::delivery::Issue>,
+    /// Each version judged or commented on, by path.
+    pub images: Vec<ReceiptImage>,
+    /// Each text item judged (ADR 0013), the first first.
+    pub texts: Vec<ReceiptText>,
+}
+
+/// A version in a receipt: which it is, its picture, and what the review
+/// says of it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReceiptImage {
+    pub image: i64,
+    pub path: String,
+    pub version: i64,
+    pub sha256: String,
+    pub width: u32,
+    pub height: u32,
+    /// Its verdict in this review, whatever a later one gave.
+    pub verdict: Option<Verdict>,
+    /// The first first.
+    pub comments: Vec<Comment>,
+}
+
+/// A text item in a receipt: its verdict with the person's note, and how
+/// far the agent is with it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReceiptText {
+    pub text: i64,
+    pub title: String,
+    pub verdict: TextVerdict,
+    pub note: String,
+    pub state: State,
+    /// What the agent said when it marked it done.
+    pub done_note: Option<String>,
+}
+
 /// `lightbox inbox`'s answer: each project with something waiting for the
 /// person (ADR 0011), those an agent waits on first, then the one waiting
 /// longest.
@@ -625,6 +689,11 @@ pub struct Inboxed {
     /// epoch; none when none waits.
     pub since: Option<i64>,
     pub awaited: Vec<Awaited>,
+    /// How many cards its inbox page shows: one per flow, per screen in no
+    /// flow and per directory with a picture waiting.
+    pub cards: u32,
+    /// How many pictures waiting were a clash (ADR 0010), shown apart.
+    pub clashes: u32,
     /// Its inbox page's path on `serve`, [`inbox_page`].
     pub page: String,
 }
@@ -664,22 +733,66 @@ pub struct Awaited {
     pub since: i64,
 }
 
-/// A project's inbox page: the reviews agents wait on, and each image
-/// waiting for a verdict, the one waiting longest first, those in a
-/// language the person did not choose apart (ADR 0012).
+/// A project's inbox page: the reviews agents wait on, what waits for a
+/// verdict as cards, the clashes apart, and the text items.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectInbox {
     pub project: Project,
     pub awaited: Vec<Awaited>,
+    /// How much its Deleted page lists.
+    pub deleted: Count,
     /// As [`BatchPage`]'s.
     #[serde(default, skip_serializing_if = "Languages::is_empty")]
     pub languages: Languages,
-    pub images: Vec<PendingImage>,
-    /// Those waiting in a language the person did not choose.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub folded: Vec<PendingImage>,
+    /// Each flow with a state waiting, in the flow file's order; then each
+    /// screen in no flow, by name; then each directory of pictures no
+    /// manifest named, by name ([`crate::card`]).
+    pub cards: Vec<Card>,
+    /// The pictures waiting that were a clash (ADR 0010), apart, the one
+    /// waiting longest first.
+    pub clashes: Vec<PendingImage>,
     /// The text items waiting (ADR 0013), the one waiting longest first.
     pub texts: Vec<TextShown>,
+}
+
+/// One card of a project's inbox page: what it gathers, how many of the
+/// states counted on it are new, changed, or unchanged (waiting for
+/// none), and the one shown while it is closed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Card {
+    #[serde(flatten)]
+    pub gathers: Gathers,
+    pub tally: Tally,
+    /// The state shown closed, by its place in a flow's `steps`, a
+    /// screen's `states` or a directory's `images` ([`crate::card::cover`]).
+    pub cover: usize,
+    /// What "Looked through" passes (ADR 0018), by state: each picture
+    /// counted on it whose latest version no review judged, one in a
+    /// language not chosen too, which does not wait.
+    pub passes: Vec<Passes>,
+}
+
+/// A version a card passes once looked through.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct Passes {
+    /// Its `<screen>/<state>`, else the path of a picture no manifest named.
+    pub state: String,
+    pub image: i64,
+    /// The version shown, by its number.
+    pub version: i64,
+}
+
+/// What a card gathers, under `"card"`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "card", rename_all = "snake_case")]
+pub enum Gathers {
+    /// A flow: every step with its latest picture, and under each the
+    /// states off its main line.
+    Flow { flow: FlowShown },
+    /// A screen in no flow: each of its states.
+    Screen { screen: Screen },
+    /// A directory of pictures no manifest named: each one waiting.
+    Directory { directory: Directory },
 }
 
 /// An image waiting for a verdict: why, since when, and its latest

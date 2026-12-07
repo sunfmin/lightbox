@@ -3,22 +3,40 @@
   "version": 1,
   "name": "judge-what-waits",
   "title": "Judge what waits",
-  "description": "A person opens lightbox, sees what waits for them in each project, and judges a project's pictures in place",
+  "description": "A person opens lightbox, sees what waits for them in each project, and judges a project's pictures flow by flow",
   "order": 1,
   "engine": "playwright",
   "script": "e2e/judge-what-waits.spec.ts",
   "steps": [
     {
       "name": "Open lightbox",
-      "description": "Each project with pictures waiting, the one an agent waits on first",
+      "description": "Each project with cards waiting, the one an agent waits on first",
       "screen": "inbox",
       "state": "waiting"
     },
     {
       "name": "Open a project's inbox",
-      "description": "Each picture waiting beside its baseline, a verdict and comments on each, one review",
+      "description": "One card per flow with something waiting, one picture each, the step it is named",
       "screen": "inbox",
-      "state": "project"
+      "state": "cards"
+    },
+    {
+      "name": "Open a card",
+      "description": "The flow's strip in place: each step numbered, its name and outcome over its picture, its description under it",
+      "screen": "inbox",
+      "state": "card-open"
+    },
+    {
+      "name": "Open a step's other states",
+      "description": "The states off the main line under their step, a row of their own",
+      "screen": "inbox",
+      "state": "others-open"
+    },
+    {
+      "name": "Press Looked through",
+      "description": "Every picture of the card passed, a line in its place saying how many, with Undo",
+      "screen": "inbox",
+      "state": "looked-through"
     },
     {
       "name": "Nothing waits",

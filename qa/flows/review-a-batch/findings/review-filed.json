@@ -4,15 +4,14 @@
   "id": "review-filed",
   "type": "baseline",
   "severity": null,
-  "should_hold": "A comment and a verdict made on a picture opened from a batch go in that batch's review, filed as an issue, and the comment is then on the picture's page",
+  "should_hold": "A comment and a verdict made on a picture opened from a batch are filed as an issue, shown on the receipt, and the comment is then on the picture's page",
   "seen": "They do",
   "repro": [
     "open a batch",
     "open a picture",
     "comment on a point, choose a verdict",
-    "open the batch",
-    "submit the review",
-    "open the picture"
+    "submit",
+    "reload"
   ],
   "history": [
     {

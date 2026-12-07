@@ -4,7 +4,7 @@
   "name": "follow-a-flow",
   "title": "Follow a flow",
   "description": "A person walks an app's flow through its latest pictures",
-  "order": 3,
+  "order": 4,
   "engine": "playwright",
   "script": "e2e/follow-a-flow.spec.ts",
   "steps": [

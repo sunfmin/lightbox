@@ -1,0 +1,677 @@
+//! The inbox (ADR 0011): what waits for the person's verdict in every
+//! project, as `lightbox inbox` counts it, and a project's inbox page,
+//! dealt into cards (docs/design.md, Layout). The count and the page deal
+//! what waits by one function, [`dealt`], so they agree.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use agent_cli_runtime::Refusal;
+use lightbox_core::card::{Home, Weighed, cover, home};
+use lightbox_core::deleted::kept;
+use lightbox_core::language::{folds, waiting};
+use lightbox_core::view::{
+    Awaited, Card, Directory, Gathers, Inbox, Inboxed, Passes, Pending, PendingImage, Pendings,
+    ProjectInbox, Screen, ScreenState, Shown, Tally, Variant, Version, directory, inbox_page,
+    pending,
+};
+use lightbox_core::{Change, Flow, Verdict, together};
+use rusqlite::{Connection, OptionalExtension, params};
+
+use crate::browse::deleted::gone;
+use crate::browse::{
+    Found, Of, beside, declared, open, project, show, shown_flows, used, versions_of,
+};
+use crate::landed::settle;
+use crate::language::{chosen, offered};
+use crate::{Process, failed, text, variant_set};
+
+/// `inbox`: each project with an image waiting for the person's verdict
+/// or a review an agent waits on, those an agent waits on first, then the
+/// one waiting longest (ADR 0011), each with how many cards its page shows.
+pub fn inbox(process: &Process) -> Result<Inbox, Refusal> {
+    let mut store = open(process)?;
+    let landing = settle(store.connection(), None)?;
+    let connection = store.connection();
+    let mut by_project: BTreeMap<i64, Vec<Counted>> = BTreeMap::new();
+    for counted in counted_images(connection, None, &landing)? {
+        by_project.entry(counted.project).or_default().push(counted);
+    }
+    let mut waiting: BTreeMap<i64, Waiting> = BTreeMap::new();
+    for (id, images) in &by_project {
+        let waits: Vec<(Pending, i64)> = images.iter().filter_map(|image| image.waits).collect();
+        if waits.is_empty() {
+            continue;
+        }
+        let flows = declared_flows(connection, *id, &landing)?;
+        let row = waiting.entry(*id).or_default();
+        let places = dealt(&flows, images);
+        let clashes = (places.iter())
+            .filter(|place| matches!(place, Place::Clash(_)))
+            .count();
+        row.cards = u32::try_from(places.len() - clashes).unwrap_or(u32::MAX);
+        row.clashes = u32::try_from(clashes).unwrap_or(u32::MAX);
+        for (why, since) in waits {
+            row.pending.add(why);
+            row.since = Some(row.since.map_or(since, |first| first.min(since)));
+        }
+    }
+    for (id, count, first) in text::waiting(connection)? {
+        let row = waiting.entry(id).or_default();
+        row.pending.text = count;
+        row.since = Some(row.since.map_or(first, |since| since.min(first)));
+    }
+    for (id, awaited) in awaited(connection, None)? {
+        waiting.entry(id).or_default().awaited.push(awaited);
+    }
+    let mut inbox = Vec::new();
+    for (id, row) in waiting {
+        if let Some(project) = project(connection, id)? {
+            inbox.push(Inboxed {
+                project,
+                pending: row.pending,
+                since: row.since,
+                awaited: row.awaited,
+                cards: row.cards,
+                clashes: row.clashes,
+                page: inbox_page(id),
+            });
+        }
+    }
+    inbox.sort_by_key(|row| {
+        (
+            row.awaited.is_empty(),
+            row.since.unwrap_or(i64::MAX),
+            row.project.id,
+        )
+    });
+    Ok(Inbox { inbox })
+}
+
+/// What waits in one project, as [`inbox`] gathers it.
+#[derive(Default)]
+struct Waiting {
+    pending: Pendings,
+    since: Option<i64>,
+    awaited: Vec<Awaited>,
+    cards: u32,
+    clashes: u32,
+}
+
+/// Project `id`'s inbox page: the reviews agents wait on, what waits for
+/// the person's verdict as cards, the clashes apart, and the text items.
+pub fn project_inbox(process: &Process, id: i64) -> Result<Option<ProjectInbox>, Refusal> {
+    let mut store = open(process)?;
+    let landing = settle(store.connection(), Some(id))?;
+    let connection = store.connection();
+    let Some(project) = project(connection, id)? else {
+        return Ok(None);
+    };
+    let deleted = gone(connection, id, &landing)?.count();
+    let languages = offered(connection, Some(id))?;
+    let counted = counted_images(connection, Some(id), &landing)?;
+    let flows = declared_flows(connection, id, &landing)?;
+    let dealer = Dealer {
+        flows: &flows,
+        states: states(&counted),
+        used: used(connection, id)?,
+        chosen: &languages.chosen,
+    };
+    let mut cards = Vec::new();
+    let mut clashes = Vec::new();
+    for place in dealt(&flows, &counted) {
+        let passes = passes(&flows, &counted, &place);
+        match place {
+            Place::Flow(at) => cards.extend(dealer.flow(at, passes)?),
+            Place::Screen(screen) => cards.push(dealer.screen(&screen, passes)),
+            Place::Directory(directory) => cards.push(loose(&directory, &counted, passes)),
+            Place::Clash(image) => {
+                let found = counted.iter().find(|counted| counted.image == image);
+                clashes.extend(found.and_then(pending_image));
+            }
+        }
+    }
+    clashes.sort_by(|a, b| a.since.cmp(&b.since).then(a.path.cmp(&b.path)));
+    let awaited = awaited(connection, Some(id))?;
+    Ok(Some(ProjectInbox {
+        project,
+        awaited: awaited.into_iter().map(|(_, awaited)| awaited).collect(),
+        deleted,
+        cards,
+        clashes,
+        texts: text::shown(connection, id, true)?,
+        languages,
+    }))
+}
+
+/// An image as the inbox weighs it: at the latest version a batch it
+/// counts saw (ADR 0011, ADR 0015).
+struct Counted {
+    project: i64,
+    image: i64,
+    path: String,
+    /// Its screen and state, as the latest manifest that named it said;
+    /// none when none did.
+    shows: Option<(String, String)>,
+    variant: Variants,
+    /// Its versions up to that one, the first first.
+    versions: Vec<Version>,
+    /// Why it waits, and since when; none when it does not, or when it is
+    /// in no language the person chose (ADR 0012).
+    waits: Option<(Pending, i64)>,
+    /// Whether no review judged its latest version, which its batch found
+    /// a clash (ADR 0010), in whatever language.
+    clash: bool,
+}
+
+/// Each image of `project`, else of every project, the inbox counts, of a
+/// project in `landing` only at a version a landed batch saw; one deleted
+/// (ADR 0016) left out.
+fn counted_images(
+    connection: &Connection,
+    project: Option<i64>,
+    landing: &BTreeSet<i64>,
+) -> Result<Vec<Counted>, Refusal> {
+    let counted = counted(connection, project, landing)?;
+    let mut by_image: BTreeMap<Of, Vec<Version>> = BTreeMap::new();
+    for (of, version) in versions_of(connection, None, project)? {
+        by_image.entry(of).or_default().push(version);
+    }
+    let owners: BTreeSet<i64> = by_image.keys().map(|(_, owner, _)| *owner).collect();
+    for owner in owners {
+        let gone = gone(connection, owner, landing)?;
+        by_image.retain(|(image, _, _), _| !gone.images.contains_key(image));
+    }
+    let images: Vec<(i64, i64)> = by_image
+        .keys()
+        .map(|(image, owner, _)| (*image, *owner))
+        .collect();
+    let mut weighed = in_chosen(connection, project, &images)?;
+    let clashed = clashed(connection, project)?;
+    let mut all = Vec::new();
+    for ((image, owner, path), mut versions) in by_image {
+        let (Some(((shows, variant), kept)), Some(&seen)) =
+            (weighed.remove(&image), counted.get(&image))
+        else {
+            continue;
+        };
+        versions.retain(|version| version.seq <= seen);
+        let Some(latest) = versions.last() else {
+            continue;
+        };
+        let unjudged = pending(&versions);
+        all.push(Counted {
+            project: owner,
+            clash: unjudged.is_some() && clashed.contains(&(image, latest.seq)),
+            image,
+            path,
+            shows,
+            variant,
+            versions,
+            waits: unjudged.filter(|_| kept),
+        });
+    }
+    Ok(all)
+}
+
+/// `counted` as the page shows it, waiting: why, since when, and its
+/// latest version beside its baseline; none when it does not wait.
+fn pending_image(counted: &Counted) -> Option<PendingImage> {
+    let (why, since) = counted.waits?;
+    let latest = counted.versions.last()?.clone();
+    Some(PendingImage {
+        image: counted.image,
+        path: counted.path.clone(),
+        pending: why,
+        since,
+        variant: counted.variant.clone(),
+        compared: beside(&counted.versions, latest),
+    })
+}
+
+/// Where a picture waiting lies on its project's inbox page: on its
+/// flow's card, its screen's, its directory's, or apart as a clash.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Place {
+    Flow(usize),
+    Screen(String),
+    Directory(String),
+    Clash(i64),
+}
+
+/// Where `counted` lies among the cards of a project that declares `flows`.
+fn place(flows: &[Flow], counted: &Counted) -> Place {
+    if counted.clash {
+        return Place::Clash(counted.image);
+    }
+    match &counted.shows {
+        Some((screen, state)) => match home(flows, screen, state) {
+            Home::Step { flow, .. } | Home::Under { flow, .. } => Place::Flow(flow),
+            Home::Screen => Place::Screen(screen.clone()),
+        },
+        None => Place::Directory(directory(&counted.path).to_owned()),
+    }
+}
+
+/// The places of a project that declares `flows` where one of `counted`
+/// waits, in the page's order: its cards, flows in the file's, then
+/// screens, then directories, by name; then each clash, apart.
+fn dealt(flows: &[Flow], counted: &[Counted]) -> BTreeSet<Place> {
+    counted
+        .iter()
+        .filter(|counted| counted.waits.is_some())
+        .map(|counted| place(flows, counted))
+        .collect()
+}
+
+/// What the card at `at` passes once looked through, by state: each of
+/// `counted` that lies there whose latest version no review judged, in
+/// whatever language.
+fn passes(flows: &[Flow], counted: &[Counted], at: &Place) -> Vec<Passes> {
+    let mut passes: Vec<Passes> = counted
+        .iter()
+        .filter(|counted| pending(&counted.versions).is_some() && place(flows, counted) == *at)
+        .filter_map(|counted| {
+            Some(Passes {
+                state: match &counted.shows {
+                    Some((screen, state)) => format!("{screen}/{state}"),
+                    None => counted.path.clone(),
+                },
+                image: counted.image,
+                version: counted.versions.last()?.seq,
+            })
+        })
+        .collect();
+    passes.sort();
+    passes
+}
+
+/// A screen state's pictures, by screen and state: each of a project's
+/// images a manifest named, but a clash not judged, shown apart.
+type States<'a> = BTreeMap<(String, String), Vec<&'a Counted>>;
+
+/// The screen states of `counted`.
+fn states(counted: &[Counted]) -> States<'_> {
+    let mut states = States::new();
+    for counted in counted.iter().filter(|counted| !counted.clash) {
+        if let Some(shows) = &counted.shows {
+            states.entry(shows.clone()).or_default().push(counted);
+        }
+    }
+    states
+}
+
+/// What deals a project's cards: its flows, its screen states, how often
+/// each variant was rendered, and the languages chosen.
+struct Dealer<'a> {
+    flows: &'a [Flow],
+    states: States<'a>,
+    used: BTreeMap<String, u32>,
+    chosen: &'a [String],
+}
+
+impl Dealer<'_> {
+    /// The card of flow `at`: each step with its latest picture, and the
+    /// states off its main line under the step they belong to.
+    fn flow(&self, at: usize, passes: Vec<Passes>) -> Result<Option<Card>, Refusal> {
+        let Some(flow) = self.flows.get(at) else {
+            return Ok(None);
+        };
+        let mut shown = shown_flows(vec![flow.clone()], &self.used, self.chosen, |step| {
+            let key = (step.screen.clone(), step.state.clone());
+            Ok(match self.states.get(&key) {
+                Some(images) => Found::Rendered(self.state(&step.state, images)),
+                None => Found::Gap,
+            })
+        })?;
+        let Some(mut shown) = shown.pop() else {
+            return Ok(None);
+        };
+        let commons: Vec<_> = shown.variant.iter().chain(&shown.beside).cloned().collect();
+        let mut tally = Tally::default();
+        for ((screen, name), images) in &self.states {
+            let Home::Under { flow, step } = home(self.flows, screen, name) else {
+                continue;
+            };
+            if flow != at {
+                continue;
+            }
+            let mut state = self.state(name, images);
+            show(&mut state, &commons, &self.used, self.chosen);
+            tally.add(state.outcome);
+            if let Some(step) = shown.steps.get_mut(step) {
+                step.others.push(state);
+            }
+        }
+        let mut weighed = Vec::new();
+        for (place, step) in shown.steps.iter().enumerate() {
+            let key = (step.step.screen.clone(), step.step.state.clone());
+            let images = self.states.get(&key).map(Vec::as_slice).unwrap_or_default();
+            let own = home(self.flows, &key.0, &key.1)
+                == Home::Step {
+                    flow: at,
+                    step: place,
+                };
+            if own && !images.is_empty() {
+                tally.add(outcome(images));
+            }
+            weighed.push(weigh(images, own));
+        }
+        Ok(Some(Card {
+            gathers: Gathers::Flow { flow: shown },
+            tally,
+            cover: cover(&weighed),
+            passes,
+        }))
+    }
+
+    /// The card of `screen`, in no flow: each of its states.
+    fn screen(&self, screen: &str, passes: Vec<Passes>) -> Card {
+        let mut states = Vec::new();
+        let mut tally = Tally::default();
+        let mut weighed = Vec::new();
+        for ((on, name), images) in &self.states {
+            if on != screen {
+                continue;
+            }
+            let state = self.state(name, images);
+            tally.add(state.outcome);
+            weighed.push(weigh(images, true));
+            states.push(state);
+        }
+        Card {
+            gathers: Gathers::Screen {
+                screen: Screen {
+                    screen: screen.to_owned(),
+                    states,
+                },
+            },
+            tally,
+            cover: cover(&weighed),
+            passes,
+        }
+    }
+
+    /// The state `name` of `images`, each in its variant, those shown for
+    /// it as a state of a batch is shown, and those folded.
+    fn state(&self, name: &str, images: &[&Counted]) -> ScreenState {
+        let mut variants: Vec<Variant> = images
+            .iter()
+            .filter_map(|counted| {
+                Some(Variant {
+                    variant: counted.variant.clone(),
+                    shown: shown(counted)?,
+                })
+            })
+            .collect();
+        variants.sort_by(|a, b| {
+            a.variant
+                .cmp(&b.variant)
+                .then(a.shown.path.cmp(&b.shown.path))
+        });
+        let folded = (variants.iter().enumerate())
+            .filter(|(_, variant)| folds(&variant.variant, self.chosen))
+            .map(|(at, _)| at)
+            .collect();
+        let mut state = ScreenState {
+            state: name.to_owned(),
+            outcome: outcome(images),
+            representative: 0,
+            beside: Vec::new(),
+            folded,
+            variants,
+        };
+        show(&mut state, &[], &self.used, self.chosen);
+        state
+    }
+}
+
+/// The card of `directory`: each of `counted` in it no manifest named
+/// that waits, by path.
+fn loose(directory_name: &str, counted: &[Counted], passes: Vec<Passes>) -> Card {
+    let mut images: Vec<(&Counted, Shown)> = counted
+        .iter()
+        .filter(|counted| counted.shows.is_none() && counted.waits.is_some() && !counted.clash)
+        .filter(|counted| directory(&counted.path) == directory_name)
+        .filter_map(|counted| Some((counted, shown(counted)?)))
+        .collect();
+    images.sort_by(|(_, a), (_, b)| a.path.cmp(&b.path));
+    let mut tally = Tally::default();
+    let weighed: Vec<Weighed> = images
+        .iter()
+        .map(|(counted, shown)| {
+            tally.add(shown.outcome);
+            weigh(&[counted], true)
+        })
+        .collect();
+    Card {
+        gathers: Gathers::Directory {
+            directory: Directory {
+                directory: directory_name.to_owned(),
+                images: images.into_iter().map(|(_, shown)| shown).collect(),
+            },
+        },
+        tally,
+        cover: cover(&weighed),
+        passes,
+    }
+}
+
+/// `counted`'s latest version as a page shows it, beside its baseline,
+/// its outcome what it waits for.
+fn shown(counted: &Counted) -> Option<Shown> {
+    let latest = counted.versions.last()?.clone();
+    Some(Shown {
+        image: counted.image,
+        path: counted.path.clone(),
+        outcome: outcome(&[counted]),
+        compared: beside(&counted.versions, latest),
+    })
+}
+
+/// What waits of a state's `images`, as a page marks it: new when each
+/// waits new, unchanged when none waits, else changed.
+fn outcome(images: &[&Counted]) -> Change {
+    let each = images.iter().map(|counted| match counted.waits {
+        Some((Pending::New, _)) => Change::New,
+        Some(_) => Change::Changed,
+        None => Change::Unchanged,
+    });
+    together(each).unwrap_or(Change::Unchanged)
+}
+
+/// A state of `images` as a card weighs it for its cover; when it is not
+/// `own`, counted on another card, as waiting for nothing.
+fn weigh(images: &[&Counted], own: bool) -> Weighed {
+    let mut waits = None;
+    for counted in images.iter().filter(|_| own) {
+        waits = match (waits, counted.waits) {
+            (Some(Pending::Changed), _) | (_, None) => waits,
+            (_, Some((Pending::Changed, _))) | (None, Some((_, _))) => {
+                counted.waits.map(|(why, _)| why)
+            }
+            (Some(_), Some(_)) => waits,
+        };
+    }
+    let passed = images.iter().any(|counted| {
+        (counted.versions.iter()).any(|version| version.verdict == Some(Verdict::Pass))
+    });
+    Weighed {
+        waits,
+        passed,
+        pictured: !images.is_empty(),
+    }
+}
+
+/// The flows of the latest batch of project `project` the inbox counts
+/// that declared any, but those deleted (ADR 0016); none when none did.
+fn declared_flows(
+    connection: &Connection,
+    project: i64,
+    landing: &BTreeSet<i64>,
+) -> Result<Vec<Flow>, Refusal> {
+    let batch: Option<i64> = connection
+        .query_row(
+            "SELECT b.id FROM batches b WHERE b.flows IS NOT NULL AND (b.landed = 1 OR NOT ?2)
+             AND EXISTS (SELECT 1 FROM batch_images bi JOIN images i ON i.id = bi.image
+                         WHERE bi.batch = b.id AND i.project = ?1)
+             ORDER BY b.id DESC LIMIT 1",
+            params![project, landing.contains(&project)],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(failed)?;
+    let Some(batch) = batch else {
+        return Ok(Vec::new());
+    };
+    let deleted = gone(connection, project, landing)?.flows;
+    Ok(kept(declared(connection, batch)?, &deleted))
+}
+
+/// The versions of `project`'s images, else of every project's, a batch
+/// found a clash (ADR 0010), each by its image and number.
+fn clashed(connection: &Connection, project: Option<i64>) -> Result<BTreeSet<(i64, i64)>, Refusal> {
+    let mut statement = connection
+        .prepare(
+            "SELECT bi.image, v.seq FROM batch_images bi JOIN versions v ON v.id = bi.version
+             JOIN images i ON i.id = bi.image
+             WHERE bi.outcome = 'clash' AND (?1 IS NULL OR i.project = ?1)",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map([project], |row| Ok((row.get(0)?, row.get(1)?)))
+        .map_err(failed)?;
+    rows.collect::<Result<_, _>>().map_err(failed)
+}
+
+/// Each of `images`, each with its project, of `project`, else of every
+/// project: what it shows, and whether it may wait, in the languages the
+/// person chose (ADR 0012): a state's pictures are weighed together, the
+/// first by variant first.
+fn in_chosen(
+    connection: &Connection,
+    project: Option<i64>,
+    images: &[(i64, i64)],
+) -> Result<BTreeMap<i64, (Shows, bool)>, Refusal> {
+    let chosen = chosen(connection)?;
+    let named = named(connection, project)?;
+    let mut pictures: Vec<(i64, Option<StateOf>, Shows)> = images
+        .iter()
+        .map(|&(image, owner)| {
+            let shows: Shows = named.get(&image).cloned().unwrap_or_default();
+            let state = (shows.0.clone()).map(|(screen, state)| (owner, screen, state));
+            (image, state, shows)
+        })
+        .collect();
+    pictures.sort_by(|a, b| (a.2).1.cmp(&(b.2).1).then(a.0.cmp(&b.0)));
+    let weighed: Vec<_> = pictures
+        .iter()
+        .map(|(_, state, shows)| (state.as_ref(), &shows.1))
+        .collect();
+    let waits = waiting(&weighed, &chosen);
+    let kept = pictures.into_iter().zip(waits);
+    Ok(kept
+        .map(|((image, _, shows), waits)| (image, (shows, waits)))
+        .collect())
+}
+
+/// A picture's variant: each dimension it was rendered in, by name.
+pub(crate) type Variants = BTreeMap<String, String>;
+
+/// What an image shows, as [`named`] reads it: its screen and state,
+/// none when no manifest named it, and its variant.
+pub(crate) type Shows = (Option<(String, String)>, Variants);
+
+/// A screen state of a project: the project, the screen and the state.
+type StateOf = (i64, String, String);
+
+/// Of each image of `project`, else of every project, the latest version a
+/// batch the inbox counts saw (ADR 0011): every batch of a project not in
+/// `landing`, and of one in it each batch landed.
+fn counted(
+    connection: &Connection,
+    project: Option<i64>,
+    landing: &BTreeSet<i64>,
+) -> Result<BTreeMap<i64, i64>, Refusal> {
+    let landing = serde_json::Value::from(landing.iter().copied().collect::<Vec<_>>()).to_string();
+    let mut statement = connection
+        .prepare(
+            "SELECT bi.image, max(v.seq) FROM batch_images bi
+             JOIN versions v ON v.id = bi.version JOIN batches b ON b.id = bi.batch
+             JOIN images i ON i.id = bi.image
+             WHERE (?1 IS NULL OR i.project = ?1)
+             AND (b.landed = 1 OR i.project NOT IN (SELECT value FROM json_each(?2)))
+             GROUP BY bi.image",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map(params![project, landing], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
+        .map_err(failed)?;
+    rows.collect::<Result<_, _>>().map_err(failed)
+}
+
+/// What each image of `project`, else of every project, shows, as the
+/// latest batch a manifest named it in recorded it (an image is one
+/// variant set, ADR 0010): its screen and state, and its variant. An image
+/// no manifest named is left out.
+pub(crate) fn named(
+    connection: &Connection,
+    project: Option<i64>,
+) -> Result<BTreeMap<i64, Shows>, Refusal> {
+    let mut statement = connection
+        .prepare(
+            "SELECT bi.image, bi.batch, i.path, bi.screen, bi.state, bi.variants
+             FROM batch_images bi JOIN images i ON i.id = bi.image
+             WHERE (?1 IS NULL OR i.project = ?1) AND bi.variants IS NOT NULL
+             AND bi.batch = (SELECT max(seen.batch) FROM batch_images seen
+                             WHERE seen.image = bi.image AND seen.variants IS NOT NULL)",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map([project], |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, i64>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, Option<String>>(3)?,
+                row.get::<_, Option<String>>(4)?,
+                row.get::<_, String>(5)?,
+            ))
+        })
+        .map_err(failed)?;
+    let mut named = BTreeMap::new();
+    for row in rows {
+        let (image, batch, path, screen, state, key) = row.map_err(failed)?;
+        let variant = variant_set(&key, batch, &path)?;
+        named.insert(image, (screen.zip(state), variant));
+    }
+    Ok(named)
+}
+
+/// The reviews agents wait on (ADR 0005) of `project`, else of every
+/// project, each with its project, the first first.
+fn awaited(connection: &Connection, project: Option<i64>) -> Result<Vec<(i64, Awaited)>, Refusal> {
+    let mut statement = connection
+        .prepare(
+            "SELECT DISTINCT i.project, r.id, r.batch, b.created_at
+             FROM reviews r JOIN batches b ON b.id = r.batch
+             JOIN batch_images bi ON bi.batch = b.id JOIN images i ON i.id = bi.image
+             WHERE b.awaited = 1 AND r.submitted_at IS NULL
+             AND (?1 IS NULL OR i.project = ?1) ORDER BY r.id",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map([project], |row| {
+            Ok((
+                row.get(0)?,
+                Awaited {
+                    review: row.get(1)?,
+                    batch: row.get(2)?,
+                    since: row.get(3)?,
+                },
+            ))
+        })
+        .map_err(failed)?;
+    rows.collect::<Result<_, _>>().map_err(failed)
+}
