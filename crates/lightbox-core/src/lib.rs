@@ -261,6 +261,12 @@ pub const STEPS: &[&str] = &[
     // Each version's scale, the pixels it was rendered at to a point, as
     // its manifest said; 1 for one no manifest scaled.
     "ALTER TABLE versions ADD COLUMN scale INTEGER NOT NULL DEFAULT 1;",
+    // Whether a batch was rendered from a worktree with changes not
+    // committed, as `add` said, and whether its commit is reachable from
+    // its project's proving branch, asked until it is, then kept (ADR
+    // 0011). The batches stored before are taken as clean.
+    "ALTER TABLE batches ADD COLUMN dirty INTEGER NOT NULL DEFAULT 0;
+     ALTER TABLE batches ADD COLUMN landed INTEGER NOT NULL DEFAULT 0;",
 ];
 
 /// The store's tables, as `doctor` counts them.
@@ -341,6 +347,11 @@ pub struct Batch {
     /// sends none.
     #[serde(default)]
     pub ancestors: Vec<String>,
+    /// Whether its worktree had changes not committed, the images `add`
+    /// was given and what is under the paths it was given aside: such a
+    /// batch never lands (ADR 0011). False from a client that sends none.
+    #[serde(default)]
+    pub dirty: bool,
     /// Who submitted it, as `--submitter` says.
     pub submitter: String,
     /// Each image, by its path in the worktree.

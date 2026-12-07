@@ -21,12 +21,12 @@ What it is built to do besides:
 - On those pages the person comments on a point or a region of an image, gives each image a verdict, pass or needs change, and submits the review with a summary; a pass makes that version the image's baseline. Each review becomes one factorium issue on the checkout of its project's origin, which only points at `lightbox feedback`; one factorium refuses as a maybe duplicate of workers' issues is filed again naming each distinct; one it cannot be is shown undelivered, with why, and `lightbox deliver <review>` (a button beside it) delivers it again.
 - `lightbox review <file|dir…>` adds a batch, opens its page, waits until the person submits its review, and prints its feedback; past `--timeout` it exits with its own code.
 - `lightbox feedback [<review>]` prints the comments and review summaries no agent has read yet, and marks them read; `lightbox done` marks each done with a note, which the person sees on the image's next version.
-- `lightbox inbox` answers per project what waits for the person's verdict, pictures and `lightbox add-text`'s expectations (ADR 0013): `serve`'s first page (ADR 0011).
-- `lightbox languages zh en` chooses the languages the pages show, the others folded (ADR 0012).
+- `lightbox inbox` answers per project what waits for the person's verdict, pictures and `lightbox add-text`'s expectations (ADR 0013): `serve`'s first page (ADR 0011). Only landed pictures wait (ADR 0014).
+- `lightbox languages zh en` chooses the languages the pages show, the others folded and not waiting (ADR 0012).
 - `lightbox install` keeps `serve` running as the LaunchAgent `orca-studio.lightbox` (`--off` removes it), restarted on its own when an upgrade replaces its binary (ADR 0008), and `lightbox open` shows its pages in Orca, else answers their address.
 
 An agent that works with the tool learns from [the skill](skills/lightbox/SKILL.md) when to `add` and go on, when to `review` and wait, and how to act on feedback and mark it `done`.
 
 ## Develop
 
-`./gate.sh` is the definition of "may land": the same for a person and for factorium. How the tool is built is `agent-cli --help`. The pages' look is [docs/design.md](docs/design.md); `uv run pictures/pictures.py` pictures every page of a fixture store, narrow and wide, light and dark, into `pictures/out` and adds them to the `lightbox` on the PATH as one batch, outside the gate; `uv run pictures/annotate.py` tests drawing a box and commenting on the comparison page in the same browser.
+`./gate.sh` is the definition of "may land": the same for a person and for factorium. How the tool is built is `agent-cli --help`. The pages' look is [docs/design.md](docs/design.md); `uv run pictures/pictures.py` pictures every page of a fixture store, narrow and wide, light and dark, into `pictures/out` and adds them to the `lightbox` on the PATH as one batch, outside the gate: run it on a committed worktree, which it requires, so the batch lands with your commit and reaches the inbox; `uv run pictures/annotate.py` tests drawing a box and commenting on the comparison page in the same browser.

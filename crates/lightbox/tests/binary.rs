@@ -3555,6 +3555,147 @@ fn inbox_lists_each_project_s_images_waiting_for_a_verdict_folded_across_batches
 
 #[cfg(feature = "serve")]
 #[test]
+fn the_inbox_holds_only_landed_pictures_of_a_project_with_a_proving_branch() {
+    let scratch = Scratch::new("landed");
+    let name = unique("landed");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    // A project no checkout is: every batch counts, as before.
+    let loose_origin = format!("{origin}-loose");
+    let loose = repo(&scratch, "loose", Some(&loose_origin));
+    // The worktree is the checkout too; proving as origin's was fetched.
+    let stand_ins = StandIns::new(&scratch, false);
+    let checkouts = serde_json::json!([
+        {"name": "shots", "path": dir, "base": "main", "proving": "proving"},
+    ]);
+    let bin = tracker(&scratch, &checkouts);
+    let path = format!("{}:/usr/bin:/bin", bin.display());
+    let mut serve = binary(&scratch, &["serve", "--port", "0"]);
+    serve.env_remove(SERVER).env("PATH", &path);
+    let served = Served::spawn(serve).expect("it serves");
+    let land = |at: &str| {
+        git(
+            &scratch,
+            &dir,
+            &["update-ref", "refs/remotes/origin/proving", at],
+        );
+    };
+    land("main");
+    let add_here = |repo: &Path, paths: &[&Path]| {
+        let mut command = binary(&scratch, &["add", "--server", &served.url]);
+        command.args(paths);
+        let (answer, code) = run(command);
+        assert_eq!(code, 0, "{answer}");
+        assert!(answer["batch"].is_i64(), "{answer} of {}", repo.display());
+        answer
+    };
+    let inbox = |of: &str| inboxed(&served.json("/"), of);
+    let waiting = |of: &str| -> Vec<(String, i64)> {
+        let Some(entry) = inbox(of).pop() else {
+            return Vec::new();
+        };
+        let page = served.json(entry["page"].as_str().unwrap());
+        let images = page["images"].as_array().unwrap().iter();
+        images
+            .map(|image| {
+                let path = image["path"].as_str().unwrap().to_owned();
+                (path, image["version"]["seq"].as_i64().unwrap())
+            })
+            .collect()
+    };
+    let one = |path: &str, seq: i64| vec![(String::from(path), seq)];
+
+    // A batch on a side branch does not wait; one of a project no checkout
+    // is does.
+    git(&scratch, &dir, &["checkout", "-q", "-b", "side"]);
+    commit(&scratch, &dir, "side");
+    let shots = dir.join("shots");
+    write(&dir, "shots/a.png", &png(4, 3, &format!("{name}a1")));
+    add_here(&dir, &[&shots]);
+    git(&scratch, &loose, &["checkout", "-q", "-b", "side"]);
+    commit(&scratch, &loose, "side");
+    let stray = write(&loose, "shots/a.png", &png(4, 3, &format!("{name}loose")));
+    add_here(&loose, &[&stray]);
+    assert_eq!(waiting(&origin), Vec::new());
+    assert_eq!(waiting(&loose_origin), one("shots/a.png", 1));
+
+    // Merged to proving, it waits, with no other add; its landing is one
+    // change of the batch.
+    let (exported, _) = run(binary(&scratch, &["db", "export", "--server", &served.url]));
+    land("side");
+    assert_eq!(waiting(&origin), one("shots/a.png", 1));
+    let cursor = exported["cursor"].as_str().unwrap();
+    let (changes, _) = run(binary(
+        &scratch,
+        &["changes", "--since", cursor, "--server", &served.url],
+    ));
+    let changes = changes["changes"].as_array().unwrap();
+    assert_eq!(changes.len(), 1, "{changes:?}");
+    assert_eq!(
+        (&changes[0]["kind"], &changes[0]["to"]["landed"]),
+        (&"batch".into(), &true.into())
+    );
+
+    // From a worktree with changes not committed, at a landed commit, a
+    // batch does not wait; the files it was given are no such change.
+    write(&dir, "notes.txt", b"not committed");
+    write(&dir, "shots/b.png", &png(4, 3, &format!("{name}b1")));
+    add_here(&dir, &[&shots]);
+    assert_eq!(waiting(&origin), one("shots/a.png", 1));
+    std::fs::remove_file(dir.join("notes.txt")).unwrap();
+
+    // A newer version not landed neither hides nor replaces the one landed.
+    commit(&scratch, &dir, "next");
+    write(&dir, "shots/a.png", &png(4, 3, &format!("{name}a2")));
+    let next = add_here(&dir, &[&shots]);
+    assert_eq!(next["images"][0]["version"], 2, "{next}");
+    assert_eq!(waiting(&origin), one("shots/a.png", 1));
+    let entry = inbox(&origin).pop().unwrap();
+    let image = served.json(entry["page"].as_str().unwrap())["images"][0]["image"].clone();
+    let review = serde_json::json!({
+        "kind": "lightbox.review", "version": 1, "batch": null, "summary": "",
+        "images": [{"image": image, "version": 1, "verdict": "pass", "comments": []}],
+    });
+    let (submitted, code) = submit(
+        binary(&scratch, &["submit", "-", "--server", &served.url]),
+        &review,
+    );
+    assert_eq!(code, 0, "{submitted}");
+    assert_eq!(waiting(&origin), Vec::new());
+    land("side");
+    let mut landed = waiting(&origin);
+    landed.sort();
+    assert_eq!(
+        landed,
+        vec![
+            (String::from("shots/a.png"), 2),
+            (String::from("shots/b.png"), 1)
+        ],
+        "b's clean batch at that commit landed with it"
+    );
+
+    // A review an agent waits on is in the inbox, landed or not, first.
+    commit(&scratch, &dir, "unlanded");
+    write(&dir, "shots/c.png", &png(4, 3, &format!("{name}c1")));
+    let mut command = stand_ins.binary(&scratch, &["review", "--timeout", "1s"], None);
+    command.arg("--server").arg(&served.url);
+    let (child, awaited) = reviewing(command, &shots);
+    let output = child.wait_with_output().unwrap();
+    assert_eq!(output.status.code(), Some(3), "{output:?}");
+    let entries = served.json("/")["inbox"].as_array().unwrap().clone();
+    let project = origin.trim_start_matches("https://");
+    assert_eq!(entries[0]["project"], project, "{entries:?}");
+    assert_eq!(
+        entries[0]["awaited"][0]["review"], awaited["waiting"],
+        "{entries:?}"
+    );
+    let mut still = waiting(&origin);
+    still.sort();
+    assert_eq!(still.len(), 2, "c is not landed: {still:?}");
+}
+
+#[cfg(feature = "serve")]
+#[test]
 fn serve_s_first_page_is_the_inbox_awaited_first_then_waiting_longest_each_judged_off_its_page() {
     let scratch = Scratch::new("inbox-page");
     let name = unique("inbox-page");
@@ -3708,7 +3849,7 @@ fn the_pages_show_each_chosen_language_side_by_side_and_fold_the_others_until_al
     let shots = [
         ("start", &["ar", "de", "en", "zh-Hans"][..]),
         ("list", &["ar", "en", "zh-Hans"][..]),
-        ("legal", &["de"][..]),
+        ("legal", &["ar", "de"][..]),
     ];
     for (state, languages) in shots {
         for language in languages {
@@ -3740,7 +3881,7 @@ fn the_pages_show_each_chosen_language_side_by_side_and_fold_the_others_until_al
         answer,
         serde_json::json!({"chosen": [], "offered": offered})
     );
-    assert_eq!(served.json(&inbox)["images"].as_array().unwrap().len(), 9);
+    assert_eq!(served.json(&inbox)["images"].as_array().unwrap().len(), 10);
     for page in [&batch, &inbox, &flows] {
         let html = served.page(page);
         assert!(html.contains("Languages: all"), "{html}");
@@ -3783,9 +3924,10 @@ fn the_pages_show_each_chosen_language_side_by_side_and_fold_the_others_until_al
     assert_eq!(shown(step), (both.clone(), texts(&["ar", "de"])), "{page}");
     let states = page["screens"][0]["states"].as_array().unwrap();
     assert_eq!(states[0]["state"], "legal");
+    let (one, folded) = shown(&states[0]);
     assert_eq!(
-        shown(&states[0]),
-        (texts(&["de"]), texts(&["de"])),
+        (one.len(), folded),
+        (1, texts(&["ar", "de"])),
         "a state in neither still has a picture"
     );
     assert_eq!(shown(&states[1]), (both, texts(&["ar"])), "{page}");
@@ -3805,18 +3947,51 @@ fn the_pages_show_each_chosen_language_side_by_side_and_fold_the_others_until_al
     let html = served.page(&flows);
     assert!(html.contains("--together:2"), "both, side by side: {html}");
 
-    // The inbox: those in neither apart, behind one button; a picture that
-    // names no language stays; `lightbox inbox` counts every one.
-    let page = served.json(&inbox);
-    assert_eq!(page["images"].as_array().unwrap().len(), 5, "{page}");
-    assert_eq!(page["folded"].as_array().unwrap().len(), 4, "{page}");
+    // The inbox: a picture in neither does not wait, but a state in neither
+    // waits by one picture, and one that names no language stays.
+    let waiting = |count: usize| {
+        let page = served.json(&inbox);
+        let images = page["images"].as_array().unwrap();
+        let mut paths: Vec<&str> = images
+            .iter()
+            .map(|image| image["path"].as_str().unwrap())
+            .collect();
+        paths.sort_unstable();
+        assert_eq!(
+            served.json("/")["inbox"][0]["pending"]["new"],
+            count,
+            "{page}"
+        );
+        assert!(page.get("folded").is_none(), "{page}");
+        paths.into_iter().map(str::to_owned).collect::<Vec<_>>()
+    };
+    let legal = String::from("out/ar/app-legal.png");
+    let mut both = vec![
+        legal.clone(),
+        "out/en/app-list.png".into(),
+        "out/en/app-start.png".into(),
+    ];
+    both.extend([
+        "out/loose.png".into(),
+        "out/zh-Hans/app-list.png".into(),
+        "out/zh-Hans/app-start.png".into(),
+    ]);
+    assert_eq!(waiting(6), both);
     let html = served.page(&inbox);
-    assert!(
-        html.contains("<summary>4 more in 2 other languages: ar, de</summary>"),
-        "{html}"
+    assert!(!html.contains("class=others"), "{html}");
+    local(&["languages", "zh"]);
+    let zh = vec![
+        legal,
+        "out/loose.png".into(),
+        "out/zh-Hans/app-list.png".into(),
+        "out/zh-Hans/app-start.png".into(),
+    ];
+    assert_eq!(
+        waiting(4),
+        zh,
+        "with zh chosen no ar picture waits, and legal once"
     );
-    assert!(!html.contains("No image waits"), "five do: {html}");
-    assert_eq!(served.json("/")["inbox"][0]["pending"]["new"], 9);
+    local(&["languages", "zh", "en"]);
 
     // What is no language is refused and changes nothing; `--every` ends it.
     let (refused, code) = local(&["languages", "en", "<b>"]);
@@ -3825,7 +4000,7 @@ fn the_pages_show_each_chosen_language_side_by_side_and_fold_the_others_until_al
     assert_eq!(local(&["languages"]).0["chosen"][0], "zh");
     let (answer, _) = local(&["languages", "--every"]);
     assert_eq!(answer["chosen"], serde_json::json!([]), "{answer}");
-    assert!(served.json(&inbox).get("folded").is_none());
+    assert_eq!(served.json(&inbox)["images"].as_array().unwrap().len(), 10);
 }
 
 #[cfg(feature = "serve")]

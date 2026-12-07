@@ -2,11 +2,11 @@
 //! batch's images, an image's history, a version beside its baseline, and
 //! a blob. Each answers none when what it was asked for is not there.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use agent_cli_runtime::Refusal;
 use agent_cli_runtime::db::Store;
-use lightbox_core::language::folds;
+use lightbox_core::language::{folds, waiting};
 use lightbox_core::view::{
     self, Awaited, BatchPage, BatchRow, Batches, Clashed, Comment, Compared, Comparison, Directory,
     FlowShown, History, Inbox, Inboxed, Latest, PendingImage, Pendings, Picture, Project,
@@ -18,7 +18,8 @@ use lightbox_core::{
 };
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
-use crate::language::offered;
+use crate::landed::settle;
+use crate::language::{chosen, offered};
 use crate::review::geometry_at;
 use crate::{Process, blobs, failed, io, rendered_in, text, variant_set};
 
@@ -796,18 +797,31 @@ fn versions_of(
 }
 
 /// The images of `project`, else of every project, that wait for the
-/// person's verdict, each with its project, the one waiting longest first
-/// (ADR 0011).
+/// person's verdict, each with its project and its variant, the one
+/// waiting longest first (ADR 0011): an image waits at the latest version
+/// a batch counted saw, of a project in `landing` only one landed, and
+/// only in the languages the person chose (ADR 0012).
 fn pending_images(
     connection: &Connection,
     project: Option<i64>,
+    landing: &BTreeSet<i64>,
 ) -> Result<Vec<(i64, PendingImage)>, Refusal> {
+    let counted = counted(connection, project, landing)?;
     let mut by_image: BTreeMap<Of, Vec<Version>> = BTreeMap::new();
     for (of, version) in versions_of(connection, None, project)? {
         by_image.entry(of).or_default().push(version);
     }
+    let images: Vec<(i64, i64)> = by_image
+        .keys()
+        .map(|(image, owner, _)| (*image, *owner))
+        .collect();
+    let mut variants = in_chosen(connection, project, &images)?;
     let mut images = Vec::new();
-    for ((image, project, path), versions) in by_image {
+    for ((image, project, path), mut versions) in by_image {
+        let (Some(variant), Some(&seen)) = (variants.remove(&image), counted.get(&image)) else {
+            continue;
+        };
+        versions.retain(|version| version.seq <= seen);
         let (Some((why, since)), Some(latest)) = (pending(&versions), versions.last()) else {
             continue;
         };
@@ -819,13 +833,117 @@ fn pending_images(
                 path,
                 pending: why,
                 since,
-                variant: BTreeMap::new(),
+                variant,
                 compared,
             },
         ));
     }
     images.sort_by(|(_, a), (_, b)| a.since.cmp(&b.since).then(a.path.cmp(&b.path)));
     Ok(images)
+}
+
+/// Of `images`, each with its project, of `project`, else of every
+/// project, those that wait in the languages the person chose (ADR 0012),
+/// each with its variant: a state's pictures are weighed together, the
+/// first by variant first.
+fn in_chosen(
+    connection: &Connection,
+    project: Option<i64>,
+    images: &[(i64, i64)],
+) -> Result<BTreeMap<i64, Variants>, Refusal> {
+    let chosen = chosen(connection)?;
+    let named = named(connection, project)?;
+    let mut pictures: Vec<(i64, Option<StateOf>, Variants)> = images
+        .iter()
+        .map(|&(image, owner)| {
+            let (state, variant) = named.get(&image).cloned().unwrap_or_default();
+            let state = state.map(|(screen, state)| (owner, screen, state));
+            (image, state, variant)
+        })
+        .collect();
+    pictures.sort_by(|a, b| a.2.cmp(&b.2).then(a.0.cmp(&b.0)));
+    let (ids, weighed): (Vec<i64>, Vec<_>) = pictures
+        .into_iter()
+        .map(|(image, state, variant)| (image, (state, variant)))
+        .unzip();
+    let waits = waiting(&weighed, &chosen);
+    let kept = ids.into_iter().zip(weighed).zip(waits);
+    Ok(kept
+        .filter(|(_, waits)| *waits)
+        .map(|((image, (_, variant)), _)| (image, variant))
+        .collect())
+}
+
+/// A picture's variant: each dimension it was rendered in, by name.
+type Variants = BTreeMap<String, String>;
+
+/// What an image shows, as [`named`] reads it: its screen and state,
+/// none when no manifest named it, and its variant.
+type Shows = (Option<(String, String)>, Variants);
+
+/// A screen state of a project: the project, the screen and the state.
+type StateOf = (i64, String, String);
+
+/// Of each image of `project`, else of every project, the latest version a
+/// batch the inbox counts saw (ADR 0011): every batch of a project not in
+/// `landing`, and of one in it each batch landed.
+fn counted(
+    connection: &Connection,
+    project: Option<i64>,
+    landing: &BTreeSet<i64>,
+) -> Result<BTreeMap<i64, i64>, Refusal> {
+    let landing = serde_json::Value::from(landing.iter().copied().collect::<Vec<_>>()).to_string();
+    let mut statement = connection
+        .prepare(
+            "SELECT bi.image, max(v.seq) FROM batch_images bi
+             JOIN versions v ON v.id = bi.version JOIN batches b ON b.id = bi.batch
+             JOIN images i ON i.id = bi.image
+             WHERE (?1 IS NULL OR i.project = ?1)
+             AND (b.landed = 1 OR i.project NOT IN (SELECT value FROM json_each(?2)))
+             GROUP BY bi.image",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map(params![project, landing], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
+        .map_err(failed)?;
+    rows.collect::<Result<_, _>>().map_err(failed)
+}
+
+/// What each image of `project`, else of every project, shows, as the
+/// latest batch a manifest named it in recorded it (an image is one
+/// variant set, ADR 0010): its screen and state, and its variant. An image
+/// no manifest named is left out.
+fn named(connection: &Connection, project: Option<i64>) -> Result<BTreeMap<i64, Shows>, Refusal> {
+    let mut statement = connection
+        .prepare(
+            "SELECT bi.image, bi.batch, i.path, bi.screen, bi.state, bi.variants
+             FROM batch_images bi JOIN images i ON i.id = bi.image
+             WHERE (?1 IS NULL OR i.project = ?1) AND bi.variants IS NOT NULL
+             AND bi.batch = (SELECT max(seen.batch) FROM batch_images seen
+                             WHERE seen.image = bi.image AND seen.variants IS NOT NULL)",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map([project], |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, i64>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, Option<String>>(3)?,
+                row.get::<_, Option<String>>(4)?,
+                row.get::<_, String>(5)?,
+            ))
+        })
+        .map_err(failed)?;
+    let mut named = BTreeMap::new();
+    for row in rows {
+        let (image, batch, path, screen, state, key) = row.map_err(failed)?;
+        let variant = variant_set(&key, batch, &path)?;
+        named.insert(image, (screen.zip(state), variant));
+    }
+    Ok(named)
 }
 
 /// The reviews agents wait on (ADR 0005) of `project`, else of every
@@ -860,10 +978,11 @@ fn awaited(connection: &Connection, project: Option<i64>) -> Result<Vec<(i64, Aw
 /// one waiting longest (ADR 0011).
 pub fn inbox(process: &Process) -> Result<Inbox, Refusal> {
     let mut store = open(process)?;
+    let landing = settle(store.connection())?;
     let connection = store.connection();
     // By project: how many wait, since when, and the reviews awaited.
     let mut waiting: BTreeMap<i64, (Pendings, Option<i64>, Vec<Awaited>)> = BTreeMap::new();
-    for (id, image) in pending_images(connection, None)? {
+    for (id, image) in pending_images(connection, None, &landing)? {
         let (pending, since, _) = waiting.entry(id).or_default();
         pending.add(image.pending);
         *since = Some(since.map_or(image.since, |since| since.min(image.since)));
@@ -900,57 +1019,24 @@ pub fn inbox(process: &Process) -> Result<Inbox, Refusal> {
 }
 
 /// Project `id`'s inbox page: the reviews agents wait on, and each image
-/// waiting for the person's verdict, the one waiting longest first, those
-/// in a language they did not choose apart.
+/// waiting for the person's verdict, the one waiting longest first.
 pub fn project_inbox(process: &Process, id: i64) -> Result<Option<ProjectInbox>, Refusal> {
     let mut store = open(process)?;
+    let landing = settle(store.connection())?;
     let connection = store.connection();
     let Some(project) = project(connection, id)? else {
         return Ok(None);
     };
     let languages = offered(connection, Some(id))?;
-    let (mut images, mut folded) = (Vec::new(), Vec::new());
-    for (_, mut image) in pending_images(connection, Some(id))? {
-        image.variant = rendered(connection, &image)?;
-        if folds(&image.variant, &languages.chosen) {
-            folded.push(image);
-        } else {
-            images.push(image);
-        }
-    }
+    let images = pending_images(connection, Some(id), &landing)?;
     let awaited = awaited(connection, Some(id))?;
     Ok(Some(ProjectInbox {
         project,
         awaited: awaited.into_iter().map(|(_, awaited)| awaited).collect(),
         languages,
-        images,
-        folded,
+        images: images.into_iter().map(|(_, image)| image).collect(),
         texts: text::shown(connection, id, true)?,
     }))
-}
-
-/// What `image` was rendered in, as the latest batch a manifest named it
-/// in recorded it (an image is one variant set, ADR 0010); empty when none
-/// did.
-fn rendered(
-    connection: &Connection,
-    image: &PendingImage,
-) -> Result<BTreeMap<String, String>, Refusal> {
-    let latest: Option<(i64, String)> = connection
-        .prepare_cached(
-            "SELECT batch, variants FROM batch_images WHERE image = ?1 AND variants IS NOT NULL
-             ORDER BY batch DESC LIMIT 1",
-        )
-        .and_then(|mut statement| {
-            statement
-                .query_row([image.image], |row| Ok((row.get(0)?, row.get(1)?)))
-                .optional()
-        })
-        .map_err(failed)?;
-    latest.map_or_else(
-        || Ok(BTreeMap::new()),
-        |(batch, key)| variant_set(&key, batch, &image.path),
-    )
 }
 
 /// A row of `versions`, read.

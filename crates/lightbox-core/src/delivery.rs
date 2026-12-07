@@ -44,12 +44,30 @@ impl Delivery {
     }
 }
 
-/// A checkout factorium works, as `factorium checkout list` names it, and
-/// its origin, as git answers it in the checkout; none where git does not.
+/// A checkout factorium works, as `factorium checkout list` names it, with
+/// its path and its proving branch, none where it names none; and its
+/// origin, as git answers it in the checkout, none where git does not.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Checkout {
     pub name: String,
+    pub path: String,
+    pub proving: Option<String>,
     pub origin: Option<String>,
+}
+
+/// The first of `checkouts` whose origin, normalized as a project is, is
+/// `wanted`.
+pub fn checkout_of<'a>(wanted: &str, checkouts: &'a [Checkout]) -> Option<&'a Checkout> {
+    for checkout in checkouts {
+        let theirs = match &checkout.origin {
+            Some(origin) => project(origin),
+            None => None,
+        };
+        if theirs.as_deref() == Some(wanted) {
+            return Some(checkout);
+        }
+    }
+    None
 }
 
 /// Where a review goes.
@@ -74,16 +92,10 @@ pub fn route(project_of: Option<&str>, awaited: bool, checkouts: &[Checkout]) ->
         let reason = String::from("the review judges no version, so it is of no project");
         return Route::Undelivered { reason };
     };
-    for checkout in checkouts {
-        let theirs = match &checkout.origin {
-            Some(origin) => project(origin),
-            None => None,
+    if let Some(checkout) = checkout_of(wanted, checkouts) {
+        return Route::Issue {
+            checkout: checkout.name.clone(),
         };
-        if theirs.as_deref() == Some(wanted) {
-            return Route::Issue {
-                checkout: checkout.name.clone(),
-            };
-        }
     }
     let reason = format!("no checkout of `factorium checkout list` has the origin {wanted}");
     Route::Undelivered { reason }

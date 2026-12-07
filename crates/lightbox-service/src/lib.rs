@@ -15,6 +15,7 @@ pub mod agent;
 pub mod browse;
 mod changed;
 mod delivery;
+mod landed;
 mod language;
 mod review;
 mod text;
@@ -434,8 +435,9 @@ fn persist(
         .map_err(failed)?;
     transaction
         .execute(
-            "INSERT INTO batches (id, worktree, branch, commit_sha, created_at, submitter, flows)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            "INSERT INTO batches (id, worktree, branch, commit_sha, created_at, submitter, flows,
+                                  dirty)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             rusqlite::params![
                 id,
                 batch.worktree,
@@ -444,6 +446,7 @@ fn persist(
                 created_at,
                 batch.submitter,
                 flows,
+                batch.dirty,
             ],
         )
         .map_err(failed)?;

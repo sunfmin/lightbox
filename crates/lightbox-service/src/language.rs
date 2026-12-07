@@ -46,8 +46,7 @@ pub fn languages(process: &Process, choose: Option<Vec<String>>) -> Result<Answe
 /// The languages chosen, and those the pictures of `project`, else of
 /// every project, offer.
 pub fn offered(connection: &Connection, project: Option<i64>) -> Result<Languages, Refusal> {
-    let settings: Option<Settings> = changed::read(connection, ONE)?;
-    let chosen = settings.map_or_else(Vec::new, |settings| settings.languages);
+    let chosen = chosen(connection)?;
     let mut statement = connection
         .prepare(
             "SELECT DISTINCT json_extract(bi.variants, '$.' || ?2) AS language
@@ -60,4 +59,11 @@ pub fn offered(connection: &Connection, project: Option<i64>) -> Result<Language
         .map_err(failed)?;
     let rendered: Vec<String> = rows.collect::<Result<_, _>>().map_err(failed)?;
     Ok(Languages::new(chosen, &rendered))
+}
+
+/// The languages the person chose, in their order; none for every
+/// language.
+pub fn chosen(connection: &Connection) -> Result<Vec<String>, Refusal> {
+    let settings: Option<Settings> = changed::read(connection, ONE)?;
+    Ok(settings.map_or_else(Vec::new, |settings| settings.languages))
 }
