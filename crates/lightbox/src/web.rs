@@ -8,14 +8,15 @@ use agent_cli_runtime::{Refusal, Refused};
 use lightbox_core::language::DIMENSION;
 use lightbox_core::view::{
     BatchPage, BatchRow, Batches, Clashed, Comment, Compared, Comparison, FlowShown, History,
-    Inbox, Pending, PendingImage, Picture, Project, ProjectFlows, ProjectInbox, Projects,
+    Inbox, Pending, PendingImage, Picture, Project, ProjectFlows, ProjectInbox, Projects, Receipt,
     ReviewRow, ScreenState, Shown, TextShown, Variant, Version,
 };
 use lightbox_core::view::{DELIVER, LANGUAGES, SUBMIT};
 use lightbox_core::{Delivery, Geometry, Languages, Verdict};
-use lightbox_service::{Process, browse};
+use lightbox_service::{Process, browse, receipt::receipt as review_receipt};
 
 mod http;
+mod receipt;
 
 /// Every page's style.
 const STYLE: &str = include_str!("web/page.css");
@@ -36,6 +37,7 @@ enum View {
     Batch(BatchPage),
     History(History),
     Comparison(Comparison),
+    Receipt(Receipt),
 }
 
 /// An answer: its status, its content type and its body.
@@ -163,6 +165,10 @@ fn read(process: &Process, path: &str, query: &str) -> Result<Option<View>, Refu
             Some(batch) => browse::batch(process, batch, all)?.map(View::Batch),
             None => None,
         },
+        ["reviews", review] => match id(review) {
+            Some(review) => review_receipt(process, review)?.map(View::Receipt),
+            None => None,
+        },
         ["images", image] => match id(image) {
             Some(image) => browse::history(process, image)?.map(View::History),
             None => None,
@@ -201,6 +207,7 @@ fn html(view: &View) -> String {
         View::Batch(view) => batch(&mut body, view),
         View::History(view) => history(&mut body, view),
         View::Comparison(view) => comparison(&mut body, view),
+        View::Receipt(view) => receipt::page(&mut body, view),
     };
     let aside = match view {
         View::Batch(view) => panel(&view.project, Some(view.batch.id), ON_ITS_PAGE),
@@ -208,16 +215,16 @@ fn html(view: &View) -> String {
         View::Comparison(view) => panel(&view.project, Some(view.compared.version.batch), IN_PLACE),
         _ => String::new(),
     };
-    let reviewing = if aside.is_empty() {
-        ""
+    let (reviewing, dialog) = if aside.is_empty() {
+        ("", "")
     } else {
-        " class=reviewing"
+        (" class=reviewing", receipt::DIALOG)
     };
     format!(
         "<!doctype html><html lang=en><head><meta charset=utf-8>\
          <meta name=viewport content=\"width=device-width, initial-scale=1\">\
          <title>{title} · lightbox</title><link rel=stylesheet href=/page.css></head>\
-         <body{reviewing}><main>{body}</main>{aside}<script src=/page.js></script></body></html>",
+         <body{reviewing}><main>{body}</main>{aside}{dialog}<script src=/page.js></script></body></html>",
         title = escape(&title)
     )
 }
@@ -774,9 +781,12 @@ fn batch(out: &mut String, view: &BatchPage) -> String {
 }
 
 /// The reviews submitted, each with where it went: the issue it was
-/// delivered as, or why it was not.
+/// delivered as, or why it was not, and its receipt to open. The section
+/// is there with none too: the script reads it anew once one is submitted.
 fn submitted(out: &mut String, reviews: &[ReviewRow]) {
+    out.push_str("<section id=reviews>");
     if reviews.is_empty() {
+        out.push_str("</section>");
         return;
     }
     out.push_str("<h2>Reviews submitted</h2><ol class=reviews>");
@@ -787,24 +797,31 @@ fn submitted(out: &mut String, reviews: &[ReviewRow]) {
             Delivery::Delivered { issue: None } => {
                 String::from("to the <code>lightbox review</code> that waited for it")
             }
-            Delivery::Undelivered { reason } => format!(
-                "{} <button type=button class=deliver data-review={}>Deliver again</button> \
-                 <output class=delivering></output>",
-                escape(reason),
-                review.id
-            ),
+            Delivery::Undelivered { reason } => {
+                format!("{} {}", escape(reason), deliver_again(review.id))
+            }
         };
         let _ = write!(
             out,
             "<li><span class=\"badge {state}\">{state}</span> {went} \
-             <span class=quiet>review #{id}, {time}</span><br>{summary}</li>",
+             <span class=quiet>review #{id}, {time}</span> \
+             <a class=open-receipt data-review={id} href=/reviews/{id}>What you submitted</a><br>{summary}</li>",
             state = review.delivery.parts().0,
             id = review.id,
             time = time(review.submitted_at),
             summary = escape(&review.summary),
         );
     }
-    out.push_str("</ol>");
+    out.push_str("</ol></section>");
+}
+
+/// The button that delivers review `review`, undelivered, again, and where
+/// the script says how that went.
+fn deliver_again(review: i64) -> String {
+    format!(
+        "<button type=button class=deliver data-review={review}>Deliver again</button> \
+         <output class=delivering></output>"
+    )
 }
 
 /// The choice of `version` of image `image`, at `path`, judged in batch

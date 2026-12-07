@@ -341,7 +341,7 @@ fn a_review_that_times_out_names_itself_and_exits_with_its_own_code() {
 #[test]
 fn a_review_goes_to_the_first_checkout_of_its_project_else_nowhere_with_why() {
     use lightbox_core::Delivery;
-    use lightbox_core::delivery::{Checkout, Route, body, route};
+    use lightbox_core::delivery::{self, Checkout, Route, route};
     let checkout = |name: &str, origin: Option<&str>| Checkout {
         name: name.to_owned(),
         origin: origin.map(str::to_owned),
@@ -367,7 +367,7 @@ fn a_review_goes_to_the_first_checkout_of_its_project_else_nowhere_with_why() {
         route(None, false, &checkouts),
         Route::Undelivered { .. }
     ));
-    let text = body(12);
+    let text = delivery::issue(12, "github.com/sunfmin/todo").body;
     assert!(text.contains("`lightbox feedback 12`") && text.contains("`lightbox done <id>"));
     assert!(text.contains("`lightbox done --summary 12"), "{text}");
 

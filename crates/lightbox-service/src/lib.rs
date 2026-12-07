@@ -16,6 +16,7 @@ pub mod browse;
 mod changed;
 mod delivery;
 mod language;
+pub mod receipt;
 mod review;
 mod text;
 

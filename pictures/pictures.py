@@ -25,6 +25,7 @@ gate, and the pages' views are tested through `/api` there.
 """
 
 import argparse
+import contextlib
 import json
 import os
 import shutil
@@ -172,12 +173,20 @@ class Fixture:
         page.close()
 
     def tracker(self, checkouts: list) -> None:
-        """A stand-in `factorium` that lists `checkouts` and files each issue."""
+        """A stand-in `factorium` that lists `checkouts` and files each issue,
+        numbered from 41, its title and body kept in `scratch/filed`; it
+        fails while `scratch/fail` is there."""
+        self.filed = self.scratch / "filed"
+        self.filed.mkdir()
         (self.scratch / "checkouts.json").write_text(json.dumps(checkouts))
         script = f"""#!/bin/sh
 case "$1 $2" in
     "checkout list") cat {self.scratch}/checkouts.json ;;
-    "issue add") cat > /dev/null; echo '{{"number": 41}}' ;;
+    "issue add")
+        if test -f {self.scratch}/fail; then echo "the daemon is not running" >&2; exit 3; fi
+        n=$(($(ls {self.filed} | wc -l) + 41))
+        {{ echo "$4"; cat; }} > {self.filed}/$n
+        echo '{{"number": '$n'}}' ;;
     *) exit 2 ;;
 esac
 """
@@ -349,7 +358,28 @@ esac
             ("batch", "drafted", f"/batches/{second['batch']}", many, None),
             ("inbox", "drafted", f"/projects/{harbor_id}/inbox", many, None),
             ("comparison", "actual-pixels", f"/images/{signed_in}/versions/3", draft, "actual"),
+            ("receipt", "one", f"/images/{signed_in}/versions/3", draft, "submit"),
+            ("receipt", "several", f"/images/{signed_in}/versions/3", many, "submit"),
+            ("receipt", "some-unsent", f"/images/{signed_in}/versions/3", many, "submit-one"),
+            ("receipt", "undelivered", f"/batches/{fourth['batch']}", None, "receipt"),
+            ("receipt", "answered", f"/batches/{second['batch']}", None, "receipt"),
+            ("receipt", "page", f"/reviews/{submitted['review']}", None, None),
         ]
+
+    @contextlib.contextmanager
+    def copied(self):
+        """A copy of the store, served, and what is filed meanwhile undone."""
+        store = Path(self.env["LIGHTBOX_DB"])
+        copy = self.scratch / "copy"
+        before = set(self.filed.iterdir())
+        shutil.copytree(store.parent, copy)
+        try:
+            with Served(self, dict(self.env, LIGHTBOX_DB=str(copy / store.name))) as served:
+                yield served
+        finally:
+            shutil.rmtree(copy)
+            for issue in set(self.filed.iterdir()) - before:
+                issue.unlink()
 
     def images(self) -> dict:
         export = self.run(["db", "export"])["tables"]
@@ -363,15 +393,22 @@ esac
     def fix_times(self, awaited: int) -> None:
         """Every time the store holds, fixed: a batch an hour after the one
         before it, a review twenty minutes after its batch; and batch
-        `awaited` awaited, its review open, as `lightbox review` leaves it
-        while it waits for the person."""
+        `awaited` awaited."""
         store = sqlite3.connect(self.env["LIGHTBOX_DB"])
         store.execute(f"UPDATE batches SET created_at = {EPOCH} + 3600 * id")
         store.execute("UPDATE reviews SET submitted_at = 1200 + (SELECT created_at FROM batches b WHERE b.id = batch)"
                       " WHERE submitted_at IS NOT NULL")
-        store.execute("UPDATE batches SET awaited = 1 WHERE id = ?", (awaited,))
+        store.commit()
+        store.close()
+        self.await_review(awaited)
+
+    def await_review(self, batch: int) -> None:
+        """Batch `batch` awaited, its review open, as `lightbox review`
+        leaves it while it waits for the person."""
+        store = sqlite3.connect(self.env["LIGHTBOX_DB"])
+        store.execute("UPDATE batches SET awaited = 1 WHERE id = ?", (batch,))
         store.execute("INSERT INTO reviews (batch, summary, submitted_at, delivery) VALUES (?, '', NULL, 'pending')",
-                      (awaited,))
+                      (batch,))
         store.commit()
         store.close()
 
@@ -388,7 +425,13 @@ def picture(browser, fixture: Fixture, pages: list, out: Path) -> None:
             for width, pixels in WIDTHS.items():
                 for appearance in APPEARANCES:
                     name = f"{width}-{appearance}/{page}-{state}.png"
-                    shoot(browser, url, pixels, appearance, draft, action, out / name)
+                    if page == "receipt":
+                        # Submitted on a store of its own, so each picture
+                        # is of the same review and no other page has it.
+                        with fixture.copied() as own:
+                            shoot(browser, own.url + path, pixels, appearance, draft, action, out / name)
+                    else:
+                        shoot(browser, url, pixels, appearance, draft, action, out / name)
                     images[name] = {"screen": page, "state": state,
                                     "variants": {"width": width, "appearance": appearance}}
     (out / "lightbox.json").write_text(json.dumps({"kind": "lightbox.manifest", "version": 1, "images": images}, indent=1))
@@ -413,17 +456,41 @@ def drag(page, finish: bool, save: bool = False, comment: str = "The tide times 
         page.keyboard.press("Enter")
 
 
+def submit(page, refused: bool = False) -> None:
+    """The draft submitted, its receipt over the page, the time it was
+    submitted at fixed as every other; with `refused`, the first of its
+    reviews refused."""
+    if refused:
+        answer = {"status": 500, "content_type": "application/json", "body": '{"error": "the store is locked"}'}
+        page.route("**/api/submit", lambda route: route.fulfill(**answer), times=1)
+    page.locator("aside#review button.submit").click()
+    page.wait_for_selector("dialog.receipts[open]")
+    page.wait_for_load_state("networkidle")
+    page.evaluate("""(now) => { for (const time of document.querySelectorAll("time"))
+        if (Number(time.dataset.epoch) > now) time.textContent = new Date(now * 1000).toLocaleString(); }""", NOW)
+
+
+def receipt(page) -> None:
+    """The receipt of the first review the page lists, opened."""
+    page.locator("#reviews a.open-receipt").first.click()
+    page.wait_for_selector("dialog.receipts[open]")
+
+
 # What a person does on a page before it is pictured: a box being drawn on
 # the commented picture, its comment being written, then saved, the review
 # panel folded on a wide window, or opened as a sheet on a narrow one (each
 # pictured as it is at the other width), the comparison shown at its actual pixels, a
-# state's other languages opened, the languages to choose from opened.
+# state's other languages opened, the languages to choose from opened, the
+# draft submitted, or a submitted review's receipt opened.
 ACTIONS = {
     "drawing": lambda page: drag(page, finish=False),
     "writing": lambda page: drag(page, finish=True),
     "saved": lambda page: drag(page, finish=True, save=True),
     "fold": lambda page: page.locator("aside#review button.fold").click() if page.viewport_size["width"] >= 960 else None,
     "sheet": lambda page: page.locator("aside#review button.unsent").click() if page.viewport_size["width"] < 960 else None,
+    "submit": submit,
+    "submit-one": lambda page: submit(page, refused=True),
+    "receipt": receipt,
     "others": lambda page: page.locator(".grid details.others > summary").first.click(),
     "picker": lambda page: page.locator("details.languages > summary").click(),
     # A page before the toggle has none to press: pictured as it is.
@@ -467,7 +534,11 @@ def shoot(browser, url: str, width: int, appearance: str, draft, action, path: P
         ACTIONS[action](page)
         loaded(page)
         tall = page.evaluate("document.documentElement.scrollHeight")
+        # A receipt lies over the window, not the page: pictured as it is in one.
+        if page.query_selector("dialog[open]"):
+            tall = 900
         page.set_viewport_size({"width": width, "height": max(tall, 900)})
+        loaded(page)
     page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))")
     path.parent.mkdir(parents=True, exist_ok=True)
     page.screenshot(path=str(path), animations="disabled", caret="hide")

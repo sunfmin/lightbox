@@ -38,14 +38,17 @@ from pictures import Fixture, Served
 WIDTH, HEIGHT = 1206, 2622
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+def run(name: str, doc: str, check) -> None:
+    """The browser test `name`, `doc` its docstring: `check` on a fixture of
+    its own, what it checked printed as one JSON object, exiting 1 on the
+    first that fails."""
+    parser = argparse.ArgumentParser(description=doc.split("\n\n")[0])
     parser.add_argument("--binary", default="target/debug/lightbox")
     args = parser.parse_args()
     binary = Path(args.binary).resolve()
     if not binary.is_file():
-        sys.exit(f"annotate: no binary at {binary}: cargo build -p lightbox --features local,serve,remote")
-    scratch = Path(tempfile.mkdtemp(prefix="lightbox-annotate-")).resolve()
+        sys.exit(f"{name}: no binary at {binary}: cargo build -p lightbox --features local,serve,remote")
+    scratch = Path(tempfile.mkdtemp(prefix=f"lightbox-{name}-")).resolve()
     try:
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch()
@@ -154,4 +157,4 @@ def rgb(hex_colour: str) -> str:
 
 
 if __name__ == "__main__":
-    main()
+    run("annotate", __doc__, check)
