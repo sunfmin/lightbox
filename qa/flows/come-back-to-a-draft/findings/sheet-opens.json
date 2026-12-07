@@ -1,0 +1,21 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "sheet-opens",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "In a phone's window the review is a bar at the foot, its count opening the records",
+  "seen": "It is",
+  "repro": [
+    "comment on a picture in a window 390 wide",
+    "press the count"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-07",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

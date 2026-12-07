@@ -4091,6 +4091,10 @@ fn a_landed_run_of_a_directory_deletes_what_it_lacks_until_one_draws_it_again() 
         (String::from("Sign in"), false, 1),
     );
     assert_eq!(listed(&deleted()), [leave.clone(), signed.clone()]);
+    let html = served.page(&format!("/projects/{id}/deleted"));
+    for name in ["Leave", "Sign in"] {
+        assert!(html.contains(&format!("<h2>{name}</h2>")), "{name}: {html}");
+    }
     declare(serde_json::json!([]));
     land();
     add_here(&[]);

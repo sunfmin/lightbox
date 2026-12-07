@@ -1,0 +1,21 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "one-picture-a-card",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "A project's inbox shows one card per flow with something waiting, then one per folder, one picture each",
+  "seen": "It does",
+  "repro": [
+    "open /",
+    "open a project with flows"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-07",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

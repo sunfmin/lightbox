@@ -1,0 +1,30 @@
+{
+  "kind": "trot-cli.flow",
+  "version": 1,
+  "name": "follow-a-flow",
+  "title": "Follow a flow",
+  "description": "A person walks an app's flow through its latest pictures",
+  "order": 4,
+  "engine": "playwright",
+  "script": "e2e/follow-a-flow.spec.ts",
+  "steps": [
+    {
+      "name": "Pick a project",
+      "description": "The project's batches and its flows",
+      "screen": "batches",
+      "state": "several"
+    },
+    {
+      "name": "Follow its flows",
+      "description": "Each flow's steps, the latest picture of each",
+      "screen": "flows",
+      "state": "proving"
+    },
+    {
+      "name": "Open a step",
+      "description": "The step's picture beside its baseline, the agent's notes on it",
+      "screen": "comparison",
+      "state": "next-round"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "draft-found-again",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "A comment left unsent is counted on the first page, which leads to the inbox holding it",
+  "seen": "It is",
+  "repro": [
+    "comment on a picture and leave",
+    "open /",
+    "follow the project under \"Not sent yet\""
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-07",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

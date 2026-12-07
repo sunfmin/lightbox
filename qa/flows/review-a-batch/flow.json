@@ -1,0 +1,72 @@
+{
+  "kind": "trot-cli.flow",
+  "version": 1,
+  "name": "review-a-batch",
+  "title": "Review a batch",
+  "description": "A person opens every project, picks a batch, judges its pictures and submits the review",
+  "order": 2,
+  "engine": "playwright",
+  "script": "e2e/review-a-batch.spec.ts",
+  "steps": [
+    {
+      "name": "Open the projects",
+      "description": "Every project with pictures, the latest first",
+      "screen": "projects",
+      "state": "listed"
+    },
+    {
+      "name": "Pick a project",
+      "description": "The project's batches, newest first",
+      "screen": "batches",
+      "state": "several"
+    },
+    {
+      "name": "Open a batch",
+      "description": "Its flows, clashes and changed pictures, the review beside them",
+      "screen": "batch",
+      "state": "changed"
+    },
+    {
+      "name": "Open an image's history",
+      "description": "Every version of one picture",
+      "screen": "history",
+      "state": "three-versions"
+    },
+    {
+      "name": "Compare",
+      "description": "A version beside its baseline, overlaid, with its comments",
+      "screen": "comparison",
+      "state": "commented"
+    },
+    {
+      "name": "Comment",
+      "description": "A box drawn on the version, its comment saved as a record in the review beside",
+      "screen": "comparison",
+      "state": "saved"
+    },
+    {
+      "name": "Draft",
+      "description": "Points and regions marked on the version, a verdict and a summary, what is not sent counted",
+      "screen": "comparison",
+      "state": "drafting"
+    },
+    {
+      "name": "Submit",
+      "description": "The receipt over the page: the issue filed, and everything the agent will read",
+      "screen": "receipt",
+      "state": "one"
+    },
+    {
+      "name": "Submit two batches",
+      "description": "One receipt per review, each its own issue",
+      "screen": "receipt",
+      "state": "several"
+    },
+    {
+      "name": "See what came of it",
+      "description": "The receipt opened again from the batch, each comment's state and the agent's note",
+      "screen": "receipt",
+      "state": "answered"
+    }
+  ]
+}

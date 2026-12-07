@@ -277,7 +277,9 @@ esac
         fourth = self.run(["add", "--submitter", "ledger agent", str(ledger / "screens")], cwd=ledger)
 
         image = self.images()
-        signed_in = image[(HARBOR, "render/en-light/home-signed-in.png")]
+        # The variant the flows show, so a flow's step leads to its comments.
+        signed_in_path = "render/en-dark/home-signed-in.png"
+        signed_in = image[(HARBOR, signed_in_path)]
         tides = image[(HARBOR, "render/en-light/tides-list.png")]
         review = {"kind": "lightbox.review", "version": 1, "batch": second["batch"],
                   "summary": "The tides read well; home crowds the harbour name.",
@@ -332,7 +334,7 @@ esac
         # few records, then many.
         draft = {"project": harbor_id, "name": HARBOR.removeprefix("https://"),
                  "summary": "Closer; one more pass on the header.", "texts": {},
-                 "images": judged(signed_in, "render/en-light/home-signed-in.png", 3, fifth["batch"], "needs_change", [
+                 "images": judged(signed_in, signed_in_path, 3, fifth["batch"], "needs_change", [
                      {"geometry": {"shape": "point", "x": 600, "y": 160}, "text": "Centre the title"},
                      {"geometry": {"shape": "region", "x": 64, "y": 560, "width": 1076, "height": 360},
                       "text": "This card could be one line"}])}

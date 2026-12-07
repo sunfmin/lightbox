@@ -1,0 +1,21 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "unchanged-folded",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "A batch opens on its new and changed pictures, the unchanged behind a link",
+  "seen": "It does",
+  "repro": [
+    "open a batch that changed some pictures",
+    "follow \"show them\""
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-07",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

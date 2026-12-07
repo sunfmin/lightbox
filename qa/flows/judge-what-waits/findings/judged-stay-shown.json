@@ -1,0 +1,28 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "judged-stay-shown",
+  "type": "suggestion",
+  "severity": null,
+  "should_hold": "A picture judged leaves the inbox page once its review is submitted",
+  "seen": "It stays, its verdict cleared, until the page is reloaded",
+  "repro": [
+    "open a project's inbox",
+    "pass a picture",
+    "submit the review"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-07",
+      "issue": null,
+      "reason": null
+    },
+    {
+      "status": "withdrawn",
+      "at": "2026-12-07",
+      "issue": null,
+      "reason": "The inbox became cards, and a card leaves as its review is submitted"
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "name": "lightbox-qa",
+  "private": true,
+  "description": "The Playwright that trot-cli replays lightbox's own flows with (qa/)",
+  "devDependencies": {
+    "@playwright/test": "1.65.2"
+  }
+}

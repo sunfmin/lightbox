@@ -6,7 +6,7 @@ on:
   push:
   pull_request:
 env:
-  TAP_REV: "249dd13710f13b5acda4bb7e32915fc123e4bf59"
+  TAP_REV: "c819937a357435c12d9242fce4d64dccae639095"
   HOMEBREW_NO_AUTO_UPDATE: "1"
   HOMEBREW_NO_INSTALL_FROM_API: "1"
 jobs:
@@ -24,10 +24,11 @@ jobs:
           brew tap sunfmin/tap
           git -C "$(brew --repo sunfmin/tap)" fetch -q origin "$TAP_REV"
           git -C "$(brew --repo sunfmin/tap)" checkout -q "$TAP_REV"
-          brew install sunfmin/tap/slimfit sunfmin/tap/truefit sunfmin/tap/docfit sunfmin/tap/flux-toolchain
+          brew install sunfmin/tap/slimfit sunfmin/tap/truefit sunfmin/tap/docfit sunfmin/tap/trot-cli sunfmin/tap/flux-toolchain
           slimfit --version
           truefit --version
           docfit --version
+          trot-cli --version
       # The nightly gate.sh runs, the one flux-toolchain names: the line
       # verify.sh names to install it, run when it names one.
       - name: The nightly gate.sh runs
