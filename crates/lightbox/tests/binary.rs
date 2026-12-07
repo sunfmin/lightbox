@@ -1831,6 +1831,28 @@ fn a_changed_picture_says_how_much_changed_and_outlines_where_a_new_one_says_not
     let said = "badge changed\">Changed</span> <span class=amount>1.0% changed</span>";
     assert!(compared.contains(said), "{compared}");
     assert!(compared.contains(outline), "{compared}");
+
+    // The desk says the same of each, its card told by the change an eye
+    // finds.
+    let desk = served.json("/");
+    let card = &desk["desk"][0]["cards"][0];
+    let pictures = waiting_images(&desk["desk"][0]);
+    let of = |path: &str| {
+        let picture = pictures.iter().find(|one| one["path"] == path).unwrap();
+        (picture["said"].clone(), picture["outline"].clone())
+    };
+    let null = serde_json::Value::Null;
+    assert_eq!(
+        ["corner.png", "faint.png", "resized.png", "new.png"].map(of),
+        [
+            ("1.0% changed".into(), area.clone()),
+            ("No visible change".into(), null.clone()),
+            ("Changed size".into(), null.clone()),
+            (null.clone(), null),
+        ],
+        "{desk}"
+    );
+    assert_eq!(card["telling"]["area"], area, "{card}");
 }
 
 #[test]

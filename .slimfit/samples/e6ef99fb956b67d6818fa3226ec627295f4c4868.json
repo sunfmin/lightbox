@@ -1,0 +1,33 @@
+{
+  "tip": "e6ef99fb956b67d6818fa3226ec627295f4c4868",
+  "from": "5c0121158b1a296d81650a66180872937c66fc93",
+  "pool": 54,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox/src/web.rs:102:5: replace answered -> Answered with Default::default()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:883:5: replace matrix with ()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web/http.rs:32:13: delete match arm 302 in converse",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:137:9: replace && with || in answered",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:507:64: replace != with == in flow",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:187:9: delete match arm [\"projects\", project, \"flows\"] in read",
+        "outcome": "killed"
+      }
+    ]
+  }
+}

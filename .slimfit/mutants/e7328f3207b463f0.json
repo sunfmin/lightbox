@@ -1,0 +1,46 @@
+{
+  "tree": "e6ef99fb956b67d6818fa3226ec627295f4c4868+ebe8af599ed8c7a2",
+  "picker": "codex:01a25238-f989-7b32-a85e-7e4cbb1b62b5:default",
+  "author": "claude-code:7a5c5d78-9128-5a97-bc5d-3e5564d87dbe:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox-core/src/card.rs:65:5: replace cover -> usize with 0",
+        "why": "The removed assertions required the changed second step to be the cover. The replacement checks that step’s outcome and asserts the telling step only for a card whose first step is correct.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/difference.rs:146:5: replace cards with ()",
+        "why": "Cards would still list their pictures and baselines while losing measured differences. The updated desk HTML assertion checks a crop for a new picture with no measured change.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:502:49: replace + with * in flow",
+        "why": "A rendered step with no additional chosen-language pictures would span zero columns. The language assertions check which pictures are shown and folded without checking the strip’s column span.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:374:5: replace text_item with ()",
+        "why": "The project page would retain its Text items heading and JSON data while silently dropping the articles. The new desk assertions exercise a separate renderer.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-core/src/view.rs:332:22: replace match guard met.last != at with true in meet",
+        "why": "Repeated appearances of one variant within a step could skew the flow’s common-variant choice. The updated desk assertions check folded membership without requiring a winner in that case.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/lightbox/tests/binary.rs:4209: serve_s_first_page_is_the_inbox_awaited_first_then_waiting_longest_each_judged_off_its_page",
+      "crates/lightbox/tests/binary.rs:4963: the_inbox_is_one_card_per_flow_with_a_picture_waiting_each_state_on_one_its_cover_the_changed_step"
+    ]
+  },
+  "added_lines": 181
+}
