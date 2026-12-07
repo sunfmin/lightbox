@@ -20,6 +20,7 @@ with changes not committed it keeps nothing and says so. The person's way throug
 `lightbox.flows.json` at the repo's root. Every time in the store
 is fixed and every fixture picture drawn from fixed HTML, so a run of unchanged
 pages writes nearly the same bytes: a few edge pixels of a page may differ.
+One run at a time: a second waits for the first, and says so on stderr.
 
 Playwright's Chromium is the one `uvx playwright@1.65.3 install chromium`
 installs. The run is not in `./gate.sh`: a browser is too slow for the fast
@@ -28,6 +29,7 @@ gate, and the pages' views are tested through `/api` there.
 
 import argparse
 import contextlib
+import fcntl
 import json
 import os
 import shutil
@@ -75,22 +77,37 @@ def main() -> None:
     out = Path(args.out).resolve()
     if not binary.is_file():
         sys.exit(f"pictures: no binary at {binary}: cargo build -p lightbox --features local,serve,remote")
-    # One fixed place, as the batch pages name each worktree.
-    scratch = Path("/tmp/lightbox-pictures").resolve()
-    shutil.rmtree(scratch, ignore_errors=True)
-    scratch.mkdir()
-    try:
-        with sync_playwright() as playwright:
-            browser = playwright.chromium.launch()
-            fixture = Fixture(scratch, binary, browser)
-            pages = fixture.build()
-            shutil.rmtree(out, ignore_errors=True)
-            picture(browser, fixture, pages, out)
-            browser.close()
-    finally:
-        shutil.rmtree(scratch, ignore_errors=True)
+    with place() as scratch, sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        fixture = Fixture(scratch, binary, browser)
+        pages = fixture.build()
+        shutil.rmtree(out, ignore_errors=True)
+        picture(browser, fixture, pages, out)
+        browser.close()
     keep(out)
     print(json.dumps({"pictures": str(out), "pages": len(pages)}))
+
+
+@contextlib.contextmanager
+def place():
+    """The directory the store is built in, empty, and removed on leaving. It
+    is one fixed place, as the batch pages name each worktree in it, so one run
+    at a time has it: another waits here. The lock is a file beside it, never
+    removed, and the system lets it go when the run's process ends, however it
+    ends: no child inherits it."""
+    scratch = Path("/tmp/lightbox-pictures").resolve()
+    with open(f"{scratch}.lock", "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print(f"pictures: another run has {scratch}; waiting for it to end", file=sys.stderr, flush=True)
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        shutil.rmtree(scratch, ignore_errors=True)
+        scratch.mkdir()
+        try:
+            yield scratch
+        finally:
+            shutil.rmtree(scratch, ignore_errors=True)
 
 
 # Who submits the batch `keep` adds, as the store records it.
