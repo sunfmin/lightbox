@@ -558,11 +558,11 @@ fn earlier(out: &mut String, variant: &Variant, batch: i64, commons: &[&Variants
     let label = other(&variant.variant, commons);
     let _ = write!(
         out,
-        "<figure><a href=/images/{image}/versions/{seq}><img loading=lazy src=/blobs/{sha} alt=\"\"></a>\
+        "<figure><a href=/images/{image}/versions/{seq}><img loading=lazy {src} alt=\"\"></a>\
          <figcaption>{label}<span class=quiet>v{seq}, from batch</span> <a href=/batches/{batch}>#{batch}</a></figcaption></figure>",
         image = shown.image,
         seq = version.seq,
-        sha = version.sha256,
+        src = source(version),
     );
 }
 
@@ -733,16 +733,15 @@ fn card(out: &mut String, shown: &Shown, batch: i64, note: &str) {
     let version = &shown.compared.version;
     let _ = write!(
         out,
-        "<figure><a href=/images/{image}/versions/{seq}?batch={batch}><img loading=lazy src=/blobs/{sha} alt=\"\"></a>\
+        "<figure><a href=/images/{image}/versions/{seq}?batch={batch}><img loading=lazy {src} alt=\"\"></a>\
          <figcaption><span class=\"badge {outcome}\">{outcome}</span> <span class=path>{path}</span><br>\
-         <span class=quiet>v{seq}, {width}×{height}</span> <a href=/images/{image}>history</a><br>",
+         <span class=quiet>v{seq}, {size}</span> <a href=/images/{image}>history</a><br>",
         image = shown.image,
         seq = version.seq,
-        sha = version.sha256,
+        src = source(version),
         outcome = shown.outcome.as_str(),
         path = escape(&shown.path),
-        width = version.width,
-        height = version.height,
+        size = size(version),
     );
     out.push_str(note);
     choice(out, shown.image, version);
@@ -788,12 +787,12 @@ fn screen_state(out: &mut String, state: &ScreenState, batch: i64, commons: &[&V
         };
         let _ = write!(
             out,
-            "<figure><a href=/images/{image}/versions/{seq}?batch={batch}><img loading=lazy src=/blobs/{sha} alt=\"\"></a>\
+            "<figure><a href=/images/{image}/versions/{seq}?batch={batch}><img loading=lazy {src} alt=\"\"></a>\
              <figcaption>{label}<span class=\"badge {outcome}\">{outcome}</span> <b>{state}</b><br>\
              <span class=quiet>{values}</span>",
             image = variant.shown.image,
             seq = version.seq,
-            sha = version.sha256,
+            src = source(version),
             label = other(&variant.variant, commons),
             outcome = outcome.as_str(),
             state = escape(&state.state),
@@ -885,12 +884,12 @@ fn history(out: &mut String, view: &History) -> String {
         };
         let _ = write!(
             out,
-            "<figure><a href=/images/{image}/versions/{seq}><img loading=lazy src=/blobs/{sha} alt=\"\"></a>\
+            "<figure><a href=/images/{image}/versions/{seq}><img loading=lazy {src} alt=\"\"></a>\
              <figcaption><b>v{seq}</b> <span class=quiet>from batch</span> <a href=/batches/{batch}>#{batch}</a><span class=quiet>, {against}</span><br>\
              <span class=quiet>{time}</span></figcaption></figure>",
             image = view.image,
             seq = version.seq,
-            sha = version.sha256,
+            src = source(version),
             time = time(version.created_at),
             batch = version.batch,
         );
@@ -900,9 +899,9 @@ fn history(out: &mut String, view: &History) -> String {
 }
 
 /// The comparison's choice of scale: each picture fitted to its column's
-/// width (the page scrolls down for a tall one), or at its actual pixels.
-const ZOOM: &str =
-    "<p><button type=button class=zoom aria-pressed=false>Actual pixels</button></p>";
+/// width (the page scrolls down for a tall one), or at its actual size,
+/// a picture its manifest scaled at its pixels over its scale.
+const ZOOM: &str = "<p><button type=button class=zoom aria-pressed=false>Actual size</button></p>";
 
 /// A version beside its baseline, side by side and overlaid, its comments
 /// and the review being written of it: its title.
@@ -956,11 +955,12 @@ fn pair(out: &mut String, image: i64, compared: &Compared, comments: &[Comment])
         Some(baseline) => {
             let _ = write!(
                 out,
-                "<div class=pair>{old}{new}<figure><canvas class=diff data-base=/blobs/{base_sha} data-new=/blobs/{sha}></canvas>\
+                "<div class=pair>{old}{new}<figure><canvas class=diff data-base=/blobs/{base_sha} data-new=/blobs/{sha} data-scale={scale}></canvas>\
                  <figcaption><b>Overlaid</b><br><span class=quiet>The pixels that differ, in the pencil. <output></output></span></figcaption></figure></div>",
                 old = figure(baseline, &format!("Baseline, v{}", baseline.seq), None),
                 base_sha = baseline.sha256,
                 sha = version.sha256,
+                scale = version.scale,
             );
         }
     }
@@ -1047,15 +1047,15 @@ fn remark(out: &mut String, comment: &Comment) {
 /// id and the comments on it, it is the version reviewed, marked with
 /// those on it, to comment on.
 fn figure(version: &Version, caption: &str, annotated: Option<(i64, &[Comment])>) -> String {
-    let mut image = format!("<img loading=lazy src=/blobs/{} alt=\"\">", version.sha256);
+    let mut image = format!("<img loading=lazy {} alt=\"\">", source(version));
     if let Some((id, comments)) = annotated {
         image = format!(
             "<div class=annotate data-image={id} data-version={seq} data-width={width} data-height={height}>\
-             <img loading=lazy src=/blobs/{sha} alt=\"\" draggable=false>",
+             <img loading=lazy {src} alt=\"\" draggable=false>",
             seq = version.seq,
             width = version.width,
             height = version.height,
-            sha = version.sha256,
+            src = source(version),
         );
         for (number, comment) in comments.iter().enumerate() {
             if comment.version == version.seq {
@@ -1065,12 +1065,32 @@ fn figure(version: &Version, caption: &str, annotated: Option<(i64, &[Comment])>
         image.push_str("</div>");
     }
     format!(
-        "<figure>{image}<figcaption><b>{caption}</b><br><span class=quiet>{width}×{height}, {time}</span></figcaption></figure>",
+        "<figure>{image}<figcaption><b>{caption}</b><br><span class=quiet>{size}, {time}</span></figcaption></figure>",
         caption = escape(caption),
-        width = version.width,
-        height = version.height,
+        size = size(version),
         time = time(version.created_at),
     )
+}
+
+/// Where `version`'s picture is, as an `img`'s attributes: with its scale
+/// past 1 a `srcset` of its one density alone, so it is drawn at its
+/// width and height over its scale, as on the screen it was rendered for
+/// (a `src` beside it would be taken as the picture at 1x).
+fn source(version: &Version) -> String {
+    let sha = &version.sha256;
+    match version.scale {
+        0 | 1 => format!("src=/blobs/{sha}"),
+        scale => format!("srcset=\"/blobs/{sha} {scale}x\""),
+    }
+}
+
+/// `version`'s size in pixels, with its scale past 1.
+fn size(version: &Version) -> String {
+    let (width, height) = (version.width, version.height);
+    match version.scale {
+        0 | 1 => format!("{width}×{height}"),
+        scale => format!("{width}×{height} @{scale}x"),
+    }
 }
 
 /// The trail to the page: projects, `project`, then each of `after`,

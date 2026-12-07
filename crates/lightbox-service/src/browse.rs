@@ -771,7 +771,7 @@ fn versions_of(
             "SELECT v.seq, v.sha256, v.width, v.height, b.id, b.created_at,
                     (SELECT vd.verdict FROM verdicts vd WHERE vd.version = v.id
                      ORDER BY vd.review DESC LIMIT 1),
-                    a.seq, v.image, i.project, i.path
+                    a.seq, v.image, i.project, i.path, v.scale
              FROM versions v JOIN images i ON i.id = v.image
              JOIN batch_images bi ON bi.version = v.id
              JOIN batches b ON b.id = bi.batch
@@ -950,6 +950,7 @@ fn version(row: &Row<'_>) -> rusqlite::Result<Version> {
         sha256: row.get(1)?,
         width: row.get(2)?,
         height: row.get(3)?,
+        scale: row.get(11)?,
         batch: row.get(4)?,
         created_at: row.get(5)?,
         previous: row.get(7)?,

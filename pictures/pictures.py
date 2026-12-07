@@ -42,6 +42,10 @@ EPOCH = 1793610000
 # The reader's clock as each page is pictured: a day past the first batch.
 NOW = EPOCH + 86400
 
+# The pixels an invented app screen is drawn at to a point, an iPhone's;
+# its manifest says so, and the pages draw it at its points.
+PHONE_SCALE = 3
+
 # The windows each page is pictured at, by the `width` variant's value.
 WIDTHS = {"narrow": 390, "wide": 1440}
 APPEARANCES = ("light", "dark")
@@ -161,7 +165,7 @@ class Fixture:
         """One invented app screen, drawn from fixed HTML at a phone's size
         and scale: 1206×2622, as an iPhone's render tests write."""
         path.parent.mkdir(parents=True, exist_ok=True)
-        page = self.browser.new_page(viewport={"width": 402, "height": 874}, device_scale_factor=3,
+        page = self.browser.new_page(viewport={"width": 402, "height": 874}, device_scale_factor=PHONE_SCALE,
                                      color_scheme=appearance)
         page.set_content(app_screen(screen, state, language, appearance, round_))
         page.screenshot(path=str(path))
@@ -213,7 +217,8 @@ esac
                     path = f"{language}-{appearance}/{screen}-{state}.png"
                     self.screen(out / path, screen, state, language, appearance, round_of(screen, state))
                     variant = {"language": language, "appearance": appearance}
-                    images[path] = {"screen": screen, "state": state, "variants": manifest_variant(path, variant)}
+                    images[path] = {"screen": screen, "state": state, "variants": manifest_variant(path, variant),
+                                    "scale": PHONE_SCALE}
             (out / "lightbox.json").write_text(json.dumps({"kind": "lightbox.manifest", "version": 1, "images": images}))
 
         # Batch 1, on main: every screen state.

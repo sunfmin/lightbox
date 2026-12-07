@@ -141,7 +141,7 @@ figcaption select { margin-top: var(--space-1); }
 .grid + p, .strip + p { margin-top: var(--space-4); }
 /* A comparison: the baseline, this version and their overlay side by side,
    each fitted to its column's width and never cut to a height, so the page
-   scrolls down for a tall one; or each at its actual pixels, its column
+   scrolls down for a tall one; or each at its actual size, its column
    scrolled sideways. */
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--thumb), 1fr)); gap: var(--space-5) var(--space-4); align-items: start; margin-top: var(--space-2); }
 .pair img, .pair canvas { display: block; max-width: 100%; max-height: none; width: auto; height: auto; }

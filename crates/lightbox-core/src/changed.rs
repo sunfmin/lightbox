@@ -50,6 +50,8 @@ pub struct Version {
     pub sha256: String,
     pub width: u32,
     pub height: u32,
+    /// The pixels it was rendered at to a point, as its manifest said.
+    pub scale: u32,
 }
 
 impl Version {

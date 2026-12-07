@@ -36,7 +36,7 @@ impl Row for Version {
     const KIND: &'static str = Version::KIND;
     const QUERY: &'static str = "SELECT json_object('id', v.id, 'image', i.id,
             'project', p.origin, 'path', i.path, 'seq', v.seq, 'sha256', v.sha256,
-            'width', v.width, 'height', v.height)
+            'width', v.width, 'height', v.height, 'scale', v.scale)
          FROM versions v JOIN images i ON i.id = v.image JOIN projects p ON p.id = i.project
          WHERE v.id = ?1";
 }
