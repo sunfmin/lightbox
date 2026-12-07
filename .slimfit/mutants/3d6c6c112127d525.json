@@ -1,0 +1,34 @@
+{
+  "tree": "9b49ed68bb5f1c400463c40aa66a5db364c257e2+660e47d3849afa5a",
+  "picker": "codex:01a24ffe-c44a-7831-a2ee-74ef7ab0cc4b:default",
+  "author": "claude-code:58ae4450-2e55-5f88-b7ec-461016ddcbab:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox/src/web.rs:214:9: delete match arm View::ProjectInbox(view) in html",
+        "why": "The fast HTML checks assert the panel on batch and comparison pages, while the browser check covers resuming and submitting a draft from the inbox.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:773:8: delete ! in submitted",
+        "why": "The receipt link still renders, so a link assertion can pass even when submitted reviews lose their heading and ordered list.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:1064:8: delete ! in comparison",
+        "why": "Submitted comments can still appear as image marks while their readable list, including the agent's notes, disappears from the comparison page.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web/receipt.rs:134:5: replace crop -> String with String::new()",
+        "why": "The fast receipt checks can still find the image path and comment text when both the annotated crops and the verdict-only preview are missing.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 696
+}

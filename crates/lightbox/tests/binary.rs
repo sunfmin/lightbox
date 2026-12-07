@@ -3125,6 +3125,18 @@ fn review_adds_opens_the_batch_page_waits_for_the_submit_and_prints_its_feedback
     let submitted = submit_on_page(&served, batch, "the corner is clipped");
     let receipt = served.page(&receipt);
     assert!(receipt.contains("The agent has it"), "{receipt}");
+    // The comment beside a crop around its mark.
+    assert!(
+        receipt.contains("<li class=record><span class=crop data-sha256=")
+            && receipt.contains("data-geometry="),
+        "{receipt}"
+    );
+    // The batch's page lists it among the reviews submitted.
+    let html = served.page(&format!("/batches/{batch}"));
+    assert!(
+        html.contains("<h2>Reviews submitted</h2><ol class=reviews><li>"),
+        "{html}"
+    );
     assert_eq!(
         submitted["review"], waiting["waiting"],
         "the review it waits for"

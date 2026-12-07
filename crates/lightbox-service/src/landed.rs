@@ -101,8 +101,9 @@ fn unlanded(connection: &Connection, project: i64) -> Result<BTreeMap<String, Ve
     let mut by_commit: BTreeMap<String, Vec<i64>> = BTreeMap::new();
     for row in rows {
         let (commit, batch) = row.map_err(failed)?;
-        // Only a commit's name goes to git, never an option.
-        if commit.is_empty() || !commit.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        // Only a commit's name goes to git, never an option; an empty one
+        // git refuses, so it never lands.
+        if !commit.bytes().all(|byte| byte.is_ascii_hexdigit()) {
             continue;
         }
         by_commit.entry(commit).or_default().push(batch);
