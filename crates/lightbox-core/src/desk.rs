@@ -104,14 +104,29 @@ pub struct Telling {
     pub area: Option<Area>,
 }
 
+/// A card's kind (`flow`, `screen`, `directory`), name and description,
+/// as every page says them.
+pub fn named(gathers: &Gathers) -> (&'static str, &str, &str) {
+    match gathers {
+        Gathers::Flow { flow } => ("flow", &flow.name, &flow.description),
+        Gathers::Screen { screen } => ("screen", &screen.screen, "A screen in no flow"),
+        Gathers::Directory { directory } => (
+            "directory",
+            match directory.directory.as_str() {
+                "" => "(the repo's root)",
+                name => name,
+            },
+            "Pictures no manifest named",
+        ),
+    }
+}
+
 /// `card` laid on the desk.
 pub fn laid(card: &Card) -> Laid {
-    let (kind, name, description, steps) = match &card.gathers {
+    let steps = match &card.gathers {
         Gathers::Flow { flow } => {
             let mut steps = Vec::new();
-            let mut number: usize = 0;
-            for step in &flow.steps {
-                number = number.saturating_add(1);
+            for (at, step) in flow.steps.iter().enumerate() {
                 let mut states = Vec::new();
                 if let Picture::Rendered { rendered } = &step.picture {
                     states.push(drawn(rendered));
@@ -120,13 +135,13 @@ pub fn laid(card: &Card) -> Laid {
                     states.push(drawn(other));
                 }
                 steps.push(Placed {
-                    number: Some(number),
+                    number: Some(at.saturating_add(1)),
                     name: step.step.name.clone(),
                     description: step.step.description.clone(),
                     states,
                 });
             }
-            ("flow", flow.name.clone(), flow.description.clone(), steps)
+            steps
         }
         Gathers::Screen { screen } => {
             let mut steps = Vec::new();
@@ -138,8 +153,7 @@ pub fn laid(card: &Card) -> Laid {
                     states: vec![drawn(state)],
                 });
             }
-            let name = screen.screen.clone();
-            ("screen", name, String::from("A screen in no flow"), steps)
+            steps
         }
         Gathers::Directory { directory } => {
             let mut steps = Vec::new();
@@ -160,24 +174,16 @@ pub fn laid(card: &Card) -> Laid {
                     }],
                 });
             }
-            let name = match directory.directory.as_str() {
-                "" => String::from("(the repo's root)"),
-                name => name.to_owned(),
-            };
-            (
-                "directory",
-                name,
-                String::from("Pictures no manifest named"),
-                steps,
-            )
+            steps
         }
     };
+    let (kind, name, description) = named(&card.gathers);
     let telling = telling(&steps, card.cover);
     Laid {
         key: format!("{kind}:{name}"),
         kind: kind.to_owned(),
-        name,
-        description,
+        name: name.to_owned(),
+        description: description.to_owned(),
         tally: card.tally,
         steps,
         telling,
@@ -195,12 +201,10 @@ fn drawn(state: &ScreenState) -> Drawn {
             order.push(*beside);
         }
     }
-    let mut at: usize = 0;
-    for _ in &state.variants {
+    for (at, _) in state.variants.iter().enumerate() {
         if !order.contains(&at) && !state.folded.contains(&at) {
             order.push(at);
         }
-        at = at.saturating_add(1);
     }
     let mut pictures = Vec::new();
     for at in order {
@@ -226,14 +230,8 @@ fn drawn(state: &ScreenState) -> Drawn {
 
 /// A variant's values, in its dimensions' order: `ja, dark`.
 fn values(variant: &std::collections::BTreeMap<String, String>) -> String {
-    let mut values = String::new();
-    for value in variant.values() {
-        if !values.is_empty() {
-            values.push_str(", ");
-        }
-        values.push_str(value);
-    }
-    values
+    let values: Vec<&str> = variant.values().map(String::as_str).collect();
+    values.join(", ")
 }
 
 /// `shown` in its variant `variant`, as the desk shows it.
@@ -270,10 +268,8 @@ fn pic(shown: &Shown, variant: &str) -> Pic {
 /// it has no picture.
 pub fn telling(steps: &[Placed], cover: usize) -> Option<Telling> {
     let mut best: Option<(u64, Telling)> = None;
-    let mut step: usize = 0;
-    for placed in steps {
-        let mut state: usize = 0;
-        for drawn in &placed.states {
+    for (step, placed) in steps.iter().enumerate() {
+        for (state, drawn) in placed.states.iter().enumerate() {
             if let Some(first) = drawn.pictures.first()
                 && let Some(pixels) = first.seen
                 && best.as_ref().is_none_or(|(most, _)| pixels > *most)
@@ -281,40 +277,26 @@ pub fn telling(steps: &[Placed], cover: usize) -> Option<Telling> {
                 let area = first.outline;
                 best = Some((pixels, Telling { step, state, area }));
             }
-            state = state.saturating_add(1);
         }
-        step = step.saturating_add(1);
     }
     if let Some((_, told)) = best {
         return Some(told);
     }
-    let pictured = |at: usize| {
-        steps.get(at).is_some_and(|placed| {
-            placed
-                .states
-                .first()
-                .is_some_and(|drawn| !drawn.pictures.is_empty())
-        })
+    let pictured = |placed: &Placed| {
+        placed
+            .states
+            .first()
+            .is_some_and(|drawn| !drawn.pictures.is_empty())
     };
-    if pictured(cover) {
-        return Some(Telling {
-            step: cover,
-            state: 0,
-            area: None,
-        });
-    }
-    let mut at: usize = 0;
-    for _ in steps {
-        if pictured(at) {
-            return Some(Telling {
-                step: at,
-                state: 0,
-                area: None,
-            });
-        }
-        at = at.saturating_add(1);
-    }
-    None
+    let step = match steps.get(cover) {
+        Some(placed) if pictured(placed) => cover,
+        _ => steps.iter().position(pictured)?,
+    };
+    Some(Telling {
+        step,
+        state: 0,
+        area: None,
+    })
 }
 
 /// Each of `projects`, an origin `host/owner/repo`, by its repo's name
@@ -323,12 +305,8 @@ pub fn short(projects: &[&str]) -> Vec<String> {
     let mut names = Vec::new();
     for project in projects {
         let (owner, repo) = owner_and_repo(project);
-        let mut shared = false;
-        for other in projects {
-            if other != project && owner_and_repo(other).1 == repo {
-                shared = true;
-            }
-        }
+        let shared =
+            (projects.iter()).any(|other| other != project && owner_and_repo(other).1 == repo);
         names.push(match (shared, owner) {
             (true, Some(owner)) => format!("{owner}/{repo}"),
             _ => repo.to_owned(),

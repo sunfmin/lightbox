@@ -102,10 +102,9 @@ fn capital(text: &str) -> String {
 /// A card in the list: the crop that tells it apart, its name and its
 /// counts, linked to its place on the desk.
 fn listed(out: &mut String, project: i64, card: &Laid) {
-    let key = escape(&card.key);
     let _ = write!(
         out,
-        "<li><a class=listed href=\"/?project={project}&amp;card={address}\" data-project={project} data-key=\"{key}\">\
+        "<li><a class=listed href=\"/?project={project}&amp;card={address}\">\
          {crop}<span class=words><b class=name>{name}</b><span class=counts>{counts}</span></span>\
          <span class=tick aria-hidden=true></span></a></li>",
         address = escape(&encoded(&card.key)),

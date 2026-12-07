@@ -6,6 +6,7 @@ use std::fmt::Write;
 
 use lightbox_core::Change;
 use lightbox_core::card::words;
+use lightbox_core::desk::named;
 use lightbox_core::view::{Card, Compared, Gathers, Passes, Picture, Shown, Tally};
 
 use super::{COVER, Place, amount, card, changed, escape, places, plural, said, strip, thumbnail};
@@ -89,6 +90,7 @@ fn looked(passes: &[Passes], face: &Face<'_>) -> String {
 
 /// `card`'s face, its cover the picture it names.
 fn face(card: &Card) -> Face<'_> {
+    let (kind, name, description) = named(&card.gathers);
     match &card.gathers {
         Gathers::Flow { flow } => {
             let step = flow.steps.get(card.cover);
@@ -108,10 +110,10 @@ fn face(card: &Card) -> Face<'_> {
                 why(&what, outcome, changed, &step.step.name)
             });
             Face {
-                kind: "flow",
+                kind,
                 pass: "Pass this flow",
-                name: &flow.name,
-                description: &flow.description,
+                name,
+                description,
                 one: "state",
                 holds: plural(flow.steps.len(), "step"),
                 picture: picture.map(|(shown, _)| shown),
@@ -122,10 +124,10 @@ fn face(card: &Card) -> Face<'_> {
             let state = screen.states.get(card.cover);
             let picture = state.and_then(|state| state.variants.get(state.representative));
             Face {
-                kind: "screen",
+                kind,
                 pass: "Pass this screen",
-                name: &screen.screen,
-                description: "A screen in no flow",
+                name,
+                description,
                 one: "state",
                 holds: plural(screen.states.len(), "state"),
                 picture: picture.map(|variant| &variant.shown),
@@ -141,15 +143,11 @@ fn face(card: &Card) -> Face<'_> {
         }
         Gathers::Directory { directory } => {
             let image: Option<&Shown> = directory.images.get(card.cover);
-            let name = match directory.directory.as_str() {
-                "" => "(the repo's root)",
-                name => name,
-            };
             Face {
-                kind: "directory",
+                kind,
                 pass: "Pass these pictures",
                 name,
-                description: "Pictures no manifest named",
+                description,
                 one: "picture",
                 holds: plural(directory.images.len(), "picture"),
                 picture: image,

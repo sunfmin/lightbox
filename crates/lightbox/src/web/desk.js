@@ -2,8 +2,8 @@
 // and beside it the chosen card's flow and one picture, laid here from the
 // view's JSON. Nothing navigates away: a card, a step, a state and a
 // variant are each an address, kept in the history. It runs after
-// page.js, whose helpers it uses: `element`, `button`, `post`, `offered`,
-// `crop`, `kept`, `drafted`, `keep` and `counted`.
+// page.js, whose helpers it uses: `element`, `button`, `offered`, `crop`,
+// `kept`, `drafted`, `keep`, `counted`, `pressPass` and `undoPass`.
 (() => {
   const desk = document.querySelector(".desk");
   const laid = document.getElementById("laid");
@@ -14,7 +14,11 @@
   const left = list.querySelector(".left");
 
   // Every card, in the list's order, with its project and its link there.
-  const links = new Map([...list.querySelectorAll("a.listed")].map((link) => [`${link.dataset.project} ${link.dataset.key}`, link]));
+  const named = (search) => {
+    const query = new URLSearchParams(search);
+    return `${query.get("project")} ${query.get("card")}`;
+  };
+  const links = new Map([...list.querySelectorAll("a.listed")].map((link) => [named(new URL(link.href).search), link]));
   const cards = view.desk.flatMap((project) =>
     project.cards.map((card) => ({ project, card, link: links.get(`${project.project} ${card.key}`) })),
   );
@@ -333,38 +337,19 @@
     cards[at.c].link.scrollIntoView({ block: "nearest" });
   };
 
-  // A card passed (ADR 0018): each version it shows that no review judged,
-  // in one review of no batch, which files no issue; one the review being
-  // written comments on or judges needs change stays in it as needs
-  // change. Then on to the next card waiting.
-  const id = ({ image, version }) => `${image}:${version}`;
+  // A card passed (ADR 0018), as the inbox page's button passes it, then
+  // on to the next card waiting.
   const pass = async (c) => {
     if (passed.has(c)) return;
     const { project, card } = cards[c];
     const draft = drafted(project.project);
-    const stays = (one) => {
-      const drafted_ = draft.images[id(one)];
-      return drafted_ && (drafted_.comments.length || drafted_.verdict === "needs_change");
-    };
-    const held = card.passes.filter(stays);
-    const passing = card.passes.filter((one) => !stays(one));
-    status.replaceChildren();
-    let review = null;
-    if (passing.length) {
-      const images = passing.map(({ image, version }) => ({ image, version, verdict: "pass", comments: [] }));
-      const request = { command: "submit", review: { batch: null, summary: "", images } };
-      const said = element("p");
-      status.append(said);
-      if (!(await post("/api/submit", request, said, `${card.name}: not passed`, (answer) => (review = answer.review)))) return;
-    }
-    const before = passing.map((one) => [id(one), draft.images[id(one)]]).filter(([, one]) => one);
-    for (const one of held) draft.images[id(one)].verdict = "needs_change";
-    for (const one of passing) delete draft.images[id(one)];
-    keep(draft);
-    passed.set(c, { review, before });
-    const states = new Set(passing.map(({ state }) => state));
-    for (const { state } of held) states.delete(state);
     const said = element("p");
+    status.replaceChildren(said);
+    const done = await pressPass(draft, card.passes, card.name, said);
+    if (!done) return;
+    keep(draft);
+    passed.set(c, done);
+    const { states, held, review } = done;
     said.append(element("b", "", card.name), `: ${counted(states.size, card.kind === "directory" ? "picture" : "state")} passed`);
     if (held.length) said.append(`; ${counted(held.length, "picture")} in your review, to submit as needs change`);
     if (review !== null) {
@@ -372,7 +357,6 @@
       undo.addEventListener("click", () => unpass(c));
       said.append(" ", undo);
     }
-    status.replaceChildren(said);
     const next = waiting(c, 1) ?? waiting(c, -1);
     if (next === null) {
       draw();
@@ -387,9 +371,8 @@
     if (!done || done.review === null) return;
     const said = element("p");
     status.replaceChildren(said);
-    if (!(await post("/api/undo", { command: "undo", review: done.review }, said, "not undone"))) return;
     const draft = drafted(cards[c].project.project);
-    for (const [key, one] of done.before) draft.images[key] ??= one;
+    if (!(await undoPass(draft, done, said))) return;
     keep(draft);
     passed.delete(c);
     status.replaceChildren();

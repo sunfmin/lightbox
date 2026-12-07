@@ -4309,7 +4309,7 @@ fn serve_s_first_page_is_the_inbox_awaited_first_then_waiting_longest_each_judge
     assert_eq!(a_card, "directory:shots", "{home}");
     assert!(
         html.contains(&format!(
-            "<a class=listed href=\"/?project={a_id}&amp;card=directory%3Ashots\" data-project={a_id} data-key=\"directory:shots\">"
+            "<a class=listed href=\"/?project={a_id}&amp;card=directory%3Ashots\">"
         )),
         "{html}"
     );
@@ -5267,7 +5267,11 @@ fn a_card_looked_through_passes_the_versions_shown_files_no_issue_and_is_undone_
     let served = Served::spawn(local(&["serve", "--port", "0"])).expect("it serves");
     let entry = || {
         let inbox = answered(&["inbox"]);
-        assert_eq!(served.json("/")["inbox"], inbox["inbox"], "the page and the command agree");
+        assert_eq!(
+            served.json("/")["inbox"],
+            inbox["inbox"],
+            "the page and the command agree"
+        );
         inbox["inbox"].as_array().unwrap().first().cloned()
     };
     let page_path = entry().unwrap()["page"].as_str().unwrap().to_owned();
