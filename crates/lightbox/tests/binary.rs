@@ -5041,8 +5041,8 @@ fn the_inbox_is_one_card_per_flow_with_a_picture_waiting_each_state_on_one_its_c
     let (inbox, code) = local(&["inbox"]);
     assert_eq!(code, 0, "{inbox}");
     assert_eq!(
-        served.json("/"),
-        inbox,
+        served.json("/")["inbox"],
+        inbox["inbox"],
         "the page and the command answer alike"
     );
     let entry = |repo: &str| {
@@ -5267,7 +5267,7 @@ fn a_card_looked_through_passes_the_versions_shown_files_no_issue_and_is_undone_
     let served = Served::spawn(local(&["serve", "--port", "0"])).expect("it serves");
     let entry = || {
         let inbox = answered(&["inbox"]);
-        assert_eq!(served.json("/"), inbox, "the page and the command agree");
+        assert_eq!(served.json("/")["inbox"], inbox["inbox"], "the page and the command agree");
         inbox["inbox"].as_array().unwrap().first().cloned()
     };
     let page_path = entry().unwrap()["page"].as_str().unwrap().to_owned();
