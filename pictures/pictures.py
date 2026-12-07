@@ -274,7 +274,7 @@ esac
         render(lambda screen, state: 3 if (screen, state) == ("home", "signed-in") else (2 if (screen, state) in changed else 1),
                clashed)
         self.screen(out / "en-light/settings-default.png", "settings", "default", "en", "dark", 1)
-        self.run(["add", "--submitter", "harbor render test", str(out)], cwd=harbor)
+        fifth = self.run(["add", "--submitter", "harbor render test", str(out)], cwd=harbor)
         # The compass project: a picture passed, then changed, beside a new
         # one, in a batch an agent waits on (`lightbox review`).
         shots = compass / "shots"
@@ -289,16 +289,38 @@ esac
         seventh = self.run(["add", "--submitter", "compass agent", str(shots)], cwd=compass)
         self.fix_times(awaited=seventh["batch"])
 
-        draft = {"batch": None, "summary": "Closer; one more pass on the header.",
-                 "images": {f"{signed_in}:3": {"image": signed_in, "version": 3, "verdict": "needs_change", "comments": [
-                     {"geometry": {"shape": "point", "x": 600, "y": 160}, "text": "Centre the title"},
-                     {"geometry": {"shape": "region", "x": 64, "y": 560, "width": 1076, "height": 360},
-                      "text": "This card could be one line"}]}}}
         projects = self.project_ids()
         harbor_id, ledger_id, compass_id = projects[HARBOR], projects[LEDGER], projects[COMPASS]
+        versions = {(row["image"], row["seq"]): row for row in self.run(["db", "export"])["tables"]["versions"]}
+
+        def judged(image_id, path, seq, batch, verdict, comments):
+            """A version in the project's draft, as the pages keep it."""
+            row = versions[(image_id, seq)]
+            return {f"{image_id}:{seq}": {"image": image_id, "version": seq, "verdict": verdict, "comments": comments,
+                                          "batch": batch, "path": path, "sha256": row["sha256"],
+                                          "width": row["width"], "height": row["height"]}}
+
+        # The harbor project's one draft (page.js), as the panel keeps it: a
+        # few records, then many.
+        draft = {"project": harbor_id, "name": HARBOR.removeprefix("https://"),
+                 "summary": "Closer; one more pass on the header.", "texts": {},
+                 "images": judged(signed_in, "render/en-light/home-signed-in.png", 3, fifth["batch"], "needs_change", [
+                     {"geometry": {"shape": "point", "x": 600, "y": 160}, "text": "Centre the title"},
+                     {"geometry": {"shape": "region", "x": 64, "y": 560, "width": 1076, "height": 360},
+                      "text": "This card could be one line"}])}
+        many = dict(draft, images={
+            **draft["images"],
+            **judged(tides, "render/en-light/tides-list.png", 2, second["batch"], "pass", []),
+            **judged(image[(HARBOR, "render/ja-dark/tides-list.png")], "render/ja-dark/tides-list.png", 2,
+                     second["batch"], None, [
+                         {"geometry": {"shape": "region", "x": 40, "y": 300, "width": 1120, "height": 900},
+                          "text": "The rows sit too close in Japanese"},
+                         {"geometry": {"shape": "point", "x": 1100, "y": 90}, "text": "Is this the right symbol?"}]),
+        })
         assert first["batch"] < second["batch"] < third["batch"]
         return [
             ("inbox", "waiting", "/", None, None),
+            ("inbox", "unsent", "/", many, None),
             ("inbox", "project", f"/projects/{compass_id}/inbox", None, None),
             ("inbox", "languages", f"/projects/{harbor_id}/inbox", None, None),
             ("projects", "listed", "/projects", None, None),
@@ -320,6 +342,12 @@ esac
             ("comparison", "drawing", f"/images/{signed_in}/versions/3", None, "drawing"),
             ("comparison", "writing", f"/images/{signed_in}/versions/3", None, "writing"),
             ("comparison", "drafting", f"/images/{signed_in}/versions/3", draft, None),
+            ("comparison", "saved", f"/images/{signed_in}/versions/3", None, "saved"),
+            ("comparison", "many", f"/images/{signed_in}/versions/3", many, None),
+            ("comparison", "folded", f"/images/{signed_in}/versions/3", many, "fold"),
+            ("comparison", "sheet", f"/images/{signed_in}/versions/3", many, "sheet"),
+            ("batch", "drafted", f"/batches/{second['batch']}", many, None),
+            ("inbox", "drafted", f"/projects/{harbor_id}/inbox", many, None),
             ("comparison", "actual-pixels", f"/images/{signed_in}/versions/3", draft, "actual"),
         ]
 
@@ -370,25 +398,32 @@ def picture(browser, fixture: Fixture, pages: list, out: Path) -> None:
 CHOSEN = {"languages": ["en"], "other-languages": ["en"], "two-languages": ["ja", "en"]}
 
 
-def drag(page, finish: bool) -> None:
+def drag(page, finish: bool, save: bool = False, comment: str = "The tide times could be larger") -> None:
     """A box dragged across the commented picture, from a third down its
-    left side to the right; let go and a comment typed if `finish`."""
+    left side to the right; let go and `comment` typed if `finish`, and
+    saved if `save`."""
     box = page.locator(".annotate img").bounding_box()
     page.mouse.move(box["x"] + box["width"] * 0.1, box["y"] + box["height"] * 0.3)
     page.mouse.down()
     page.mouse.move(box["x"] + box["width"] * 0.85, box["y"] + box["height"] * 0.42, steps=8)
     if finish:
         page.mouse.up()
-        page.keyboard.type("The tide times could be larger")
+        page.keyboard.type(comment)
+    if save:
+        page.keyboard.press("Enter")
 
 
 # What a person does on a page before it is pictured: a box being drawn on
-# the commented picture, its comment being written, the comparison shown
-# at its actual pixels, a state's other languages opened, the languages to
-# choose from opened.
+# the commented picture, its comment being written, then saved, the review
+# panel folded on a wide window, or opened as a sheet on a narrow one (each
+# pictured as it is at the other width), the comparison shown at its actual pixels, a
+# state's other languages opened, the languages to choose from opened.
 ACTIONS = {
     "drawing": lambda page: drag(page, finish=False),
     "writing": lambda page: drag(page, finish=True),
+    "saved": lambda page: drag(page, finish=True, save=True),
+    "fold": lambda page: page.locator("aside#review button.fold").click() if page.viewport_size["width"] >= 960 else None,
+    "sheet": lambda page: page.locator("aside#review button.unsent").click() if page.viewport_size["width"] < 960 else None,
     "others": lambda page: page.locator(".grid details.others > summary").first.click(),
     "picker": lambda page: page.locator("details.languages > summary").click(),
     # A page before the toggle has none to press: pictured as it is.
@@ -408,7 +443,8 @@ def shoot(browser, url: str, width: int, appearance: str, draft, action, path: P
     context = browser.new_context(viewport={"width": width, "height": 900}, color_scheme=appearance,
                                   timezone_id="UTC", locale="en-GB")
     if draft is not None:
-        context.add_init_script(f"localStorage.setItem('lightbox-review-own', {json.dumps(json.dumps(draft))})")
+        key = f"lightbox-draft-{draft['project']}"
+        context.add_init_script(f"localStorage.setItem({json.dumps(key)}, {json.dumps(json.dumps(draft))})")
     page = context.new_page()
     # The reader's clock fixed a day past the fixture's last batch, so a
     # page saying how long a picture waited reads the same each run.
