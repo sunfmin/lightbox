@@ -3516,13 +3516,17 @@ fn inbox_lists_each_project_s_images_waiting_for_a_verdict_folded_across_batches
     let page = format!("/projects/{}/inbox", entry["id"]);
     assert_eq!(entry["page"], page.as_str(), "{entry}");
     let shown = served.json(&page);
-    let images = shown["images"].as_array().expect("its images");
+    let images = waiting_images(&shown);
     let id = |path: &str| {
         let image = images.iter().find(|image| image["path"] == path);
         image.unwrap_or_else(|| panic!("{path} in {shown}"))["image"].clone()
     };
     let (a_id, b_id) = (id("shots/a.png"), id("shots/b.png"));
-    assert_eq!(images[0]["pending"], "new", "{shown}");
+    assert_eq!(images[0]["outcome"], "new", "{shown}");
+    assert_eq!(
+        shown["cards"][0]["directory"]["directory"], "shots",
+        "{shown}"
+    );
 
     // A pass and a needs change: neither waits, so the project is left out.
     let review = serde_json::json!({
@@ -3551,19 +3555,21 @@ fn inbox_lists_each_project_s_images_waiting_for_a_verdict_folded_across_batches
     let pending = serde_json::json!({"new": 1, "changed": 1, "unjudged": 1, "text": 0});
     assert_eq!(entries[0]["pending"], pending, "{entries:?}");
     let shown = served.json(&page);
-    let waiting: Vec<(&str, &str)> = shown["images"]
-        .as_array()
-        .unwrap()
+    let images = waiting_images(&shown);
+    let waiting: Vec<(&str, &str, i64)> = images
         .iter()
         .map(|image| {
             let path = image["path"].as_str().unwrap();
-            (path, image["pending"].as_str().unwrap())
+            let seq = image["version"]["seq"].as_i64().unwrap();
+            (path, image["outcome"].as_str().unwrap(), seq)
         })
         .collect();
-    assert!(waiting.contains(&("shots/a.png", "changed")), "{shown}");
-    assert!(waiting.contains(&("shots/b.png", "unjudged")), "{shown}");
-    assert!(waiting.contains(&("shots/c.png", "new")), "{shown}");
-    assert_eq!(shown["images"][0]["version"]["seq"], 2, "{shown}");
+    assert!(waiting.contains(&("shots/a.png", "changed", 2)), "{shown}");
+    assert!(
+        waiting.contains(&("shots/b.png", "changed", 2)),
+        "unjudged: {shown}"
+    );
+    assert!(waiting.contains(&("shots/c.png", "new", 1)), "{shown}");
     let html = served.page(&page);
     assert!(html.contains("Waiting for your verdict"), "{html}");
 
@@ -3625,8 +3631,9 @@ fn the_inbox_holds_only_landed_pictures_of_a_project_with_a_proving_branch() {
             return Vec::new();
         };
         let page = served.json(entry["page"].as_str().unwrap());
-        let images = page["images"].as_array().unwrap().iter();
+        let images = waiting_images(&page);
         images
+            .iter()
             .map(|image| {
                 let path = image["path"].as_str().unwrap().to_owned();
                 (path, image["version"]["seq"].as_i64().unwrap())
@@ -3681,7 +3688,7 @@ fn the_inbox_holds_only_landed_pictures_of_a_project_with_a_proving_branch() {
     assert_eq!(next["images"][0]["version"], 2, "{next}");
     assert_eq!(waiting(&origin), one("shots/a.png", 1));
     let entry = inbox(&origin).pop().unwrap();
-    let image = served.json(entry["page"].as_str().unwrap())["images"][0]["image"].clone();
+    let image = waiting_images(&served.json(entry["page"].as_str().unwrap()))[0]["image"].clone();
     let review = serde_json::json!({
         "kind": "lightbox.review", "version": 1, "batch": null, "summary": "",
         "images": [{"image": image, "version": 1, "verdict": "pass", "comments": []}],
@@ -3770,7 +3777,7 @@ fn serve_s_first_page_is_the_inbox_awaited_first_then_waiting_longest_each_judge
     let a1 = write(&a, "shots/a.png", &png(4, 3, &format!("{name}a1")));
     let first = add_here(&[&a1]);
     let a_page = served.json("/")["inbox"][0]["page"].clone();
-    let a_image = served.json(a_page.as_str().unwrap())["images"][0]["image"].clone();
+    let a_image = waiting_images(&served.json(a_page.as_str().unwrap()))[0]["image"].clone();
     let pass =
         serde_json::json!([{"image": a_image, "version": 1, "verdict": "pass", "comments": []}]);
     submit_page(&first["batch"], pass);
@@ -3806,34 +3813,43 @@ fn serve_s_first_page_is_the_inbox_awaited_first_then_waiting_longest_each_judge
     };
     assert!(at("c") < at("b") && at("b") < at("a"), "{html}");
     assert!(html.contains("An agent waits"), "{html}");
-    assert!(html.contains("1 changed"), "a's next version: {html}");
+    assert!(
+        html.contains("1 card<"),
+        "a's next version, one card: {html}"
+    );
     let every = served.json("/projects");
     assert_eq!(every["projects"].as_array().unwrap().len(), 3, "{every}");
 
-    // b's inbox page: its picture as a comparison to judge in place.
+    // b's inbox page: its picture on a card, opening its comparison, its
+    // verdict given in place.
     let b_row = &home["inbox"][1];
     let page = b_row["page"].as_str().unwrap();
     let shown = served.json(page);
-    let image = &shown["images"][0];
+    let image = waiting_images(&shown)[0].clone();
     let html = served.page(page);
+    let comparison = format!(
+        "href=/images/{}/versions/1?batch={}",
+        image["image"], image["version"]["batch"]
+    );
     for part in [
-        "class=annotate",
+        "<details class=card",
+        comparison.as_str(),
         "select class=verdict",
         "Submit the review",
         "data-batch=",
     ] {
         assert!(html.contains(part), "{part}: {html}");
     }
-    // a's: its new version beside the one passed, overlaid.
-    let a_page = served.page(home["inbox"][2]["page"].as_str().unwrap());
-    assert!(a_page.contains("canvas class=diff"), "{a_page}");
+    // a's: its new version beside the one passed.
+    let a_shown = waiting_images(&served.json(home["inbox"][2]["page"].as_str().unwrap()));
+    assert_eq!(a_shown[0]["baseline"]["seq"], 1, "{a_shown:?}");
 
     // Judged there, its picture leaves the page, and b leaves the inbox.
     let judged = serde_json::json!([{"image": image["image"], "version": 1,
         "verdict": "needs_change", "comments": [
             {"geometry": {"shape": "point", "x": 1, "y": 1}, "text": "too dim"}]}]);
     submit_page(&image["version"]["batch"], judged);
-    assert_eq!(served.json(page)["images"], serde_json::json!([]));
+    assert_eq!(served.json(page)["cards"], serde_json::json!([]));
     let order: Vec<String> = served.json("/")["inbox"]
         .as_array()
         .unwrap()
@@ -3846,7 +3862,7 @@ fn serve_s_first_page_is_the_inbox_awaited_first_then_waiting_longest_each_judge
     // waits, and the first page says so.
     for row in served.json("/")["inbox"].as_array().unwrap().clone() {
         let shown = served.json(row["page"].as_str().unwrap());
-        for image in shown["images"].as_array().unwrap() {
+        for image in waiting_images(&shown) {
             let seq = &image["version"]["seq"];
             let pass = serde_json::json!([{"image": image["image"], "version": seq, "verdict": "pass", "comments": []}]);
             submit_page(&image["version"]["batch"], pass);
@@ -3911,7 +3927,7 @@ fn the_pages_show_each_chosen_language_side_by_side_and_fold_the_others_until_al
         answer,
         serde_json::json!({"chosen": [], "offered": offered})
     );
-    assert_eq!(served.json(&inbox)["images"].as_array().unwrap().len(), 10);
+    assert_eq!(waiting_images(&served.json(&inbox)).len(), 10);
     for page in [&batch, &inbox, &flows] {
         let html = served.page(page);
         assert!(html.contains("Languages: all"), "{html}");
@@ -3981,7 +3997,7 @@ fn the_pages_show_each_chosen_language_side_by_side_and_fold_the_others_until_al
     // waits by one picture, and one that names no language stays.
     let waiting = |count: usize| {
         let page = served.json(&inbox);
-        let images = page["images"].as_array().unwrap();
+        let images = waiting_images(&page);
         let mut paths: Vec<&str> = images
             .iter()
             .map(|image| image["path"].as_str().unwrap())
@@ -4008,7 +4024,10 @@ fn the_pages_show_each_chosen_language_side_by_side_and_fold_the_others_until_al
     ]);
     assert_eq!(waiting(6), both);
     let html = served.page(&inbox);
-    assert!(!html.contains("class=others"), "{html}");
+    assert!(
+        html.contains("<details class=others><summary>2 other languages: ar, de</summary>"),
+        "a card folds them as a batch's page does: {html}"
+    );
     local(&["languages", "zh"]);
     let zh = vec![
         legal,
@@ -4030,7 +4049,7 @@ fn the_pages_show_each_chosen_language_side_by_side_and_fold_the_others_until_al
     assert_eq!(local(&["languages"]).0["chosen"][0], "zh");
     let (answer, _) = local(&["languages", "--every"]);
     assert_eq!(answer["chosen"], serde_json::json!([]), "{answer}");
-    assert_eq!(served.json(&inbox)["images"].as_array().unwrap().len(), 10);
+    assert_eq!(waiting_images(&served.json(&inbox)).len(), 10);
 }
 
 #[cfg(feature = "serve")]

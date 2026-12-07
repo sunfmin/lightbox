@@ -644,3 +644,98 @@ fn a_text_item_needs_a_one_line_title_and_an_ignore_a_note() {
         ["text 1 is ignored with no note", "text 1 is judged twice"]
     );
 }
+
+#[test]
+fn a_state_lies_on_the_first_flow_with_it_as_a_step_else_under_its_screen_s_first_step_else_on_its_screen_s_card()
+ {
+    use lightbox_core::card::{Home, home};
+    use lightbox_core::{Flow, Step};
+    let step = |screen: &str, state: &str| Step {
+        name: state.into(),
+        description: String::new(),
+        screen: screen.into(),
+        state: state.into(),
+    };
+    let flow = |steps: Vec<Step>| Flow {
+        name: String::from("a flow"),
+        description: String::new(),
+        steps,
+    };
+    let flows = [
+        flow(vec![
+            step("home", "start"),
+            step("search", "empty"),
+            step("search", "results"),
+        ]),
+        flow(vec![step("search", "results"), step("settings", "default")]),
+    ];
+    assert_eq!(
+        home(&flows, "search", "results"),
+        Home::Step { flow: 0, step: 2 }
+    );
+    assert_eq!(
+        home(&flows, "settings", "default"),
+        Home::Step { flow: 1, step: 1 }
+    );
+    assert_eq!(
+        home(&flows, "search", "error"),
+        Home::Under { flow: 0, step: 1 }
+    );
+    assert_eq!(
+        home(&flows, "settings", "dark"),
+        Home::Under { flow: 1, step: 1 }
+    );
+    assert_eq!(home(&flows, "help", "faq"), Home::Screen);
+    assert_eq!(home(&[], "home", "start"), Home::Screen);
+}
+
+#[test]
+fn a_closed_card_shows_the_first_step_changed_or_new_beside_one_passed_else_the_first_pictured() {
+    use lightbox_core::card::{Weighed, cover};
+    use lightbox_core::view::Pending;
+    let state = |waits: Option<Pending>, passed: bool| Weighed {
+        waits,
+        passed,
+        pictured: true,
+    };
+    let gap = Weighed {
+        waits: None,
+        passed: false,
+        pictured: false,
+    };
+    let unchanged = state(None, true);
+    let changed = state(Some(Pending::Changed), true);
+    let new = state(Some(Pending::New), false);
+    assert_eq!(cover(&[unchanged, unchanged, changed, changed]), 2);
+    assert_eq!(
+        cover(&[unchanged, new, changed]),
+        1,
+        "new beside one passed"
+    );
+    assert_eq!(cover(&[new, new]), 0, "nothing passed yet: the first");
+    assert_eq!(cover(&[gap, new, new]), 1, "the first with a picture");
+    let unjudged = state(Some(Pending::Unjudged), false);
+    assert_eq!(
+        cover(&[unchanged, unjudged]),
+        0,
+        "unjudged is no change from a pass"
+    );
+    assert_eq!(cover(&[]), 0);
+}
+
+#[test]
+fn a_state_s_slug_reads_as_words() {
+    use lightbox_core::card::words;
+    for (slug, said) in [
+        ("no-query", "No query"),
+        ("noQuery", "No query"),
+        ("no_query", "No query"),
+        ("signed-in.dark", "Signed in dark"),
+        ("error", "Error"),
+        ("step2-done", "Step2 done"),
+        ("--edge--", "Edge"),
+        ("", ""),
+    ] {
+        assert_eq!(words(slug), said, "{slug}");
+    }
+}
