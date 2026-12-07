@@ -3,9 +3,10 @@
 [gate]
 fast = "./gate.sh"
 # Measured at the load gates run at, not on a quiet host: fourteen recent
-# landings' fast gates (Dec 2026, on 18 cores) took 33s to 206s at load 98 to
-# 270, and 384s once at load 438; every one ended within 600s. Each landing's
-# time and load are its step `fast gate` in `factorium issue show --steps`.
+# landings' fast gates (Dec 2026) took 33s to 206s at a load average of 98% to
+# 270% of the 18 cores (factorium's `load`; 18 to 49 in `uptime`), and 384s once
+# at 438% (79); every one ended within 600s. Each landing's time and load are
+# `ran_ms` and `start_load` of its `gates` in `factorium issue show --steps`.
 fast_limit = 600
 # Records a command rewrites whole: on a merge conflict take either side and
 # run it again.
