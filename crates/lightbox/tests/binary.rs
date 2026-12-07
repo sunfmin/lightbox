@@ -5058,10 +5058,8 @@ fn the_inbox_is_one_card_per_flow_with_a_picture_waiting_each_state_on_one_its_c
         "{inbox}"
     );
     let html = served.page("/");
-    assert!(
-        html.contains("4 cards") && html.contains("2 cards"),
-        "{html}"
-    );
+    assert_eq!(html.matches("<a class=listed ").count(), 6, "{html}");
+    assert!(html.contains(">6 cards left<"), "{html}");
 
     // a: Search, then Settle, in the file's order; Idle, nothing waiting,
     // has none; then the screen in no flow; then the folder.
