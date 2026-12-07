@@ -9,7 +9,7 @@
         {
           "name": "Open lightbox",
           "description": "Each project with cards waiting, the one an agent waits on first",
-          "screen": "inbox",
+          "screen": "desk",
           "state": "waiting"
         },
         {
@@ -31,7 +31,7 @@
           "state": "others-open"
         },
         {
-          "name": "Press Looked through",
+          "name": "Press Pass this flow",
           "description": "Every picture of the card passed, a line in its place saying how many, with Undo",
           "screen": "inbox",
           "state": "looked-through"
@@ -39,7 +39,7 @@
         {
           "name": "Nothing waits",
           "description": "Every picture judged, and the way to every project",
-          "screen": "inbox",
+          "screen": "desk",
           "state": "empty"
         }
       ]
@@ -117,7 +117,7 @@
         {
           "name": "Open lightbox",
           "description": "Each project's comments not sent yet, linked to its inbox",
-          "screen": "inbox",
+          "screen": "desk",
           "state": "unsent"
         },
         {
@@ -203,6 +203,36 @@
           "description": "Why no agent has it, the button, and what it says",
           "screen": "receipt",
           "state": "undelivered"
+        }
+      ]
+    },
+    {
+      "name": "Work the desk",
+      "description": "A person opens lightbox and walks what waits card by card, by keys alone",
+      "steps": [
+        {
+          "name": "Open lightbox",
+          "description": "Every card waiting in a list, beside the first card's flow and picture",
+          "screen": "desk",
+          "state": "waiting"
+        },
+        {
+          "name": "Walk to a changed step",
+          "description": "The baseline and this version side by side, the change outlined",
+          "screen": "desk",
+          "state": "changed"
+        },
+        {
+          "name": "Look at a step's other state",
+          "description": "A state off the flow's main line, chosen under its step",
+          "screen": "desk",
+          "state": "other-states"
+        },
+        {
+          "name": "Pass the flow",
+          "description": "The card dimmed and ticked in the list, the next card open, Undo said",
+          "screen": "desk",
+          "state": "passed"
         }
       ]
     }

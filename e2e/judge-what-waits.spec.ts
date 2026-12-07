@@ -5,7 +5,7 @@ test.use(reader);
 
 const inbox = async (page: Page, project: string) => {
   await open(page, '/');
-  await page.getByRole('link', { name: `example.test/fixtures/${project}` }).click();
+  await page.locator('.list h2').getByRole('link', { name: project, exact: true }).click();
   await page.locator('details.card').first().waitFor();
 };
 const tide = (page: Page) => page.locator('details.card', { hasText: "Check today's tide" });
@@ -23,8 +23,8 @@ const passAll = async (page: Page) => {
 test('[finding:awaited-first] the project an agent waits on is first, and says so', async ({ page }) => {
   await open(page, '/');
   await picture(page, '[step:Open lightbox]');
-  const first = page.getByRole('row').nth(1);
-  await expect(first).toContainText('example.test/fixtures/compass');
+  const first = page.locator('.list section.project').first();
+  await expect(first.locator('h2')).toHaveText('compass');
   await expect(first).toContainText('An agent waits');
 });
 
@@ -52,10 +52,10 @@ test("[finding:states-under-their-step] a card opens on its steps, a screen's ot
 
 test('[finding:looked-through-undone] one press passes a card, and Undo makes it wait again', async ({ page }) => {
   await inbox(page, 'harbor');
-  await tide(page).getByRole('button', { name: 'Looked through' }).click();
+  await tide(page).getByRole('button', { name: 'Pass this flow' }).click();
   const undo = page.getByRole('button', { name: 'Undo' });
   await undo.waitFor();
-  await picture(page, '[step:Press Looked through]');
+  await picture(page, '[step:Press Pass this flow]');
   await expect(page.locator('.passed')).toContainText("Check today's tide: 4 states passed");
   await expect(tide(page)).toHaveCount(0);
   await undo.click();
@@ -72,7 +72,7 @@ test("[finding:judged-in-place] a project's pictures are judged on its inbox, fo
 
 test('[finding:nothing-waits] once every picture is judged, the first page says nothing waits', async ({ page }) => {
   await open(page, '/');
-  const projects = page.locator('table a');
+  const projects = page.locator('.list h2 a');
   while (await projects.count()) {
     await projects.first().click();
     await page.locator('details.card').first().waitFor();

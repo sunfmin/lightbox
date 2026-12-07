@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use agent_cli_runtime::Refusal;
 use lightbox_core::card::{Home, Weighed, cover, home};
 use lightbox_core::deleted::kept;
+use lightbox_core::desk::{Desk, Desked, laid, short};
 use lightbox_core::language::{folds, waiting};
 use lightbox_core::view::{
     Awaited, Card, Directory, Gathers, Inbox, Inboxed, Passes, Pending, PendingImage, Pendings,
@@ -95,6 +96,30 @@ struct Waiting {
     awaited: Vec<Awaited>,
     cards: u32,
     clashes: u32,
+}
+
+/// `serve`'s first page, the desk (ADR 0021): [`inbox`]'s answer, and each
+/// of its projects, in its order, with its cards as its inbox page deals
+/// them, laid on the desk.
+pub fn desk(process: &Process) -> Result<Desk, Refusal> {
+    let inbox = inbox(process)?;
+    let origins: Vec<&str> = (inbox.inbox.iter())
+        .map(|row| row.project.project.as_str())
+        .collect();
+    let names = short(&origins);
+    let mut desk = Vec::new();
+    for (row, name) in inbox.inbox.iter().zip(names) {
+        let page = match row.cards {
+            0 => None,
+            _ => project_inbox(process, row.project.id)?,
+        };
+        desk.push(Desked {
+            project: row.project.id,
+            name,
+            cards: page.map_or_else(Vec::new, |page| page.cards.iter().map(laid).collect()),
+        });
+    }
+    Ok(Desk { inbox, desk })
 }
 
 /// Project `id`'s inbox page: the reviews agents wait on, what waits for

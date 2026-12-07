@@ -1,0 +1,22 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "place-kept",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "Each card and picture has an address: reload keeps the place, Back goes to the one before",
+  "seen": "It does",
+  "repro": [
+    "open /",
+    "press J, then right",
+    "reload, then go back"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

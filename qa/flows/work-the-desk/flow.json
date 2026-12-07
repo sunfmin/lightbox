@@ -1,0 +1,36 @@
+{
+  "kind": "trot-cli.flow",
+  "version": 1,
+  "name": "work-the-desk",
+  "title": "Work the desk",
+  "description": "A person opens lightbox and walks what waits card by card, by keys alone",
+  "order": null,
+  "engine": "playwright",
+  "script": "e2e/work-the-desk.spec.ts",
+  "steps": [
+    {
+      "name": "Open lightbox",
+      "description": "Every card waiting in a list, beside the first card's flow and picture",
+      "screen": "desk",
+      "state": "waiting"
+    },
+    {
+      "name": "Walk to a changed step",
+      "description": "The baseline and this version side by side, the change outlined",
+      "screen": "desk",
+      "state": "changed"
+    },
+    {
+      "name": "Look at a step's other state",
+      "description": "A state off the flow's main line, chosen under its step",
+      "screen": "desk",
+      "state": "other-states"
+    },
+    {
+      "name": "Pass the flow",
+      "description": "The card dimmed and ticked in the list, the next card open, Undo said",
+      "screen": "desk",
+      "state": "passed"
+    }
+  ]
+}
