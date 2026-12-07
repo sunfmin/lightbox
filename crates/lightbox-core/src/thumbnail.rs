@@ -7,14 +7,8 @@ pub const WIDTHS: [u32; 4] = [280, 560, 832, 1120];
 
 /// [`WIDTHS`] as text, `between` each two.
 pub fn widths(between: &str) -> String {
-    let mut text = String::new();
-    for width in WIDTHS {
-        if !text.is_empty() {
-            text.push_str(between);
-        }
-        text.push_str(&width.to_string());
-    }
-    text
+    let widths: Vec<String> = WIDTHS.iter().map(u32::to_string).collect();
+    widths.join(between)
 }
 
 /// The pixels to a CSS pixel a thumbnail is sharp at.
@@ -37,11 +31,11 @@ impl Width {
     pub fn enough((width, height): (u32, u32), (across, down): (u32, u32)) -> Option<Width> {
         let across = u64::from(across).checked_mul(SHARP)?;
         let down = u64::from(down).checked_mul(SHARP)?;
+        let fitted = down.checked_mul(u64::from(width))?;
         for one in WIDTHS {
             // As tall as the box at this width, it is no wider in it.
             let tall = u64::from(one).checked_mul(u64::from(height))?;
-            let fills = tall >= down.checked_mul(u64::from(width))?;
-            if one < width && (u64::from(one) >= across || fills) {
+            if one < width && (u64::from(one) >= across || tall >= fitted) {
                 return Some(Width(one));
             }
         }

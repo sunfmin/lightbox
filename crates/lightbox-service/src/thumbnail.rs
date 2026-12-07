@@ -28,14 +28,12 @@ pub fn thumbnail(
         return Ok(Some(kept));
     }
     let whole = browse::bytes(&blob)?;
-    match drawn(&whole, width) {
-        Ok(Some(scaled)) => {
-            // Not kept (a full disk), it is drawn again when next asked for.
-            let _ = stored(&cache, &name, &scaled);
-            Ok(Some(scaled))
-        }
-        Ok(None) | Err(_) => Ok(Some(whole)),
-    }
+    let Ok(Some(scaled)) = drawn(&whole, width) else {
+        return Ok(Some(whole));
+    };
+    // Not kept (a full disk), it is drawn again when next asked for.
+    let _ = stored(&cache, &name, &scaled);
+    Ok(Some(scaled))
 }
 
 /// The picture `bytes` hold, its first frame, upright, scaled down to
