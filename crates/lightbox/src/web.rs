@@ -202,14 +202,67 @@ fn html(view: &View) -> String {
         View::History(view) => history(&mut body, view),
         View::Comparison(view) => comparison(&mut body, view),
     };
+    let aside = match view {
+        View::Batch(view) => panel(&view.project, Some(view.batch.id), ON_ITS_PAGE),
+        View::ProjectInbox(view) => panel(&view.project, None, IN_PLACE),
+        View::Comparison(view) => panel(&view.project, Some(view.compared.version.batch), IN_PLACE),
+        _ => String::new(),
+    };
+    let reviewing = if aside.is_empty() {
+        ""
+    } else {
+        " class=reviewing"
+    };
     format!(
         "<!doctype html><html lang=en><head><meta charset=utf-8>\
          <meta name=viewport content=\"width=device-width, initial-scale=1\">\
          <title>{title} · lightbox</title><link rel=stylesheet href=/page.css></head>\
-         <body><main>{body}</main><script src=/page.js></script></body></html>",
+         <body{reviewing}><main>{body}</main>{aside}<script src=/page.js></script></body></html>",
         title = escape(&title)
     )
 }
+
+/// How a page's pictures are commented on where it is open: a batch's
+/// on each picture's own page, an inbox's and a comparison's in place.
+const ON_ITS_PAGE: &str = "Nothing written yet. Give a picture a verdict, or open it to draw a box on it: \
+                           each lands here, kept in this browser until you submit.";
+const IN_PLACE: &str = "Nothing written yet. Drag across a picture to comment on a region, click it for a point, \
+                        or give it a verdict: each lands here, kept in this browser until you submit.";
+
+/// The review panel beside a page where `project`'s pictures are judged:
+/// the project's one draft as records, what is not sent, the summary and
+/// the submit button, which the script fills and wires (docs/design.md,
+/// Layout). `batch`, the review a summary alone goes to; `start`, what it
+/// says while empty.
+fn panel(project: &Project, batch: Option<i64>, start: &str) -> String {
+    let batch = batch
+        .map(|batch| format!(" data-batch={batch}"))
+        .unwrap_or_default();
+    format!(
+        "<aside id=review data-project={id} data-name=\"{name}\"{batch}>\
+         <header><h2>Your review</h2><span class=edge></span>\
+         <button type=button class=fold aria-expanded=true aria-label=\"Fold the review\">Fold</button></header>\
+         <div class=records><p class=start>{start}</p><ol></ol></div>\
+         <template class=verdicts><select data-of=image>{VERDICTS}</select><select data-of=text>{TEXT_VERDICTS}</select></template>\
+         <footer><button type=button class=unsent aria-expanded=false>Nothing written yet</button>\
+         <textarea name=summary rows=3 placeholder=\"The review's summary\" aria-label=\"The review's summary\"></textarea>\
+         <p><button type=button class=submit>Submit the review</button> <output class=said></output></p></footer></aside>",
+        id = project.id,
+        name = escape(&project.project),
+    )
+}
+
+/// The verdicts a picture takes, as a select's options.
+const VERDICTS: &str = "<option value=\"\">no verdict</option><option value=pass>pass</option>\
+                        <option value=needs_change>needs change</option>";
+
+/// The verdicts a text item takes (ADR 0013), as a select's options.
+const TEXT_VERDICTS: &str = "<option value=\"\">no verdict</option><option value=accept>accept</option>\
+                             <option value=ignore>ignore</option>";
+
+/// Where the script lists, by project, the comments this browser keeps
+/// and has not sent yet, each linked to where they are submitted.
+const UNSENT: &str = "<div id=unsent></div>";
 
 /// The first page: each project with pictures waiting for the person's
 /// verdict, as `lightbox inbox` answers it (ADR 0011): its title.
@@ -218,6 +271,7 @@ fn inbox(out: &mut String, view: &Inbox) -> String {
     out.push_str(
         "<nav><b>lightbox</b> / <a href=/projects>every project</a></nav><h1>Waiting for you</h1>",
     );
+    out.push_str(UNSENT);
     if view.inbox.is_empty() {
         out.push_str(
             "<p>Nothing waits for you: every picture's latest version, and every text item, has your verdict.</p>",
@@ -269,6 +323,7 @@ fn inbox(out: &mut String, view: &Inbox) -> String {
 fn projects(out: &mut String, view: &Projects) -> String {
     nav(out, None, &[("every project", None)]);
     out.push_str("<h1>Projects</h1>");
+    out.push_str(UNSENT);
     if view.projects.is_empty() {
         out.push_str(
             "<p class=quiet>No pictures yet: <code>lightbox add &lt;dir&gt;</code>, run in a repo, records a render's.</p>",
@@ -371,15 +426,6 @@ fn project_inbox(out: &mut String, view: &ProjectInbox) -> String {
     for image in &view.images {
         waiting(out, image);
     }
-    let _ = write!(
-        out,
-        "<section id=review data-inbox={id}><h2>Your review</h2>\
-         <p class=quiet>A verdict and comments on each picture above, and one summary: each batch's pictures \
-         go as a review of that batch, delivered as one made on its page. <output class=drafted></output></p>",
-        id = view.project.id,
-    );
-    panel(out);
-    out.push_str("</section>");
     title
 }
 
@@ -413,11 +459,10 @@ fn text_item(out: &mut String, text: &TextShown, judging: bool) {
     if judging {
         let _ = write!(
             out,
-            "<p><label>Verdict <select class=text-field data-field=verdict data-text={id}>\
-             <option value=\"\">no verdict</option><option value=accept>accept</option>\
-             <option value=ignore>ignore</option></select></label></p>\
-             <p><input class=text-field data-field=note data-text={id} placeholder=\"Why: an ignore needs it\"></p>",
+            "<p><label>Verdict <select class=text-field data-field=verdict data-text={id} data-title=\"{title}\">{TEXT_VERDICTS}</select></label></p>\
+             <p><input class=text-field data-field=note data-text={id} data-title=\"{title}\" placeholder=\"Why: an ignore needs it\"></p>",
             id = text.id,
+            title = escape(&text.title),
         );
     } else if let Some(verdict) = text.verdict {
         let note = text.note.as_deref().unwrap_or_default();
@@ -453,10 +498,10 @@ fn waiting(out: &mut String, image: &PendingImage) {
         since = time(image.since),
         id = image.image,
     );
-    pair(out, image.image, &image.compared, &[]);
+    pair(out, image.image, &image.path, &image.compared, &[]);
     out.push_str("<p><label>Verdict ");
-    choice(out, image.image, version);
-    out.push_str("</label></p><ol class=draft></ol></article>");
+    choice(out, image.image, &image.path, version, version.batch);
+    out.push_str("</label></p></article>");
 }
 
 /// The languages the page shows, closed until pressed: those to choose
@@ -709,15 +754,7 @@ fn batch(out: &mut String, view: &BatchPage) -> String {
             );
         }
     }
-    let _ = write!(
-        out,
-        "<section id=review data-batch={id}><h2>Review of {title}</h2>\
-         <p class=quiet>A verdict for each image above; comments on an image's own page. <output class=drafted></output></p>",
-        id = row.id,
-    );
     submitted(out, &view.reviews);
-    panel(out);
-    out.push_str("</section>");
     title
 }
 
@@ -727,7 +764,7 @@ fn submitted(out: &mut String, reviews: &[ReviewRow]) {
     if reviews.is_empty() {
         return;
     }
-    out.push_str("<h3>Submitted</h3><ol class=reviews>");
+    out.push_str("<h2>Reviews submitted</h2><ol class=reviews>");
     for review in reviews {
         let went = match &review.delivery {
             Delivery::Pending => String::new(),
@@ -755,25 +792,32 @@ fn submitted(out: &mut String, reviews: &[ReviewRow]) {
     out.push_str("</ol>");
 }
 
-/// The review's summary and its submit button, which the script wires.
-fn panel(out: &mut String) {
-    out.push_str(
-        "<textarea name=summary rows=3 placeholder=\"The review's summary\"></textarea>\
-         <p><button type=button class=submit>Submit the review</button> <output class=said></output></p>",
+/// The choice of `version` of image `image`, at `path`, judged in batch
+/// `batch`: its verdict in the review being written, for the script; its
+/// verdict in the latest review that judged it beside.
+fn choice(out: &mut String, image: i64, path: &str, version: &Version, batch: i64) {
+    let _ = write!(
+        out,
+        "<select class=verdict {about}>{VERDICTS}</select>{now}",
+        about = about(image, path, version, batch),
+        now = verdict(version.verdict),
     );
 }
 
-/// The choice of `version`'s verdict in the review being written, for
-/// the script; its verdict in the latest review that judged it beside.
-fn choice(out: &mut String, image: i64, version: &Version) {
-    let _ = write!(
-        out,
-        "<select class=verdict data-image={image} data-version={seq}>\
-         <option value=\"\">no verdict</option><option value=pass>pass</option>\
-         <option value=needs_change>needs change</option></select>{now}",
+/// What the draft keeps of a version judged or commented on, as an
+/// element's attributes: which version, of which image at which path, its
+/// picture and size, for the panel's record of it, and the batch it is
+/// judged in, which its review is of.
+fn about(image: i64, path: &str, version: &Version, batch: i64) -> String {
+    format!(
+        "data-image={image} data-version={seq} data-path=\"{path}\" data-sha256={sha} \
+         data-width={width} data-height={height} data-batch={batch}",
         seq = version.seq,
-        now = verdict(version.verdict),
-    );
+        path = escape(path),
+        sha = version.sha256,
+        width = version.width,
+        height = version.height,
+    )
 }
 
 /// A verdict a review gave, as a badge; nothing for none.
@@ -806,7 +850,7 @@ fn card(out: &mut String, shown: &Shown, batch: i64, note: &str) {
         size = size(version),
     );
     out.push_str(note);
-    choice(out, shown.image, version);
+    choice(out, shown.image, &shown.path, version, batch);
     out.push_str("</figcaption></figure>");
 }
 
@@ -923,7 +967,7 @@ fn matrix(out: &mut String, variants: &[&Variant], batch: i64) {
             seq = version.seq,
             path = escape(&shown.path),
         );
-        choice(out, shown.image, version);
+        choice(out, shown.image, &shown.path, version, batch);
         out.push_str("</tr>");
     }
     out.push_str("</table></details>");
@@ -995,20 +1039,30 @@ fn comparison(out: &mut String, view: &Comparison) -> String {
         }
     }
     out.push_str(ZOOM);
-    pair(out, view.image, &view.compared, &view.comments);
-    review(out, view);
+    pair(out, view.image, &view.path, &view.compared, &view.comments);
+    let _ = write!(out, "<p class=quiet>{COMMENTING}</p><p><label>Verdict ");
+    choice(out, view.image, &view.path, version, version.batch);
+    out.push_str("</label></p>");
+    if !view.comments.is_empty() {
+        out.push_str("<h2>Comments</h2><ol class=comments>");
+        for comment in &view.comments {
+            remark(out, comment);
+        }
+        out.push_str("</ol>");
+    }
+    submitted(out, &view.reviews);
     title
 }
 
-/// Image `image`'s version beside its baseline, side by side and
-/// overlaid with the pixels that differ marked; the version is the one to
-/// comment on, marked with those of `comments` made on it.
-fn pair(out: &mut String, image: i64, compared: &Compared, comments: &[Comment]) {
+/// Image `image`'s version, at `path`, beside its baseline, side by side
+/// and overlaid with the pixels that differ marked; the version is the one
+/// to comment on, marked with those of `comments` made on it.
+fn pair(out: &mut String, image: i64, path: &str, compared: &Compared, comments: &[Comment]) {
     let Compared { version, baseline } = compared;
     let new = figure(
         version,
         &format!("This version, v{}", version.seq),
-        Some((image, comments)),
+        Some((image, path, comments)),
     );
     match baseline {
         None => {
@@ -1030,30 +1084,6 @@ fn pair(out: &mut String, image: i64, compared: &Compared, comments: &[Comment])
 
 /// How a comment is made on a version's image.
 const COMMENTING: &str = "Drag across this version's image to comment on a region, click it to comment on a point; Escape cancels.";
-
-/// The review of a comparison's version: every comment up to it, with its
-/// state and note; its verdict, and the summary. Its comments are made on
-/// the version's own figure above.
-fn review(out: &mut String, view: &Comparison) {
-    let version = &view.compared.version;
-    let _ = write!(
-        out,
-        "<section id=review><h2>Review</h2><p class=quiet>{COMMENTING}</p>"
-    );
-    if !view.comments.is_empty() {
-        out.push_str("<h3>Comments</h3><ol class=comments>");
-        for comment in &view.comments {
-            remark(out, comment);
-        }
-        out.push_str("</ol>");
-    }
-    submitted(out, &view.reviews);
-    out.push_str("<h3>This review</h3><ol class=draft></ol><p><label>Verdict ");
-    choice(out, view.image, version);
-    out.push_str("</label></p>");
-    panel(out);
-    out.push_str("</section>");
-}
 
 /// A comment's place on `version`'s image, numbered `number`, as a box
 /// drawn over it in percents of its size.
@@ -1106,17 +1136,14 @@ fn remark(out: &mut String, comment: &Comment) {
 }
 
 /// `version`'s image, captioned `caption`; with `annotated`, its image's
-/// id and the comments on it, it is the version reviewed, marked with
-/// those on it, to comment on.
-fn figure(version: &Version, caption: &str, annotated: Option<(i64, &[Comment])>) -> String {
+/// id and path and the comments on it, it is the version reviewed, marked
+/// with those on it, to comment on, in a review of the batch that made it.
+fn figure(version: &Version, caption: &str, annotated: Option<(i64, &str, &[Comment])>) -> String {
     let mut image = format!("<img loading=lazy {} alt=\"\">", source(version));
-    if let Some((id, comments)) = annotated {
+    if let Some((id, path, comments)) = annotated {
         image = format!(
-            "<div class=annotate data-image={id} data-version={seq} data-width={width} data-height={height}>\
-             <img loading=lazy {src} alt=\"\" draggable=false>",
-            seq = version.seq,
-            width = version.width,
-            height = version.height,
+            "<div class=annotate {about}><img loading=lazy {src} alt=\"\" draggable=false>",
+            about = about(id, path, version, version.batch),
             src = source(version),
         );
         for (number, comment) in comments.iter().enumerate() {
@@ -1246,4 +1273,22 @@ fn escape(text: &str) -> String {
         }
     }
     escaped
+}
+
+#[cfg(test)]
+mod tests {
+    /// The pages never ask in a browser dialog, on leaving either: what is
+    /// written is kept as a draft (ADR 0014).
+    #[test]
+    fn the_script_opens_no_browser_dialog() {
+        for dialog in [
+            "prompt(",
+            "confirm(",
+            "alert(",
+            "beforeunload",
+            "onbeforeunload",
+        ] {
+            assert!(!super::SCRIPT.contains(dialog), "page.js uses {dialog}");
+        }
+    }
 }

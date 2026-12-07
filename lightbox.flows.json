@@ -17,11 +17,22 @@
       "steps": [
         {"name": "Open the projects", "description": "Every project with pictures, the latest first", "screen": "projects", "state": "listed"},
         {"name": "Pick a project", "description": "The project's batches, newest first", "screen": "batches", "state": "several"},
-        {"name": "Open a batch", "description": "Its flows, clashes and changed pictures, the review at its foot", "screen": "batch", "state": "changed"},
+        {"name": "Open a batch", "description": "Its flows, clashes and changed pictures, the review beside them", "screen": "batch", "state": "changed"},
         {"name": "Open an image's history", "description": "Every version of one picture", "screen": "history", "state": "three-versions"},
         {"name": "Compare", "description": "A version beside its baseline, overlaid, with its comments", "screen": "comparison", "state": "commented"},
-        {"name": "Comment", "description": "Points and regions marked on the version, a verdict and a summary", "screen": "comparison", "state": "drafting"},
+        {"name": "Comment", "description": "A box drawn on the version, its comment saved as a record in the review beside", "screen": "comparison", "state": "saved"},
+        {"name": "Draft", "description": "Points and regions marked on the version, a verdict and a summary, what is not sent counted", "screen": "comparison", "state": "drafting"},
         {"name": "Submit", "description": "The review sent, delivered as an issue", "screen": "batch", "state": "all"}
+      ]
+    },
+    {
+      "name": "Come back to a draft",
+      "description": "A person who left a review unsent finds it again and submits it",
+      "steps": [
+        {"name": "Open lightbox", "description": "Each project's comments not sent yet, linked to its inbox", "screen": "inbox", "state": "unsent"},
+        {"name": "Open its inbox", "description": "The project's one draft beside its pictures, whatever page it was written on", "screen": "inbox", "state": "drafted"},
+        {"name": "Fold the review", "description": "The review folded to an edge that still shows the count", "screen": "comparison", "state": "folded"},
+        {"name": "Open the sheet", "description": "On a phone, the bar at the foot opened as a sheet", "screen": "comparison", "state": "sheet"}
       ]
     },
     {

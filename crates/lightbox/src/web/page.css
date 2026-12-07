@@ -54,6 +54,11 @@
   --composer: 280px;
   --alone: 480px;
   --column: 72ch;
+  --panel: 360px;
+  --panel-folded: var(--space-7);
+  --crop: 96px;
+  --sheet-height: 85vh;
+  --bar-room: 96px;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -151,14 +156,6 @@ figcaption select { margin-top: var(--space-1); }
 .pair.actual img, .pair.actual canvas, .pair.actual .annotate { max-width: none; }
 button.zoom[aria-pressed=true] { background: var(--ink); color: var(--table); border-color: var(--ink); }
 .pair canvas { outline: var(--hairline) solid var(--rule); }
-/* The review: a sheet laid on the table at the page's foot, its column
-   kept to a reading width. */
-section#review {
-  margin-top: var(--space-6); padding: var(--space-2) var(--space-5) var(--space-5);
-  background: var(--sheet); border-radius: var(--radius);
-}
-section#review > * { max-width: var(--column); }
-section#review ol { padding-left: var(--space-5); }
 select, textarea, button { font: inherit; color: var(--ink); }
 select {
   background: var(--table); border: var(--hairline) solid var(--rule); border-radius: var(--radius);
@@ -175,7 +172,6 @@ button {
 button:hover { border-color: var(--ink); }
 button.submit { background: var(--ink); color: var(--table); border-color: var(--ink); font-weight: var(--weight-section); padding: var(--space-2) var(--space-4); }
 button.submit:hover { background: var(--pencil); border-color: var(--pencil); }
-.draft button { font-size: var(--size-small); padding: 0 var(--space-2); }
 output { color: var(--quiet); }
 .annotate { position: relative; display: inline-block; max-width: 100%; vertical-align: top; cursor: crosshair; touch-action: none; user-select: none; }
 /* A drafted mark's number opens its comment again. */
@@ -197,7 +193,7 @@ output { color: var(--quiet); }
 .mark.region { background: var(--pencil-wash); border: var(--stroke) solid var(--pencil); border-radius: var(--radius); color: var(--pencil); }
 .mark.drafted { background: var(--caution); }
 .mark.drafted.region { background: transparent; border-color: var(--caution); color: var(--caution); }
-.comments li, .draft li, .reviews li { margin: var(--space-2) 0; overflow-wrap: anywhere; }
+.comments li, .reviews li { margin: var(--space-2) 0; overflow-wrap: anywhere; }
 .note { color: var(--quiet); font-style: italic; }
 details summary { cursor: pointer; color: var(--quiet); margin-top: var(--space-1); }
 details table th, details table td { padding: var(--space-1) var(--space-2) var(--space-1) 0; font-size: var(--size-small); }
@@ -230,9 +226,91 @@ main > .others { margin-top: var(--space-6); }
    comments drafted on it, one after the other down the table. */
 article.waiting { margin-top: var(--space-6); }
 article.waiting h2 { margin-top: 0; }
-article.waiting ol.draft { padding-left: var(--space-5); max-width: var(--column); }
 article.text-item { margin-top: var(--space-5); max-width: var(--column); }
 article.text-item h3 { margin: 0; }
 .text-body { white-space: pre-wrap; }
 input.text-field { width: 100%; }
 .badge.awaited { color: var(--pencil); }
+/* The review panel (docs/design.md, Layout): a sheet beside the table,
+   the records between what is not sent at its foot and its heading. */
+aside#review { display: flex; flex-direction: column; background: var(--sheet); }
+aside#review header {
+  display: flex; align-items: baseline; gap: var(--space-2);
+  padding: var(--space-4) var(--space-4) var(--space-3); border-bottom: var(--hairline) solid var(--rule);
+}
+aside#review h2 { margin: 0; flex: 1; }
+aside#review .edge { display: none; font-weight: var(--weight-title); color: var(--pencil); }
+aside#review .records { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-3) var(--space-4); }
+aside#review .records ol { list-style: none; padding: 0; margin: 0; }
+aside#review .start { color: var(--quiet); }
+aside#review footer { padding: var(--space-3) var(--space-4) var(--space-4); border-top: var(--hairline) solid var(--rule); }
+aside#review footer textarea { margin: var(--space-2) 0; }
+aside#review footer p { margin: 0; }
+button.unsent { border: 0; padding: 0; background: none; text-align: left; color: var(--quiet); font-weight: var(--weight-section); cursor: auto; }
+button.unsent.waiting { color: var(--pencil); }
+/* Each record: a version's path and batch, its verdict, and each comment
+   with a crop of the picture around its mark, its number and words. */
+.records li.image { margin-bottom: var(--space-4); }
+.record-head { font-size: var(--size-small); margin: 0 0 var(--space-1); overflow-wrap: anywhere; }
+.record {
+  display: grid; grid-template-columns: var(--crop) minmax(0, 1fr); gap: var(--space-1) var(--space-3);
+  padding: var(--space-2); margin-bottom: var(--space-1);
+  border: var(--stroke) solid transparent; border-radius: var(--radius);
+}
+.record.verdict:not(:has(.crop)), .record.text { display: block; }
+.record.fresh { border-color: var(--pencil); }
+.record .go { grid-row: span 2; position: relative; padding: 0; border: 0; align-self: start; }
+.record .go:hover .crop { outline: var(--stroke) solid var(--ink); }
+.record .crop { grid-row: span 2; }
+.record .words { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.record .actions { display: flex; gap: var(--space-2); margin: 0; }
+.record .actions button, .record form button { font-size: var(--size-small); padding: 0 var(--space-2); }
+.record form textarea { margin: 0 0 var(--space-2); }
+.record form p { display: flex; gap: var(--space-2); margin: 0; }
+.record.text label, .record.text .words { display: block; margin: var(--space-1) 0; }
+.crop {
+  position: relative; display: block; width: var(--crop); aspect-ratio: 4 / 3; overflow: hidden;
+  outline: var(--hairline) solid var(--rule);
+  background: repeating-conic-gradient(var(--check) 0 25%, transparent 0 50%) 0 0 / var(--check-size) var(--check-size);
+}
+.crop img { position: absolute; max-width: none; }
+.crop-mark { position: absolute; border: var(--stroke) solid var(--caution); border-radius: var(--radius); }
+.crop-mark.point { width: var(--dot); height: var(--dot); border-radius: 50%; background: var(--caution); transform: translate(-50%, -50%); }
+.record .number {
+  position: absolute; top: var(--space-1); left: var(--space-1); font-size: var(--size-small); line-height: var(--space-4);
+  color: var(--on-hue); background: var(--caution); border-radius: var(--radius-mark); padding: 0 var(--space-1);
+}
+/* The drafts not sent, by project, on the first page and the project list. */
+#unsent ul { padding-left: var(--space-5); }
+#unsent li { margin: var(--space-1) 0; }
+.badge.unsent { color: var(--pencil); }
+/* Widths a custom property cannot hold: where the panel becomes a column
+   beside the pictures, and below it a bar at the window's foot. */
+@media (min-width: 960px) {
+  body.reviewing { display: grid; grid-template-columns: minmax(0, 1fr) var(--panel); }
+  body.reviewing.folded { grid-template-columns: minmax(0, 1fr) var(--panel-folded); }
+  aside#review { position: sticky; top: 0; height: 100vh; border-left: var(--hairline) solid var(--rule); }
+  .folded aside#review .records, .folded aside#review footer { display: none; }
+  .folded aside#review header {
+    writing-mode: vertical-rl; flex: 1; align-items: center; border-bottom: 0;
+    padding: var(--space-4) var(--space-2);
+  }
+  .folded aside#review h2 { flex: none; }
+  .folded aside#review .edge { display: block; }
+}
+@media (max-width: 959px) {
+  body.reviewing main { padding-bottom: var(--bar-room); }
+  aside#review {
+    position: fixed; left: 0; right: 0; bottom: 0; max-height: var(--sheet-height);
+    border-top: var(--hairline) solid var(--rule);
+  }
+  aside#review button.fold { display: none; }
+  aside#review:not(.open) header, aside#review:not(.open) .records, aside#review:not(.open) textarea { display: none; }
+  aside#review:not(.open) footer { display: flex; align-items: center; gap: var(--space-3); border-top: 0; padding: var(--space-3) var(--gutter); }
+  aside#review:not(.open) footer button.unsent { flex: 1; }
+  aside#review:not(.open) footer output { display: none; }
+  aside#review:not(.open) button.submit .what { display: none; }
+  button.unsent { cursor: pointer; }
+  button.unsent::after { content: " ▴"; }
+  button.unsent[aria-expanded=true]::after { content: " ▾"; }
+}
