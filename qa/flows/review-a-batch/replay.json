@@ -1,0 +1,27 @@
+{
+  "kind": "trot-cli.replay",
+  "version": 1,
+  "commit": "cd8e0253f43e6ea822283acf72bfca529c07ee7a",
+  "verdict": "red",
+  "findings": [
+    {
+      "id": "history-keeps-the-batch",
+      "result": "failed",
+      "commit": "cd8e0253f43e6ea822283acf72bfca529c07ee7a",
+      "red": "cd8e0253f43e6ea822283acf72bfca529c07ee7a"
+    },
+    {
+      "id": "review-filed",
+      "result": "passed",
+      "commit": "cd8e0253f43e6ea822283acf72bfca529c07ee7a",
+      "red": null
+    },
+    {
+      "id": "unchanged-folded",
+      "result": "passed",
+      "commit": "cd8e0253f43e6ea822283acf72bfca529c07ee7a",
+      "red": null
+    }
+  ],
+  "pictures": []
+}
