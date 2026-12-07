@@ -1,0 +1,10 @@
+{
+  "tree": "3618e975ae4432024fdc473c9044d5275ce49235+d1fba762150c532c",
+  "lines": 381,
+  "serves": "lightbox#92",
+  "considered": "Reusing the project inbox page (cards.rs, page.js reviewing) for the desk instead of a new view; it draws one card in place per project, so the desk's list, strip, picture and keys are new. Shared instead: ADR 0017's card dealing (project_inbox's cards), the pass and undo press (page.js), card naming (core desk::named), thumbnails and the comparison page for comments.",
+  "reviewer": "codex:01a2516c-86b1-7392-ac93-8b4062daac95:default",
+  "author": "claude-code:0afb293d-f624-543b-8d4d-27b75502e8b7:opus",
+  "cut": "In crates/lightbox/src/web/page.js and crates/lightbox/src/web/desk.js, share the existing project inbox pass and undo workflow, including draft exclusions, submit and undo requests, and state counts. Keep the desk’s advance, dimming, and focus handling in desk.js. In crates/lightbox/src/web/cards.rs and crates/lightbox-core/src/desk.rs, share card kind, name, and description instead of matching all three card types twice. In desk.rs, use enumerate for step and state indices, join for variant labels, any for repo-name collisions, and one cover-or-first lookup for the telling fallback. In crates/lightbox/src/web/desk.rs and crates/lightbox/src/web/desk.js, use the existing card href as the link identifier and delete the duplicate data-project and data-key attributes.",
+  "answer": "Made every cut: page.js's pressPass and undoPass serve both the inbox page and the desk (desk.js keeps advance, dimming and focus); lightbox_core::desk::named gives kind, name and description to cards.rs and laid; enumerate, join, any and one cover-or-first lookup in core desk.rs; the list links carry only their href, which desk.js reads. The rest is the desk itself (list, flow strip, picture, keys, addresses), which the brief asks for."
+}
