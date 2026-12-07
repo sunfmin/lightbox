@@ -22,6 +22,7 @@ pub mod changed;
 pub mod delivery;
 pub mod flow;
 mod image;
+pub mod language;
 pub mod review;
 pub mod shot;
 pub mod view;
@@ -30,6 +31,7 @@ pub use agent::AgentReport;
 pub use delivery::Delivery;
 pub use flow::{FLOWS, Flow, FlowFile, Step};
 pub use image::{dimensions, is_image, media_type};
+pub use language::Languages;
 pub use review::{
     Doable, Geometry, Judged, Marked, MarkedSummary, Remark, Review, State, Submitted, Summary,
     Unread, Verdict,
@@ -224,6 +226,13 @@ pub const STEPS: &[&str] = &[
      DROP TABLE batch_images;
      ALTER TABLE batch_images_next RENAME TO batch_images;
      CREATE INDEX batch_images_image ON batch_images (image, batch);",
+    // What the person set of the pages, one row: the languages they read
+    // them in (ADR 0012), a JSON array, empty for every language.
+    "CREATE TABLE settings (
+         id INTEGER PRIMARY KEY CHECK (id = 1),
+         languages TEXT NOT NULL
+     );
+     INSERT INTO settings (id, languages) VALUES (1, '[]');",
 ];
 
 /// The store's tables, as `doctor` counts them.
@@ -236,6 +245,7 @@ pub const TABLES: &[&str] = &[
     "reviews",
     "verdicts",
     "comments",
+    "settings",
 ];
 
 /// A command, as data: what the binary parsed, and the body of its HTTP call.
@@ -272,6 +282,10 @@ pub enum Request {
     /// `lightbox inbox`: each project with something waiting for the
     /// person's verdict (ADR 0011).
     Inbox,
+    /// `lightbox languages [<language>…|--every]`: the languages the person
+    /// reads the pages in (ADR 0012), set to `choose` when given, a write,
+    /// none of them for every language.
+    Languages { choose: Option<Vec<String>> },
     /// `lightbox changes`: what the store's writes changed after a cursor;
     /// a stream with `--follow`, its events the changes.
     Changes(ChangesCommand),
@@ -360,6 +374,8 @@ pub enum Answer {
     Redelivered(delivery::Redelivered),
     /// `inbox`'s answer.
     Inbox(view::Inbox),
+    /// `languages`' answer.
+    Languages(Languages),
     /// `install`'s answer: the agent's label and plist, whether it is
     /// installed now, and where `serve` answers once it runs.
     Installed {

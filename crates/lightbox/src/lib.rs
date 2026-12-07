@@ -92,7 +92,7 @@ enum Command {
     Db(DbCommand),
     /// Answers what the store's writes changed after a cursor, oldest first, and the cursor to pass next: a stream with `--follow`.
     ///
-    /// It answers `{"changes": [{"cursor", "at", "kind", "id", "from", "to"}, …], "cursor": "<cursor>"}`: each change is what one write did to one thing, `from` and `to` its JSON before and after, `null` for one created. The kinds: `batch` (one `add` made it; `review` marks it `awaited`), `version` (an image's version a batch made, new or changed), `review` (opened by `review`, submitted, delivered, its summary read or done), `verdict` (a review's verdict on a version, `<review>:<version>` its id) and `comment` (made, read by `feedback`, marked done). A `--dry-run` and a write that left a thing as it was change nothing. `db export` answers the cursor of what it read: `--since` it answers every write after that read, once. A cursor older than the changes the store keeps, 7 days, is refused `cursor_expired`: read the store whole again. With `--follow` it prints each change as `{"event": <change>}` as its write commits, until its reader closes it (`| head -1`) or `--limit` were printed, then the cursor past them (`agent-cli help database`). It reads the store of the machine `handle` runs on.
+    /// It answers `{"changes": [{"cursor", "at", "kind", "id", "from", "to"}, …], "cursor": "<cursor>"}`: each change is what one write did to one thing, `from` and `to` its JSON before and after, `null` for one created. The kinds: `batch` (one `add` made it; `review` marks it `awaited`), `version` (an image's version a batch made, new or changed), `review` (opened by `review`, submitted, delivered, its summary read or done), `verdict` (a review's verdict on a version, `<review>:<version>` its id) `comment` (made, read by `feedback`, marked done) and `settings` (the languages the person chose, `lightbox languages`). A `--dry-run` and a write that left a thing as it was change nothing. `db export` answers the cursor of what it read: `--since` it answers every write after that read, once. A cursor older than the changes the store keeps, 7 days, is refused `cursor_expired`: read the store whole again. With `--follow` it prints each change as `{"event": <change>}` as its write commits, until its reader closes it (`| head -1`) or `--limit` were printed, then the cursor past them (`agent-cli help database`). It reads the store of the machine `handle` runs on.
     #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
     Changes(ChangesCommand),
     /// Adds the images under the paths to the store as one batch: a write.
@@ -173,6 +173,22 @@ enum Command {
     /// It answers `{"inbox": [{"id": <project>, "project": "<host/owner/repo>", "pending": {"new": <n>, "changed": <n>, "unjudged": <n>}, "since": <seconds> | null, "awaited": [{"review": <id>, "batch": <id>, "since": <seconds>}], "page": "/projects/<id>/inbox"}]}`. `pending` counts the images waiting, by what the latest version is measured against, its baseline as the comparison page shows it (`lightbox serve --help`): `new`, none, an image never rendered before; `changed`, a version the person passed; `unjudged`, a version nobody passed. `since` is when the image waiting longest began to, the time of its first version after the latest one judged, in seconds since the epoch; null when none waits. `awaited` lists each review a `lightbox review` opened and the person has yet to submit, an agent waiting on it (ADR 0005) or past its `--timeout` reading it later, with when its batch was added. `page` is the path, on `serve`'s address, of the project's inbox page, each image waiting beside its baseline, which `lightbox open --inbox <id>` shows. A project with nothing waiting and no review awaited is left out; the list puts those with a review awaited first, then the one waiting longest. It reads the store of the machine `handle` runs on and changes nothing.
     #[command(next_help_heading = "Run by the operator", verbatim_doc_comment)]
     Inbox,
+    /// Answers the languages the person reads the browse pages in, and sets them when given some: a write then.
+    ///
+    /// Where pictures were rendered in many languages, the pages show only those the person chose, one or several side by side, and fold the others behind a button, closed until pressed (ADR 0012). A picture's language is the dimension `language` of its variant, as its manifest says (`lightbox add --help`). A chosen language holds every narrower one: `zh` shows `zh-Hans` and `zh-Hant`, `zh-Hans` only itself. A picture that names no language is always shown, and a screen state in none of those chosen still shows one picture. Folding is only how a page shows them: a folded picture waits for its verdict and `lightbox inbox` counts it as before.
+    ///
+    /// `lightbox languages zh en` chooses those, in that order, in place of any chosen before, for every project; `--every` shows every language again, as before any choice. The person chooses the same on the pages, under `Languages`. With neither it only reads.
+    ///
+    /// It answers `{"chosen": ["<language>", …], "offered": ["<language>", …]}`: `chosen` empty for every language; `offered` those chosen, then each other the store's pictures were rendered in, and each one's language without its script or region. It refuses what is no language tag, letters and digits with `-` between its parts (`usage`). It reads and writes the store of the machine `handle` runs on.
+    #[command(next_help_heading = "Run by the operator", verbatim_doc_comment)]
+    Languages {
+        /// The languages to show, such as `zh en`, the first first.
+        #[arg(value_name = "LANGUAGE", verbatim_doc_comment)]
+        languages: Vec<String>,
+        /// Show every language.
+        #[arg(long, conflicts_with = "languages", verbatim_doc_comment)]
+        every: bool,
+    },
     /// Submits a review a person made on the browse pages: a write. The comparison and batch pages call it.
     ///
     /// It reads the review from the file `<review>`, or from stdin with `-`, one JSON object of the kind `lightbox.review`, version 1: `{"kind": "lightbox.review", "version": 1, "batch": <id> | null, "summary": "…", "images": [{"image": <id>, "version": <n>, "verdict": "pass" | "needs_change" | null, "comments": [{"geometry": <geometry>, "text": "…"}]}]}`. `batch` is the batch reviewed, null for versions reviewed on their own; each image's id and version number are those the browse pages show; a geometry is as `lightbox feedback` answers it. A version marked pass becomes its image's baseline.
@@ -216,6 +232,8 @@ enum Command {
     /// - `/blobs/<sha256>`: a version's bytes.
     ///
     /// - `/api/version`: `{"version": "<release>"}`, the release it runs, as `lightbox --version` names it.
+    ///
+    /// The project's inbox, its flows and a batch's page show the languages the person chose (`lightbox languages --help`), under `"languages"` as that command answers them, `offered` the project's own, left out when no picture of it names one. A state, a flow and a `"latest"` picture have under `"beside"` what is shown beside their one picture or variant, one for each further language chosen; a state has under `"folded"` the indices of its `variants` in no language chosen, and the project's inbox under `"folded"` the images so. Each is left out for none.
     ///
     /// Anything else is a command: each `POST` of a command's `Request` to its path is answered with its `Answer`, and `lightbox help api` lists the paths. A client names its release in the header `{const:VERSION_HEADER}`, as `--server` sends it: a command from a client newer than this `serve` is refused `server_outdated`, status 409, naming both releases, never answered by its older rules; one that names none is answered.
     ///
@@ -483,6 +501,9 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
         }
         Command::Deliver { review } => Request::Deliver { review },
         Command::Inbox => Request::Inbox,
+        Command::Languages { languages, every } => Request::Languages {
+            choose: (every || !languages.is_empty()).then_some(languages),
+        },
         Command::Submit { review } => {
             match agent_cli_runtime::input::read::<lightbox_core::Review>(&review) {
                 Ok(review) => Request::Submit { review },

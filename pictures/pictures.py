@@ -295,12 +295,17 @@ esac
         return [
             ("inbox", "waiting", "/", None, None),
             ("inbox", "project", f"/projects/{compass_id}/inbox", None, None),
+            ("inbox", "languages", f"/projects/{harbor_id}/inbox", None, None),
             ("projects", "listed", "/projects", None, None),
             ("batches", "several", f"/projects/{harbor_id}", None, None),
             ("batches", "one", f"/projects/{ledger_id}", None, None),
             ("flows", "proving", f"/projects/{harbor_id}/flows", None, None),
             ("batch", "changed", f"/batches/{second['batch']}", None, None),
             ("batch", "all", f"/batches/{second['batch']}?all=1", None, None),
+            ("batch", "languages", f"/batches/{second['batch']}?all=1", None, None),
+            ("batch", "other-languages", f"/batches/{second['batch']}?all=1", None, "others"),
+            ("batch", "two-languages", f"/batches/{second['batch']}?all=1", None, "picker"),
+            ("flows", "two-languages", f"/projects/{harbor_id}/flows", None, None),
             ("batch", "folders", f"/batches/{third['batch']}", None, None),
             ("batch", "undelivered", f"/batches/{fourth['batch']}", None, None),
             ("history", "three-versions", f"/images/{signed_in}", None, None),
@@ -345,6 +350,7 @@ def picture(browser, fixture: Fixture, pages: list, out: Path) -> None:
     with Served(fixture, fixture.env) as served, Served(fixture, empty) as bare:
         bare_pages = [("inbox", "empty", "/", None, None), ("projects", "empty", "/projects", None, None)]
         for page, state, path, draft, action in [*pages, *bare_pages]:
+            fixture.run(["languages", *CHOSEN.get(state, ["--every"])])
             url = (bare if state == "empty" else served).url + path
             for width, pixels in WIDTHS.items():
                 for appearance in APPEARANCES:
@@ -353,6 +359,10 @@ def picture(browser, fixture: Fixture, pages: list, out: Path) -> None:
                     images[name] = {"screen": page, "state": state,
                                     "variants": {"width": width, "appearance": appearance}}
     (out / "lightbox.json").write_text(json.dumps({"kind": "lightbox.manifest", "version": 1, "images": images}, indent=1))
+
+
+# The languages chosen while a page in this state is pictured; else every one.
+CHOSEN = {"languages": ["en"], "other-languages": ["en"], "two-languages": ["ja", "en"]}
 
 
 def drag(page, finish: bool) -> None:
@@ -369,13 +379,21 @@ def drag(page, finish: bool) -> None:
 
 # What a person does on a page before it is pictured: a box being drawn on
 # the commented picture, its comment being written, the comparison shown
-# at its actual pixels.
+# at its actual pixels, a state's other languages opened, the languages to
+# choose from opened.
 ACTIONS = {
     "drawing": lambda page: drag(page, finish=False),
     "writing": lambda page: drag(page, finish=True),
+    "others": lambda page: page.locator(".grid details.others > summary").first.click(),
+    "picker": lambda page: page.locator("details.languages > summary").click(),
     # A page before the toggle has none to press: pictured as it is.
     "actual": lambda page: page.locator("button.zoom").click() if page.locator("button.zoom").count() else None,
 }
+
+
+def loaded(page) -> None:
+    """Waits until every picture not folded away is loaded."""
+    page.wait_for_function("[...document.images].every((image) => image.complete || !image.checkVisibility())", timeout=20000)
 
 
 def shoot(browser, url: str, width: int, appearance: str, draft, action, path: Path) -> None:
@@ -395,17 +413,18 @@ def shoot(browser, url: str, width: int, appearance: str, draft, action, path: P
     # so each is in view, then back to its height.
     tall = page.evaluate("document.documentElement.scrollHeight")
     page.set_viewport_size({"width": width, "height": min(tall, 30000)})
-    page.wait_for_function("[...document.images].every((image) => image.complete)", timeout=20000)
+    loaded(page)
     page.set_viewport_size({"width": width, "height": 900})
     if page.query_selector("canvas[data-new]"):
         page.wait_for_function("[...document.querySelectorAll('canvas[data-new]')]"
-                               ".every((canvas) => canvas.closest('figure').querySelector('output').textContent !== '')")
+                               ".every((canvas) => !canvas.checkVisibility() || canvas.closest('figure').querySelector('output').textContent !== '')")
     # The whole page, the window made as tall as it: Chromium leaves a
     # full-page shot's part below the window unpainted past a canvas.
     tall = page.evaluate("document.documentElement.scrollHeight")
     page.set_viewport_size({"width": width, "height": max(tall, 900)})
     if action is not None:
         ACTIONS[action](page)
+        loaded(page)
         tall = page.evaluate("document.documentElement.scrollHeight")
         page.set_viewport_size({"width": width, "height": max(tall, 900)})
     page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))")

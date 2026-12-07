@@ -6,18 +6,19 @@ use std::collections::BTreeMap;
 
 use agent_cli_runtime::Refusal;
 use agent_cli_runtime::db::Store;
+use lightbox_core::language::folds;
 use lightbox_core::view::{
-    Awaited, BatchPage, BatchRow, Batches, Clashed, Comment, Compared, Comparison, Directory,
+    self, Awaited, BatchPage, BatchRow, Batches, Clashed, Comment, Compared, Comparison, Directory,
     FlowShown, History, Inbox, Inboxed, Latest, PendingImage, Pendings, Picture, Project,
     ProjectFlows, ProjectInbox, ProjectRow, Projects, ReviewRow, Screen, ScreenState, Shown,
-    StepShown, Tally, Variant, Version, common, directory, in_flows, inbox_page, pending,
-    representative, shown_as,
+    StepShown, Tally, Variant, Version, commons, directory, in_flows, inbox_page, pending,
 };
 use lightbox_core::{
     BINARY, Change, Delivery, Flow, STEPS, State, Step, Verdict, baseline, together,
 };
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
+use crate::language::offered;
 use crate::review::geometry_at;
 use crate::{Process, blobs, failed, io, rendered_in, variant_set};
 
@@ -121,6 +122,8 @@ pub fn batch(process: &Process, id: i64, all: bool) -> Result<Option<BatchPage>,
         return Ok(None);
     };
     let used = used(connection, project_id)?;
+    let languages = offered(connection, Some(project_id))?;
+    let chosen = &languages.chosen;
     let declared = declared(connection, id)?;
     let mut screens: Vec<Screen> = Vec::new();
     let mut rendered: BTreeMap<(String, String), ScreenState> = BTreeMap::new();
@@ -133,7 +136,7 @@ pub fn batch(process: &Process, id: i64, all: bool) -> Result<Option<BatchPage>,
             folded += u32::try_from(rows.len()).unwrap_or(u32::MAX);
             continue;
         }
-        let state = screen_state(connection, id, state, outcome, rows, &used)?;
+        let state = screen_state(connection, id, state, outcome, rows, &used, chosen)?;
         if stepped {
             rendered.insert((screen, state.state.clone()), state);
             continue;
@@ -150,7 +153,7 @@ pub fn batch(process: &Process, id: i64, all: bool) -> Result<Option<BatchPage>,
         .into_iter()
         .map(|(directory, images)| Directory { directory, images })
         .collect();
-    let flows = shown_flows(declared, &used, |step| {
+    let flows = shown_flows(declared, &used, chosen, |step| {
         let key = (step.screen.clone(), step.state.clone());
         if let Some(state) = rendered.get(&key) {
             return Ok(Found::Rendered(state.clone()));
@@ -162,6 +165,7 @@ pub fn batch(process: &Process, id: i64, all: bool) -> Result<Option<BatchPage>,
         project,
         batch,
         all,
+        languages,
         flows,
         screens,
         clashes,
@@ -172,8 +176,8 @@ pub fn batch(process: &Process, id: i64, all: bool) -> Result<Option<BatchPage>,
 }
 
 /// The screen state `state` of batch `id`, `outcome` what the batch did
-/// to it: each of its `rows`' pictures in its variant, and the one the
-/// project's images were rendered in most, by `used`.
+/// to it: each of its `rows`' pictures in its variant, those shown for it,
+/// by `used`, and those folded, in none of the languages `chosen`.
 fn screen_state(
     connection: &Connection,
     id: i64,
@@ -181,14 +185,36 @@ fn screen_state(
     outcome: Change,
     rows: Vec<(String, Pictured)>,
     used: &BTreeMap<String, u32>,
+    chosen: &[String],
 ) -> Result<ScreenState, Refusal> {
     let variants = variants(connection, id, rows)?;
-    Ok(ScreenState {
+    let folded = (variants.iter().enumerate())
+        .filter(|(_, variant)| folds(&variant.variant, chosen))
+        .map(|(at, _)| at)
+        .collect();
+    let mut state = ScreenState {
         state,
         outcome,
-        representative: representative(&variants, used),
+        representative: 0,
+        beside: Vec::new(),
+        folded,
         variants,
-    })
+    };
+    show(&mut state, &[], used, chosen);
+    Ok(state)
+}
+
+/// Sets the pictures `state` is shown by, in its flow's variants `commons`
+/// where it has them.
+fn show(
+    state: &mut ScreenState,
+    commons: &[BTreeMap<String, String>],
+    used: &BTreeMap<String, u32>,
+    chosen: &[String],
+) {
+    let mut shown = view::shown(&state.variants, commons, used, chosen).into_iter();
+    state.representative = shown.next().unwrap_or(0);
+    state.beside = shown.collect();
 }
 
 /// Each of batch `id`'s `rows` in its variant, ordered by the variant.
@@ -242,13 +268,15 @@ pub fn flows(process: &Process, id: i64, branch: &str) -> Result<Option<ProjectF
         None => Vec::new(),
     };
     let used = used(connection, id)?;
-    let flows = shown_flows(declared, &used, |step| {
+    let languages = offered(connection, Some(id))?;
+    let flows = shown_flows(declared, &used, &languages.chosen, |step| {
         latest(connection, id, step, Some(branch), i64::MAX)
     })?;
     Ok(Some(ProjectFlows {
         project,
         branch: branch.to_owned(),
         batch,
+        languages,
         flows,
     }))
 }
@@ -292,10 +320,12 @@ impl Found {
 }
 
 /// `declared`, each step with its picture of what `find` finds of it, in
-/// its flow's common variant where it has it.
+/// its flow's common variant where it has it, one for each language of
+/// `chosen`.
 fn shown_flows(
     declared: Vec<Flow>,
     used: &BTreeMap<String, u32>,
+    chosen: &[String],
     mut find: impl FnMut(&Step) -> Result<Found, Refusal>,
 ) -> Result<Vec<FlowShown>, Refusal> {
     let mut flows = Vec::new();
@@ -304,20 +334,26 @@ fn shown_flows(
         for step in flow.steps {
             found.push((find(&step)?, step));
         }
-        let variant = common(found.iter().map(|(found, _)| found.variants()), used);
+        let variants: Vec<&[Variant]> = found.iter().map(|(found, _)| found.variants()).collect();
+        let commons = commons(&variants, used, chosen);
         let steps = found
             .into_iter()
             .map(|(found, step)| {
                 let picture = match found {
                     Found::Rendered(mut state) => {
-                        state.representative = shown_as(&state.variants, variant.as_ref(), used);
+                        show(&mut state, &commons, used, chosen);
                         Picture::Rendered { rendered: state }
                     }
                     Found::Latest(batch, variants) => {
-                        let at = shown_as(&variants, variant.as_ref(), used);
-                        match variants.into_iter().nth(at) {
+                        let shown = view::shown(&variants, &commons, used, chosen);
+                        let mut shown = shown.iter().filter_map(|at| variants.get(*at)).cloned();
+                        match shown.next() {
                             Some(variant) => Picture::Latest {
-                                latest: Latest { batch, variant },
+                                latest: Latest {
+                                    batch,
+                                    variant,
+                                    beside: shown.collect(),
+                                },
                             },
                             None => Picture::Gap,
                         }
@@ -327,10 +363,12 @@ fn shown_flows(
                 StepShown { step, picture }
             })
             .collect();
+        let mut commons = commons.into_iter();
         flows.push(FlowShown {
             name: flow.name,
             description: flow.description,
-            variant,
+            variant: commons.next(),
+            beside: commons.collect(),
             steps,
         });
     }
@@ -775,6 +813,7 @@ fn pending_images(
                 path,
                 pending: why,
                 since,
+                variant: BTreeMap::new(),
                 compared,
             },
         ));
@@ -850,20 +889,56 @@ pub fn inbox(process: &Process) -> Result<Inbox, Refusal> {
 }
 
 /// Project `id`'s inbox page: the reviews agents wait on, and each image
-/// waiting for the person's verdict, the one waiting longest first.
+/// waiting for the person's verdict, the one waiting longest first, those
+/// in a language they did not choose apart.
 pub fn project_inbox(process: &Process, id: i64) -> Result<Option<ProjectInbox>, Refusal> {
     let mut store = open(process)?;
     let connection = store.connection();
     let Some(project) = project(connection, id)? else {
         return Ok(None);
     };
-    let images = pending_images(connection, Some(id))?;
+    let languages = offered(connection, Some(id))?;
+    let (mut images, mut folded) = (Vec::new(), Vec::new());
+    for (_, mut image) in pending_images(connection, Some(id))? {
+        image.variant = rendered(connection, &image)?;
+        if folds(&image.variant, &languages.chosen) {
+            folded.push(image);
+        } else {
+            images.push(image);
+        }
+    }
     let awaited = awaited(connection, Some(id))?;
     Ok(Some(ProjectInbox {
         project,
         awaited: awaited.into_iter().map(|(_, awaited)| awaited).collect(),
-        images: images.into_iter().map(|(_, image)| image).collect(),
+        languages,
+        images,
+        folded,
     }))
+}
+
+/// What `image` was rendered in, as the latest batch a manifest named it
+/// in recorded it (an image is one variant set, ADR 0010); empty when none
+/// did.
+fn rendered(
+    connection: &Connection,
+    image: &PendingImage,
+) -> Result<BTreeMap<String, String>, Refusal> {
+    let latest: Option<(i64, String)> = connection
+        .prepare_cached(
+            "SELECT batch, variants FROM batch_images WHERE image = ?1 AND variants IS NOT NULL
+             ORDER BY batch DESC LIMIT 1",
+        )
+        .and_then(|mut statement| {
+            statement
+                .query_row([image.image], |row| Ok((row.get(0)?, row.get(1)?)))
+                .optional()
+        })
+        .map_err(failed)?;
+    latest.map_or_else(
+        || Ok(BTreeMap::new()),
+        |(batch, key)| variant_set(&key, batch, &image.path),
+    )
 }
 
 /// A row of `versions`, read.

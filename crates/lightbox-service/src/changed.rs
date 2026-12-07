@@ -4,7 +4,7 @@
 
 use agent_cli_runtime::Refusal;
 use agent_cli_runtime::changes::Edit;
-use lightbox_core::changed::{Batch, Comment, Review, Version};
+use lightbox_core::changed::{Batch, Comment, Review, Settings, Version};
 use rusqlite::{Connection, OptionalExtension};
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -56,6 +56,12 @@ impl Row for Comment {
             'version', version, 'x', x, 'y', y, 'width', width, 'height', height,
             'text', text, 'state', state, 'note', note)
          FROM comments WHERE id = ?1";
+}
+
+impl Row for Settings {
+    const KIND: &'static str = Settings::KIND;
+    const QUERY: &'static str =
+        "SELECT json_object('id', id, 'languages', json(languages)) FROM settings WHERE id = ?1";
 }
 
 /// Thing `id` of kind `T`, as the store holds it now; none when it holds

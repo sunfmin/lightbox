@@ -124,3 +124,18 @@ impl Comment {
     /// The kind of thing it is, as its changes name it.
     pub const KIND: &'static str = "comment";
 }
+
+/// What the person set of the pages: one thing, its id 1.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct Settings {
+    pub id: i64,
+    /// The languages they read the pages in; none for every language.
+    pub languages: Vec<String>,
+}
+
+impl Settings {
+    /// The kind of thing it is, as its changes name it.
+    pub const KIND: &'static str = "settings";
+}

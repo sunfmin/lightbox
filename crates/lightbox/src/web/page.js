@@ -32,7 +32,7 @@ const pencil = () => {
   return [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
 };
 
-for (const canvas of document.querySelectorAll("canvas[data-new]")) {
+const overlay = (canvas) =>
   Promise.all([load(canvas.dataset.base), load(canvas.dataset.new)]).then(([base, now]) => {
     const width = Math.max(base.naturalWidth, now.naturalWidth);
     const height = Math.max(base.naturalHeight, now.naturalHeight);
@@ -63,6 +63,12 @@ for (const canvas of document.querySelectorAll("canvas[data-new]")) {
     const said = canvas.closest("figure").querySelector("output");
     if (said) said.textContent = `${differ} of ${width * height} pixels differ.`;
   });
+
+// One folded away is drawn once its button opens it.
+for (const canvas of document.querySelectorAll("canvas[data-new]")) {
+  const folded = canvas.closest("details:not([open])");
+  if (folded) folded.addEventListener("toggle", () => overlay(canvas), { once: true });
+  else overlay(canvas);
 }
 
 // A command's Request posted to the pages' own path (a browser speaks
@@ -87,6 +93,17 @@ const post = async (path, request, said, failed, done = () => {}) => {
     return false;
   }
 };
+
+// The languages shown, chosen as `lightbox languages`' Request.
+const languages = document.querySelector("details.languages form");
+if (languages) {
+  languages.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const choose = new FormData(languages).getAll("language");
+    const said = languages.querySelector("output");
+    await post("/api/languages", { command: "languages", choose }, said, "not chosen", () => location.reload());
+  });
+}
 
 // The comparisons' scale: each picture fitted to its column's width, or
 // at its actual pixels; the choice kept in this browser.
