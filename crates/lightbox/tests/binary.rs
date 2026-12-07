@@ -2396,15 +2396,24 @@ fn a_review_submitted_to_the_server_is_read_once_marked_done_and_its_pass_is_the
         (404, &"not_found".into())
     );
 
-    // `feedback` prints each unread comment once, and marks it read.
-    let (feedback, code) = run(local(&["feedback", &review]));
+    // `feedback` prints each unread comment once, and marks it read; its
+    // `file` is the version commented on, wherever a relative `--db` is from.
+    let (feedback, code) = run({
+        let mut relative = local(&["feedback", &review, "--db", "store/lightbox.db"]);
+        relative.current_dir(&scratch.0);
+        relative
+    });
     assert_eq!(code, 0, "{feedback}");
+    let file = feedback["feedback"][0]["file"].as_str().expect("a file");
+    assert!(Path::new(file).is_absolute(), "{file}");
+    let commented = png(40, 30, &format!("{name}-3"));
+    assert_eq!(std::fs::read(file).unwrap(), commented);
     let expected = serde_json::json!([
         {"id": ids[0], "review": submitted["review"], "project": project, "path": "shots/a.png",
-         "version": 3, "geometry": point, "text": "the corner is clipped",
+         "version": 3, "file": file, "geometry": point, "text": "the corner is clipped",
          "verdict": "needs_change"},
         {"id": ids[1], "review": submitted["review"], "project": project, "path": "shots/a.png",
-         "version": 3, "geometry": region, "text": "this card overlaps",
+         "version": 3, "file": file, "geometry": region, "text": "this card overlaps",
          "verdict": "needs_change"},
     ]);
     assert_eq!(feedback["feedback"], expected);
