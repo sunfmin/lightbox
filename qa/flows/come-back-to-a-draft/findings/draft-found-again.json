@@ -4,12 +4,12 @@
   "id": "draft-found-again",
   "type": "baseline",
   "severity": null,
-  "should_hold": "A comment left unsent is counted on the first page, which leads to the inbox holding it",
+  "should_hold": "A comment left unsent is gathered in the first page's review column, whose project leads to the inbox holding it",
   "seen": "It is",
   "repro": [
     "comment on a picture and leave",
     "open /",
-    "follow the project under \"Not sent yet\""
+    "follow the project in the review column"
   ],
   "history": [
     {

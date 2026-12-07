@@ -10,7 +10,7 @@
   "steps": [
     {
       "name": "Open lightbox",
-      "description": "Each project's comments not sent yet, linked to its inbox",
+      "description": "Each project's comments not sent yet, gathered in the review column",
       "screen": "desk",
       "state": "unsent"
     },

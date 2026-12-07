@@ -1,6 +1,6 @@
 # The pages' design: a light table
 
-lightbox's pages are a light table: a person lays out what agents rendered, sees what changed and marks it up, as a photo editor judges a contact sheet with a grease pencil. They judge fast, mostly on a wide screen: the pictures dominate, the rest recedes.
+lightbox's pages are a light table: a person lays out what agents rendered, sees what changed and marks it up, as a photo editor judges a contact sheet with a grease pencil. They judge fast, mostly on a wide screen: pictures dominate.
 
 Every value is a custom property in `:root` of `crates/lightbox/src/web/page.css`, its dark appearance below it; no rule or script writes its own colour or size.
 
@@ -28,12 +28,12 @@ Other lists are full-width tables, counts in words ("8 changed"). A batch is a g
 
 A comparison sets the baseline, this version and their overlay side by side at one scale; a toggle shows the actual size. A changed picture says how much in quiet ink ("2.8% changed", ADR 0020) and outlines where, dashed in the pencil, unless that is most of it.
 
-On a version, a drag draws a box in the pencil (a click a point), its comment written beside the mark, never in a dialog.
+On a version, the desk's too, a drag draws a box in the pencil (a click a point), its comment beside the mark, never in a dialog.
 
-The review is a sheet beside the pictures (ADR 0014): a column at the right, folding to an edge with its count; on a phone a bar at the foot. Each record is a crop around its numbered mark, a new one edged in the pencil; what is not sent is said above the summary.
+The review is a sheet beside the pictures (ADR 0014): a column at the right, folding to an edge with its count; on a phone a bar at the foot. On the desk it comes with the first record, every project's under its name. Each record is a crop around its numbered mark, a new one edged in the pencil.
 
 A submit opens its receipt over the dimmed page: per review where it went, undelivered first, the issue, the summary, each comment by its crop with its state and note.
 
 ## Tone
 
-Plain, the person's words: what a thing is, what a button does ("Deliver again"). Motion: none.
+Plain, the person's words: what a button does ("Deliver again"). Motion: none.

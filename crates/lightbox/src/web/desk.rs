@@ -8,7 +8,7 @@ use std::fmt::Write;
 use lightbox_core::desk::{Desk, Desked, Laid};
 use lightbox_core::view::{Inboxed, Tally};
 
-use super::{UNSENT, escape, plural, said};
+use super::{escape, plural, said};
 
 /// The desk: its title.
 pub(super) fn page(out: &mut String, view: &Desk) -> String {
@@ -18,20 +18,19 @@ pub(super) fn page(out: &mut String, view: &Desk) -> String {
         "<div class=desk><nav class=list aria-label=\"What waits\"><header>\
          <p><b>lightbox</b> · <a href=/projects>every project</a></p><h1>Waiting for you</h1>",
     );
+    // Nothing waiting, the page is still the desk: a draft not sent is
+    // gathered beside it.
     if view.inbox.inbox.is_empty() {
-        out.push_str("</header>");
-        out.push_str(UNSENT);
         out.push_str(
-            "<p>Nothing waits for you: every picture's latest version, and every text item, has your verdict.</p>\
-             </nav></div>",
+            "</header><p>Nothing waits for you: every picture's latest version, and every text item, has your verdict.</p>",
         );
-        return title;
+    } else {
+        let _ = write!(
+            out,
+            "<p class=left data-cards={left}>{}</p></header>",
+            left_said(left)
+        );
     }
-    let _ = write!(
-        out,
-        "<p class=left data-cards={left}>{}</p></header>{UNSENT}",
-        left_said(left)
-    );
     for (row, desked) in view.inbox.inbox.iter().zip(&view.desk) {
         project(out, row, desked);
     }

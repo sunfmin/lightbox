@@ -12,7 +12,7 @@ Status: accepted, 2026-12-08. Amends ADR 0011 (the first page), ADR 0017 (where 
 - "Pass this flow" ("Pass this screen", "Pass these pictures") is ADR 0018's press under a new name, on the desk and the project inbox page alike, with its Undo; on the desk it goes on to the next card waiting.
 - Keys, named on their buttons: left and right a step, up and down a state, J and K a card, P pass, B hides or shows the baseline. Never while typing.
 - Each card and picture has an address; reload and Back keep the place.
-- A picture links to its comparison page, where it is commented on until the desk has comments of its own. A project's inbox page stays, linked from the list, for that and for text items, clashes and awaited reviews; a project with only such things waiting is listed, linked there. On the first page a card opens in the desk, not in place.
+- This version is commented on in place (ADR 0014); its step links to its comparison page. A project's inbox page stays, linked from the list, for text items, clashes and awaited reviews; a project with only such things waiting is listed, linked there. On the first page a card opens in the desk, not in place.
 - On a phone's width: the list, then the card on a screen of its own; the page never scrolls sideways.
 - `/api/` answers the inbox under `"inbox"`, as `lightbox inbox` does, and each project's cards laid out under `"desk"`; the page carries that view once, and draws only the pictures in view.
 

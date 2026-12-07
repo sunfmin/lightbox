@@ -9,15 +9,16 @@ const leave = async (page: Page, text: string) => {
   await page.locator('li.step', { hasText: 'Signed in' }).locator('figure a').first().click();
   await comment(page, text);
 };
-const unsent = (page: Page) => page.locator('#unsent li', { hasText: 'example.test/fixtures/harbor' });
+/** The harbor project's draft in the desk's review column. */
+const unsent = (page: Page) => page.getByRole('complementary', { name: 'Your review' }).locator('section.drafted', { hasText: 'harbor' });
 
-test('[finding:draft-found-again] the first page counts what is not sent, and leads to where it is', async ({ page }) => {
+test('[finding:draft-found-again] the first page gathers what is not sent, and leads to where it is', async ({ page }) => {
   await leave(page, 'Name the harbour in full');
   await page.goto('/');
   await unsent(page).waitFor();
   await picture(page, '[step:Open lightbox]');
-  await expect(unsent(page)).toContainText('1 comment, not sent yet');
-  await unsent(page).getByRole('link').click();
+  await expect(unsent(page)).toContainText('Name the harbour in full');
+  await unsent(page).getByRole('link', { name: 'harbor' }).click();
   await panel(page).locator('.record').first().waitFor();
   await picture(page, '[step:Open its inbox]');
   await expect(panel(page).locator('.record')).toContainText('Name the harbour in full');
@@ -29,8 +30,7 @@ test('[finding:draft-sent-once] submitted from the inbox, the draft is sent and 
   await panel(page).getByRole('button', { name: 'Submit 1 comment' }).click();
   await expect(receipt(page)).toContainText('Say which tide is next');
   await page.goto('/');
-  await page.getByRole('link', { name: 'every project' }).waitFor();
-  await page.waitForLoadState('networkidle');
+  await page.locator('.work .head h1').waitFor();
   await expect(unsent(page)).toHaveCount(0);
 });
 

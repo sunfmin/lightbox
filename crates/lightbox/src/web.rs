@@ -248,7 +248,7 @@ fn html(view: &View) -> String {
         _ => String::new(),
     };
     let (reviewing, dialog) = match (view, aside.is_empty()) {
-        (View::Desk(_), _) => (" class=desking", ""),
+        (View::Desk(_), _) => (" class=desking", receipt::DIALOG),
         (_, true) => ("", ""),
         (_, false) => (" class=reviewing", receipt::DIALOG),
     };

@@ -377,6 +377,9 @@ esac
             ("desk", "web", desk(lantern_id, log, 1), None, None),
             ("desk", "baseline-hidden", desk(lantern_id, log, 1), None, "baseline"),
             ("desk", "passed", desk(harbor_id, tide), None, "pass"),
+            ("desk", "commented", desk(harbor_id, tide, 2), many, None),
+            ("desk", "passed-rest", desk(harbor_id, tide, 2), many, "pass"),
+            ("receipt", "desk", desk(harbor_id, tide, 2), many, "send"),
             ("inbox", "project", f"/projects/{compass_id}/inbox", None, None),
             ("inbox", "languages", f"/projects/{harbor_id}/inbox", None, None),
             ("inbox", "cards", f"/projects/{harbor_id}/inbox", None, None),
@@ -601,6 +604,12 @@ def submit(page, refused: bool = False) -> None:
     page.wait_for_selector("dialog.receipts[open]")
 
 
+def send(page) -> None:
+    """Every draft sent from the desk's review column, the receipts over it."""
+    page.locator(".desk .column button.submit").click()
+    page.wait_for_selector("dialog.receipts[open]")
+
+
 # The link to each listed review's receipt.
 LISTED = "#reviews a[href^='/reviews/']"
 
@@ -616,7 +625,7 @@ def receipt(page) -> None:
 # panel folded on a wide window, or opened as a sheet on a narrow one (each
 # pictured as it is at the other width), the comparison shown at its actual pixels, a
 # state's other languages opened, the languages to choose from opened, the
-# draft submitted, a submitted review's receipt opened, or a card looked
+# draft submitted (on the desk, every draft sent), a submitted review's receipt opened, or a card looked
 # through, the line in its place.
 ACTIONS = {
     "drawing": lambda page: drag(page, finish=False),
@@ -626,6 +635,7 @@ ACTIONS = {
     "sheet": lambda page: page.locator("aside#review button.unsent").click() if page.viewport_size["width"] < 960 else None,
     "submit": submit,
     "submit-one": lambda page: submit(page, refused=True),
+    "send": lambda page: send(page),
     "receipt": receipt,
     "others": lambda page: page.locator(".grid details.others > summary").first.click(),
     "look": lambda page: look(page),

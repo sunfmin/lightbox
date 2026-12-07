@@ -18,7 +18,8 @@ and checks, in a window 1440 px wide and 640 tall unless it says:
 - the same record shows in the panel of the batch that made the version and
   of the project's inbox; back on the comparison, a record is edited in
   place, and removing one removes its mark;
-- the first page and the project list name the project's unsent count;
+- the project list names the project's unsent count, and the desk's
+  column gathers it;
 - submitted from the inbox, it is one review of that batch, and the count
   leaves the first page;
 - drafts under the three old keys appear in the panel after a load, the
@@ -139,14 +140,15 @@ def check(fixture: Fixture) -> list:
         assert page.evaluate("document.activeElement.closest('.mark.drafted') !== null"), "the record's mark is not aimed at"
         checked.append("choosing a record focuses its mark")
 
-        # The first page and the project list count it.
-        for path in ("/", "/projects"):
+        # The project list counts it, and the desk's column gathers it.
+        for path, where, said_by in (("/projects", "#unsent", "1 comment, not sent yet"),
+                                     ("/", ".desk .column", "1 comment, not sent yet")):
             load(path)
-            said = page.locator("#unsent").inner_text()
-            assert "1 comment, not sent yet" in said and "example.test/fixtures/tall" in said, f"{path} says {said!r}"
-            href = page.locator("#unsent a").get_attribute("href")
+            said = page.locator(where).inner_text()
+            assert said_by.lower() in said.lower() and "tall" in said, f"{path} says {said!r}"
+            href = page.locator(f"{where} a").first.get_attribute("href")
             assert href == f"/projects/{project}/inbox", f"{path} links to {href}"
-        checked.append("the first page and the project list say 1 comment, not sent yet")
+        checked.append("the project list says 1 comment, not sent yet; the desk gathers it")
 
         # Submitted from the inbox: one review of the version's batch.
         load(f"/projects/{project}/inbox")
@@ -159,7 +161,7 @@ def check(fixture: Fixture) -> list:
         assert [row["text"] for row in comments] == ["The tide times are far too small"], comments
         assert drafted() is None, f"the draft stayed: {drafted()}"
         load("/")
-        assert page.locator("#unsent").inner_text() == "", "the first page still counts it"
+        assert page.locator(".desk .column").is_hidden(), "the desk still gathers it"
         checked.append(f"submitted from the inbox as one review of batch {second}; the count is gone")
 
         assert page.evaluate("window.dialogs ?? []") == [], page.evaluate("window.dialogs")

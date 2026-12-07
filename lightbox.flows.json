@@ -116,7 +116,7 @@
       "steps": [
         {
           "name": "Open lightbox",
-          "description": "Each project's comments not sent yet, linked to its inbox",
+          "description": "Each project's comments not sent yet, gathered in the review column",
           "screen": "desk",
           "state": "unsent"
         },
@@ -203,6 +203,36 @@
           "description": "Why no agent has it, the button, and what it says",
           "screen": "receipt",
           "state": "undelivered"
+        }
+      ]
+    },
+    {
+      "name": "Comment on the desk",
+      "description": "A person comments on pictures of several projects on the desk and sends it all at once",
+      "steps": [
+        {
+          "name": "Comment on a picture",
+          "description": "A box drawn on this version, its comment gathered in the review column that appears with it",
+          "screen": "desk",
+          "state": "commented"
+        },
+        {
+          "name": "Comment on another project",
+          "description": "Every project's comments in the one column, by project, kept on reload",
+          "screen": "desk",
+          "state": "unsent"
+        },
+        {
+          "name": "Pass the rest",
+          "description": "The card passed but for the picture commented on, which stays in the review",
+          "screen": "desk",
+          "state": "passed-rest"
+        },
+        {
+          "name": "Send it all",
+          "description": "One send, the receipt of each review over the desk",
+          "screen": "receipt",
+          "state": "desk"
         }
       ]
     },
