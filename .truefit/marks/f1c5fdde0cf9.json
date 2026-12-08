@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "ADR 0011 asked a verdict on every picture.",
+  "source": "docs/adr/0018-a-card-looked-through-is-passed.md:16",
+  "why": "why the decision was made, the evidence for it or how to undo it, not a behaviour a run could break"
+}

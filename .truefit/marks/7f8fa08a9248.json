@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Four image formats' decompression is not small, so only their headers are read in the core; no one CLI scales a picture on macOS, Linux and Windows, and one process per thumbnail is slow.",
+  "source": "docs/adr/0019-thumbnails-are-scaled-down-by-serve.md:17",
+  "why": "why the decision was made, the evidence for it or how to undo it, not a behaviour a run could break"
+}

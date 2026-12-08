@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "One press on a card passes all of it without a comment, in one press; never a whole project (ADR 0018).",
+  "source": "docs/adr/0011-lightbox-is-the-owner-s-acceptance-desk.md:13",
+  "why": "superseded: ADR 0026 ends the press that passes a card; what still holds is said and marked there"
+}

@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "Deleted is read from the batches each time, never kept: drawn again by a landed batch, a picture is back with its history and verdicts.",
+  "source": "docs/adr/0016-what-the-tests-no-longer-draw-is-deleted.md:12",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

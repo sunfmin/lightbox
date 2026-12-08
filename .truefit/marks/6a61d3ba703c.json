@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "A state with no picture in what is chosen shows those nearest to it, the width kept before the appearance, marked \"Only in dark\": a state never goes missing.",
+  "source": "docs/adr/0025-the-desk-shows-one-width-and-appearance.md:10",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

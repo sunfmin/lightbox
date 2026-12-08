@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "What a person must see before it counts as done, in every project, and their verdict, is kept in lightbox only.",
+  "source": "docs/adr/0011-lightbox-is-the-owner-s-acceptance-desk.md:7",
+  "why": "where a thing is written down or kept, or what another tool or a renderer does, not lightbox's behaviour"
+}

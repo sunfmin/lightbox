@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "An agent changing a screen could not tell one the owner had looked at many times and agreed with from one they never saw; `lightbox feedback` answers one review, not what was said of a screen.",
+  "source": "docs/adr/0027-an-agent-reads-alignment.md:16",
+  "why": "why the decision was made, the evidence for it or how to undo it, not a behaviour a run could break"
+}

@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Status: accepted, 2026-12-08; amended the same day by ADR 0022 (the only inbox), ADR 0023 (this version alone, side by side a mode), ADR 0024 (a picture's height), ADR 0025 (one width and appearance), ADR 0026 (one project, no pass) and ADR 0028 (the only page, one batch on it). Amends ADR 0011 (the first page), ADR 0017 (where a card opens) and ADR 0018 (the button's name).",
+  "source": "docs/adr/0021-the-inbox-is-a-desk.md:3",
+  "why": "the ADR's status line: which decisions amend it"
+}

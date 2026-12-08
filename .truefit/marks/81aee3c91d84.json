@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Undo: the mode is on in a browser that never chose.",
+  "source": "docs/adr/0023-the-desk-shows-this-version-alone.md:17",
+  "why": "why the decision was made, the evidence for it or how to undo it, not a behaviour a run could break"
+}

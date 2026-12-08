@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The `image` crate is Rust throughout, so every platform still cross-builds.",
+  "source": "docs/adr/0019-thumbnails-are-scaled-down-by-serve.md:17",
+  "why": "why the decision was made, the evidence for it or how to undo it, not a behaviour a run could break"
+}

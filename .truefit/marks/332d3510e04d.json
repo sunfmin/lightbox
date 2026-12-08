@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "A state in none of them still shows one: a state never goes missing from its page.",
+  "source": "docs/adr/0012-the-pages-show-the-languages-the-person-chose.md:10",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

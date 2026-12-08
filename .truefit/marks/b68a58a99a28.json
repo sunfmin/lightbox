@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Measured with `lightbox inbox | jq -c '[.inbox[] | {(.project): (.pending | add)}] | add'` on a copy of that store: 3050 waiting before, 1953 after, with `zh` chosen (ADR 0012). The batches stored before are taken as clean, so this rule holds back only those added from now on, and those whose commit never landed (a red landing's).",
+  "source": "docs/adr/0015-only-landed-pictures-wait.md:20",
+  "why": "why the decision was made, the evidence for it or how to undo it, not a behaviour a run could break"
+}

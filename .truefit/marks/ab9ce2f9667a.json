@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "An upgrade replaced the binary and left the running `serve` on the old one for hours: every `add` routed to it was decided by the old rules, and its store was not migrated, until a person restarted the agent by hand.",
+  "source": "docs/adr/0008-an-upgrade-restarts-serve.md:13",
+  "why": "why the decision was made, the evidence for it or how to undo it, not a behaviour a run could break"
+}

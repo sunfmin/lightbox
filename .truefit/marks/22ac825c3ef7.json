@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "**Nothing is passed**: verdicts are only for a batch an agent waits on (ADR 0005) and text items.",
+  "source": "docs/adr/0026-the-desk-shows-alignment.md:12",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

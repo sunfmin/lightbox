@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Undo: count every batch again, as before.",
+  "source": "docs/adr/0015-only-landed-pictures-wait.md:22",
+  "why": "why the decision was made, the evidence for it or how to undo it, not a behaviour a run could break"
+}

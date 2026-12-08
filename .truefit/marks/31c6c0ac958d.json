@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The app's repo declares its flows in one file, lightbox.flows.json at the worktree's root; lightbox only reads it, and `lightbox add --help` is its only description.",
+  "source": "docs/adr/0009-the-app-repo-declares-its-flows.md:7",
+  "why": "where a thing is written down or kept, or what another tool or a renderer does, not lightbox's behaviour"
+}

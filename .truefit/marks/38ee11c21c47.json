@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Screenshots go only to lightbox; no other tool keeps or mirrors them.",
+  "source": "docs/adr/0011-lightbox-is-the-owner-s-acceptance-desk.md:7",
+  "why": "where a thing is written down or kept, or what another tool or a renderer does, not lightbox's behaviour"
+}

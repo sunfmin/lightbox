@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "Its content differs, so it makes a version as `changed` does, and the next batch is measured against it: a path two renderers write is a clash at every add, until each set has a path of its own.",
+  "source": "docs/adr/0010-an-image-is-one-variant-set.md:10",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

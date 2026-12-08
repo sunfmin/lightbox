@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The store over the browser's own storage: there is one reviewer (ADR 0011), who opens the pages in more than one browser, and the page's JSON under `/api` then shows what the page does (ADR 0004). Undo: `lightbox languages --every`.",
+  "source": "docs/adr/0012-the-pages-show-the-languages-the-person-chose.md:21",
+  "why": "why the decision was made, the evidence for it or how to undo it, not a behaviour a run could break"
+}

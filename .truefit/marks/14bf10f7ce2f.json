@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "A text item is a project's, as a picture is (ADR 0001): a one-line title, a Markdown body, at most one image version it is about (the path and version `lightbox add` answered), its submitter, worktree, branch and commit.",
+  "source": "docs/adr/0013-a-text-item-waits-beside-the-pictures.md:9",
+  "why": "how the parts are made or who does which, not a behaviour promised to anyone"
+}

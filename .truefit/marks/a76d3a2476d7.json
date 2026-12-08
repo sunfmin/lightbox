@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "Each state is on exactly one card, and counted there only.",
+  "source": "docs/adr/0017-the-inbox-is-one-card-per-flow.md:10",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

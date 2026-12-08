@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "`/api/` answers the inbox under `\"inbox\"`, as `lightbox inbox` does, and each project's cards laid out under `\"desk\"`; the page carries that view once, and draws only the pictures in view.",
+  "source": "docs/adr/0021-the-inbox-is-a-desk.md:17",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "On the desk, the whole project or one batch of it open, the review is one column beside the pictures, never a form at the page's foot.",
+  "source": "docs/adr/0014-the-review-is-a-panel-beside-the-pictures.md:7",
+  "why": "where the review's column lies is layout, which docs/design.md holds"
+}

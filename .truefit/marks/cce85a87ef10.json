@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "A card, a strip and a crop show the least width that is sharp on a 2x screen in the widest box the page gives it; where only the whole picture is, the whole.",
+  "source": "docs/adr/0019-thumbnails-are-scaled-down-by-serve.md:8",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Undo: the desk shows every width and appearance again; the two columns of `settings` go unread.",
+  "source": "docs/adr/0025-the-desk-shows-one-width-and-appearance.md:23",
+  "why": "why the decision was made, the evidence for it or how to undo it, not a behaviour a run could break"
+}

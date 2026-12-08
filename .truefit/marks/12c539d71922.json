@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Images are known only by repo and path (ADR 0001), so the page grouped them by directory, and the renderers encode screen, state and variant in file names.",
+  "source": "docs/adr/0007-a-manifest-says-what-each-picture-shows.md:17",
+  "why": "why the decision was made, the evidence for it or how to undo it, not a behaviour a run could break"
+}

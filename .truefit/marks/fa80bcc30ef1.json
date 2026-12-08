@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "Only a picture a manifest named, then and now, can be one; the same content is unchanged, whatever its manifest says.",
+  "source": "docs/adr/0010-an-image-is-one-variant-set.md:10",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

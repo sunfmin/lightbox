@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "A project with only such things is listed.",
+  "source": "docs/adr/0022-what-is-no-card-is-on-the-desk.md:9",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

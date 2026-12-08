@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "It is judged once: it waits until a submitted review judges it, then never again.",
+  "source": "docs/adr/0013-a-text-item-waits-beside-the-pictures.md:11",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "**A look**: a picture open large on the desk, its window in front, for 2 seconds (`LOOK`). Within 30 minutes (`SAME_LOOK`) of the last counted it is not counted, but its version is the one last looked at.",
+  "source": "docs/adr/0026-the-desk-shows-alignment.md:8",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

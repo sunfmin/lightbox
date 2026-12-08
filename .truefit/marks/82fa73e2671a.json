@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Once flows were judged and commented on at the desk, the project inbox page remained only for what is no card: text items, awaited reviews, and clashes, of which rollmind had 373.",
+  "source": "docs/adr/0022-what-is-no-card-is-on-the-desk.md:18",
+  "why": "why the decision was made, the evidence for it or how to undo it, not a behaviour a run could break"
+}
