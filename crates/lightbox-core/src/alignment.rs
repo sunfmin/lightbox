@@ -76,6 +76,40 @@ fn none(count: &u32) -> bool {
     *count == 0
 }
 
+/// Where a card lies in the desk's list, by its pictures
+/// ([`crate::desk::group`]), the first first.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Group {
+    Acted,
+    Changed,
+    Never,
+    Looked,
+    #[default]
+    Aligned,
+}
+
+impl Group {
+    pub const ALL: [Group; 5] = [
+        Group::Acted,
+        Group::Changed,
+        Group::Never,
+        Group::Looked,
+        Group::Aligned,
+    ];
+
+    /// The dot it is headed by, and its name in the list.
+    pub fn said(self) -> (&'static str, &'static str) {
+        match self {
+            Group::Acted => ("acted", "Your comments, acted on"),
+            Group::Changed => ("changed", "Changed since you looked"),
+            Group::Never => ("never", "Never looked at"),
+            Group::Looked => ("looked", "Looked at"),
+            Group::Aligned => ("aligned", "Aligned"),
+        }
+    }
+}
+
 /// What the person said of a picture: a comment, else a `needs_change` with
 /// none; and how it was done, none while it is not.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

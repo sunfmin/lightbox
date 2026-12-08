@@ -14,7 +14,7 @@ export const open = async (page: Page, path: string) => {
 };
 
 // The fixture store's projects, by name: each one's id, in the order they were added.
-const PROJECTS = { harbor: 1, ledger: 2, compass: 3, beacon: 4, lantern: 5, almanac: 6 };
+const PROJECTS = { harbor: 1, ledger: 2, compass: 3, beacon: 4, lantern: 5, almanac: 6, pilot: 7 };
 
 /** The desk's address at the project `name`. */
 export const at = (name: keyof typeof PROJECTS) => `/?project=${PROJECTS[name]}`;

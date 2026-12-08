@@ -89,7 +89,7 @@ test('[finding:look-not-sent] a look that cannot be sent disturbs nothing, and a
   page.on('pageerror', (error) => wrong.push(error.message));
   await person(page);
   await page.route('**/api/look', (route) => route.abort());
-  await page.goto(at('lantern'));
+  await page.goto(`${at('lantern')}&card=flow%3ARead+the+log&step=1`);
   await large(page);
   const failed = page.waitForEvent('requestfailed');
   await page.clock.runFor(2 * SECOND);

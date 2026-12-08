@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { comment, open, panel, picture, reader, receipt } from './walk';
+import { at, comment, open, panel, picture, reader, receipt } from './walk';
 
 test.use(reader);
 
@@ -15,7 +15,7 @@ const unsent = (page: Page) => column(page).locator('section.drafted', { hasText
 
 test('[finding:draft-found-again] the first page gathers what is not sent, and leads to where it is', async ({ page }) => {
   await leave(page, 'Name the harbour in full');
-  await page.goto('/');
+  await page.goto(at('harbor'));
   await unsent(page).waitFor();
   await picture(page, '[step:Open lightbox]');
   await expect(unsent(page)).toContainText('Name the harbour in full');
@@ -27,10 +27,10 @@ test('[finding:draft-found-again] the first page gathers what is not sent, and l
 
 test('[finding:draft-sent-once] sent from the desk, the draft is no longer counted', async ({ page }) => {
   await leave(page, 'Say which tide is next');
-  await page.goto('/');
+  await page.goto(at('harbor'));
   await column(page).getByRole('button', { name: /^Send/ }).click();
   await expect(receipt(page)).toContainText('Say which tide is next');
-  await page.goto('/');
+  await page.goto(at('harbor'));
   await page.locator('.work .head h1').waitFor();
   await expect(unsent(page)).toHaveCount(0);
 });

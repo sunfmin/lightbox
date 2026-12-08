@@ -1,11 +1,11 @@
 //! `serve`'s first page, the desk (ADR 0021; docs/design.md, Layout): the
-//! list of what waits, drawn here, beside the place where web/desk.js lays
+//! open project's list, drawn here, beside the place where web/desk.js lays
 //! the chosen card's flow and picture, the text items or the clashes from
 //! the view's JSON, written into the page once.
 
 use std::fmt::Write;
 
-use lightbox_core::alignment::LOOK;
+use lightbox_core::alignment::{Group, LOOK};
 use lightbox_core::card::words;
 use lightbox_core::desk::{Desk, Desked, Laid, News, Switched};
 use lightbox_core::display::{Appearance, Display, Width};
@@ -137,9 +137,10 @@ fn switches(out: &mut String, shown: Display) {
     out.push_str("<output></output></div>");
 }
 
-/// The open project in the list: the reviews agents wait on, each leading
-/// to its batch; its cards; then one row for its text items and one for its
-/// clashes, however many there are.
+/// The open project's list, from its top: the reviews agents wait on, each
+/// leading to its batch; those not delivered; the row of its text items; its
+/// cards by group, each under its name with its dot and count, those aligned
+/// folded; what is deleted; and the clashes, one row, folded.
 fn project(out: &mut String, project: &Project, desked: &Desked) {
     let id = desked.project;
     for awaited in &desked.awaited {
@@ -153,25 +154,65 @@ fn project(out: &mut String, project: &Project, desked: &Desked) {
         );
     }
     submitted(out, "Reviews not delivered", &desked.undelivered);
-    out.push_str("<ol class=cards>");
-    for card in &desked.cards {
-        listed(out, id, card);
-    }
-    let texts = ("texts", "Text to agree on", "What agents expect");
-    let clashes = ("clashes", "Clashes", "Two pictures at one path");
-    for ((key, name, what), count) in [(texts, desked.texts.len()), (clashes, desked.clashes.len())]
-    {
-        if count > 0 {
-            let _ = write!(
-                out,
-                "<li><a class=listed href=\"/?project={id}&amp;card={key}\"><span class=\"told many\">{count}</span>\
-                 <span class=words><b class=name>{name}</b><span class=counts>{what}</span></span>\
-                 <span class=tick aria-hidden=true></span></a></li>",
-            );
+    row(
+        out,
+        id,
+        desked.texts.len(),
+        ("texts", "Text to agree on", "What agents expect"),
+    );
+    for group in Group::ALL {
+        let cards = || desked.cards.iter().filter(|card| card.group == group);
+        let count = cards().count();
+        if count == 0 {
+            continue;
         }
+        let (dot, name) = group.said();
+        let named = format!(
+            "<span class=\"dot {dot}\" aria-hidden=true></span> {name} <span class=quiet>{count}</span>"
+        );
+        let (open, close) = match group {
+            Group::Aligned => (
+                format!("<details class=group><summary>{named}</summary>"),
+                "</details>",
+            ),
+            _ => (
+                format!("<section class=group><h2>{named}</h2>"),
+                "</section>",
+            ),
+        };
+        out.push_str(&open);
+        out.push_str("<ol>");
+        for card in cards() {
+            listed(out, id, card);
+        }
+        out.push_str("</ol>");
+        out.push_str(close);
     }
-    out.push_str("</ol>");
     out.push_str(&deleted::link(project, desked.deleted, "<p class=also>"));
+    let clashes = desked.clashes.len();
+    if clashes > 0 {
+        let _ = write!(
+            out,
+            "<details class=group><summary>Clashes <span class=quiet>{clashes}</span></summary>"
+        );
+        let said = ("clashes", "Two pictures at one path", "For an agent to fix");
+        row(out, id, clashes, said);
+        out.push_str("</details>");
+    }
+}
+
+/// The row of `count` things of project `id` that are no card, opened at
+/// `key`, called `name`, and `what` they are; nothing for none.
+fn row(out: &mut String, id: i64, count: usize, (key, name, what): (&str, &str, &str)) {
+    if count == 0 {
+        return;
+    }
+    let _ = write!(
+        out,
+        "<ol><li><a class=listed href=\"/?project={id}&amp;card={key}\"><span class=\"told many\">{count}</span>\
+         <span class=words><b class=name>{name}</b><span class=counts>{what}</span></span>\
+         <span class=tick aria-hidden=true></span></a></li></ol>",
+    );
 }
 
 /// A card in the list: the crop that tells it apart and its name, linked to
@@ -180,24 +221,23 @@ fn listed(out: &mut String, project: i64, card: &Laid) {
     let _ = write!(
         out,
         "<li><a class=listed href=\"/?project={project}&amp;card={address}\">\
-         {crop}<span class=words><b class=name>{name}</b><span class=counts></span><span class=pips></span></span>\
-         <span class=tick aria-hidden=true></span></a></li>",
+         {crop}<span class=words><b class=name>{name}</b><span class=counts></span><span class=pips></span></span></a></li>",
         address = escape(&encoded(&card.key)),
         crop = crop(card),
         name = escape(&card.name),
     );
 }
 
-/// The crop that tells `card` apart ([`lightbox_core::desk::telling`]):
-/// around its largest change, the box outlined; else its cover's top. The
-/// script draws it in its place.
+/// The crop of the picture that put `card` in its group
+/// ([`lightbox_core::desk::group`]): around its change, the box outlined;
+/// else its top. The script draws it in its place.
 fn crop(card: &Laid) -> String {
     let Some(told) = card.telling else {
         return String::from("<span class=\"told none\"></span>");
     };
     let Some(pic) = (card.steps.get(told.step))
         .and_then(|step| step.states.get(told.state))
-        .and_then(|state| state.pictures.first())
+        .and_then(|state| state.pictures.get(told.picture))
     else {
         return String::from("<span class=\"told none\"></span>");
     };

@@ -232,15 +232,6 @@ impl Fault {
         Fault::bad_review(message)
     }
 
-    /// Review `review` asks something of an agent, or one has it: `undo`
-    /// leaves it.
-    pub fn not_undoable(review: i64) -> Fault {
-        let message = format!("review {review} does more than pass, or an agent has it");
-        let fix =
-            String::from("judge its versions again in a new review: the latest verdict holds");
-        Fault::new(Refusal::NotUndoable, message, fix)
-    }
-
     /// `what`, a review, a comment, a batch or a version, is not in the
     /// store.
     pub fn not_found(what: &str) -> Fault {
@@ -307,16 +298,6 @@ pub struct Submitted {
     pub review: i64,
     pub comments: Vec<i64>,
     pub delivery: crate::Delivery,
-}
-
-/// `undo`'s answer: the review, and how many passes it took back, 0 for
-/// one undone before.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
-#[serde(deny_unknown_fields)]
-pub struct Undone {
-    pub undone: i64,
-    pub passes: usize,
 }
 
 /// `done`'s answer: the comment, its state, and the agent's note.

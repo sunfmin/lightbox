@@ -21,12 +21,11 @@ pub fn port(base: Option<&str>) -> Option<u16> {
 /// The paths the browse pages `POST` a command's `Request` to: a review
 /// submitted, delivered again or undone, the languages, or the width and the
 /// appearance, chosen; a picture looked at.
-pub const POSTS: [&str; 6] = [
+pub const POSTS: [&str; 5] = [
     "/api/submit",
     "/api/deliver",
     "/api/languages",
     "/api/display",
-    "/api/undo",
     "/api/look",
 ];
 
@@ -244,6 +243,10 @@ impl Tally {
 pub struct BatchPage {
     pub project: Project,
     pub batch: BatchRow,
+    /// The project's batches whose review an agent waits on (ADR 0005): only
+    /// in one of them is a version given a verdict.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub awaited: Vec<i64>,
     /// Whether the unchanged images are shown too.
     pub all: bool,
     /// The languages shown, and those to choose from; left out when no
@@ -604,6 +607,10 @@ pub struct Compared {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Comparison {
     pub project: Project,
+    /// The project's batches whose review an agent waits on (ADR 0005): only
+    /// in one of them is a version given a verdict.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub awaited: Vec<i64>,
     pub image: i64,
     pub path: String,
     /// What it is called ([`crate::card::title`]).
@@ -815,34 +822,7 @@ pub struct Awaited {
     pub since: i64,
 }
 
-/// One card of what waits in a project: what it gathers, how many of the
-/// states counted on it are new, changed, or unchanged (waiting for
-/// none), and its cover.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Card {
-    pub gathers: Gathers,
-    pub tally: Tally,
-    /// The state that stands for it, by its place in a flow's `steps`, a
-    /// screen's `states` or a directory's `images` ([`crate::card::cover`]).
-    pub cover: usize,
-    /// What its press passes (ADR 0018), by state: each picture
-    /// counted on it whose latest version no review judged, in the width
-    /// and the appearance chosen (ADR 0025); one in a language not chosen
-    /// too, which does not wait.
-    pub passes: Vec<Passes>,
-}
-
-/// A version a card passes once looked through.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-pub struct Passes {
-    /// Its `<screen>/<state>`, else the path of a picture no manifest named.
-    pub state: String,
-    pub image: i64,
-    /// The version shown, by its number.
-    pub version: i64,
-}
-
-/// What a card gathers.
+/// What a card of the desk gathers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Gathers {
     /// A flow: every step with its latest picture, and under each the
@@ -850,7 +830,7 @@ pub enum Gathers {
     Flow { flow: FlowShown },
     /// A screen in no flow: each of its states.
     Screen { screen: Screen },
-    /// A directory of pictures no manifest named: each one waiting.
+    /// A directory of pictures no manifest named: each one.
     Directory { directory: Directory },
 }
 

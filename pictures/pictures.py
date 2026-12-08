@@ -64,6 +64,9 @@ COMPASS = "https://example.test/fixtures/compass"
 BEACON = "https://example.test/fixtures/beacon"
 LANTERN = "https://example.test/fixtures/lantern"
 ALMANAC = "https://example.test/fixtures/almanac"
+PILOT = "https://example.test/fixtures/pilot"
+QUAY = "https://example.test/fixtures/quay"
+MOLE = "https://example.test/fixtures/mole"
 
 # The windows a web app's pages are drawn at, as a web render test writes them,
 # by the `width` variant's value.
@@ -247,6 +250,7 @@ esac
         beacon = self.repo("beacon", BEACON)
         lantern = self.repo("lantern", LANTERN)
         almanac = self.repo("almanac", ALMANAC)
+        pilot = self.repo("pilot", PILOT)
         self.tracker([{"name": "harbor", "path": str(harbor), "base": "main"}])
         flows = {"kind": "lightbox.flows", "version": 1, "flows": [
             {"name": "Check today's tide", "description": "A sailor opens Harbor and reads the next high water",
@@ -359,7 +363,9 @@ esac
                      "--image", "render/en-light/tides-list.png", "--version", "2")
         self.expects(harbor, "An alert can be turned off where it was turned on", "Flow *Set an alert*: no step turns it off.")
         self.expects(almanac, "A year's moons fit one page", "Twelve months, four phases each.")
-        self.fix_times(awaited=seventh["batch"])
+        eighth = self.pilot(pilot)
+        self.expects(pilot, "A chart says when it was surveyed", "Flow *Read a chart*: no step says the year.")
+        self.fix_times(awaited=[seventh["batch"], eighth])
 
         projects = self.project_ids()
         harbor_id, ledger_id, compass_id = projects[HARBOR], projects[LEDGER], projects[COMPASS]
@@ -512,6 +518,74 @@ esac
                ["listing-1", "listing-2"], [find, join])
         render([("home", "signed-in")], ["listing-1"], [dict(find, steps=find["steps"][:1])])
 
+    def charts(self, repo: Path, flows: dict, drawn: dict, stray: tuple | None = None) -> int:
+        """A run of `repo`'s tests, an app of charts: `flows`, each by its
+        name its steps' names, and a picture of each step in `drawn`, by its
+        state the round it is drawn at; `stray`, when given, the appearance
+        and the round of the picture at one more path, a state of no flow. Its
+        batch."""
+        out = repo / "render"
+        shutil.rmtree(out, ignore_errors=True)
+        out.mkdir()
+        slug = lambda name: name.lower().replace(" ", "-")
+        (repo / "lightbox.flows.json").write_text(json.dumps({"kind": "lightbox.flows", "version": 1, "flows": [
+            {"name": name, "description": f"A pilot wants to {name.lower()}", "steps": [
+                {"name": step, "description": f"{step}, as the pilot sees it", "screen": slug(name), "state": slug(step)}
+                for step in steps]} for name, steps in flows.items()]}))
+        images = {}
+
+        def draw(path: str, screen: str, state: str, appearance: str, round_: int) -> None:
+            page = self.browser.new_page(viewport=WEB["wide"])
+            page.set_content(chart_page(screen, state, round_))
+            page.screenshot(path=str(out / path))
+            page.close()
+            images[path] = {"screen": screen, "state": state, "variants": {"appearance": appearance}, "scale": 1}
+
+        for name, steps in flows.items():
+            for step in filter(lambda step: slug(step) in drawn, steps):
+                draw(f"{slug(step)}.png", slug(name), slug(step), "light", drawn[slug(step)])
+        if stray:
+            draw("legend.png", "legend", "open", *stray)
+        (out / "lightbox.json").write_text(json.dumps({"kind": "lightbox.manifest", "version": 1, "images": images}))
+        self.git(repo, "commit", "-q", "--allow-empty", "-m", "charts")
+        return self.run(["add", "--submitter", "chart render test", str(out)], cwd=repo)["batch"]
+
+    def looked(self, origin: str, looks: dict) -> None:
+        """The person's looks at the project `origin`: at the first version
+        of each state in `looks`, as many as it says, an hour apart."""
+        image = self.images()
+        for state, times in looks.items():
+            for n in range(times):
+                self.run(["look", str(image[(origin, f"render/{state}.png")]), "--version", "1",
+                          "--at", str(EPOCH + 3600 * (8 + n))])
+
+    def pilot(self, repo: Path) -> int:
+        """The pilot project, a card in each group of the desk's list, the
+        flow file in the other order; one flow dropped, one no test draws yet,
+        a clash, and a batch an agent waits on, which it answers."""
+        flows = {"Plot a course": ["Start point", "End point"], "Read a chart": ["Whole chart", "Close in"],
+                 "Fold a chart": ["Folded"], "Mark a buoy": ["Pick a buoy", "Buoy marked"],
+                 "Measure a depth": ["Pick a place", "Depth shown"], "Share a chart": ["Pick a mate", "Chart sent"]}
+        steps = [step.lower().replace(" ", "-") for name, steps in flows.items() if name != "Fold a chart" for step in steps]
+        first = self.charts(repo, {**flows, "Print a chart": ["Printed"]}, dict.fromkeys([*steps, "printed"], 1), ("dark", 1))
+        self.looked(PILOT, {"start-point": 3, "end-point": 3, "whole-chart": 3, "close-in": 1, "pick-a-buoy": 1,
+                            "pick-a-place": 1, "depth-shown": 1, "pick-a-mate": 1, "chart-sent": 1})
+        sent = self.run(["submit", "-"], stdin=json.dumps({
+            "kind": "lightbox.review", "version": 1, "batch": first, "summary": "", "images": [
+                {"image": self.images()[(PILOT, "render/chart-sent.png")], "version": 1, "verdict": "needs_change", "comments": [
+                    {"geometry": {"shape": "region", "x": 340, "y": 210, "width": 760, "height": 60},
+                     "text": "Say who it was sent to"}]}]}))
+        self.run(["done", str(sent["comments"][0]), "--note", "It names the mate it was sent to"])
+        return self.charts(repo, flows, {**dict.fromkeys(steps, 1), "depth-shown": 2, "chart-sent": 2}, ("light", 2))
+
+    def still(self) -> None:
+        """Two projects where nothing is new, every flow aligned."""
+        for name, origin in (("quay", QUAY), ("mole", MOLE)):
+            self.charts(self.repo(name, origin), {"Plot a course": ["Start point", "End point"], "Read a chart": ["Whole chart"]},
+                        dict.fromkeys(["start-point", "end-point", "whole-chart"], 1))
+            self.looked(origin, {"start-point": 3, "end-point": 4, "whole-chart": 3})
+        self.fix_times(awaited=[])
+
     def lantern(self, repo: Path) -> None:
         """The lantern project, a web app's pages at a window's size: its
         front page changed, its archive changed by a shade no eye finds, its
@@ -574,18 +648,23 @@ esac
         export = self.run(["db", "export"])["tables"]
         return {"https://" + row["origin"]: row["id"] for row in export["projects"]}
 
-    def fix_times(self, awaited: int) -> None:
-        """Every time the store holds, fixed: a batch an hour after the one
-        before it, a review twenty minutes after its batch, the text items
-        from twelve hours on; and batch `awaited` awaited."""
+    def fix_times(self, awaited: list) -> None:
+        """Every time the store holds but a look's, given as it is made,
+        fixed: a batch an hour after the one before it, a review twenty
+        minutes after its batch, what was done of it twenty more, the text
+        items from twelve hours on; and the batches `awaited` awaited."""
         store = sqlite3.connect(self.env["LIGHTBOX_DB"])
         store.execute(f"UPDATE batches SET created_at = {EPOCH} + 3600 * id")
         store.execute("UPDATE reviews SET submitted_at = 1200 + (SELECT created_at FROM batches b WHERE b.id = batch)"
                       " WHERE submitted_at IS NOT NULL")
+        for of in ("comments", "verdicts"):
+            store.execute(f"UPDATE {of} SET done_at = 1200 + (SELECT submitted_at FROM reviews r WHERE r.id = review)"
+                          " WHERE done_at IS NOT NULL")
         store.execute(f"UPDATE texts SET created_at = {EPOCH} + 3600 * (12 + id)")
         store.commit()
         store.close()
-        self.await_review(awaited)
+        for batch in awaited:
+            self.await_review(batch)
 
     def await_review(self, batch: int) -> None:
         """Batch `batch` awaited, its review open, as `lightbox review`
@@ -868,6 +947,20 @@ main {{ max-width: 760px; margin: 48px auto; padding: 0 16px; }}
 h1 {{ font-size: 40px; margin: 0 0 24px; }}
 .row {{ padding: 14px 0; border-bottom: 1px solid {rule}; margin: 0; }}
 </style></head><body><nav>Lantern · Log · Archive · Search</nav><main>{body}</main></body></html>"""
+
+
+def chart_page(screen: str, state: str, round_: int) -> str:
+    """An invented chart app's page, as fixed HTML; round 2 says one line
+    more."""
+    name, of = (words.replace("-", " ").capitalize() for words in (state, screen))
+    rows = ["North channel", "South channel"]
+    more = ["Sent to the second mate" if state == "chart-sent" else "12 m at low water"] if round_ == 2 else []
+    return f"""<!doctype html><html><head><meta charset=utf-8><style>
+body {{ margin:0; font: 18px/1.5 system-ui, sans-serif; background:#eef3f1; color:#16302b; }}
+main {{ max-width: 760px; margin: 72px auto; }}
+h1 {{ font-size: 40px; margin: 0 0 24px; }}
+p {{ margin: 0 0 12px; padding: 16px; background:#fff; border-radius: 8px; }}
+</style></head><body><main><small>{of}</small><h1>{name}</h1>{"".join(f"<p>{row}</p>" for row in more + rows)}</main></body></html>"""
 
 
 def app_screen(screen: str, state: str, language: str, appearance: str, round_: int) -> str:

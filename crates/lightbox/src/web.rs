@@ -88,18 +88,17 @@ fn post(process: &Process, body: &mut dyn std::io::Read) -> Answered {
     if bytes.len() as u64 > REVIEW_LIMIT {
         return text(413, "a review is at most 1 MiB");
     }
-    use lightbox_core::Request::{self, Deliver, Submit, Undo};
+    use lightbox_core::Request::{self, Deliver, Submit};
     let answer = match serde_json::from_slice(&bytes) {
         Ok(
             request @ (Submit { .. }
             | Deliver { .. }
-            | Undo { .. }
             | Request::Languages { .. }
             | Request::Display { .. }
             | Request::Look { .. }),
         ) => lightbox_service::answer(process, request),
         Ok(_) => lightbox_core::Answer::usage(String::from(
-            "only `submit`, `deliver`, `undo`, `languages`, `display` and `look` are answered here",
+            "only `submit`, `deliver`, `languages`, `display` and `look` are answered here",
         )),
         Err(error) => {
             lightbox_core::Answer::usage(format!("the body is not a page's Request: {error}"))
@@ -327,10 +326,11 @@ fn called<'a>(project: &'a Project, names: &'a Names) -> &'a str {
 
 /// The button that starts a review of batch `batch` of `project` with its
 /// summary alone; where it is, the script draws the review column, once
-/// there is something to send, and takes verdicts and comments.
-fn summarize(project: &Project, names: &Names, batch: i64) -> String {
+/// there is something to send, and takes comments, and verdicts in a batch
+/// of `awaited`, those whose review an agent waits on.
+fn summarize(project: &Project, names: &Names, batch: i64, awaited: &[i64]) -> String {
     format!(
-        "<button type=button class=summarize data-project={id} data-name=\"{name}\" data-batch={batch}>Write a summary</button>",
+        "<button type=button class=summarize data-project={id} data-name=\"{name}\" data-batch={batch} data-awaited=\"{awaited:?}\">Write a summary</button>",
         id = project.id,
         name = escape(called(project, names)),
     )
@@ -667,7 +667,7 @@ fn batch(out: &mut String, view: &BatchPage, names: &Names) -> String {
                 .collect::<String>()
         ),
         worktree = escape(&row.worktree),
-        summarize = summarize(&view.project, names, row.id),
+        summarize = summarize(&view.project, names, row.id, &view.awaited),
     );
     picker(out, &view.languages);
     clashes(out, &view.clashes, row.id);
@@ -764,7 +764,8 @@ fn badge(word: &str) -> String {
 
 /// The verdict of `version` of image `image`, at `path`, called `title`,
 /// judged in batch `batch`: its verdict in the latest review that judged
-/// it, then the buttons that give it one in the review being written.
+/// it; where the script adds the buttons that give it one, in a batch whose
+/// review an agent waits on.
 fn choice(image: i64, path: &str, title: &str, version: &Version, batch: i64) -> String {
     let given = match version.verdict {
         Some(_) => format!(
@@ -774,8 +775,7 @@ fn choice(image: i64, path: &str, title: &str, version: &Version, batch: i64) ->
         None => String::new(),
     };
     format!(
-        "<span class=verdicts {about}>{given}<button type=button data-verdict=pass>Pass</button>\
-         <button type=button data-verdict=needs_change>Needs change</button></span>",
+        "<span class=verdicts {about}>{given}</span>",
         about = about(image, path, title, version, batch),
     )
 }
@@ -1029,7 +1029,7 @@ fn comparison(out: &mut String, view: &Comparison, names: &Names) -> String {
         seq = version.seq,
         batch = version.batch,
         image = view.image,
-        summarize = summarize(&view.project, names, version.batch),
+        summarize = summarize(&view.project, names, version.batch, &view.awaited),
         choice = choice(view.image, &view.path, &view.title, version, version.batch),
     );
     pair(out, view);

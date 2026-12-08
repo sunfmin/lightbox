@@ -385,7 +385,7 @@ article.receipt + article.receipt { margin-top: var(--space-5); padding-top: var
 body.desking main { padding: 0; }
 .desk { display: grid; grid-template-columns: var(--desk-list) minmax(0, 1fr); height: calc(100vh - var(--foot)); }
 .desk .list { margin: 0; overflow-y: auto; padding: 0 0 var(--space-5); scroll-padding: var(--space-7) 0 0; border-right: var(--hairline) solid var(--rule); background: var(--sheet); color: var(--ink); font-size: var(--size-body); }
-.desk .list h2, .desk .list .also, .desk .list p.awaited, .desk .list footer, .desk .list > p { padding: 0 var(--space-4); }
+.desk .list h2, .desk .list .also, .desk .list summary, .desk .list p.awaited, .desk .list footer, .desk .list > p { padding: 0 var(--space-4); }
 .desk .list footer { margin-top: var(--space-5); font-size: var(--size-small); color: var(--quiet); }
 /* The switcher: the project's name over the list, in place while the list
    scrolls; open, every project over the desk, what is new at the right. */
@@ -412,7 +412,12 @@ body.desking main { padding: 0; }
 .desk .switches .languages { position: relative; }
 .desk .switches .languages > summary { margin: 0; }
 .desk .switches .languages form { position: absolute; z-index: 1; right: 0; width: var(--composer); padding: var(--space-3); background: var(--sheet); border: var(--hairline) solid var(--quiet); border-radius: var(--radius); }
-.desk .list h2 { font-size: var(--size-body); margin: var(--space-5) 0 var(--space-1); }
+.desk .list h2, .desk .group summary { font-size: var(--size-body); font-weight: var(--weight-section); margin: var(--space-5) 0 var(--space-1); }
+.desk .group .quiet { font-weight: normal; }
+/* Folded at the foot: the aligned, the clashes. */
+.desk details.group, .desk .group + .also { border-top: var(--hairline) solid var(--rule); margin-top: var(--space-3); }
+.desk details.group > summary { margin: var(--space-2) 0; cursor: pointer; }
+.desk .group + .also { padding-top: var(--space-2); }
 .desk .also, .desk p.awaited { font-size: var(--size-small); color: var(--quiet); margin: 0 0 var(--space-1); }
 /* The width and the appearance shown: each two buttons joined, one pressed. */
 .desk .display { display: flex; flex-wrap: wrap; gap: var(--space-2); }
@@ -425,7 +430,7 @@ body.desking main { padding: 0; }
 .listed:hover { background: var(--table); }
 .listed[aria-current] { background: var(--ink); color: var(--table); }
 .listed[aria-current] .counts { color: inherit; }
-.listed.passed { opacity: 0.45; }
+.listed.judged { opacity: 0.45; }
 .listed .words { display: block; min-width: 0; }
 .listed .name { display: block; font-weight: var(--weight-section); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .listed .counts { display: block; font-size: var(--size-small); color: var(--quiet); }
@@ -440,18 +445,12 @@ body.desking main { padding: 0; }
 .told .crop-mark { border: var(--hairline) dashed var(--pencil); }
 .told.whole .crop-mark { display: none; }
 .desk .work { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
-.desk .said:empty { display: none; }
-.desk .said { padding: var(--space-2) var(--space-5); background: var(--ink); color: var(--table); }
-.desk .said p { margin: 0; }
-.desk .said button { color: inherit; border-color: currentColor; margin-left: var(--space-2); }
 .desk .head { padding: var(--space-4) var(--space-5) var(--space-2); }
 .desk .head .words p { margin: 0; }
 .desk .head h1 { font-size: var(--size-title); margin: 0; }
-.desk .acts button.pass { background: var(--ink); color: var(--table); border-color: var(--ink); font-weight: var(--weight-section); }
-.desk .acts button.pass:hover { background: var(--pass); border-color: var(--pass); }
 .desk .back { display: none; }
 .desk kbd { font: inherit; font-size: var(--size-small); color: var(--quiet); border: var(--hairline) solid var(--rule); border-radius: var(--radius); padding: 0 var(--space-1); margin-left: var(--space-2); }
-.desk button.pass kbd, .desk button[aria-pressed=true] kbd, .desk .said kbd, .desk .holding button.hold kbd { color: inherit; border-color: currentColor; }
+.desk button[aria-pressed=true] kbd, .desk .holding button.hold kbd { color: inherit; border-color: currentColor; }
 .desk .steps { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-5) var(--space-3); border-bottom: var(--hairline) solid var(--rule); }
 .desk .steps > .by { flex: none; display: grid; grid-template: auto auto / auto-flow auto; gap: var(--space-2); margin-left: auto; }
 .desk .run { display: flex; gap: var(--space-3); overflow-x: auto; list-style: none; margin: 0; padding: var(--space-1); flex: 0 1 auto; }

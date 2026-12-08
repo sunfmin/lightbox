@@ -61,17 +61,3 @@ test('[finding:only-in-dark] a state drawn only in the dark shows with light cho
   await expect(step(page)).toHaveText('Night');
   await expect(page.locator('.work .about')).not.toContainText('Only in');
 });
-
-test('[finding:pass-only-shown] a flow passed wide and light stays open where it was, with nothing waiting, and waits again once narrow is chosen', async ({ page }) => {
-  await log(page, 'Archive');
-  const address = page.url();
-  await page.keyboard.press('p');
-  await page.locator('.said button').waitFor();
-  await page.goto(address);
-  await expect(page.locator('.work .head')).toContainText('Nothing waits here');
-  await choose(page, 'Narrow');
-  await expect(step(page)).toHaveText('Archive');
-  await expect(page.getByRole('button', { name: 'Pass this flow' })).toBeVisible();
-  await choose(page, 'Wide');
-  await expect(step(page)).toHaveText('Archive');
-});

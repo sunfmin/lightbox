@@ -25,6 +25,7 @@ use lightbox_core::{
 };
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
+use crate::inbox::awaited;
 use crate::landed::settle;
 use crate::language::offered;
 use crate::review::geometry_at;
@@ -181,6 +182,7 @@ pub fn batch(process: &Process, id: i64, all: bool) -> Result<Option<BatchPage>,
     })?;
     let reviews = reviews(connection, "r.batch = ?1", [id])?;
     let mut page = BatchPage {
+        awaited: awaited_batches(connection, &project)?,
         project,
         batch,
         all,
@@ -194,6 +196,13 @@ pub fn batch(process: &Process, id: i64, all: bool) -> Result<Option<BatchPage>,
     };
     difference::fill(process, |each| difference::batch(&mut page, each))?;
     Ok(Some(page))
+}
+
+/// The batches of `project` whose review an agent waits on.
+fn awaited_batches(connection: &Connection, project: &Project) -> Result<Vec<i64>, Refusal> {
+    let all = awaited(connection)?.into_iter();
+    let here = all.filter(|(of, _)| *of == project.id);
+    Ok(here.map(|(_, awaited)| awaited.batch).collect())
 }
 
 /// The screen state `state` of batch `id`, `outcome` what the batch did
@@ -578,6 +587,7 @@ pub fn comparison(process: &Process, id: i64, seq: i64) -> Result<Option<Compari
         )
         .map_err(failed)?;
     let mut page = Comparison {
+        awaited: awaited_batches(connection, &project)?,
         project,
         image: id,
         title: titled(connection, id, &path)?,

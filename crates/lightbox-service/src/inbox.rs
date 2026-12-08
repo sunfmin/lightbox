@@ -6,16 +6,17 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use agent_cli_runtime::Refusal;
 use lightbox_core::alignment::{Alignment, against, aligned, differs, looked};
-use lightbox_core::card::{Home, Weighed, cover, home};
+use lightbox_core::card::{Home, home};
 use lightbox_core::deleted::kept;
-use lightbox_core::desk::{Clashing, Desk, Desked, News, Switched, clashing, laid, said, switched};
+use lightbox_core::desk::{
+    Clashing, Desk, Desked, Laid, News, Switched, clashing, laid, said, switched,
+};
 use lightbox_core::language::{folds, waiting};
 use lightbox_core::view::{
-    Alignments, Awaited, Card, Compared, Directory, Gathers, Inbox, Inboxed, Passes, Pending,
-    Pendings, Project, Screen, ScreenState, Shown, Tally, Variant, Version, directory, inbox_page,
-    pending,
+    Alignments, Awaited, Compared, Directory, Gathers, Inbox, Inboxed, Pending, Pendings, Project,
+    Screen, ScreenState, Shown, Variant, Version, directory, inbox_page, pending,
 };
-use lightbox_core::{Change, Clash, Flow, Verdict, together};
+use lightbox_core::{Change, Clash, Flow};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::browse::deleted::gone;
@@ -150,26 +151,27 @@ pub fn desk(process: &Process, asked: Option<i64>) -> Result<Desk, Refusal> {
     let mut store = open(process)?;
     let mut gathered = gathered(process, store.connection())?;
     let connection = store.connection();
-    let projects = (listed(connection)?.into_iter())
-        .map(|(project, name)| {
-            let mut news = News {
-                awaited: gathered.awaited.get(&project.id).map_or(0, |awaited| {
-                    u32::try_from(awaited.len()).unwrap_or(u32::MAX)
-                }),
-                texts: gathered.texts.get(&project.id).map_or(0, |texts| texts.0),
-                ..News::default()
-            };
-            let images = gathered.images.get(&project.id).into_iter().flatten();
-            for image in images.filter(|image| image.counts()) {
-                news.add(&image.alignment);
-            }
-            Switched {
-                project,
-                name,
-                news,
-            }
-        })
-        .collect();
+    let mut projects = Vec::new();
+    for (project, name) in listed(connection)? {
+        let images = (gathered.images.get(&project.id)).map_or(&[][..], Vec::as_slice);
+        let cards = cards(connection, project.id, images, &gathered.landing)?;
+        let mut news = News {
+            group: cards.first().map(|card| card.group).unwrap_or_default(),
+            awaited: gathered.awaited.get(&project.id).map_or(0, |awaited| {
+                u32::try_from(awaited.len()).unwrap_or(u32::MAX)
+            }),
+            texts: gathered.texts.get(&project.id).map_or(0, |texts| texts.0),
+            ..News::default()
+        };
+        for image in images.iter().filter(|image| image.counts()) {
+            news.add(&image.alignment);
+        }
+        projects.push(Switched {
+            project,
+            name,
+            news,
+        });
+    }
     let projects = switched(projects);
     let named = |id: &i64| projects.iter().any(|one| one.project.id == *id);
     let open = (asked.filter(named)).or_else(|| Some(projects.first()?.project.id));
@@ -197,34 +199,11 @@ fn desked(
     difference::fill(process, |each| {
         counted.iter_mut().for_each(|one| each(&mut one.compared));
     })?;
-    let chosen = chosen(connection)?;
-    let flows = declared_flows(connection, id, landing)?;
-    let dealer = Dealer {
-        flows: &flows,
-        states: states(&counted),
-        used: used(connection, id)?,
-        chosen: &chosen,
-    };
-    let mut cards = Vec::new();
     let mut clashes = Vec::new();
-    for place in dealt(&flows, &counted) {
-        let passes = passes(&flows, &counted, &place);
-        match place {
-            Place::Flow(at) => cards.extend(dealer.flow(at, passes)?),
-            Place::Screen(screen) => cards.push(dealer.screen(&screen, passes)),
-            Place::Directory(directory) => cards.push(loose(&directory, &counted, passes)),
-            Place::Clash(image) => {
-                if let Some(found) = counted.iter().find(|counted| counted.image == image) {
-                    clashes.extend(clash(connection, found)?);
-                }
-            }
-        }
+    for found in counted.iter().filter(|counted| counted.clash) {
+        clashes.extend(clash(connection, found)?);
     }
     clashes.sort_by(|a, b| a.since.cmp(&b.since).then(a.pic.path.cmp(&b.pic.path)));
-    let display = settings::read(connection)?.display();
-    let stands = (counted.iter())
-        .map(|one| (one.image, (one.alignment, one.looked)))
-        .collect();
     Ok(Desked {
         project: id,
         awaited: gathered.awaited.remove(&id).unwrap_or_default(),
@@ -232,14 +211,50 @@ fn desked(
             Some(project) => undelivered(connection, &project)?,
             None => Vec::new(),
         },
-        cards: cards
-            .iter()
-            .map(|card| laid(card, display, &stands))
-            .collect(),
+        cards: cards(connection, id, &counted, landing)?,
         texts: text::shown(connection, id, true)?,
         clashes,
         deleted: gone(connection, id, landing)?.count(),
     })
+}
+
+/// The cards of project `id`, whose images are `counted`, in its list's
+/// order.
+fn cards(
+    connection: &Connection,
+    id: i64,
+    counted: &[Counted],
+    landing: &BTreeSet<i64>,
+) -> Result<Vec<Laid>, Refusal> {
+    let chosen = chosen(connection)?;
+    let flows = declared_flows(connection, id, landing)?;
+    let dealer = Dealer {
+        flows: &flows,
+        states: states(counted),
+        used: used(connection, id)?,
+        chosen: &chosen,
+    };
+    let mut cards = Vec::new();
+    let mut places = dealt(&flows, counted);
+    // A flow no test draws yet is in the list too.
+    places.extend((0..flows.len()).map(Place::Flow));
+    for place in places {
+        match place {
+            Place::Flow(at) => cards.extend(dealer.flow(at)?),
+            Place::Screen(screen) => cards.push(dealer.screen(&screen)),
+            Place::Directory(directory) => cards.push(loose(&directory, counted)),
+            Place::Clash(_) => {}
+        }
+    }
+    let display = settings::read(connection)?.display();
+    let stands = (counted.iter())
+        .map(|one| (one.image, (one.alignment, one.looked)))
+        .collect();
+    let mut cards: Vec<Laid> = (cards.iter())
+        .map(|card| laid(card, display, &stands))
+        .collect();
+    cards.sort_by_key(|card| card.group);
+    Ok(cards)
 }
 
 /// An image as the inbox weighs it: at the latest version a batch it
@@ -252,8 +267,6 @@ struct Counted {
     /// none when none did.
     shows: Option<(String, String)>,
     variant: Variants,
-    /// Its versions up to that one, the first first.
-    versions: Vec<Version>,
     /// Why it waits, and since when; none when it does not, or when it is
     /// in no language the person chose (ADR 0012).
     waits: Option<(Pending, i64)>,
@@ -329,7 +342,6 @@ fn counted_images(
             path,
             shows,
             variant,
-            versions,
             waits,
         });
     }
@@ -362,7 +374,6 @@ fn clash(connection: &Connection, counted: &Counted) -> Result<Option<Clashing>,
     let Some((_, since)) = counted.waits else {
         return Ok(None);
     };
-    let shown = shown(counted);
     let (batch, variants, against): (i64, Option<String>, Option<String>) = connection
         .prepare_cached(&format!(
             "SELECT bi.batch, bi.variants, {} FROM batch_images bi
@@ -372,7 +383,7 @@ fn clash(connection: &Connection, counted: &Counted) -> Result<Option<Clashing>,
             rendered_in("bi.against", "bi.batch")
         ))
         .and_then(|mut statement| {
-            let of = params![counted.image, shown.compared.version.seq];
+            let of = params![counted.image, counted.compared.version.seq];
             statement.query_row(of, |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
         })
         .map_err(failed)?;
@@ -384,12 +395,10 @@ fn clash(connection: &Connection, counted: &Counted) -> Result<Option<Clashing>,
         against: set(against)?,
         variants: set(variants)?,
     };
-    let outcome = Change::Clash;
-    let shown = Shown { outcome, ..shown };
-    Ok(Some(clashing(&shown, clash, since)))
+    Ok(Some(clashing(&shown(counted), clash, since)))
 }
 
-/// Where a picture waiting lies among its project's: on its
+/// Where a picture lies among its project's: on its
 /// flow's card, its screen's, its directory's, or apart as a clash.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Place {
@@ -421,28 +430,6 @@ fn dealt<'a>(flows: &[Flow], counted: impl IntoIterator<Item = &'a Counted>) -> 
     counted.map(|counted| place(flows, counted)).collect()
 }
 
-/// What the card at `at` passes once looked through, by state: each of
-/// `counted` that lies there whose latest version no review judged, in
-/// whatever language.
-fn passes(flows: &[Flow], counted: &[Counted], at: &Place) -> Vec<Passes> {
-    let mut passes: Vec<Passes> = counted
-        .iter()
-        .filter(|counted| pending(&counted.versions).is_some() && place(flows, counted) == *at)
-        .filter_map(|counted| {
-            Some(Passes {
-                state: match &counted.shows {
-                    Some((screen, state)) => format!("{screen}/{state}"),
-                    None => counted.path.clone(),
-                },
-                image: counted.image,
-                version: counted.versions.last()?.seq,
-            })
-        })
-        .collect();
-    passes.sort();
-    passes
-}
-
 /// A screen state's pictures, by screen and state: each of a project's
 /// images a manifest named, but a clash not judged, shown apart.
 type States<'a> = BTreeMap<(String, String), Vec<&'a Counted>>;
@@ -470,7 +457,7 @@ struct Dealer<'a> {
 impl Dealer<'_> {
     /// The card of flow `at`: each step with its latest picture, and the
     /// states off its main line under the step they belong to.
-    fn flow(&self, at: usize, passes: Vec<Passes>) -> Result<Option<Card>, Refusal> {
+    fn flow(&self, at: usize) -> Result<Option<Gathers>, Refusal> {
         let Some(flow) = self.flows.get(at) else {
             return Ok(None);
         };
@@ -485,7 +472,6 @@ impl Dealer<'_> {
             return Ok(None);
         };
         let commons: Vec<_> = shown.variant.iter().chain(&shown.beside).cloned().collect();
-        let mut tally = Tally::default();
         for ((screen, name), images) in &self.states {
             let Home::Under { flow, step } = home(self.flows, screen, name) else {
                 continue;
@@ -495,57 +481,26 @@ impl Dealer<'_> {
             }
             let mut state = self.state(name, images);
             show(&mut state, &commons, &self.used, self.chosen);
-            tally.add(state.outcome);
             if let Some(step) = shown.steps.get_mut(step) {
                 step.others.push(state);
             }
         }
-        let mut weighed = Vec::new();
-        for (place, step) in shown.steps.iter().enumerate() {
-            let key = (step.step.screen.clone(), step.step.state.clone());
-            let images = self.states.get(&key).map(Vec::as_slice).unwrap_or_default();
-            let own = home(self.flows, &key.0, &key.1)
-                == Home::Step {
-                    flow: at,
-                    step: place,
-                };
-            if own && !images.is_empty() {
-                tally.add(outcome(images));
-            }
-            weighed.push(weigh(images, own));
-        }
-        Ok(Some(Card {
-            gathers: Gathers::Flow { flow: shown },
-            tally,
-            cover: cover(&weighed),
-            passes,
-        }))
+        Ok(Some(Gathers::Flow { flow: shown }))
     }
 
     /// The card of `screen`, in no flow: each of its states.
-    fn screen(&self, screen: &str, passes: Vec<Passes>) -> Card {
+    fn screen(&self, screen: &str) -> Gathers {
         let mut states = Vec::new();
-        let mut tally = Tally::default();
-        let mut weighed = Vec::new();
         for ((on, name), images) in &self.states {
-            if on != screen {
-                continue;
+            if on == screen {
+                states.push(self.state(name, images));
             }
-            let state = self.state(name, images);
-            tally.add(state.outcome);
-            weighed.push(weigh(images, true));
-            states.push(state);
         }
-        Card {
-            gathers: Gathers::Screen {
-                screen: Screen {
-                    screen: screen.to_owned(),
-                    states,
-                },
+        Gathers::Screen {
+            screen: Screen {
+                screen: screen.to_owned(),
+                states,
             },
-            tally,
-            cover: cover(&weighed),
-            passes,
         }
     }
 
@@ -570,7 +525,7 @@ impl Dealer<'_> {
             .collect();
         let mut state = ScreenState {
             state: name.to_owned(),
-            outcome: outcome(images),
+            outcome: OUTCOME,
             representative: 0,
             beside: Vec::new(),
             folded,
@@ -583,77 +538,33 @@ impl Dealer<'_> {
 
 /// The card of `directory`: each of `counted` in it no manifest named, by
 /// path.
-fn loose(directory_name: &str, counted: &[Counted], passes: Vec<Passes>) -> Card {
-    let mut images: Vec<(&Counted, Shown)> = counted
+fn loose(directory_name: &str, counted: &[Counted]) -> Gathers {
+    let mut images: Vec<Shown> = counted
         .iter()
         .filter(|counted| counted.shows.is_none() && !counted.clash)
         .filter(|counted| directory(&counted.path) == directory_name)
-        .map(|counted| (counted, shown(counted)))
+        .map(shown)
         .collect();
-    images.sort_by(|(_, a), (_, b)| a.path.cmp(&b.path));
-    let mut tally = Tally::default();
-    let weighed: Vec<Weighed> = images
-        .iter()
-        .map(|(counted, shown)| {
-            tally.add(shown.outcome);
-            weigh(&[counted], true)
-        })
-        .collect();
-    Card {
-        gathers: Gathers::Directory {
-            directory: Directory {
-                directory: directory_name.to_owned(),
-                images: images.into_iter().map(|(_, shown)| shown).collect(),
-            },
+    images.sort_by(|a, b| a.path.cmp(&b.path));
+    Gathers::Directory {
+        directory: Directory {
+            directory: directory_name.to_owned(),
+            images,
         },
-        tally,
-        cover: cover(&weighed),
-        passes,
     }
 }
 
-/// `counted`'s latest version as a page shows it, beside its baseline,
-/// its outcome what it waits for.
+/// What a batch did to a picture: the desk is of no batch, and says nothing
+/// of it.
+const OUTCOME: Change = Change::Unchanged;
+
+/// `counted`'s latest version beside its baseline.
 fn shown(counted: &Counted) -> Shown {
     Shown {
         image: counted.image,
         path: counted.path.clone(),
-        outcome: outcome(&[counted]),
+        outcome: OUTCOME,
         compared: counted.compared.clone(),
-    }
-}
-
-/// What waits of a state's `images`, as a page marks it: new when each
-/// waits new, unchanged when none waits, else changed.
-fn outcome(images: &[&Counted]) -> Change {
-    let each = images.iter().map(|counted| match counted.waits {
-        Some((Pending::New, _)) => Change::New,
-        Some(_) => Change::Changed,
-        None => Change::Unchanged,
-    });
-    together(each).unwrap_or(Change::Unchanged)
-}
-
-/// A state of `images` as a card weighs it for its cover; when it is not
-/// `own`, counted on another card, as waiting for nothing.
-fn weigh(images: &[&Counted], own: bool) -> Weighed {
-    let mut waits = None;
-    for counted in images.iter().filter(|_| own) {
-        waits = match (waits, counted.waits) {
-            (Some(Pending::Changed), _) | (_, None) => waits,
-            (_, Some((Pending::Changed, _))) | (None, Some((_, _))) => {
-                counted.waits.map(|(why, _)| why)
-            }
-            (Some(_), Some(_)) => waits,
-        };
-    }
-    let passed = images.iter().any(|counted| {
-        (counted.versions.iter()).any(|version| version.verdict == Some(Verdict::Pass))
-    });
-    Weighed {
-        waits,
-        passed,
-        pictured: !images.is_empty(),
     }
 }
 
@@ -802,7 +713,7 @@ pub(crate) fn named(
 
 /// The reviews agents wait on (ADR 0005), each with its project, the first
 /// first.
-fn awaited(connection: &Connection) -> Result<Vec<(i64, Awaited)>, Refusal> {
+pub(crate) fn awaited(connection: &Connection) -> Result<Vec<(i64, Awaited)>, Refusal> {
     let mut statement = connection
         .prepare(
             "SELECT DISTINCT i.project, r.id, r.batch, b.created_at

@@ -36,13 +36,20 @@ test('[finding:switch-by-keys] by keys alone a project is found and opened, and 
   await expect(page).toHaveURL(left);
 });
 
-test('[finding:switcher-lists-all] the switcher has every project, the awaited first, each with its news in words; it finds by name, and Escape closes it', async ({ page }) => {
+test('[finding:switcher-lists-all] the switcher has every project, in the order of the groups of a list, each with its news in words; it finds by name, and Escape closes it', async ({ page }) => {
   await desk(page, 'harbor');
   await expect(which(page).getByRole('img', { name: 'Another project has something new' })).toBeVisible();
   await page.keyboard.press('g');
   await picture(page, '[step:Open the switcher]');
-  await expect(projects(page)).toHaveCount(6);
-  await expect(projects(page).first()).toContainText(/compass.*An agent waits/);
+  await expect(projects(page)).toHaveText([
+    /pilot\s*An agent waits · 1 text item · 1 acted on · 1 changed/,
+    /compass\s*An agent waits$/,
+    /harbor/,
+    /almanac/,
+    /beacon/,
+    /lantern/,
+    /ledger/,
+  ]);
   await expect(page.locator('#projects [aria-current]')).toContainText('harbor');
   await page.keyboard.type('bea');
   await expect(projects(page)).toHaveText([/beacon/]);

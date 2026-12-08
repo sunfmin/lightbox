@@ -450,46 +450,12 @@ const unsent = (list) => {
   list.append(heading, items);
 };
 
-// Whether a version a draft holds (`drafted`) stays out of a pass (ADR
-// 0018): one commented on, or judged needs change.
-const held = (drafted) => Boolean(drafted && (drafted.comments.length || drafted.verdict === "needs_change"));
 // A version's key in a draft.
 const draftKey = ({ image, version }) => `${image}:${version}`;
 // The comparison page of a version a draft holds, its comment `number`
 // aimed at.
 const comparisonOf = (one, number) =>
   `/images/${one.image}/versions/${one.version}?batch=${one.batch}${number ? `#draft-${number}` : ""}`;
-// A card passed in one press (ADR 0018): each of `passes` that `draft`, the
-// review being written, neither comments on nor judges needs change,
-// passed in one review of no batch, which files no issue; those it does
-// stay in it as needs change. What went wrong is said in `said`. Answers
-// the review, what was passed and held, and the states passed; none when
-// it was refused.
-const pressPass = async (draft, passes, name, said) => {
-  const shown = passes.map((pass) => ({ ...pass, drafted: draft.images[draftKey(pass)] }));
-  const holding = shown.filter(({ drafted }) => held(drafted));
-  const passed = shown.filter(({ drafted }) => !held(drafted));
-  let review = null;
-  if (passed.length) {
-    const images = passed.map(({ image, version }) => ({ image, version, verdict: "pass", comments: [] }));
-    const request = { command: "submit", review: { batch: null, summary: "", images } };
-    if (!(await post("/api/submit", request, said, `${name}: not passed`, (answer) => (review = answer.review)))) return null;
-  }
-  for (const { drafted } of holding) drafted.verdict = "needs_change";
-  for (const pass of passed) delete draft.images[draftKey(pass)];
-  // A state is passed once none of its pictures stays.
-  const states = new Set(passed.map(({ state }) => state));
-  for (const { state } of holding) states.delete(state);
-  return { review, passed, held: holding, states };
-};
-// A press undone (`lightbox undo`): what it passed waits again, and a
-// verdict drafted before is drafted again; whether it was taken.
-const undoPass = async (draft, { review, passed }, said) => {
-  if (!(await post("/api/undo", { command: "undo", review }, said, "not undone"))) return false;
-  for (const pass of passed) if (pass.drafted) draft.images[draftKey(pass)] ??= pass.drafted;
-  return true;
-};
-
 // A comment being written, in a form of its own: Enter or Save gives its
 // words to `keep`, Escape or Cancel calls `leave`; `extra`, buttons after
 // those.
@@ -756,8 +722,8 @@ const sendDraft = async (draft, batch) => {
 
 // The verdicts' names, as their buttons say them.
 const verdictSaid = { pass: "Pass", needs_change: "Needs change", accept: "Accept", ignore: "Ignore" };
-// The one a record offers in a verdict's place.
-const instead = { pass: "needs_change", needs_change: "pass", accept: "ignore", ignore: "accept" };
+// The one a text item's record offers in its verdict's place.
+const instead = { accept: "ignore", ignore: "accept" };
 // A text item's record, named as a version's are: `comment <version> <n>`
 // and `verdict <version>`.
 const textKey = (id) => `text ${id}`;
@@ -926,7 +892,7 @@ const reviewing = ({ names, title = () => null, aim, reread, home, redraw, sent 
     if (verdict) said.append(element("span", `badge ${verdict}`, verdictSaid[verdict]));
     return said;
   };
-  // What is done with a verdict: the other given, or it is removed.
+  // What is done with a verdict: a text item's other given, or it is removed.
   const judging = (draft, one, key, remove) => {
     const other = instead[one.verdict];
     const turn = () => {
@@ -1100,9 +1066,13 @@ const judge = (start) => {
   });
   start.addEventListener("click", () => column.summarize(project));
 
+  // A verdict is given only in a batch whose review an agent waits on.
+  const awaited = JSON.parse(start.dataset.awaited);
   for (const choice of document.querySelectorAll(".verdicts[data-image]")) {
-    for (const pressed of choice.querySelectorAll("button")) {
-      const { verdict } = pressed.dataset;
+    if (!awaited.includes(described(choice).batch)) continue;
+    for (const verdict of ["pass", "needs_change"]) {
+      const pressed = button(verdictSaid[verdict]);
+      choice.append(pressed);
       const given = () => draft().images[draftKey(choice.dataset)]?.verdict === verdict;
       pressed.addEventListener("click", () => {
         const one = entry(draft(), described(choice));

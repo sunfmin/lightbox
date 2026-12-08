@@ -303,17 +303,6 @@ enum Command {
         #[arg(verbatim_doc_comment)]
         review: i64,
     },
-    /// Takes back every pass of a review that only passes: a write. A card passed in one press offers it as Undo.
-    ///
-    /// Each version the review passed has the verdict it had before: with none, it waits in the inbox again (`lightbox inbox --help`). Nothing else changes, a version added or judged since among it. It answers `{"undone": <review>, "passes": <n>}`, how many it took back; run again, 0. The review stays in the store, holding no verdict.
-    ///
-    /// Only a review with nothing to act on, as `lightbox submit` answered its `delivery`, is undone: any other is refused (`not_undoable`), since an agent may be acting on it. It refuses a review the store does not hold or holds unsubmitted (`not_found`). It writes the store of the machine `handle` runs on.
-    #[command(next_help_heading = "Run by the browse pages", verbatim_doc_comment)]
-    Undo {
-        /// The review, its `review` in what `lightbox submit` answered.
-        #[arg(verbatim_doc_comment)]
-        review: i64,
-    },
     /// Records that the person looked at a version of an image: a write. The desk calls it; an agent never does, its look is none.
     ///
     /// The desk sends it once a picture was open large for {const:LOOK} seconds without a break, its window in front and visible; a browser driven by automation (`navigator.webdriver`) sends none. It counts for that image alone: another width, appearance or language is an image of its own. A look within {const:SAME_LOOK} minutes of the one last counted for the image is not counted, but the version becomes the one last looked at all the same.
@@ -651,7 +640,6 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
             Request::Done { done, note }
         }
         Command::Deliver { review } => Request::Deliver { review },
-        Command::Undo { review } => Request::Undo { review },
         Command::Inbox => Request::Inbox,
         Command::Deleted { project } => Request::Deleted { project },
         Command::Languages { languages, every } => Request::Languages {

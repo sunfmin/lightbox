@@ -9,14 +9,14 @@ use lightbox_core::changed::{Batch, Comment, Judgement, Review as ReviewRow, Tex
 use lightbox_core::review::{faults, inside};
 use lightbox_core::{
     Answer, Delivery, Doable, Fault, Geometry, Marked, MarkedSummary, MarkedText, Review, State,
-    Submitted, Summary, TextRead, TextVerdict, Undone, Unread, Verdict, Waiting,
+    Submitted, Summary, TextRead, TextVerdict, Unread, Verdict, Waiting,
 };
 use rusqlite::TransactionBehavior::Immediate;
 use rusqlite::{OptionalExtension, Transaction, params};
 
 use crate::browse::open;
 use crate::changed::{self, Tracked};
-use crate::delivery::{self, deliver};
+use crate::delivery::deliver;
 use crate::{Process, blobs, failed, io, now};
 
 /// `submit`: `review` checked whole, then its row, its verdicts and its
@@ -91,7 +91,7 @@ pub fn submit(process: &Process, review: Review) -> Result<Answer, Refusal> {
                 done_at: None,
                 done_looks: None,
             };
-            edits.push(verdict_changed(None, Some(&judgement))?);
+            edits.push(verdict_changed(None, &judgement)?);
         }
         for remark in &judged.comments {
             let (x, y, size) = remark.geometry.parts();
@@ -133,51 +133,11 @@ pub fn submit(process: &Process, review: Review) -> Result<Answer, Refusal> {
     }))
 }
 
-/// `undo`: each pass of submitted review `review`, which only passes, taken
-/// back with its change: its versions wait again, or have the verdict they
-/// had before. The review stays, holding none, so its id is never
-/// another's.
-pub fn undo(process: &Process, review: i64) -> Result<Answer, Refusal> {
-    let mut store = open(process)?;
-    let mut transaction = locked(&mut store)?;
-    let fault = match delivery::read(&transaction, review)? {
-        None => Some(Fault::not_found(&format!("submitted review {review}"))),
-        Some(read) if read.was != Delivery::NothingToActOn => Some(Fault::not_undoable(review)),
-        Some(_) => None,
-    };
-    if let Some(fault) = fault {
-        return Ok(Answer::refused(vec![fault]));
-    }
-    let mut edits = Vec::new();
-    {
-        let mut statement = transaction
-            .prepare("DELETE FROM verdicts WHERE review = ?1 RETURNING version")
-            .map_err(failed)?;
-        let mut rows = statement.query([review]).map_err(failed)?;
-        while let Some(row) = rows.next().map_err(failed)? {
-            let judgement = Judgement {
-                review,
-                version: row.get(0).map_err(failed)?,
-                verdict: Verdict::Pass,
-                done_at: None,
-                done_looks: None,
-            };
-            edits.push(verdict_changed(Some(&judgement), None)?);
-        }
-    }
-    transaction.append(&edits)?;
-    transaction.commit().map_err(failed)?;
-    Ok(Answer::Undone(Undone {
-        undone: review,
-        passes: edits.len(),
-    }))
-}
-
-/// The change of a version's verdict in one review from `from` to `to`, none
-/// for one given, or taken back.
-fn verdict_changed(from: Option<&Judgement>, to: Option<&Judgement>) -> Result<Edit, Refusal> {
-    let named = (from.or(to)).map(|one| format!("{}:{}", one.review, one.version));
-    Edit::of(Judgement::KIND, named.unwrap_or_default(), from, to)
+/// The change of a version's verdict in one review from `from`, none for one
+/// given, to `to`.
+fn verdict_changed(from: Option<&Judgement>, to: &Judgement) -> Result<Edit, Refusal> {
+    let named = format!("{}:{}", to.review, to.version);
+    Edit::of(Judgement::KIND, named, from, Some(to))
 }
 
 /// The review of `batch`, written in `transaction`: its row a `lightbox
@@ -513,7 +473,7 @@ fn verdicts_done(transaction: &Transaction<'_>, review: i64) -> Result<Vec<Edit>
             done_looks: None,
             ..to.clone()
         };
-        edits.push(verdict_changed(Some(&from), Some(&to))?);
+        edits.push(verdict_changed(Some(&from), &to)?);
     }
     Ok(edits)
 }

@@ -1,7 +1,7 @@
-//! The desk (ADR 0021): `serve`'s first page, the list of what waits, a
+//! The desk (ADR 0021, ADR 0026): `serve`'s first page, one project's list, a
 //! flow's steps and one picture in one window. What a card (ADR 0017) lays on
 //! it: its steps in order, each step's states, each state's pictures, the one
-//! shown first, and the picture that tells the card apart in the list; and
+//! shown first, and where it lies in the list and for which picture; and
 //! what is no card, the text items and the clashes. A project's name there,
 //! short.
 
@@ -9,17 +9,17 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::alignment::{Alignment, Mark, SAID, differs};
+use crate::Clash;
+use crate::alignment::{Alignment, Group, Level, Mark, SAID, differs};
 use crate::card::{file, words};
 use crate::deleted::Count;
 use crate::difference::{Area, Difference};
 use crate::display::{Display, beyond};
 use crate::language::Languages;
 use crate::view::{
-    Awaited, Card, Compared, Gathers, Passes, Picture, Project, ReviewRow, ScreenState, Shown,
-    Tally, TextShown, Variant, Version,
+    Awaited, Compared, Gathers, Picture, Project, ReviewRow, ScreenState, Shown, TextShown,
+    Variant, Version,
 };
-use crate::{Change, Clash};
 
 /// `serve`'s first page: every project for the switcher, and the one open,
 /// its cards laid out.
@@ -72,6 +72,9 @@ pub struct News {
     pub acted: u32,
     /// Pictures changed visibly since the person looked.
     pub changed: u32,
+    /// The first group a card of it lies in.
+    #[serde(skip)]
+    pub group: Group,
 }
 
 impl News {
@@ -87,23 +90,18 @@ impl News {
 
     /// Whether there is any.
     pub fn any(&self) -> bool {
-        *self != News::default()
+        self.awaited > 0 || self.texts > 0 || self.acted > 0 || self.changed > 0
     }
 
-    /// Where it puts its project in the switcher: the first first.
-    fn rank(&self) -> u8 {
-        match self {
-            News { awaited: 1.., .. } => 0,
-            News { texts: 1.., .. } => 1,
-            News { acted: 1.., .. } => 2,
-            News { changed: 1.., .. } => 3,
-            _ => 4,
-        }
+    /// Where it puts its project in the switcher, the first first: as the
+    /// list of one orders what it holds.
+    fn rank(&self) -> (bool, bool, Group) {
+        (self.awaited == 0, self.texts == 0, self.group)
     }
 }
 
-/// `projects` as the switcher lists them: those with something new first, a
-/// review an agent waits on before all; then by name.
+/// `projects` as the switcher lists them: by what each holds, in the order
+/// of the list of one, a review an agent waits on before all; then by name.
 pub fn switched(mut projects: Vec<Switched>) -> Vec<Switched> {
     projects.sort_by(|a, b| {
         let rank = a.news.rank().cmp(&b.news.rank());
@@ -123,23 +121,22 @@ pub struct Desked {
     /// and those that name none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub undelivered: Vec<ReviewRow>,
-    /// Each flow, in the flow file's order; then each screen in no flow, by
-    /// name; then each directory of pictures no manifest named, by name
-    /// ([`crate::card`]).
+    /// By group; within one, each flow, in the flow file's order; then each
+    /// screen in no flow, by name; then each directory of pictures no
+    /// manifest named, by name ([`crate::card`]).
     pub cards: Vec<Laid>,
     /// The text items waiting (ADR 0013), the one waiting longest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub texts: Vec<TextShown>,
-    /// The pictures waiting that were a clash (ADR 0010), the one waiting
-    /// longest first.
+    /// The pictures that are a clash (ADR 0010), the first first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub clashes: Vec<Clashing>,
     /// How much its Deleted page lists.
     pub deleted: Count,
 }
 
-/// A clash waiting: the picture, beside the one at its path it is measured
-/// against, the variant set of each, and since when it waits.
+/// A clash: the picture, beside the one at its path it is measured against,
+/// the variant set of each, and since when it is one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Clashing {
     #[serde(flatten)]
@@ -151,7 +148,7 @@ pub struct Clashing {
     pub pic: Pic,
 }
 
-/// `shown`, whose variant sets are `clash`, waiting since `since`.
+/// `shown`, whose variant sets are `clash`, since `since`.
 pub fn clashing(shown: &Shown, clash: Clash, since: i64) -> Clashing {
     Clashing {
         pic: pic(shown, &values(&clash.variants), &Stands::new()),
@@ -169,14 +166,13 @@ pub struct Laid {
     pub kind: String,
     pub name: String,
     pub description: String,
-    pub tally: Tally,
+    pub group: Group,
     /// Its steps in order: a flow's, a screen's states, a directory's
     /// pictures.
     pub steps: Vec<Placed>,
-    /// The picture the list shows of it ([`telling`]).
+    /// The picture that put it in its group ([`group`]): the list shows it,
+    /// and the card opens on it; none when no test draws any of it.
     pub telling: Option<Telling>,
-    /// What its press passes (ADR 0018).
-    pub passes: Vec<Passes>,
 }
 
 /// A step on the desk: its number in a flow, its name and description,
@@ -194,14 +190,13 @@ pub struct Placed {
     pub states: Vec<Drawn>,
 }
 
-/// A state of a step: its name in words, what waits of it, the width or the
+/// A state of a step: its name in words, the width or the
 /// appearance not chosen it is only drawn in, "dark" (ADR 0025), the
 /// pictures shown of it, the first first, and those in a language not
 /// chosen, folded (ADR 0012).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Drawn {
     pub state: String,
-    pub outcome: Change,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub only: Option<String>,
     pub pictures: Vec<Pic>,
@@ -219,7 +214,6 @@ pub struct Pic {
     /// Its variant's values, `ja, large`, but the width and the appearance
     /// the desk chooses by ([`beyond`]); a clash's whole. Empty for none.
     pub variant: String,
-    pub outcome: Change,
     pub version: Version,
     pub baseline: Option<Version>,
     pub alignment: Alignment,
@@ -233,7 +227,7 @@ pub struct Pic {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outline: Option<Area>,
     /// How many of its pixels differ visibly from its baseline's, when
-    /// that is known: what [`telling`] weighs.
+    /// that is known: what [`group`] weighs.
     #[serde(skip)]
     pub seen: Option<u64>,
 }
@@ -241,12 +235,13 @@ pub struct Pic {
 /// Each image's alignment, by its id, and what it is once looked at.
 pub type Stands = BTreeMap<i64, (Alignment, Alignment)>;
 
-/// The picture that tells a card apart: the first picture of state
+/// The picture that tells a card apart: the one of index `picture` of state
 /// `state` of step `step`, around `area` when it has one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Telling {
     pub step: usize,
     pub state: usize,
+    pub picture: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub area: Option<Area>,
 }
@@ -272,10 +267,10 @@ pub fn key(kind: &str, name: &str) -> String {
     format!("{kind}:{name}")
 }
 
-/// `card` laid on the desk, which shows what `display` chooses, each of its
+/// The card that `gathers` laid on the desk, which shows what `display` chooses, each of its
 /// pictures as it `stands`.
-pub fn laid(card: &Card, display: Display, stands: &Stands) -> Laid {
-    let steps = match &card.gathers {
+pub fn laid(gathers: &Gathers, display: Display, stands: &Stands) -> Laid {
+    let steps = match gathers {
         Gathers::Flow { flow } => {
             let mut steps = Vec::new();
             for (at, step) in flow.steps.iter().enumerate() {
@@ -322,7 +317,6 @@ pub fn laid(card: &Card, display: Display, stands: &Stands) -> Laid {
                     gap: false,
                     states: vec![Drawn {
                         state: file,
-                        outcome: shown.outcome,
                         only: None,
                         pictures: vec![pic(shown, "", stands)],
                         folded: Vec::new(),
@@ -332,17 +326,16 @@ pub fn laid(card: &Card, display: Display, stands: &Stands) -> Laid {
             steps
         }
     };
-    let (kind, name, description) = named(&card.gathers);
-    let telling = telling(&steps, card.cover);
+    let (kind, name, description) = named(gathers);
+    let (group, telling) = group(&steps);
     Laid {
         key: key(kind, name),
         kind: kind.to_owned(),
         name: name.to_owned(),
         description: description.to_owned(),
-        tally: card.tally,
+        group,
         steps,
         telling,
-        passes: card.passes.clone(),
     }
 }
 
@@ -378,7 +371,6 @@ fn drawn(state: &ScreenState, display: Display, stands: &Stands) -> Drawn {
     }
     Drawn {
         state: words(&state.state),
-        outcome: state.outcome,
         // Each picture here is as far from what is chosen as any other.
         only: (state.variants.get(state.representative))
             .and_then(|shown| display.astray(&shown.variant).said()),
@@ -407,7 +399,6 @@ fn pic(shown: &Shown, variant: &str, stands: &Stands) -> Pic {
         image: shown.image,
         path: shown.path.clone(),
         variant: variant.to_owned(),
-        outcome: shown.outcome,
         version: version.clone(),
         baseline: baseline.clone(),
         alignment,
@@ -424,42 +415,62 @@ fn pic(shown: &Shown, variant: &str, stands: &Stands) -> Pic {
     }
 }
 
-/// The picture that tells a card of `steps` apart, whose cover is the
-/// step `cover` (ADR 0017): the first picture of a state whose change is
-/// the largest an eye can find, around the box it changed in when that is
-/// not most of it; with none, the cover's first picture whole; none when
-/// it has no picture.
-pub fn telling(steps: &[Placed], cover: usize) -> Option<Telling> {
-    let mut best: Option<(u64, Telling)> = None;
+/// The group a card of `steps` lies in, and the picture that put it there:
+/// the first whose comments were acted on; else the one changed most to the
+/// eye since the person looked, around where; of any state. Then only each
+/// step's main picture counts, its own state's first: the first never looked
+/// at; else the first not aligned; else, with every step aligned, the first.
+/// A step no test draws is neither, and holds no card back; a card with no
+/// picture at all is among those looked at.
+pub fn group(steps: &[Placed]) -> (Group, Option<Telling>) {
+    let mut acted: Option<Telling> = None;
+    let mut changed: Option<(u64, Telling)> = None;
+    // The first main picture of each level that counts, and the first of all.
+    let (mut never, mut open, mut first) = (None, None, None);
     for (step, placed) in steps.iter().enumerate() {
         for (state, drawn) in placed.states.iter().enumerate() {
-            if let Some(first) = drawn.pictures.first()
-                && let Some(pixels) = first.seen
-                && best.as_ref().is_none_or(|(most, _)| pixels > *most)
-            {
-                let area = first.outline;
-                best = Some((pixels, Telling { step, state, area }));
+            for (picture, pic) in drawn.pictures.iter().enumerate() {
+                let told = Telling {
+                    step,
+                    state,
+                    picture,
+                    area: pic.outline,
+                };
+                if first.is_none() {
+                    first = Some(told);
+                }
+                match pic.alignment.mark {
+                    Some(Mark::Acted) if acted.is_none() => acted = Some(told),
+                    Some(Mark::Changed) => {
+                        let pixels = pic.seen.unwrap_or(0);
+                        if changed.is_none_or(|(most, _)| pixels > most) {
+                            changed = Some((pixels, told));
+                        }
+                    }
+                    _ => {}
+                }
+                if placed.gap || state > 0 || picture > 0 {
+                    continue;
+                }
+                match pic.alignment.level {
+                    Level::Never if never.is_none() => never = Some(told),
+                    Level::Looked | Level::Commented if open.is_none() => open = Some(told),
+                    _ => {}
+                }
             }
         }
     }
-    if let Some((_, told)) = best {
-        return Some(told);
+    let mut drawn = false;
+    for placed in steps {
+        drawn |= !placed.gap && !placed.states.is_empty();
     }
-    let pictured = |placed: &Placed| {
-        placed
-            .states
-            .first()
-            .is_some_and(|drawn| !drawn.pictures.is_empty())
-    };
-    let step = match steps.get(cover) {
-        Some(placed) if pictured(placed) => cover,
-        _ => steps.iter().position(pictured)?,
-    };
-    Some(Telling {
-        step,
-        state: 0,
-        area: None,
-    })
+    match (acted, changed, never, open) {
+        (Some(_), ..) => (Group::Acted, acted),
+        (None, Some((_, told)), ..) => (Group::Changed, Some(told)),
+        (None, None, Some(_), _) => (Group::Never, never),
+        (None, None, None, None) if drawn => (Group::Aligned, first),
+        (None, None, None, _) => (Group::Looked, open.or(first)),
+    }
 }
 
 /// Each of `projects`, an origin `host/owner/repo`, by its repo's name

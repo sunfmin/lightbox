@@ -16,27 +16,24 @@
   const switches = work.querySelector(".switches");
 
   // A project's clashes (ADR 0010) as a card, each a step of one picture;
-  // its text items (ADR 0013) as one of no step. Neither is passed in one
-  // press, and neither counts among the cards left.
+  // its text items (ADR 0013) as one of no step.
   const set = (variants) => Object.values(variants).join(", ") || "no variant";
   const clashesOf = ({ clashes = [] }) => ({
     key: "clashes",
     kind: "clashes",
     description:
       "Each was rendered in another variant set than the version it is measured against: not a change, two pictures at one path. Give each variant set a path of its own.",
-    passes: [],
     steps: clashes.map((clash, at) => ({
       number: at + 1,
       name: clash.path.split("/").at(-1),
       description: `Rendered ${set(clash.variants)}, measured against ${set(clash.against)}.`,
-      states: [{ state: "", outcome: clash.outcome, pictures: [clash] }],
+      states: [{ state: "", pictures: [clash] }],
     })),
   });
   const textsOf = ({ texts = [] }) => ({
     key: "texts",
     kind: "texts",
     description: "Expectations an agent wrote: accept one that holds, ignore one that does not, saying why.",
-    passes: [],
     steps: [],
     texts,
   });
@@ -48,37 +45,21 @@
   const links = new Map([...list.querySelectorAll("a.listed")].map((link) => [named(new URL(link.href).search), link]));
   const names = new Map(view.projects.map(({ id, name }) => [id, name]));
   const project = view.open && { ...view.open, name: names.get(view.open.project) };
-  const cards = (project ? [...project.cards, textsOf(project), clashesOf(project)] : [])
+  const cards = (project ? [textsOf(project), ...project.cards, clashesOf(project)] : [])
     .map((card) => ({ card, link: links.get(`${project.project} ${card.key}`) }))
     .filter(({ link }) => link);
   for (const { card, link } of cards) card.name ??= link.querySelector(".name").textContent;
   const apart = ({ kind }) => kind === "texts" || kind === "clashes";
-  // The cards passed on this page: what each press passed, and its review.
-  const passed = new Map();
-  // The text items and clashes judged and sent from this page, by the key
-  // each has here; and how many of a card's are left to judge.
+  // The text items judged and sent from this page; and how many are left.
   const judged = new Set();
+  const unjudged = () => (project.texts ?? []).filter(({ id }) => !judged.has(id)).length;
   const picKey = ({ image, version }) => draftKey({ image, version: version.seq });
-  const unjudged = ({ card }) =>
-    [...(card.texts ?? []).map(({ id }) => textKey(id)), ...card.steps.map((step) => picKey(step.states[0].pictures[0]))].filter(
-      (key) => !judged.has(key),
-    ).length;
-  // Whether nothing of card `c` waits any more; or, laid because its address
-  // names it, nothing did.
-  const waits = ({ tally }) => tally.new + tally.changed > 0;
-  const settled = (c) => passed.has(c) || (apart(cards[c].card) ? !unjudged(cards[c]) : !waits(cards[c].card));
   // What `card` holds in its project's draft, in words; empty for nothing.
   const notes = ({ card }) => {
     const { images, texts } = column.draftOf(project.project);
-    const keys = card.kind === "clashes" ? card.steps.map((step) => picKey(step.states[0].pictures[0])) : card.passes.map(draftKey);
+    const keys = card.steps.flatMap((step) => step.states.flatMap(pictures)).map(picKey);
     const drafted = { images: keys.map((key) => images[key]).filter(Boolean), texts: (card.texts ?? []).map(({ id }) => texts[id]).filter(Boolean) };
-    const { comments, verdicts, texts: agreed } = tally(drafted);
-    return words({ comments, verdicts: card.kind === "clashes" ? verdicts : 0, texts: agreed });
-  };
-  // Whether a press of `card` would leave a picture in the review.
-  const holds = ({ card }) => {
-    const { images } = column.draftOf(project.project);
-    return card.passes.some((pass) => held(images[draftKey(pass)]));
+    return words({ ...tally(drafted), verdicts: 0 });
   };
   // Whether a changed picture's baseline is shown beside it (B): a mode,
   // off until chosen, kept in this browser (ADR 0023).
@@ -97,28 +78,39 @@
     return { card, step, state, pic: state && pictures(state)[at.v] };
   };
 
-  // The address of `place`, and the place an address names; none when it
-  // names no card on the page.
+  // Where card `c` opens: on the picture that put it in its group.
+  const opening = (c) => {
+    const { step: s = 0, state: x = 0, picture: v = 0 } = cards[c].card.telling ?? {};
+    return { c, s, x, v };
+  };
+  // The address of `place`, and the place an address names: one of a card
+  // alone is where it opens; none when it names no card on the page.
   const address = (place) => {
     if (!place) return project ? `/?project=${project.project}` : "/";
     const { card } = cards[place.c];
     const query = new URLSearchParams({ project: project.project, card: card.key });
-    for (const [name, value] of [["step", place.s], ["state", place.x], ["variant", place.v]]) if (value) query.set(name, value + 1);
+    if (card.steps.length) query.set("step", place.s + 1);
+    for (const [name, value] of [["state", place.x], ["variant", place.v]]) if (value) query.set(name, value + 1);
     return `/?${query}`;
   };
   const read = () => {
     const query = new URLSearchParams(location.search);
     const c = cards.findIndex(({ card }) => String(project.project) === query.get("project") && card.key === query.get("card"));
     if (c < 0) return null;
+    if (!query.has("step")) return opening(c);
     const number = (name, count) => Math.min(Math.max((Number(query.get(name)) || 1) - 1, 0), Math.max(count - 1, 0));
     const s = number("step", cards[c].card.steps.length);
     const x = number("state", cards[c].card.steps[s]?.states.length ?? 0);
     const state = cards[c].card.steps[s]?.states[x];
     return { c, s, x, v: number("variant", state ? pictures(state).length : 0) };
   };
-  // Where the address leads: the place it names, else the first card; on a
-  // phone, the list.
-  const start = () => read() ?? (narrow.matches || !cards.length ? null : { c: 0, s: 0, x: 0, v: 0 });
+  // Where the address leads: the place it names, else the first card, the
+  // text items only without one; on a phone, the list.
+  const start = () => {
+    const named = read();
+    if (named || narrow.matches || !cards.length) return named;
+    return opening(Math.max(cards.findIndex(({ card }) => !apart(card)), 0));
+  };
   // Where the page opens: an address of no card of the project open is where
   // the person left that project in this browser.
   const enter = () => {
@@ -133,6 +125,9 @@
   const go = (place) => {
     const another = place?.c !== at?.c;
     at = place;
+    // Gone to, a card folded in the list is seen there.
+    const fold = another && place && cards[place.c].link.closest("details");
+    if (fold) fold.open = true;
     history.pushState(null, "", address(place));
     draw();
     if (another && narrow.matches) scrollTo(0, 0);
@@ -147,15 +142,9 @@
     const x = at.x + by;
     if (step && x >= 0 && x < step.states.length) go({ ...at, x, v: 0 });
   };
-  // The next card waiting `by` from `from`, settled ones skipped; none past
-  // the last.
-  const waiting = (from, by) => {
-    for (let c = from + by; c >= 0 && c < cards.length; c += by) if (!settled(c)) return c;
-    return null;
-  };
   const turn = (by) => {
-    const c = waiting(at ? at.c : -1, by);
-    if (c !== null) go({ c, s: 0, x: 0, v: 0 });
+    const c = at ? at.c + by : 0;
+    if (cards[c]) go(opening(c));
   };
   const toggle = () => {
     if (apart(here().card)) return;
@@ -164,6 +153,8 @@
     draw();
   };
 
+  // Whether a picture is a clash, the variants it is measured against beside.
+  const clashed = (pic) => pic.against !== undefined;
   // How a picture stands (ADR 0026): its mark, else its level, as a dot
   // titled in words. `of` is what it is the dot of.
   const stands = ({ alignment: { level, mark } }) => mark ?? level;
@@ -235,14 +226,17 @@
     link.querySelector(".pips").replaceChildren(...pics.map((pic, s) => dot(pic, card.steps[s].name)));
   };
 
-  // What the list says: how each card's steps stand, how many text items and clashes are left, each card settled dimmed and ticked, the one open marked.
+  // What the list says: how each card's steps stand; how many text items are
+  // left, their row dimmed and ticked with none; the card open marked. No
+  // card moves: where looks and comments put it, the next load says.
   const mark = () => {
     cards.forEach((one, c) => {
-      const { link } = one;
-      link.classList.toggle("passed", settled(c));
-      link.querySelector(".tick").textContent = settled(c) ? "✓" : "";
-      if (apart(one.card)) link.querySelector(".many").textContent = unjudged(one);
-      else steps(one);
+      const { card, link } = one;
+      if (card.kind === "texts") {
+        link.querySelector(".many").textContent = unjudged();
+        link.classList.toggle("judged", !unjudged());
+        link.querySelector(".tick").textContent = unjudged() ? "" : "✓";
+      } else if (!apart(card)) steps(one);
       const words = link.querySelector(".words");
       const noted = words.querySelector(".noted") ?? words.appendChild(element("span", "noted"));
       const held = notes(one);
@@ -293,7 +287,7 @@
   // A picture's alignment: its level, what that rests on, and its mark.
   const level = (pic) => {
     if (!pic) return element("p", "badge gap", "No test draws this step yet");
-    if (pic.outcome === "clash") return element("p", "badge clash", "Clash");
+    if (clashed(pic)) return element("p", "badge clash", "Clash");
     const { level: now, mark, looks = 0, comments = 0 } = pic.alignment;
     const made = element("div", `level ${now}`);
     made.append(element("b", "", mark === "acted" ? "Look again" : view.said[now]));
@@ -316,8 +310,6 @@
     made.addEventListener("click", act);
     return made;
   };
-  const what = (card) => (card.kind === "flow" ? "flow" : card.kind === "screen" ? "screen" : "pictures");
-
   // The card's head: whose, its name and description, and what is done
   // with it.
   const head = () => {
@@ -333,22 +325,6 @@
     words.append(element("h1", "", card.name));
     if (card.description) words.append(element("p", "", card.description));
     const acts = element("div", "acts");
-    const done = passed.get(at.c);
-    if (apart(card)) {
-      // Each is judged on its own.
-    } else if (done) {
-      const undo = button("Undo");
-      undo.addEventListener("click", () => unpass(at.c));
-      acts.append(element("span", "badge pass", "Passed"), undo);
-    } else if (!waits(card)) {
-      acts.append(element("span", "badge", "Nothing waits here"));
-    } else {
-      // A picture commented on is not passed (ADR 0018): the press passes
-      // the rest.
-      const noun = card.kind === "directory" ? "these pictures" : `this ${what(card)}`;
-      const name = holds(cards[at.c]) ? "Pass the rest" : `Pass ${noun}`;
-      acts.append(keyed(name, "P", () => pass(at.c), "pass"));
-    }
     if (!apart(card)) {
       const mode = keyed("Side by side", "B", toggle);
       mode.setAttribute("aria-pressed", String(sideBySide));
@@ -397,11 +373,11 @@
   // What follows the draft on the card open: the picture's marks, the
   // verdicts pressed.
   let follows = [];
-  // The verdicts `offered` as buttons, the one `now()` gives pressed; a
+  // A text item's two verdicts as buttons, the one `now()` gives pressed; a
   // press gives it to `choose`, none when it was pressed already.
-  const verdicts = (offered, now, choose) => {
+  const verdicts = (now, choose) => {
     const made = element("p", "verdicts");
-    const buttons = offered.map((verdict) => {
+    const buttons = ["accept", "ignore"].map((verdict) => {
       const one = button(verdictSaid[verdict]);
       one.addEventListener("click", () => choose(now() === verdict ? null : verdict));
       follows.push(() => one.setAttribute("aria-pressed", String(now() === verdict)));
@@ -410,7 +386,6 @@
     made.append(...buttons);
     return made;
   };
-  const sentAlready = () => element("p", "badge done", "Judged and sent");
   const since = (seconds) => {
     const made = element("time");
     made.dataset.epoch = seconds;
@@ -422,21 +397,12 @@
     return made;
   };
 
-  // A clash's verdict, and where it came from.
-  const clash = (pic) => {
-    const made = element("div", "clash");
-    const draft = () => column.draftOf(project.project);
-    const now = () => draft().images[picKey(pic)]?.verdict ?? null;
-    const choose = (verdict) => {
-      entry(draft(), described(pic)).verdict = verdict;
-      column.changed(draft(), verdict && `verdict ${picKey(pic)}`);
-    };
-    const from = element("p", "quiet");
-    const { baseline: before, version } = pic;
-    from.append(`v${version.seq} from `, linked(`batch #${version.batch}`, `/batches/${version.batch}`));
-    if (before) from.append(`, against v${before.seq}${before.verdict === "pass" ? ", which you passed" : ""}`);
-    from.append(", waiting since ", since(pic.since));
-    made.append(judged.has(picKey(pic)) ? sentAlready() : verdicts(["pass", "needs_change"], now, choose), from);
+  // Where a clash came from.
+  const clash = ({ baseline, version, since: from }) => {
+    const made = element("p", "quiet");
+    made.append(`v${version.seq} from `, linked(`batch #${version.batch}`, `/batches/${version.batch}`));
+    if (baseline) made.append(`, against v${baseline.seq}`);
+    made.append(", since ", since(from));
     times(made);
     return made;
   };
@@ -463,7 +429,7 @@
         from.append(", about ", linked(`${title} v${seq}`, `/images/${image}/versions/${seq}`));
       }
       item.append(element("h2", "", text.title), from, element("div", "text-body", text.body));
-      if (judged.has(textKey(text.id))) item.append(sentAlready());
+      if (judged.has(text.id)) item.append(element("p", "badge done", "Judged and sent"));
       else {
         const note = element("input");
         note.placeholder = "Why: an ignore needs it";
@@ -476,7 +442,7 @@
           write("verdict", verdict);
           if (verdict === "ignore") note.focus();
         };
-        item.append(verdicts(["accept", "ignore"], () => now()?.verdict ?? null, choose), note);
+        item.append(verdicts(() => now()?.verdict ?? null, choose), note);
       }
       section.append(item);
     }
@@ -652,7 +618,7 @@
   // Hold to see before (H): while the key or the button is held, what it is
   // compared with in this version's place. Held by a class on the work, which
   // outlives each draw, and let go by the window, wherever the pointer is.
-  const before = (pic) => (pic && pic.outcome !== "clash" ? against(pic) : null);
+  const before = (pic) => (pic && !clashed(pic) ? against(pic) : null);
   const hold = (held) => work.classList.toggle("holding", held);
   const holder = () => {
     const made = button("Hold to see before");
@@ -704,7 +670,7 @@
       return shown;
     }
     const other = against(pic);
-    const two = other && (pic.outcome === "clash" || (sideBySide && (other !== pic.baseline || !pic.unseen)));
+    const two = other && (clashed(pic) || (sideBySide && (other !== pic.baseline || !pic.unseen)));
     const called = other && `${other === pic.baseline ? "Baseline" : "Earlier version"}, v${other.seq}`;
     const columns = two ? 2 : 1;
     const box = { width: (room.width - (columns - 1) * GAP) / columns, height: Infinity };
@@ -768,10 +734,6 @@
   const GAP = 24;
   const CAPTION = 28;
 
-  // The status of the last press, kept across draws.
-  const status = element("div", "said");
-  status.setAttribute("role", "status");
-
   // A look (ADR 0026): the picture open, loaded, in a window in front and
   // visible for as long as Rust says, without a break. Sent once until a
   // break, at this page's time; whether it counts is the server's to say. A
@@ -829,7 +791,7 @@
     for (const follow of follows) follow();
     for (const list of work.querySelectorAll(".about .many")) reveal(list);
     tell();
-    if (pic && pic.outcome !== "clash") behind(pic);
+    if (pic && !clashed(pic)) behind(pic);
     watch();
     cards[at.c].link.scrollIntoView({ block: "nearest" });
   };
@@ -837,11 +799,11 @@
   const scroller = () => (narrow.matches ? document.scrollingElement : work.querySelector(".stage, .texts"));
   const lay = () => {
     if (reading()) {
-      work.replaceChildren(status, head(), texts());
+      work.replaceChildren(head(), texts());
       return;
     }
     const stage = element("section", "stage");
-    work.replaceChildren(status, head(), strip(), stage);
+    work.replaceChildren(head(), strip(), stage);
     const side = about();
     stage.append(side);
     // Less the room kept for its scrollbar.
@@ -849,49 +811,6 @@
     const across = narrow.matches ? wide : wide - side.getBoundingClientRect().width - GAP;
     stage.append(picture({ width: Math.max(across - 2 * GAP, 120), height: Math.max(tall - 2 * GAP, 192) }, side));
     work.querySelector(".run [aria-current]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  };
-
-  // A card passed (ADR 0018), then on to the next card waiting.
-  const pass = async (c) => {
-    if (settled(c) || apart(cards[c].card)) return;
-    const { card } = cards[c];
-    const draft = column.draftOf(project.project);
-    const said = element("p");
-    status.replaceChildren(said);
-    const done = await pressPass(draft, card.passes, card.name, said);
-    if (!done) return;
-    keep(draft);
-    column.gather();
-    passed.set(c, done);
-    const { states, held, review } = done;
-    said.append(element("b", "", card.name), `: ${counted(states.size, card.kind === "directory" ? "picture" : "state")} passed`);
-    if (held.length) said.append(`; ${counted(held.length, "picture")} in your review, to submit as needs change`);
-    if (review !== null) {
-      const undo = button("Undo");
-      undo.addEventListener("click", () => unpass(c));
-      said.append(" ", undo);
-    }
-    const next = waiting(c, 1) ?? waiting(c, -1);
-    if (next === null) {
-      draw();
-      status.append(element("p", "", "Nothing else waits on this desk."));
-    } else go({ c: next, s: 0, x: 0, v: 0 });
-    // Enter takes it back at once; the other keys go on as before.
-    status.querySelector("button")?.focus({ preventScroll: true });
-  };
-  // A press undone: what it passed waits again, and the card is open.
-  const unpass = async (c) => {
-    const done = passed.get(c);
-    if (!done || done.review === null) return;
-    const said = element("p");
-    status.replaceChildren(said);
-    const draft = column.draftOf(project.project);
-    if (!(await undoPass(draft, done, said))) return;
-    keep(draft);
-    column.gather();
-    passed.delete(c);
-    status.replaceChildren();
-    go({ c, s: 0, x: 0, v: 0 });
   };
 
   // Where a version of `one` lies on the desk; none when no card shows it.
@@ -929,7 +848,7 @@
     item.scrollIntoView({ block: "nearest" });
     item.querySelector("button")?.focus({ preventScroll: true });
   };
-  // The project's newest batch waiting here: what a summary alone is of.
+  // The project's newest batch here: what a summary alone is of.
   const newest = (id) => {
     const batches = (id === project?.project ? project.cards : [])
       .flatMap((card) => card.steps.flatMap((step) => step.states.flatMap((state) => pictures(state))))
@@ -938,8 +857,7 @@
   };
   // The review column beside the desk. A draft changed is followed by the
   // list's counts, the card's head and what `follows` it, the picture
-  // fitted anew where its room is another; once sent, what was judged is
-  // settled, and a review an agent waited on is no longer listed.
+  // fitted anew where its room is another; once sent, a text item is judged, and a review an agent waited on is no longer listed.
   const column = reviewing({
     names,
     title: (one) => {
@@ -959,11 +877,8 @@
       for (const follow of follows) follow();
     },
     sent: ({ sent, images, texts }) => {
-      for (const one of images) {
-        judged.add(draftKey(one));
-        for (const key of pasts.keys()) if (key.startsWith(`${one.image}:`)) pasts.delete(key);
-      }
-      for (const one of texts) judged.add(textKey(one.text));
+      for (const one of images) for (const key of pasts.keys()) if (key.startsWith(`${one.image}:`)) pasts.delete(key);
+      for (const one of texts) judged.add(one.text);
       for (const { review } of sent) list.querySelector(`.awaited[data-review="${review}"]`)?.remove();
       draw();
     },
@@ -987,7 +902,7 @@
     if (!link || event.metaKey || event.ctrlKey || event.shiftKey) return;
     event.preventDefault();
     const c = cards.findIndex((one) => one.link === link);
-    if (c >= 0) go({ c, s: 0, x: 0, v: 0 });
+    if (c >= 0) go(opening(c));
   });
   // The project's name opens the switcher, a field and every project: what
   // is typed keeps those it is in the name of, arrows and Enter choose,
@@ -1056,7 +971,6 @@
       ArrowDown: () => at && state(1),
       j: () => turn(1),
       k: () => turn(-1),
-      p: () => at && pass(at.c),
       b: () => at && toggle(),
       h: () => at && hold(true),
       g: () => switching(true),

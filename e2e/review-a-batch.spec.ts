@@ -21,14 +21,13 @@ test('[finding:unchanged-folded] a batch shows what it changed, the unchanged fo
   await expect(page.getByRole('link', { name: 'Only the new and changed' })).toBeVisible();
 });
 
-test('[finding:review-filed] a comment and a verdict go in the review of the batch, filed as an issue', async ({ page }) => {
+test('[finding:review-filed] a comment and a summary go in the review of the batch, filed as an issue', async ({ page }) => {
   await open(page, '/batches/2');
   await signedIn(page).click();
   await page.locator('figure output', { hasText: 'pixels differ' }).waitFor();
   await picture(page, '[step:Compare]');
   await comment(page, 'The title sits too high');
   await picture(page, '[step:Comment]');
-  await page.locator('main .acts').getByRole('button', { name: 'Needs change' }).click();
   await page.getByRole('button', { name: 'Write a summary' }).click();
   await page.getByPlaceholder('What harbor should know of it all').fill('One more pass on the header.');
   await picture(page, '[step:Draft]');
