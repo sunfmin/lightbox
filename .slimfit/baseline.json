@@ -20,6 +20,16 @@
     }
   ],
   "kept": [],
+  "kept_files": [
+    {
+      "suite": "rust",
+      "file": "crates/lightbox/src/web.rs",
+      "prod_lines": 212,
+      "commits_90d": 61,
+      "commits_total": 61,
+      "reason": "Deep: one function, converse, is its whole interface, with the routes, the reads behind them and their refusals behind it, HTTP in web/http.rs. Its other pages are gone, and what only the desk or only a receipt draws is in web/desk.rs and web/receipt.rs; what is left is the routes and the markup both share. Its churn was those pages."
+    }
+  ],
   "kept_mutants": [
     {
       "suite": "rust",
