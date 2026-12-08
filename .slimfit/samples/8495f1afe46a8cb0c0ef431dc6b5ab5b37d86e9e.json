@@ -1,0 +1,21 @@
+{
+  "tip": "8495f1afe46a8cb0c0ef431dc6b5ab5b37d86e9e",
+  "from": "bd57bc2d9483c62c8ffc9a34cc5f82b8a6022f9a",
+  "pool": 3,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox/src/web/desk.rs:385:5: replace plural -> String with \"xyzzy\".into()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web/desk.rs:386:9: delete match arm 1 in plural",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web/receipt.rs:130:5: replace verdict -> String with \"xyzzy\".into()",
+        "outcome": "survived"
+      }
+    ]
+  }
+}

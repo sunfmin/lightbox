@@ -1,0 +1,56 @@
+{
+  "tree": "8495f1afe46a8cb0c0ef431dc6b5ab5b37d86e9e+1d247665d2879e09",
+  "picker": "codex:01a2566c-dd8e-73c0-8b25-81a933cde367:default",
+  "author": "claude-code:75b9134d-28aa-5933-9565-26cf05e49591:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox/src/web/desk.rs:154:5: replace picker with ()",
+        "why": "The merged desk scenarios can still check pictures and reviews if the language selector disappears.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web/desk.rs:385:5: replace plural -> String with String::new()",
+        "why": "The grouping tests check which pictures appear and may miss missing count labels in the rendered desk.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web/receipt.rs:130:5: replace verdict -> String with String::new()",
+        "why": "The merged review test checks delivery text and retry buttons, so the receipt can lose its per-picture verdict badge and still pass.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-service/src/lib.rs:218:5: replace alternating -> Result<Vec<Finding>, Refusal> with Ok(vec![])",
+        "why": "The merged doctor test expects no findings on a clean store, so suppressing every finding can satisfy its assertion.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/difference.rs:104:5: replace read -> Option<Option<Difference>> with None",
+        "why": "The merged difference test checks the outline and baseline version, which can stay correct when every cached measurement is recomputed.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/lightbox/src/web.rs:326: the_script_opens_no_browser_dialog",
+      "crates/lightbox/tests/binary.rs:206: doctor_answers_its_findings_and_the_store_and_exits_0",
+      "crates/lightbox/tests/binary.rs:493: dry_run_answers_the_write_and_writes_no_row_and_no_blob",
+      "crates/lightbox/tests/binary.rs:549: every_write_appends_its_change_a_dry_run_none_and_changes_since_the_export_s_cursor_answers_them",
+      "crates/lightbox/tests/binary.rs:723: doctor_shows_the_bytes_the_blobs_take",
+      "crates/lightbox/tests/binary.rs:1250: a_batch_with_a_manifest_is_grouped_by_screen_then_state_one_variant_shown",
+      "crates/lightbox/tests/binary.rs:1460: a_picture_keeps_the_scale_its_manifest_renders_it_at_and_one_below_1_is_refused",
+      "crates/lightbox/tests/binary.rs:1596: a_changed_picture_says_how_much_changed_and_outlines_where_a_new_one_says_nothing",
+      "crates/lightbox/tests/binary.rs:1986: a_version_s_previous_in_its_batch_is_the_one_its_batch_was_measured_against",
+      "crates/lightbox/tests/binary.rs:2504: each_review_is_one_issue_on_its_checkout_else_undelivered_with_the_reason",
+      "crates/lightbox/tests/binary.rs:2642: a_review_refused_as_a_maybe_duplicate_is_filed_naming_each_listed_issue_distinct_and_one_left_undelivered_is_delivered_again",
+      "crates/lightbox/tests/binary.rs:5011: a_review_that_only_passes_files_no_issue_and_has_nothing_to_deliver_again"
+    ]
+  },
+  "added_lines": 44
+}
