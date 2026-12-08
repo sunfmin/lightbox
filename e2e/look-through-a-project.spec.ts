@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
-import { at, desk, listed, loaded, named, NOW, open, person, picture, reader, step } from './walk';
+import { execFileSync } from 'node:child_process';
+import { rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { at, desk, LIGHTBOX, listed, loaded, named, NOW, open, person, picture, reader, repository, step } from './walk';
 
 // The tests share one store, so those whose looks it counts are last.
 test.use(reader);
@@ -269,6 +272,18 @@ test('[finding:hold-before-beside] with the baseline beside it, holding H still 
   const [now] = await lies(page);
   await page.keyboard.down('h');
   expect(await lies(page)).toEqual([{ ...now, blob }]);
+});
+
+test('[finding:open-is-whole] the picture open, the baseline beside it and the one held in its place are each the whole picture', async ({ page }) => {
+  // A phone's, 1206 pixels wide and drawn 402: a thumbnail would be sharp.
+  await open(page, `${at('harbor')}&card=flow%3ACheck+today%27s+tide&step=2`);
+  await page.keyboard.press('b');
+  await page.locator('.work .view > figure').nth(1).waitFor();
+  await page.keyboard.down('h');
+  await page.locator('.work .place .was').waitFor();
+  const asked = await page.locator('.work .view .place img').evaluateAll((all) => all.map((img) => img.getAttribute('src')));
+  const whole = expect.stringMatching(/^\/blobs\/[0-9a-f]{64}$/);
+  expect(asked).toEqual([whole, whole, whole]);
 });
 
 test('[finding:full-width] a picture taller than the window keeps its full width, and its area scrolls to its end', async ({ page }) => {
@@ -608,4 +623,19 @@ test('[finding:list-holds-still] looks move no card while the list is read: the 
   const moved = await order(page);
   expect(moved).not.toContain('Never looked at 1');
   expect(moved.slice(moved.indexOf('Looked at 3'), moved.indexOf('Aligned 1'))).toEqual(['Looked at 3', 'Read a chart', 'Fold a chart', 'Mark a buoy']);
+});
+
+// Last: it adds a project, which the tests of the switcher would list.
+test('[finding:small-sharp-at-2x] on a 1x screen too, the strip asks for the least width sharp at 2x', async ({ page, baseURL }) => {
+  const { cwd, env } = repository('panorama', 'main');
+  await page.setViewportSize({ width: 1600, height: 400 });
+  await page.setContent('<h1>Panorama</h1>');
+  await page.screenshot({ path: join(cwd, 'bay.png') });
+  const added = JSON.parse(execFileSync(LIGHTBOX, ['add', 'bay.png', '--submitter', 'panorama agent', '--server', baseURL!], { cwd, env, encoding: 'utf8' }));
+  rmSync(cwd, { recursive: true, force: true });
+  await page.setViewportSize(reader.viewport);
+  await open(page, `/?batch=${added.batch}`);
+  // Four times as wide as its 88 pixels of height: 352, 704 at 2x, and 832 is the least offered that has them.
+  const small = page.locator('.work .run img');
+  await expect(small).toHaveAttribute('src', `/thumbnails/${added.images[0].sha256}/832`);
 });

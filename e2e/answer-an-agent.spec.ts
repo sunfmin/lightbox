@@ -1,9 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
-import { execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { comment, desk, open, panel, picture, reader, receipt } from './walk';
+import { spawn } from 'node:child_process';
+import { rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { comment, desk, LIGHTBOX, open, panel, picture, reader, receipt, repository } from './walk';
 
 test.use(reader);
 // A fresh store scales each picture down the first time a page asks for it.
@@ -19,23 +18,17 @@ const submit = async (page: Page) => {
 
 /** A real `lightbox review` of one picture of a project of its own, waiting on the server at `url`. */
 const waiting = async (page: Page, url: string) => {
-  const repo = mkdtempSync(join(tmpdir(), 'lightbox-review-'));
-  // No Orca on its path: it opens no tab of the person's.
-  const env = { PATH: '/usr/bin:/bin', HOME: repo };
-  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=a', '-c', 'user.email=a@example.test', ...args], { cwd: repo, env });
-  git('init', '-q', '-b', 'sextant-dial');
-  git('remote', 'add', 'origin', 'https://example.test/fixtures/sextant');
-  git('commit', '-q', '--allow-empty', '-m', 'first');
+  const { cwd, env } = repository('sextant', 'sextant-dial');
   await page.setContent('<h1>Sextant</h1><p>Hold it level.</p>');
-  await page.screenshot({ path: join(repo, 'dial.png') });
+  await page.screenshot({ path: join(cwd, 'dial.png') });
   const args = ['review', 'dial.png', '--submitter', 'sextant agent', '--server', url, '--timeout', '100s'];
-  const command = spawn(resolve(__dirname, '../target/debug/lightbox'), args, { cwd: repo, env });
+  const command = spawn(LIGHTBOX, args, { cwd, env });
   let said = '';
   let answer = '';
   command.stdout.on('data', (some) => (answer += some));
   const ended = new Promise<{ code: number | null; answer: any }>((done) =>
     command.on('close', (code) => {
-      rmSync(repo, { recursive: true, force: true });
+      rmSync(cwd, { recursive: true, force: true });
       done({ code, answer: JSON.parse(answer) });
     }),
   );
