@@ -55,6 +55,14 @@ const button = (text, type = "button") => {
 
 // The widths the server scales a picture down to.
 const offered = document.documentElement.dataset.thumbnails.split(" ").map(Number);
+// Where a version's picture is (ADR 0019): whole, as it was rendered; and
+// for a small one, drawn `shown` CSS pixels wide, the least width offered
+// that is sharp on a 2x screen, whatever this one is, else the whole.
+const wholeAt = ({ sha256 }) => `/blobs/${sha256}`;
+const smallAt = (version, shown) => {
+  const enough = offered.find((pixels) => pixels >= 2 * shown && pixels < version.width);
+  return enough ? `/thumbnails/${version.sha256}/${enough}` : wholeAt(version);
+};
 // The widest a crop is, page.css's token.
 const cropWide = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--crop-wide"));
 
@@ -76,9 +84,7 @@ const crop = (one, geometry, close = null) => {
   const around = geometry ? Math.max(across * 1.6, down * 1.6 * aspect, width * 0.3) : Math.max(width, height * aspect);
   const { wide, shown } = close ?? { wide: around, shown: cropWide };
   const tall = wide / aspect;
-  // The least width sharp on a 2x screen, else the whole picture.
-  const enough = offered.find((at) => at >= (2 * shown * width) / wide && at < width);
-  picture.src = enough ? `/thumbnails/${one.sha256}/${enough}` : `/blobs/${one.sha256}`;
+  picture.src = smallAt(one, (shown * width) / wide);
   const fit = (at, size, room, whole) =>
     room >= whole ? (whole - room) / 2 : Math.min(Math.max(at + size / 2 - room / 2, 0), whole - room);
   const left = fit(x, across, wide, width);

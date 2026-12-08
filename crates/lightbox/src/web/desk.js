@@ -326,8 +326,7 @@
   };
 
   // A version's picture as large as `room`, never larger than its points:
-  // its width and height in CSS pixels; then drawn so, scaled down by the
-  // server where that is still sharp.
+  // its width and height in CSS pixels; then `src` drawn so.
   const fitted = (version, room) => {
     const scale = version.scale || 1;
     const [wide, tall] = [version.width / scale, version.height / scale];
@@ -336,15 +335,12 @@
     const height = Math.max(1, Math.floor(tall * by));
     return { width, height };
   };
-  const sized = (version, { width, height }, loading = "eager") => {
-    const need = width * Math.min(devicePixelRatio || 1, 2);
-    const enough = offered.find((pixels) => pixels >= need && pixels < version.width);
-    const src = enough ? `/thumbnails/${version.sha256}/${enough}` : `/blobs/${version.sha256}`;
+  const sized = (src, { width, height }, loading = "eager") => {
     const made = element("img");
     Object.assign(made, { loading, src, alt: "", width, height, decoding: "async" });
     return made;
   };
-  const img = (version, room, loading) => sized(version, fitted(version, room), loading);
+  const small = (version, size, loading) => sized(smallAt(version, size.width), size, loading);
   // The box a picture changed in, dashed in the pencil, in its own pixels.
   const outline = (pic) => {
     const { width, height } = pic.version;
@@ -447,7 +443,7 @@
       const first = one.states[0]?.pictures[0];
       const frame = element("span", "frame");
       // Clashes may be hundreds: only those in view are read.
-      if (first) frame.append(img(first.version, { width: 4 * STRIP, height: STRIP }, apart(card) ? "lazy" : "eager"));
+      if (first) frame.append(small(first.version, fitted(first.version, { width: 4 * STRIP, height: STRIP }), apart(card) ? "lazy" : "eager"));
       else frame.append(element("span", "gap", "Not drawn"));
       const caption = element("span", "cap");
       if (!apart(card)) caption.append(dot(main(one)));
@@ -640,14 +636,14 @@
     if (all.length < 2) return;
     const list = element("ul", "choices versions many");
     for (const version of all) {
-      const small = element("span", "small");
-      small.append(sized(version, { width: SMALL, height: Math.round((version.height * SMALL) / version.width) }, "lazy"));
+      const frame = element("span", "small");
+      frame.append(small(version, { width: SMALL, height: Math.round((version.height * SMALL) / version.width) }, "lazy"));
       const words = element("span", "words");
       words.append(element("b", "", `v${version.seq}`), " ", aged(version.created_at));
       const shown = version.seq === pic.version.seq;
       const compared = version.seq === against(pic)?.seq;
       if (shown || compared) words.append(element("span", "is", shown ? "Shown" : "Compared with"));
-      const item = choice([small, words], compared, () => {
+      const item = choice([frame, words], compared, () => {
         chosen = version.seq === pic.baseline?.seq ? null : { of: picKey(pic), version };
         draw();
       });
@@ -788,7 +784,7 @@
       const made = element("figure");
       const taken = drawn && !gone;
       const frame = element("span", taken ? "fit annotate" : "fit");
-      frame.append(img(version, box));
+      frame.append(sized(wholeAt(version), fitted(version, box)));
       if (taken) commentable(frame, pic);
       marks(frame, version);
       const place = element("span", "place");
@@ -818,7 +814,7 @@
   const was = (baseline, version, size) => {
     const by = (size.width * (version.scale || 1)) / version.width / (baseline.scale || 1);
     const same = baseline.width === version.width && baseline.height === version.height && baseline.scale === version.scale;
-    const made = sized(baseline, same ? size : { width: Math.round(baseline.width * by), height: Math.round(baseline.height * by) });
+    const made = sized(wholeAt(baseline), same ? size : { width: Math.round(baseline.width * by), height: Math.round(baseline.height * by) });
     made.className = "was";
     made.decoding = "sync";
     return made;
