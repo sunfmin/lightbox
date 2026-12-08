@@ -1,0 +1,21 @@
+{
+  "kind": "trot-cli.replay",
+  "version": 1,
+  "commit": "6ccd95681610b2e88642b428c31941df5be41ca2",
+  "verdict": "green",
+  "findings": [
+    {
+      "id": "judged-text-read",
+      "result": "passed",
+      "commit": "6ccd95681610b2e88642b428c31941df5be41ca2",
+      "red": null
+    },
+    {
+      "id": "texts-judged",
+      "result": "passed",
+      "commit": "6ccd95681610b2e88642b428c31941df5be41ca2",
+      "red": null
+    }
+  ],
+  "pictures": []
+}
