@@ -1,43 +1,43 @@
 {
   "kind": "trot-cli.replay",
   "version": 1,
-  "commit": "b0650f0f0e78432785553fc0c0840194de131a73",
+  "commit": "f65208f4a927a66e368c1ba333ace188084696e2",
   "verdict": "green",
   "findings": [
     {
       "id": "awaited-first",
       "result": "passed",
-      "commit": "b0650f0f0e78432785553fc0c0840194de131a73",
+      "commit": "f65208f4a927a66e368c1ba333ace188084696e2",
       "red": null
     },
     {
       "id": "awaited-line-leaves",
       "result": "passed",
-      "commit": "b0650f0f0e78432785553fc0c0840194de131a73",
+      "commit": "f65208f4a927a66e368c1ba333ace188084696e2",
       "red": null
     },
     {
       "id": "clash-judged",
       "result": "passed",
-      "commit": "b0650f0f0e78432785553fc0c0840194de131a73",
+      "commit": "f65208f4a927a66e368c1ba333ace188084696e2",
       "red": null
     },
     {
       "id": "nothing-waits",
       "result": "passed",
-      "commit": "b0650f0f0e78432785553fc0c0840194de131a73",
+      "commit": "f65208f4a927a66e368c1ba333ace188084696e2",
       "red": null
     },
     {
       "id": "old-address",
       "result": "passed",
-      "commit": "b0650f0f0e78432785553fc0c0840194de131a73",
+      "commit": "f65208f4a927a66e368c1ba333ace188084696e2",
       "red": null
     },
     {
       "id": "texts-judged",
       "result": "passed",
-      "commit": "b0650f0f0e78432785553fc0c0840194de131a73",
+      "commit": "f65208f4a927a66e368c1ba333ace188084696e2",
       "red": null
     }
   ],

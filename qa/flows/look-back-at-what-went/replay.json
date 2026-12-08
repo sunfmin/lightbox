@@ -1,25 +1,25 @@
 {
   "kind": "trot-cli.replay",
   "version": 1,
-  "commit": "b0650f0f0e78432785553fc0c0840194de131a73",
+  "commit": "f65208f4a927a66e368c1ba333ace188084696e2",
   "verdict": "green",
   "findings": [
     {
       "id": "deleted-counted",
       "result": "passed",
-      "commit": "b0650f0f0e78432785553fc0c0840194de131a73",
+      "commit": "f65208f4a927a66e368c1ba333ace188084696e2",
       "red": null
     },
     {
       "id": "deleted-flow-named",
       "result": "passed",
-      "commit": "b0650f0f0e78432785553fc0c0840194de131a73",
+      "commit": "f65208f4a927a66e368c1ba333ace188084696e2",
       "red": "533ac2b10fc251ff314011c404a8f049e9d864dc"
     },
     {
       "id": "dropped-by",
       "result": "passed",
-      "commit": "b0650f0f0e78432785553fc0c0840194de131a73",
+      "commit": "f65208f4a927a66e368c1ba333ace188084696e2",
       "red": null
     }
   ],
