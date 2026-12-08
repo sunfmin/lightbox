@@ -1,0 +1,59 @@
+{
+  "tree": "3f3f1152a7f39f5f253292432592e4514e69c6af+90214ff17847c97f",
+  "picker": "codex:01a2552a-921b-7a33-b190-8ee629d38b5b:default",
+  "author": "claude-code:11674eb9-069a-56fb-bae8-c44bcc9d5999:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox-service/src/inbox.rs:400:9: replace Counted::counts -> bool with true",
+        "why": "Clashes and pictures in folded languages could inflate alignment counts while still appearing in the right places on the desk.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/browse.rs:264:5: replace used -> Result<BTreeMap<String, u32>, Refusal> with Ok(BTreeMap::new())",
+        "why": "The removed common-variant test may have been the only one to distinguish the project's most-used variant from the first variant in a tie.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-core/src/desk.rs:166:5: replace none -> bool with true",
+        "why": "The server renders the Judged count in HTML independently, so browser checks can pass even if a positive count disappears from the JSON.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox/src/web/desk.rs:336:5: replace whose -> String with String::new()",
+        "why": "An awaited review can still be opened and submitted after the batch header loses its submitter, branch, commit, and time.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-core/src/thumbnail.rs:10:5: replace widths -> String with String::new()",
+        "why": "Direct thumbnail requests can still return correctly scaled images even when the desk stops advertising the available widths to its script.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/lightbox-core/tests/decide.rs:158: the_baseline_is_the_latest_passed_before_else_the_one_measured_against",
+      "crates/lightbox-core/tests/decide.rs:407: a_state_is_new_or_unchanged_only_when_each_picture_is_else_changed",
+      "crates/lightbox-core/tests/decide.rs:545: an_image_is_pending_while_its_latest_version_has_no_verdict_its_kind_from_its_baseline",
+      "crates/lightbox-core/tests/decide.rs:832: a_thumbnail_is_the_least_width_sharp_at_2x_where_it_is_shown_and_never_wider",
+      "crates/lightbox/src/web.rs:1348: a_thumbnail_keeps_the_density_of_its_scale",
+      "crates/lightbox/tests/binary.rs:1132: serve_shows_batches_by_directory_changed_only_each_history_and_its_baseline",
+      "crates/lightbox/tests/binary.rs:1571: a_picture_its_manifest_renders_at_scale_3_is_shown_at_a_third_of_its_pixels",
+      "crates/lightbox/tests/binary.rs:1941: a_batch_with_a_flow_file_opens_with_each_flow_s_steps_in_order_a_gap_and_a_change_marked",
+      "crates/lightbox/tests/binary.rs:2109: each_step_of_a_flow_shows_the_flow_s_common_variant_where_it_has_it_another_labelled",
+      "crates/lightbox/tests/binary.rs:2289: a_version_s_previous_on_the_pages_is_the_one_its_batch_was_measured_against",
+      "crates/lightbox/tests/binary.rs:2586: a_review_submitted_to_the_server_is_read_once_marked_done_and_its_pass_is_the_baseline",
+      "crates/lightbox/tests/binary.rs:3407: review_adds_opens_the_batch_page_waits_for_the_submit_and_prints_its_feedback",
+      "crates/lightbox/tests/binary.rs:3810: inbox_lists_each_project_s_images_waiting_for_a_verdict_folded_across_batches_and_the_reviews_awaited",
+      "crates/lightbox/tests/binary.rs:4523: the_pages_show_each_chosen_language_side_by_side_and_fold_the_others_until_all_are_chosen",
+      "crates/lightbox/tests/binary.rs:5255: the_desk_is_one_card_per_flow_each_state_on_one_and_the_inbox_counts_those_where_one_waits"
+    ]
+  },
+  "added_lines": 675
+}
