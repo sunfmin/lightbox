@@ -1,25 +1,25 @@
 {
   "kind": "trot-cli.replay",
   "version": 1,
-  "commit": "d02839119a8d9a51633d5d24e4588b2868fb8152",
+  "commit": "6138e0030b53151cafad170563fd06137356a31e",
   "verdict": "green",
   "findings": [
     {
       "id": "comments-gathered",
       "result": "passed",
-      "commit": "d02839119a8d9a51633d5d24e4588b2868fb8152",
+      "commit": "6138e0030b53151cafad170563fd06137356a31e",
       "red": null
     },
     {
       "id": "failed-send-stays",
       "result": "passed",
-      "commit": "d02839119a8d9a51633d5d24e4588b2868fb8152",
+      "commit": "6138e0030b53151cafad170563fd06137356a31e",
       "red": null
     },
     {
       "id": "scroll-kept",
       "result": "passed",
-      "commit": "d02839119a8d9a51633d5d24e4588b2868fb8152",
+      "commit": "6138e0030b53151cafad170563fd06137356a31e",
       "red": null
     }
   ],

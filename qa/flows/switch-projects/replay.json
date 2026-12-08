@@ -1,0 +1,45 @@
+{
+  "kind": "trot-cli.replay",
+  "version": 1,
+  "commit": "6138e0030b53151cafad170563fd06137356a31e",
+  "verdict": "green",
+  "findings": [
+    {
+      "id": "nothing-new-opens",
+      "result": "passed",
+      "commit": "6138e0030b53151cafad170563fd06137356a31e",
+      "red": null
+    },
+    {
+      "id": "opened-small",
+      "result": "passed",
+      "commit": "6138e0030b53151cafad170563fd06137356a31e",
+      "red": null
+    },
+    {
+      "id": "switch-by-keys",
+      "result": "passed",
+      "commit": "6138e0030b53151cafad170563fd06137356a31e",
+      "red": null
+    },
+    {
+      "id": "switcher-lists-all",
+      "result": "passed",
+      "commit": "6138e0030b53151cafad170563fd06137356a31e",
+      "red": null
+    },
+    {
+      "id": "switcher-names-whole",
+      "result": "passed",
+      "commit": "6138e0030b53151cafad170563fd06137356a31e",
+      "red": null
+    },
+    {
+      "id": "two-windows",
+      "result": "passed",
+      "commit": "6138e0030b53151cafad170563fd06137356a31e",
+      "red": null
+    }
+  ],
+  "pictures": []
+}

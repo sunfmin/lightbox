@@ -1,0 +1,33 @@
+{
+  "kind": "trot-cli.replay",
+  "version": 1,
+  "commit": "6138e0030b53151cafad170563fd06137356a31e",
+  "verdict": "green",
+  "findings": [
+    {
+      "id": "list-by-group",
+      "result": "passed",
+      "commit": "6138e0030b53151cafad170563fd06137356a31e",
+      "red": null
+    },
+    {
+      "id": "list-holds-still",
+      "result": "passed",
+      "commit": "6138e0030b53151cafad170563fd06137356a31e",
+      "red": null
+    },
+    {
+      "id": "no-pass",
+      "result": "passed",
+      "commit": "6138e0030b53151cafad170563fd06137356a31e",
+      "red": null
+    },
+    {
+      "id": "opens-on-its-step",
+      "result": "passed",
+      "commit": "6138e0030b53151cafad170563fd06137356a31e",
+      "red": null
+    }
+  ],
+  "pictures": []
+}
