@@ -281,18 +281,18 @@ esac
         render(lambda screen, state: 1)
         first = self.run(["add", "--submitter", "harbor render test", str(out)], cwd=harbor)
         # Batch 2, on proving: home signed in and the tides list change,
-        # and one picture at the settings path was rendered dark: a clash.
+        # and the picture at a dark settings path was rendered light: a clash.
         self.git(harbor, "checkout", "-q", "-b", "proving")
         self.git(harbor, "commit", "-q", "--allow-empty", "-m", "tides")
 
         def clashed(path, variant):
-            if path == "en-light/settings-default.png":
-                return {"language": "en", "appearance": "dark"}
+            if path == "en-dark/settings-default.png":
+                return {"language": "en", "appearance": "light"}
             return variant
 
         changed = {("home", "signed-in"), ("tides", "list")}
         render(lambda screen, state: 2 if (screen, state) in changed else 1, clashed)
-        self.screen(out / "en-light/settings-default.png", "settings", "default", "en", "dark", 1)
+        self.screen(out / "en-dark/settings-default.png", "settings", "default", "en", "light", 1)
         second = self.run(["add", "--submitter", "harbor render test", str(out)], cwd=harbor)
         # Batch 3: pictures no manifest names, grouped by their folder.
         loose = harbor / "docs"
@@ -307,7 +307,7 @@ esac
         fourth = self.run(["add", "--submitter", "ledger agent", str(ledger / "screens")], cwd=ledger)
 
         image = self.images()
-        # The variant the desk shows, so a flow's step leads to its comments.
+        # The variant the desk and the flows show, so a flow's step leads to its comments.
         signed_in_path = "render/en-light/home-signed-in.png"
         signed_in = image[(HARBOR, signed_in_path)]
         tides = image[(HARBOR, "render/en-light/tides-list.png")]
@@ -331,7 +331,7 @@ esac
         # Batch 5: home signed in again, after the review: its third version.
         render(lambda screen, state: 3 if (screen, state) == ("home", "signed-in") else (2 if (screen, state) in changed else 1),
                clashed)
-        self.screen(out / "en-light/settings-default.png", "settings", "default", "en", "dark", 1)
+        self.screen(out / "en-dark/settings-default.png", "settings", "default", "en", "light", 1)
         fifth = self.run(["add", "--submitter", "harbor render test", str(out)], cwd=harbor)
         # The compass project: a picture passed, then changed, beside a new
         # one, one changed by a word and one changed whole, in a batch an
@@ -396,7 +396,7 @@ esac
         agreed = dict(draft, summary="", images={}, texts={
             str(row["id"]): {"text": row["id"], "verdict": verdict, "note": "", "title": row["title"]}
             for row, verdict in zip(texts, ("accept", "ignore"))})
-        clash_path = "render/en-light/settings-default.png"
+        clash_path = "render/en-dark/settings-default.png"
         clashing = dict(draft, summary="", images=judged(
             image[(HARBOR, clash_path)], clash_path, "Clashes, settings-default.png", 2, second["batch"], "needs_change", []))
         assert first["batch"] < second["batch"] < third["batch"]
