@@ -272,7 +272,7 @@ mod tests {
     /// The desk never asks in a browser dialog, on leaving either: what is
     /// written is kept as a draft (ADR 0014).
     #[test]
-    fn the_script_opens_no_browser_dialog() {
+    fn no_script_opens_a_browser_dialog() {
         for dialog in [
             "prompt(",
             "confirm(",
@@ -280,7 +280,13 @@ mod tests {
             "beforeunload",
             "onbeforeunload",
         ] {
-            assert!(!super::SCRIPT.contains(dialog), "page.js uses {dialog}");
+            for (name, script) in [
+                ("page.js", super::SCRIPT),
+                ("desk.js", super::DESK),
+                ("places.js", super::PLACES),
+            ] {
+                assert!(!script.contains(dialog), "{name} uses {dialog}");
+            }
         }
     }
 }
