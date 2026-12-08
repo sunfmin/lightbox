@@ -4041,8 +4041,8 @@ fn the_desk_opens_one_project_and_its_switcher_lists_every_one_an_awaited_review
     );
     assert!(html.contains("<dialog class=receipts"), "{html}");
 
-    // a's first picture, passed; b's, then a second later a's next
-    // version and c's, c's under a `review` past its timeout.
+    // a's first picture, passed; b's, then a's next version and c's, c's
+    // under a `review` past its timeout.
     let a1 = write(&a, "shots/a.png", &png(4, 3, &format!("{name}a1")));
     let first = add_here(&[&a1]);
     let a_image = pictures(&served.json("/")["open"])[0]["image"].clone();
@@ -4051,7 +4051,6 @@ fn the_desk_opens_one_project_and_its_switcher_lists_every_one_an_awaited_review
     submit_page(&first["batch"], pass);
     let b1 = write(&b, "shots/b.png", &png(4, 3, &format!("{name}b1")));
     add_here(&[&b1]);
-    std::thread::sleep(std::time::Duration::from_millis(1100));
     write(&a, "shots/a.png", &png(4, 3, &format!("{name}a2")));
     add_here(&[&a1]);
     // c's picture wide enough that its crop, the top of it, is not empty.
