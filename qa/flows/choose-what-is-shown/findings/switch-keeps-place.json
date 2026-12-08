@@ -1,0 +1,21 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "switch-keeps-place",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "The desk opens wide and light; switching the width, then the appearance, stays on the step and state and shows its picture there, and no list offers the combinations",
+  "seen": "It does",
+  "repro": [
+    "open / and choose the card Read the log, its step Archive",
+    "press Narrow, then Dark"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

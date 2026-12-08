@@ -1,0 +1,36 @@
+{
+  "kind": "trot-cli.flow",
+  "version": 1,
+  "name": "choose-what-is-shown",
+  "title": "Choose what is shown",
+  "description": "A person chooses at the top of the desk to see the narrow pictures, then the dark ones",
+  "order": null,
+  "engine": "playwright",
+  "script": "e2e/choose-what-is-shown.spec.ts",
+  "steps": [
+    {
+      "name": "See it wide and light",
+      "description": "The log's pictures wide and light, as before any choice",
+      "screen": "desk",
+      "state": "web"
+    },
+    {
+      "name": "Switch to narrow",
+      "description": "The same step, its narrow picture",
+      "screen": "desk",
+      "state": "narrow"
+    },
+    {
+      "name": "Switch to dark",
+      "description": "The same step, narrow and dark, with no list of the combinations",
+      "screen": "desk",
+      "state": "narrow-dark"
+    },
+    {
+      "name": "A state only in dark",
+      "description": "Shown with light chosen too, and marked",
+      "screen": "desk",
+      "state": "only-in-dark"
+    }
+  ]
+}

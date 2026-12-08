@@ -21,6 +21,7 @@ mod landed;
 mod language;
 pub mod receipt;
 mod review;
+mod settings;
 mod text;
 pub mod thumbnail;
 
@@ -96,6 +97,9 @@ pub fn handle(
         },
         Request::Languages { choose } => {
             language::languages(process, choose).unwrap_or_else(Answer::from)
+        }
+        Request::Display { width, appearance } => {
+            settings::display(process, width, appearance).map_or_else(Answer::from, Answer::Display)
         }
         Request::Changes(command) => match Changes::new(BINARY, process.db.as_deref(), STEPS) {
             Ok(changes) => changes.answer(command, events),

@@ -62,8 +62,9 @@ impl Row for Comment {
 
 impl Row for Settings {
     const KIND: &'static str = Settings::KIND;
-    const QUERY: &'static str =
-        "SELECT json_object('id', id, 'languages', json(languages)) FROM settings WHERE id = ?1";
+    const QUERY: &'static str = "SELECT json_object('id', id, 'languages', json(languages),
+            'width', width, 'appearance', appearance)
+         FROM settings WHERE id = ?1";
 }
 
 impl Row for Text {

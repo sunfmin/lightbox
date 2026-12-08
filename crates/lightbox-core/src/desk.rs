@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::card::{file, words};
 use crate::deleted::Count;
 use crate::difference::{Area, Difference};
+use crate::display::{Display, beyond};
 use crate::language::Languages;
 use crate::view::{
     Card, Compared, Gathers, Inbox, Passes, Picture, ScreenState, Shown, Tally, TextShown, Version,
@@ -26,6 +27,8 @@ pub struct Desk {
     /// out when none names one.
     #[serde(default, skip_serializing_if = "Languages::is_empty")]
     pub languages: Languages,
+    /// The width and the appearance shown (ADR 0025).
+    pub display: Display,
     pub desk: Vec<Desked>,
 }
 
@@ -102,13 +105,16 @@ pub struct Placed {
     pub states: Vec<Drawn>,
 }
 
-/// A state of a step: its name in words, what waits of it, the pictures
-/// shown of it, the first first, and those in a language not chosen,
-/// folded (ADR 0012).
+/// A state of a step: its name in words, what waits of it, the width or the
+/// appearance not chosen it is only drawn in, "dark" (ADR 0025), the
+/// pictures shown of it, the first first, and those in a language not
+/// chosen, folded (ADR 0012).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Drawn {
     pub state: String,
     pub outcome: Change,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub only: Option<String>,
     pub pictures: Vec<Pic>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub folded: Vec<Pic>,
@@ -121,7 +127,8 @@ pub struct Drawn {
 pub struct Pic {
     pub image: i64,
     pub path: String,
-    /// Its variant's values, `ja, dark`; empty for none.
+    /// Its variant's values, `ja, large`, but the width and the appearance
+    /// the desk chooses by ([`beyond`]); a clash's whole. Empty for none.
     pub variant: String,
     pub outcome: Change,
     pub version: Version,
@@ -162,18 +169,23 @@ fn named(gathers: &Gathers) -> (&'static str, &str, &str) {
     }
 }
 
-/// `card` laid on the desk.
-pub fn laid(card: &Card) -> Laid {
+/// What the card of kind `kind` named `name` is addressed by.
+pub fn key(kind: &str, name: &str) -> String {
+    format!("{kind}:{name}")
+}
+
+/// `card` laid on the desk, which shows what `display` chooses.
+pub fn laid(card: &Card, display: Display) -> Laid {
     let steps = match &card.gathers {
         Gathers::Flow { flow } => {
             let mut steps = Vec::new();
             for (at, step) in flow.steps.iter().enumerate() {
                 let mut states = Vec::new();
                 if let Picture::Rendered { rendered } = &step.picture {
-                    states.push(drawn(rendered));
+                    states.push(drawn(rendered, display));
                 }
                 for other in &step.others {
-                    states.push(drawn(other));
+                    states.push(drawn(other, display));
                 }
                 steps.push(Placed {
                     number: Some(at.saturating_add(1)),
@@ -191,7 +203,7 @@ pub fn laid(card: &Card) -> Laid {
                     number: None,
                     name: words(&state.state),
                     description: String::new(),
-                    states: vec![drawn(state)],
+                    states: vec![drawn(state, display)],
                 });
             }
             steps
@@ -207,6 +219,7 @@ pub fn laid(card: &Card) -> Laid {
                     states: vec![Drawn {
                         state: file,
                         outcome: shown.outcome,
+                        only: None,
                         pictures: vec![pic(shown, "")],
                         folded: Vec::new(),
                     }],
@@ -218,7 +231,7 @@ pub fn laid(card: &Card) -> Laid {
     let (kind, name, description) = named(&card.gathers);
     let telling = telling(&steps, card.cover);
     Laid {
-        key: format!("{kind}:{name}"),
+        key: key(kind, name),
         kind: kind.to_owned(),
         name: name.to_owned(),
         description: description.to_owned(),
@@ -231,7 +244,7 @@ pub fn laid(card: &Card) -> Laid {
 
 /// `state` on the desk: its representative first, then those shown beside
 /// it, then the others not folded; the folded apart.
-fn drawn(state: &ScreenState) -> Drawn {
+fn drawn(state: &ScreenState, display: Display) -> Drawn {
     let mut order: Vec<usize> = Vec::new();
     order.push(state.representative);
     for beside in &state.beside {
@@ -247,7 +260,7 @@ fn drawn(state: &ScreenState) -> Drawn {
     let mut pictures = Vec::new();
     for at in order {
         if let Some(variant) = state.variants.get(at) {
-            pictures.push(pic(&variant.shown, &values(&variant.variant)));
+            pictures.push(pic(&variant.shown, &beyond(&variant.variant).join(", ")));
         }
     }
     let mut folded = Vec::new();
@@ -255,12 +268,15 @@ fn drawn(state: &ScreenState) -> Drawn {
         if let Some(variant) = state.variants.get(*at)
             && *at != state.representative
         {
-            folded.push(pic(&variant.shown, &values(&variant.variant)));
+            folded.push(pic(&variant.shown, &beyond(&variant.variant).join(", ")));
         }
     }
     Drawn {
         state: words(&state.state),
         outcome: state.outcome,
+        // Each picture here is as far from what is chosen as any other.
+        only: (state.variants.get(state.representative))
+            .and_then(|shown| display.astray(&shown.variant).said()),
         pictures,
         folded,
     }

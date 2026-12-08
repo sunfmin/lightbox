@@ -65,8 +65,9 @@ BEACON = "https://example.test/fixtures/beacon"
 LANTERN = "https://example.test/fixtures/lantern"
 ALMANAC = "https://example.test/fixtures/almanac"
 
-# The window a web app's page is drawn at, as a web render test writes it.
-WEB = {"width": 1440, "height": 900}
+# The windows a web app's pages are drawn at, as a web render test writes them,
+# by the `width` variant's value.
+WEB = {"wide": {"width": 1440, "height": 900}, "narrow": {"width": 390, "height": 844}}
 
 
 def main() -> None:
@@ -306,8 +307,8 @@ esac
         fourth = self.run(["add", "--submitter", "ledger agent", str(ledger / "screens")], cwd=ledger)
 
         image = self.images()
-        # The variant the flows show, so a flow's step leads to its comments.
-        signed_in_path = "render/en-dark/home-signed-in.png"
+        # The variant the desk shows, so a flow's step leads to its comments.
+        signed_in_path = "render/en-light/home-signed-in.png"
         signed_in = image[(HARBOR, signed_in_path)]
         tides = image[(HARBOR, "render/en-light/tides-list.png")]
         review = {"kind": "lightbox.review", "version": 1, "batch": second["batch"],
@@ -384,7 +385,7 @@ esac
         many = dict(draft, images={
             **draft["images"],
             **judged(tides, "render/en-light/tides-list.png", tides_step, 2, second["batch"], "pass", []),
-            **judged(image[(HARBOR, "render/ja-dark/tides-list.png")], "render/ja-dark/tides-list.png", tides_step, 2,
+            **judged(image[(HARBOR, "render/ja-light/tides-list.png")], "render/ja-light/tides-list.png", tides_step, 2,
                      second["batch"], None, [
                          {"geometry": {"shape": "region", "x": 40, "y": 300, "width": 1120, "height": 900},
                           "text": "The rows sit too close in Japanese"},
@@ -433,6 +434,9 @@ esac
             ("desk", "clash-judged", desk(harbor_id, "clashes"), clashing, None),
             ("receipt", "texts", desk(harbor_id, "texts"), dict(agreed, texts=dict(list(agreed["texts"].items())[:1])), "submit"),
             ("desk", "languages", "/", None, "picker"),
+            ("desk", "narrow", desk(lantern_id, log, 1), None, None),
+            ("desk", "narrow-dark", desk(lantern_id, log, 1), None, None),
+            ("desk", "only-in-dark", desk(lantern_id, log, 3, 2), None, None),
             ("desk", "at-a-project", f"/?project={beacon_id}", None, None),
             ("deleted", "listed", f"/projects/{beacon_id}/deleted", None, None),
             ("deleted", "none", f"/projects/{ledger_id}/deleted", None, None),
@@ -511,7 +515,9 @@ esac
     def lantern(self, repo: Path) -> None:
         """The lantern project, a web app's pages at a window's size: its
         front page changed, its archive changed by a shade no eye finds, its
-        entry page new, and its search page, a step no test draws."""
+        entry page new, and its search page, a step no test draws. Each is
+        drawn wide and narrow, light and dark, but the entry read by night,
+        only in the dark."""
         flows = {"kind": "lightbox.flows", "version": 1, "flows": [
             {"name": "Read the log", "description": "A keeper opens the log and finds a night's entry",
              "steps": [
@@ -526,19 +532,23 @@ esac
         def render(round_: int, states: list) -> None:
             images = {}
             for screen, state in states:
-                path = f"{screen}-{state}.png"
-                page = self.browser.new_page(viewport=WEB)
-                page.set_content(web_page(screen, round_))
-                page.screenshot(path=str(out / path))
-                page.close()
-                images[path] = {"screen": screen, "state": state, "variants": {"appearance": "light"}, "scale": 1}
+                for width, window in WEB.items():
+                    for appearance in APPEARANCES if state != "night" else ("dark",):
+                        path = f"{width}-{appearance}/{screen}-{state}.png"
+                        (out / path).parent.mkdir(exist_ok=True)
+                        page = self.browser.new_page(viewport=window)
+                        page.set_content(web_page(screen, appearance, round_))
+                        page.screenshot(path=str(out / path))
+                        page.close()
+                        images[path] = {"screen": screen, "state": state,
+                                        "variants": {"width": width, "appearance": appearance}, "scale": 1}
             (out / "lightbox.json").write_text(json.dumps({"kind": "lightbox.manifest", "version": 1, "images": images}))
             self.git(repo, "commit", "-q", "--allow-empty", "-m", f"round {round_}")
             self.run(["add", "--submitter", "lantern render test", str(out)], cwd=repo)
 
         out.mkdir()
         render(1, [("front", "latest"), ("archive", "years")])
-        render(2, [("front", "latest"), ("archive", "years"), ("entry", "open")])
+        render(2, [("front", "latest"), ("archive", "years"), ("entry", "open"), ("entry", "night")])
 
     @contextlib.contextmanager
     def copied(self):
@@ -598,6 +608,8 @@ def picture(browser, fixture: Fixture, pages: list, out: Path) -> None:
         bare_pages = [("desk", "empty", "/", None, None), ("projects", "empty", "/projects", None, None)]
         for page, state, path, draft, action in [*pages, *bare_pages]:
             fixture.run(["languages", *CHOSEN.get(state, ["--every"])])
+            shown, shade = SWITCHED.get(state, ("wide", "light"))
+            fixture.run(["display", "--width", shown, "--appearance", shade])
             url = (bare if state == "empty" else served).url + path
             for width, pixels in WIDTHS.items():
                 for appearance in APPEARANCES:
@@ -630,6 +642,11 @@ def measured(url: str) -> None:
 
 # The languages chosen while a page in this state is pictured; else every one.
 CHOSEN = {"languages": ["en"], "other-languages": ["en"], "two-languages": ["ja", "en"]}
+
+
+# The width and the appearance the desk's switches are at while a page in this
+# state is pictured; else wide and light, as before any choice.
+SWITCHED = {"narrow": ("narrow", "light"), "narrow-dark": ("narrow", "dark")}
 
 
 def drag(page, finish: bool, save: bool = False, comment: str = "The tide times could be larger") -> None:
@@ -826,7 +843,7 @@ class Served:
         self.child.wait()
 
 
-def web_page(screen: str, round_: int) -> str:
+def web_page(screen: str, appearance: str, round_: int) -> str:
     """An invented web app's page, as fixed HTML: a lighthouse keeper's
     log. In round 2 the front page names a new night, and the archive's
     ground is a shade darker, past no eye's notice (ADR 0020)."""
@@ -841,12 +858,15 @@ def web_page(screen: str, round_: int) -> str:
     else:
         body = f"<h1>{nights[0].split(':')[0]}</h1><p>{nights[0].split(': ')[1]}.</p>"
     ground = "#f6f3ec" if screen == "archive" and round_ == 2 else "#f7f4ed"
+    ink, bar, rule = "#2a2620", "#2a2620", "#d8d1c2"
+    if appearance == "dark":
+        ground, ink, bar, rule = "#1d1a16" if ground == "#f7f4ed" else "#1e1b17", "#ece5d8", "#3a342b", "#4a4338"
     return f"""<!doctype html><html><head><meta charset=utf-8><style>
-body {{ margin:0; font: 17px/1.5 Georgia, serif; background:{ground}; color:#2a2620; }}
-nav {{ padding: 18px 48px; background:#2a2620; color:#f7f4ed; font: 600 15px system-ui, sans-serif; }}
-main {{ max-width: 760px; margin: 48px auto; }}
+body {{ margin:0; font: 17px/1.5 Georgia, serif; background:{ground}; color:{ink}; }}
+nav {{ padding: 18px 48px; background:{bar}; color:#f7f4ed; font: 600 15px system-ui, sans-serif; }}
+main {{ max-width: 760px; margin: 48px auto; padding: 0 16px; }}
 h1 {{ font-size: 40px; margin: 0 0 24px; }}
-.row {{ padding: 14px 0; border-bottom: 1px solid #d8d1c2; margin: 0; }}
+.row {{ padding: 14px 0; border-bottom: 1px solid {rule}; margin: 0; }}
 </style></head><body><nav>Lantern · Log · Archive · Search</nav><main>{body}</main></body></html>"""
 
 

@@ -4643,11 +4643,7 @@ fn the_pages_show_each_chosen_language_side_by_side_and_fold_the_others_until_al
     let folded: Vec<&str> = (step["folded"].as_array().unwrap().iter())
         .map(|picture| picture["variant"].as_str().unwrap())
         .collect();
-    assert_eq!(
-        folded,
-        ["light, ar", "light, de"],
-        "a card folds them: {step}"
-    );
+    assert_eq!(folded, ["ar", "de"], "a card folds them: {step}");
     local(&["languages", "zh"]);
     let zh = vec![
         legal,
@@ -4670,6 +4666,177 @@ fn the_pages_show_each_chosen_language_side_by_side_and_fold_the_others_until_al
     let (answer, _) = local(&["languages", "--every"]);
     assert_eq!(answer["chosen"], serde_json::json!([]), "{answer}");
     assert_eq!(waiting_images(&desked(&served, &project)).len(), 10);
+}
+
+#[cfg(feature = "serve")]
+#[test]
+fn the_desk_shows_the_width_and_appearance_chosen_wide_and_light_until_one_is() {
+    let scratch = Scratch::new("display");
+    let name = unique("display");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    // In this test's own store: the choice is the store's, for every project.
+    let local = |args: &[&str]| {
+        let mut command = binary(&scratch, args);
+        command.env_remove(SERVER);
+        run(command)
+    };
+    let step = |name: &str, state: &str| serde_json::json!({"name": name, "description": name, "screen": "app", "state": state});
+    let flows = serde_json::json!({"kind": "lightbox.flows", "version": 1, "flows": [
+        {"name": "Use it", "description": "A person opens the app",
+         "steps": [step("Open", "start"), step("At night", "night"), step("On a tablet", "tablet")]}]});
+    write(&dir, "lightbox.flows.json", flows.to_string().as_bytes());
+    let out = dir.join("out");
+    let four = [
+        ("wide", "light"),
+        ("wide", "dark"),
+        ("narrow", "light"),
+        ("narrow", "dark"),
+    ];
+    let mut images = serde_json::Map::new();
+    let mut shot = |path: &str, state: &str, variants: serde_json::Value| {
+        write(&out, path, &png(4, 4, &format!("{name}-{path}")));
+        images.insert(
+            path.to_owned(),
+            serde_json::json!({"screen": "app", "state": state, "variants": variants}),
+        );
+    };
+    // One state in all four, and zoomed in one; one only in the dark;
+    // one whose width is no width of these.
+    for (width, appearance) in four {
+        shot(
+            &format!("start-{width}-{appearance}.png"),
+            "start",
+            serde_json::json!({"width": width, "appearance": appearance}),
+        );
+    }
+    shot(
+        "start-large.png",
+        "start",
+        serde_json::json!({"width": "wide", "appearance": "light", "zoom": "large"}),
+    );
+    for width in ["wide", "narrow"] {
+        shot(
+            &format!("night-{width}.png"),
+            "night",
+            serde_json::json!({"width": width, "appearance": "dark"}),
+        );
+    }
+    shot("tablet.png", "tablet", serde_json::json!({"width": "desk"}));
+    let manifest = serde_json::json!({"kind": "lightbox.manifest", "version": 1, "images": images});
+    write(&out, "lightbox.json", manifest.to_string().as_bytes());
+    let (added, code) = local(&["add", out.to_str().unwrap()]);
+    assert_eq!(code, 0, "{added}");
+    let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
+    let project = served.json("/")["inbox"][0]["id"].clone();
+    let open = format!("/?project={project}&card=flow%3AUse%20it");
+    // Each step's pictures on the desk at `address`, and its mark.
+    let shown = |address: &str| -> Vec<(Vec<String>, Option<String>)> {
+        let view = served.json(address);
+        let steps = view["desk"][0]["cards"][0]["steps"].clone();
+        (steps.as_array().unwrap().iter())
+            .map(|step| {
+                let state = &step["states"][0];
+                let pictures = state["pictures"].as_array().unwrap().iter();
+                let file = |picture: &serde_json::Value| {
+                    let path = picture["path"].as_str().unwrap();
+                    path.trim_start_matches("out/").to_owned()
+                };
+                let only = state["only"].as_str().map(str::to_owned);
+                (pictures.map(file).collect(), only)
+            })
+            .collect()
+    };
+    let step = |files: &[&str], only: Option<&str>| {
+        let files: Vec<String> = files.iter().map(|&file| file.into()).collect();
+        (files, only.map(str::to_owned))
+    };
+    let waiting = || local(&["inbox"]).0["inbox"][0]["pending"]["new"].clone();
+
+    // None chosen: wide and light. The state only in the dark shows, marked,
+    // at the width chosen; what names another width always does.
+    let chosen = |width: &str, appearance: &str| serde_json::json!({"width": width, "appearance": appearance});
+    assert_eq!(local(&["display"]), (chosen("wide", "light"), 0));
+    assert_eq!(served.json("/")["display"], chosen("wide", "light"));
+    let wide = [
+        step(&["start-wide-light.png", "start-large.png"], None),
+        step(&["night-wide.png"], Some("dark")),
+        step(&["tablet.png"], None),
+    ];
+    assert_eq!(shown("/"), wide);
+    assert_eq!(waiting(), 4);
+    // What is left to tell its pictures apart names neither.
+    let start = served.json("/")["desk"][0]["cards"][0]["steps"][0]["states"][0].clone();
+    let told = |at: usize| start["pictures"][at]["variant"].clone();
+    assert_eq!((told(0), told(1)), ("".into(), "large".into()), "{start}");
+    let tablet = served.json("/")["desk"][0]["cards"][0]["steps"][2]["states"][0].clone();
+    assert_eq!(tablet["pictures"][0]["variant"], "desk");
+
+    // Passed so, its other pictures wait once they are chosen; the card it
+    // was passed on is still laid where its address names it.
+    let passes = served.json("/")["desk"][0]["cards"][0]["passes"].clone();
+    let images: Vec<serde_json::Value> = (passes.as_array().unwrap().iter())
+        .map(|pass| serde_json::json!({"image": pass["image"], "version": pass["version"], "verdict": "pass", "comments": []}))
+        .collect();
+    assert_eq!(images.len(), 4, "{passes}");
+    let review = serde_json::json!({"batch": null, "summary": "", "images": images});
+    let request = serde_json::json!({"command": "submit", "review": review});
+    let (status, _, _) = served.call("POST", "/api/submit", &request.to_string());
+    assert_eq!(status, 200);
+    assert_eq!(local(&["inbox"]).0["inbox"], serde_json::json!([]));
+    assert_eq!(served.json("/")["desk"], serde_json::json!([]));
+    assert_eq!(shown(&open), wide, "its address still opens it");
+    assert!(served.page(&open).contains("0 cards left"));
+    let gone = format!("/?project={project}&card=flow%3AGone");
+    assert_eq!(served.json(&gone)["desk"], serde_json::json!([]));
+
+    // Chosen on the desk, as its script posts it, one at a time: one change
+    // of the store, and what the command reads.
+    let (exported, _) = local(&["db", "export"]);
+    let body = r#"{"command": "display", "width": "narrow"}"#;
+    let (status, _, answer) = served.call("POST", "/api/display", body);
+    let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
+    assert_eq!((status, &answer), (200, &chosen("narrow", "light")));
+    assert_eq!(local(&["display"]).0, answer);
+    assert_eq!(local(&["display", "--width", "narrow"]).0, answer);
+    let cursor = exported["cursor"].as_str().unwrap();
+    let (changes, _) = local(&["changes", "--since", cursor]);
+    let changes = changes["changes"].as_array().unwrap();
+    assert_eq!(changes.len(), 1, "chosen again, no change: {changes:?}");
+    assert_eq!(changes[0]["to"]["width"], "narrow", "{changes:?}");
+    let narrow = [
+        step(&["start-narrow-light.png"], None),
+        step(&["night-narrow.png"], Some("dark")),
+        step(&["tablet.png"], None),
+    ];
+    assert_eq!(shown("/"), narrow);
+    assert_eq!(waiting(), 2, "the tablet's was passed");
+    let html = served.page("/");
+    for pressed in [
+        "name=width value=narrow aria-pressed=true>Narrow<",
+        "name=width value=wide aria-pressed=false>Wide<",
+    ] {
+        assert!(html.contains(pressed), "{html}");
+    }
+    local(&["display", "--appearance", "dark"]);
+    let dark = [
+        step(&["start-narrow-dark.png"], None),
+        step(&["night-narrow.png"], None),
+        step(&["tablet.png"], None),
+    ];
+    assert_eq!(shown("/"), dark);
+
+    // Only the desk: the batch's page has every picture still.
+    let batch = served.json(&format!("/batches/{}", added["batch"]));
+    let start = &batch["flows"][0]["steps"][0]["rendered"]["variants"];
+    assert_eq!(start.as_array().unwrap().len(), 5, "{batch}");
+
+    // Another value is refused, and changes nothing; the languages stay.
+    let (refused, code) = local(&["display", "--width", "desk"]);
+    assert_eq!(code, 2, "{refused}");
+    assert_eq!(local(&["display"]).0, chosen("narrow", "dark"));
+    local(&["languages", "en"]);
+    assert_eq!(local(&["display"]).0, chosen("narrow", "dark"));
 }
 
 #[cfg(feature = "serve")]
@@ -5290,12 +5457,12 @@ fn a_card_looked_through_passes_the_versions_shown_files_no_issue_and_is_undone_
          "steps": [step("No query yet", "empty"), step("Results", "results")]}]});
     write(&dir, "lightbox.flows.json", flows.to_string().as_bytes());
     let out = dir.join("out");
-    // Two steps, one of them dark and in Arabic too, and a state folded
+    // Two steps, one of them in sepia and in Arabic too, and a state folded
     // under the first; `changed` drawn anew.
     let shots = [
         ("empty.png", "empty", "en", "light"),
         ("results.png", "results", "en", "light"),
-        ("results-dark.png", "results", "en", "dark"),
+        ("results-sepia.png", "results", "en", "sepia"),
         ("results-ar.png", "results", "ar", "light"),
         ("error.png", "error", "en", "light"),
     ];
@@ -5377,7 +5544,7 @@ fn a_card_looked_through_passes_the_versions_shown_files_no_issue_and_is_undone_
     };
     let issues = || std::fs::read_to_string(scratch.0.join("issues")).unwrap_or_default();
 
-    // The card passes each of its pictures, the folded state, the dark one
+    // The card passes each of its pictures, the folded state, the sepia one
     // and the Arabic one too.
     let shown = cards();
     let of: Vec<&str> = (shown[0]["passes"].as_array().unwrap().iter())
@@ -5395,7 +5562,7 @@ fn a_card_looked_through_passes_the_versions_shown_files_no_issue_and_is_undone_
         "{shown:?}"
     );
     // A version that arrived since the page was read still waits.
-    render(&[("results-dark.png", "2")]);
+    render(&[("results-sepia.png", "2")]);
     let passed = look(&shown[0], &[]);
     let left = cards();
     let still = left[0]["passes"].as_array().unwrap();
@@ -5404,7 +5571,7 @@ fn a_card_looked_through_passes_the_versions_shown_files_no_issue_and_is_undone_
         (1, &2.into()),
         "{left:?}"
     );
-    let dark = look(&left[0], &[]);
+    let sepia = look(&left[0], &[]);
     assert_eq!(cards(), Vec::<serde_json::Value>::new());
     assert_eq!(entry(), None, "nothing waits");
     // Nor does the Arabic one, once its language is chosen.
@@ -5430,9 +5597,9 @@ fn a_card_looked_through_passes_the_versions_shown_files_no_issue_and_is_undone_
 
     // Undone, exactly what that review passed waits again, once.
     let before = answered(&["db", "export"])["cursor"].clone();
-    let (status, undone) = undo(&dark);
+    let (status, undone) = undo(&sepia);
     assert_eq!(status, 200, "{undone}");
-    assert_eq!(undone, serde_json::json!({"undone": dark, "passes": 1}));
+    assert_eq!(undone, serde_json::json!({"undone": sepia, "passes": 1}));
     let changes = answered(&["changes", "--since", before.as_str().unwrap()])["changes"].clone();
     assert_eq!(changes.as_array().unwrap().len(), 1, "{changes:?}");
     assert_eq!(
@@ -5442,8 +5609,8 @@ fn a_card_looked_through_passes_the_versions_shown_files_no_issue_and_is_undone_
     let back = cards();
     assert_eq!(back[0]["passes"], left[0]["passes"], "{back:?}");
     assert_eq!(
-        answered(&["undo", &dark.to_string()]),
-        serde_json::json!({"undone": dark, "passes": 0})
+        answered(&["undo", &sepia.to_string()]),
+        serde_json::json!({"undone": sepia, "passes": 0})
     );
     look(&back[0], &[]);
     assert_eq!(entry(), None);
@@ -5451,7 +5618,7 @@ fn a_card_looked_through_passes_the_versions_shown_files_no_issue_and_is_undone_
     // A passed step changed brings its flow's card back, that step
     // changed. Commented on, it is not passed with the rest.
     render(&[
-        ("results-dark.png", "2"),
+        ("results-sepia.png", "2"),
         ("results.png", "2"),
         ("error.png", "2"),
     ]);
@@ -5498,7 +5665,7 @@ fn a_card_looked_through_passes_the_versions_shown_files_no_issue_and_is_undone_
     // chosen either.
     answered(&["languages", "en"]);
     render(&[
-        ("results-dark.png", "2"),
+        ("results-sepia.png", "2"),
         ("results.png", "2"),
         ("error.png", "2"),
         ("empty.png", "2"),

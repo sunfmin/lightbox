@@ -22,9 +22,9 @@ A 4 px step. The page takes the full window. A picture lies on the table as a pr
 
 ## Layout
 
-The first page is a desk (ADR 0021), one window: the list on the sheet, each card a crop of what tells it apart; beside it the card's steps, a strip of numbered pictures, over its picture as wide as fits; its baseline beside it is a mode, off until chosen (ADR 0023). Buttons name their keys. A small change is enlarged, before over now. A phone shows the list, then the card.
+The first page is a desk (ADR 0021), one window: the list on the sheet, each card a crop of what tells it apart; beside it the card's steps, a strip of numbered pictures, over its picture as wide as fits; its baseline beside it is a mode (ADR 0023). Over the list, two switches choose every picture's width and appearance (ADR 0025). Buttons name their keys. A small change is enlarged.
 
-Every other page opens with a bar on the sheet: the way back to the desk, to the card one came from, then the project. Its head is a name and what is done there, no paragraph. Lists are full-width tables, counts in words; a batch is a grid, a flow a strip of numbered steps. Chosen languages lie side by side, the others behind a button.
+Every other page opens with a bar on the sheet: the way back to the desk, to the card one came from, then the project. Its head is a name and its acts, no paragraph. Lists are full-width tables, counts in words; a batch is a grid, a flow a strip of numbered steps. Chosen languages lie side by side, the others behind a button.
 
 A comparison sets the baseline, this version and their overlay side by side at one scale; a toggle shows the actual size. A change says how much in quiet ink (ADR 0020) and outlines where, dashed in the pencil, unless that is most of it. A drag draws a box in the pencil (a click a point), its comment beside the mark, never in a dialog.
 

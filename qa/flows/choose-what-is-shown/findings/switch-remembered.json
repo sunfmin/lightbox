@@ -1,0 +1,21 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "switch-remembered",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "The width chosen is kept on reload and in another browser",
+  "seen": "It is",
+  "repro": [
+    "press Narrow on the desk, then reload",
+    "open / in another browser"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

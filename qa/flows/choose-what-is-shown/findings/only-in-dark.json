@@ -1,0 +1,21 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "only-in-dark",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "A state drawn only in the dark shows with light chosen, marked Only in dark; with dark chosen it is not marked",
+  "seen": "It does",
+  "repro": [
+    "open the card Read the log, its step Entry, its state Night",
+    "press Dark"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}
