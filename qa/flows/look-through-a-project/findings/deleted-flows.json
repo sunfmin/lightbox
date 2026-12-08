@@ -1,0 +1,22 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "deleted-flows",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "A flow that went, whole or in part, is walked as it was",
+  "seen": "It does",
+  "repro": [
+    "open the beacon project",
+    "unfold Deleted",
+    "open Join, then Find a light"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "batch-alone",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "A batch's list holds only the pictures it changed, the unchanged when asked for, and the whole project is one press away",
+  "seen": "It does",
+  "repro": [
+    "open /?batch=2",
+    "press Show them",
+    "press Whole project"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

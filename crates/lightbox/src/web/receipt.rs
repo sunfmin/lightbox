@@ -1,31 +1,24 @@
 //! A submitted review's receipt as HTML: where it went, then everything the
-//! agent reads of it, then the issue's body, folded. The page of
-//! `/reviews/<id>` holds it, and the script lays it in a dialog over
-//! the page it was submitted or opened on.
+//! agent reads of it, then the issue's body, folded. The script reads it at
+//! `/receipts/<id>`, and lays it in a dialog over the desk.
 
 use std::fmt::Write;
 
-use lightbox_core::view::{Receipt, ReceiptImage};
+use lightbox_core::view::{Receipt, ReceiptImage, batch_page};
 use lightbox_core::{Delivery, Geometry, State};
+pub use lightbox_service::receipt::receipt;
 
-use super::{Names, badge, bar, deliver_again, escape, time, verdict};
+use super::{badge, deliver_again, escape, time, verdict};
 
-/// The dialog the script shows receipts in: what it holds is read from
-/// each review's own page.
+/// The dialog the script shows receipts in.
 pub const DIALOG: &str = "<dialog class=receipts aria-labelledby=receipts-title>\
                           <header><h2 id=receipts-title>What you submitted</h2>\
                           <form method=dialog><button>Close</button></form></header><div class=body></div></dialog>";
 
-/// A review's page: its receipt alone; its title.
-pub fn page(out: &mut String, view: &Receipt) -> String {
-    bar(out, None, &Names::new());
-    out.push_str("<h1>What you submitted</h1>");
-    receipt(out, view);
-    format!("Review #{}", view.review.id)
-}
-
-/// The receipt itself.
-fn receipt(out: &mut String, view: &Receipt) {
+/// The receipt `view`, drawn.
+pub fn drawn(view: &Receipt) -> String {
+    let mut receipt = String::new();
+    let out = &mut receipt;
     let review = &view.review;
     let state = review.delivery.parts().0;
     let _ = write!(out, "<article class=\"receipt {state}\">");
@@ -60,7 +53,7 @@ fn receipt(out: &mut String, view: &Receipt) {
         ),
     }
     let of = match view.batch {
-        Some(batch) => format!(" of <a href=/batches/{batch}>batch #{batch}</a>"),
+        Some(batch) => format!(" of <a href=\"{}\">batch #{batch}</a>", batch_page(batch)),
         None => String::new(),
     };
     let _ = write!(
@@ -99,6 +92,7 @@ fn receipt(out: &mut String, view: &Receipt) {
         );
     }
     out.push_str("</article>");
+    receipt
 }
 
 /// A version in the receipt: its name and verdict, and each comment beside
@@ -106,8 +100,7 @@ fn receipt(out: &mut String, view: &Receipt) {
 fn pictured(out: &mut String, image: &ReceiptImage) {
     let _ = write!(
         out,
-        "<section><h4><a href=/images/{id}/versions/{seq}>{title} v{seq}</a> {verdict}</h4><p class=path>{path}</p>",
-        id = image.image,
+        "<section><h4>{title} v{seq} {verdict}</h4><p class=path>{path}</p>",
         seq = image.version,
         title = escape(&image.title),
         path = escape(&image.path),

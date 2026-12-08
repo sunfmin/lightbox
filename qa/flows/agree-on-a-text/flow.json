@@ -1,0 +1,36 @@
+{
+  "kind": "trot-cli.flow",
+  "version": 1,
+  "name": "agree-on-a-text",
+  "title": "Agree on a text",
+  "description": "A person accepts or ignores what an agent says the app should do",
+  "order": 4,
+  "engine": "playwright",
+  "script": "e2e/agree-on-a-text.spec.ts",
+  "steps": [
+    {
+      "name": "Read the text to agree on",
+      "description": "Each item, who wrote it and the picture it is about",
+      "screen": "desk",
+      "state": "texts"
+    },
+    {
+      "name": "Accept one, ignore another",
+      "description": "An ignore says why",
+      "screen": "desk",
+      "state": "texts-judged"
+    },
+    {
+      "name": "Send what you decided",
+      "description": "One review of them all",
+      "screen": "receipt",
+      "state": "texts"
+    },
+    {
+      "name": "Read what was judged",
+      "description": "Each item decided before, its verdict and its reason",
+      "screen": "desk",
+      "state": "judged"
+    }
+  ]
+}

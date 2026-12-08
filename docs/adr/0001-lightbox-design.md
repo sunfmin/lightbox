@@ -1,6 +1,6 @@
 # 0001. lightbox's design
 
-Status: accepted, 2026-12-05 (agreed with Felix in a design grilling).
+Status: accepted, 2026-12-05 (agreed with Felix in a design grilling); amended 2026-12-08 by ADR 0026 (the baseline) and ADR 0028 (one page).
 
 ## Decision
 
@@ -10,8 +10,8 @@ lightbox shows a person the screenshots AI agents generate, lets them annotate a
 - Identity of an image: project = the git origin URL normalized (e.g. `github.com/sunfmin/todo`), so every worktree of a repo (factorium workers' included) shares one history; plus the path relative to the repo root.
 - Ingest: explicit. `lightbox add <file|dir…>` is called by a render test or agent after it renders. One call = one batch, recording worktree, branch, commit, time and who submitted it.
 - Versions: a new version only when the content hash differs from the version the batch's code descends from (ADR 0006); else the batch records that it saw it.
-- Baseline: the latest version marked "pass"; else the one the batch was measured against; the first has none.
-- UI: an always-on `lightbox serve` on `127.0.0.1:$DEV_PORT_BASE+95` only (no tailnet/public listen, no login). Grouped project → batch → directory; by default only images new or changed in the batch; each image has a history view; one page for every project on the machine. Baseline vs new side by side and overlaid with the difference highlighted.
+- Baseline: the version last looked at, else the one before (ADR 0026); the first has none.
+- UI: an always-on `lightbox serve` on `127.0.0.1:$DEV_PORT_BASE+95` only (no tailnet/public listen, no login). One page for every project on the machine, the desk (ADR 0021, 0028).
 - Annotations (v1): a comment on a point or a rectangle, in image pixel coordinates; a verdict per image (pass / needs change); one summary per review. Not in v1: threads, resolve/reopen, multiple people, @mentions.
 - Two ways feedback reaches agents, and only these:
   - Blocking: `lightbox review <file|dir…>` adds, opens the review page for that batch, waits until the person submits (with a timeout and its own exit code), prints the feedback JSON.

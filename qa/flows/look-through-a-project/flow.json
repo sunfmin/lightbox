@@ -1,0 +1,84 @@
+{
+  "kind": "trot-cli.flow",
+  "version": 1,
+  "name": "look-through-a-project",
+  "title": "Look through a project",
+  "description": "A person switches to a project and sees how its app looks now",
+  "order": 1,
+  "engine": "playwright",
+  "script": "e2e/look-through-a-project.spec.ts",
+  "steps": [
+    {
+      "name": "Open the switcher",
+      "description": "Every project, what is new in each",
+      "screen": "desk",
+      "state": "switcher"
+    },
+    {
+      "name": "Open a project",
+      "description": "Its flows by what asks for a look, the changed before the looked at",
+      "screen": "desk",
+      "state": "every-group"
+    },
+    {
+      "name": "Walk to a changed step",
+      "description": "The step's picture large, what was said of it and its versions beside it",
+      "screen": "desk",
+      "state": "versions"
+    },
+    {
+      "name": "Look at a step's other state",
+      "description": "The same screen when it is empty",
+      "screen": "desk",
+      "state": "other-states"
+    },
+    {
+      "name": "Set the baseline beside it",
+      "description": "What it was next to what it is",
+      "screen": "desk",
+      "state": "side-by-side"
+    },
+    {
+      "name": "Hold to see before",
+      "description": "What it was in the same place, while H is held",
+      "screen": "desk",
+      "state": "held"
+    },
+    {
+      "name": "Look at a picture",
+      "description": "Two seconds open, it counts as looked at",
+      "screen": "desk",
+      "state": "looked-at"
+    },
+    {
+      "name": "A picture changed since you looked",
+      "description": "Compared with the version last looked at, the change enlarged",
+      "screen": "desk",
+      "state": "changed"
+    },
+    {
+      "name": "Switch to dark",
+      "description": "Every picture as a phone draws it in the dark",
+      "screen": "desk",
+      "state": "narrow-dark"
+    },
+    {
+      "name": "Unfold the aligned",
+      "description": "The flows looked at often enough, folded until asked for",
+      "screen": "desk",
+      "state": "unfolded"
+    },
+    {
+      "name": "Look at what was deleted",
+      "description": "A picture no test draws any more, and when it went",
+      "screen": "desk",
+      "state": "deleted"
+    },
+    {
+      "name": "Look at a clash",
+      "description": "Two pictures at one path, for an agent to fix",
+      "screen": "desk",
+      "state": "clashes"
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-//! The languages the person reads the pages in (ADR 0012), and those the
+//! The languages the person reads the desk in (ADR 0012), and those the
 //! store's pictures were rendered in.
 
 use agent_cli_runtime::Refusal;

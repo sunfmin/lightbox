@@ -2,17 +2,17 @@
 # requires-python = ">=3.12"
 # dependencies = ["playwright==1.65.3"]
 # ///
-"""The comparison page's drawing and commenting, tested in the page picture
+"""Drawing and commenting on the desk, tested in the page picture
 run's browser: a box dragged across a 1206×2622 picture, released outside it,
 its comment written in the page's own box.
 
     uv run pictures/annotate.py [--binary target/debug/lightbox]
 
 It adds two versions of one tall picture to a store of its own, serves it,
-and on the second version's comparison page, in a 1920 px window, checks:
+and on the desk, in a 1920 px window, checks:
 
-- the picture is shown at its column's width, taller than the 720 px it was
-  once capped at;
+- the picture is shown in its own shape, taller than the 720 px it was once
+  capped at;
 - a drag draws a live box in the pencil while it moves, and releasing it
   outside the picture still ends it;
 - the comment box opens focused beside it, and typing and Enter keep a region
@@ -86,15 +86,14 @@ def check(fixture: Fixture) -> list:
         context = fixture.browser.new_context(viewport={"width": 1920, "height": 1080})
         context.add_init_script("window.prompt = () => { window.prompted = true; throw new Error('prompt'); };")
         page = context.new_page()
-        page.goto(f"{served.url}/images/{image}/versions/2")
+        page.goto(f"{served.url}/?project={project}")
+        page.wait_for_selector(".annotate img")
         page.wait_for_function("[...document.images].every((image) => image.complete && image.naturalWidth)")
         shown = page.locator(".annotate img")
         box = shown.bounding_box()
-        column = page.evaluate("document.querySelector('.annotate').closest('figure').clientWidth")
-        assert abs(box["width"] - column) < 1, f"the picture is {box['width']} px wide in a {column} px column"
         assert box["height"] > 720, f"the picture is shown {box['height']} px tall"
         assert abs(box["height"] / box["width"] - HEIGHT / WIDTH) < 0.01, f"the picture is out of shape: {box}"
-        checked.append(f"shown {box['width']:.0f}×{box['height']:.0f} in a {column} px column")
+        checked.append(f"shown {box['width']:.0f}×{box['height']:.0f}")
 
         def at(x: float, y: float) -> list:
             """The image pixel under the screen point (x, y), held to the picture."""

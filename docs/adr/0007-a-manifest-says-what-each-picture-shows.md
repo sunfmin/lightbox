@@ -1,6 +1,6 @@
 # 0007. A manifest beside the images says what each picture shows
 
-Status: accepted, 2026-12-06. Amends ADR 0001's "UI" grouping and what ADR 0003's client sends.
+Status: accepted, 2026-12-06; amended 2026-12-08 by ADR 0028 (no batch page: the desk lays the pictures out by flow and screen). Amends ADR 0001's "UI" grouping and what ADR 0003's client sends.
 
 ## Decision
 

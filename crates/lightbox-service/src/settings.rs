@@ -1,4 +1,4 @@
-//! What the person set of the pages: the store's one row of settings.
+//! What the person set of the desk: the store's one row of settings.
 
 use agent_cli_runtime::Refusal;
 use agent_cli_runtime::changes::Log;

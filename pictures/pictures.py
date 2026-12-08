@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = ["playwright==1.65.3"]
 # ///
-"""lightbox's own page pictures: every browse page, in every fixture case,
+"""lightbox's own page pictures: the desk and its receipt, in every fixture case,
 pictured in a headless browser at a narrow and a wide window, light and dark.
 
     uv run pictures/pictures.py [--binary target/debug/lightbox] [--out pictures/out]
@@ -10,7 +10,7 @@ pictured in a headless browser at a narrow and a wide window, light and dark.
 It builds a fixture store with a built `lightbox` (`cargo build -p lightbox
 --features local,serve,remote` first): projects of an invented app, batches
 with manifests and flows, a clash, a folder batch, a review delivered and one
-undelivered, comments and a note. It serves the store, pictures each page, and
+undelivered, comments and a note. It serves the store, pictures each case, and
 writes the pictures with their manifest (`lightbox add --help`) under `--out`,
 then hands them to the `lightbox` on the PATH, the person's own store, as one
 batch (`keep`): without one there, or when it refuses, one line on stderr says
@@ -380,6 +380,11 @@ esac
                      "--image", "render/en-light/tides-list.png", "--version", "2")
         self.expects(harbor, "An alert can be turned off where it was turned on", "Flow *Set an alert*: no step turns it off.")
         self.expects(almanac, "A year's moons fit one page", "Twelve months, four phases each.")
+        # One the person judged before: ignored, with why.
+        judged = self.expects(harbor, "A tide is told by a bell", "Flow *Check today's tide*: no sound at high water.")
+        self.run(["submit", "-"], stdin=json.dumps({
+            "kind": "lightbox.review", "version": 1, "batch": None, "summary": "", "images": [],
+            "texts": [{"text": judged, "verdict": "ignore", "note": "A harbour is loud enough"}]}))
         eighth = self.pilot(pilot)
         self.expects(pilot, "A chart says when it was surveyed", "Flow *Read a chart*: no step says the year.")
         self.fix_times(awaited=[seventh["batch"], eighth])
@@ -429,6 +434,12 @@ esac
         tide = "flow:Check today's tide"
         log = "flow:Read the log"
         shots_card = "directory:shots"
+        # A picture of the batch an agent waits on, and the draft that passes it.
+        sent = f"/?batch={eighth}&" + urllib.parse.urlencode({"card": "flow:Share a chart", "step": 2})
+        chart_sent = commented(self.images()[(PILOT, "render/chart-sent.png")], "render/chart-sent.png", "Share a chart, Chart sent",
+                               2, eighth, [])
+        passed = {"project": pilot_id, "name": "pilot", "summary": "", "texts": {},
+                  "images": {key: dict(one, verdict="pass") for key, one in chart_sent.items()}}
         return [
             # What `/` opens first, the list with a card in each group, and
             # the switcher over it, another project having something new.
@@ -465,47 +476,34 @@ esac
             ("desk", "narrow-dark", desk(lantern_id, log, 1), None, None),
             ("desk", "only-in-dark", desk(lantern_id, log, 3, 2), None, None),
             ("desk", "with-deleted", f"/?project={beacon_id}", None, None),
-            ("deleted", "listed", f"/projects/{beacon_id}/deleted", None, None),
-            ("deleted", "none", f"/projects/{ledger_id}/deleted", None, None),
-            ("projects", "listed", "/projects", None, None),
-            ("batches", "several", f"/projects/{harbor_id}", None, None),
-            ("batches", "one", f"/projects/{ledger_id}", None, None),
-            ("batches", "with-deleted", f"/projects/{beacon_id}", None, None),
-            ("flows", "proving", f"/projects/{harbor_id}/flows", None, None),
-            ("batch", "changed", f"/batches/{second['batch']}", None, None),
-            ("batch", "all", f"/batches/{second['batch']}?all=1", None, None),
-            ("batch", "languages", f"/batches/{second['batch']}?all=1", None, None),
-            ("batch", "other-languages", f"/batches/{second['batch']}?all=1", None, "others"),
-            ("batch", "two-languages", f"/batches/{second['batch']}?all=1", None, "picker"),
-            ("flows", "two-languages", f"/projects/{harbor_id}/flows", None, None),
-            ("batch", "awaited", f"/batches/{eighth}", None, None),
-            ("batch", "folders", f"/batches/{third['batch']}", None, None),
-            ("batch", "undelivered", f"/batches/{fourth['batch']}", None, None),
-            ("history", "three-versions", f"/images/{signed_in}", None, None),
-            ("comparison", "first", f"/images/{signed_in}/versions/1", None, None),
-            ("comparison", "commented", f"/images/{signed_in}/versions/2?batch={second['batch']}", None, None),
-            ("comparison", "next-round", f"/images/{signed_in}/versions/3", None, None),
-            ("comparison", "drawing", f"/images/{signed_in}/versions/3", None, "drawing"),
-            ("comparison", "writing", f"/images/{signed_in}/versions/3", None, "writing"),
-            ("comparison", "drafting", f"/images/{signed_in}/versions/3", draft, None),
-            ("comparison", "saved", f"/images/{signed_in}/versions/3", None, "saved"),
-            ("comparison", "many", f"/images/{signed_in}/versions/3", many, None),
-            ("comparison", "folded", f"/images/{signed_in}/versions/3", many, "fold"),
-            ("comparison", "sheet", f"/images/{signed_in}/versions/3", many, "sheet"),
-            ("batch", "drafted", f"/batches/{second['batch']}", many, None),
-            ("batch", "summary-alone", f"/batches/{second['batch']}", None, "summarize"),
-            ("comparison", "actual-pixels", f"/images/{signed_in}/versions/3", draft, "actual"),
-            ("receipt", "one", f"/images/{signed_in}/versions/3", draft, "submit"),
-            ("receipt", "several", f"/images/{signed_in}/versions/3", many, "submit"),
-            ("receipt", "some-unsent", f"/images/{signed_in}/versions/3", many, "submit-one"),
-            ("receipt", "undelivered", f"/batches/{fourth['batch']}", None, "receipt"),
-            ("receipt", "answered", f"/batches/{second['batch']}", None, "receipt"),
-            ("receipt", "page", f"/reviews/{submitted['review']}", None, None),
+            ("desk", "deleted", f"/?project={beacon_id}", None, "deleted"),
+            ("desk", "judged", desk(harbor_id, "texts"), None, "judged"),
+            # Nothing deleted, and no text item.
+            ("desk", "neither", desk(compass_id, shots_card), None, None),
+            # One batch alone: one an agent waits on, and one none does.
+            ("desk", "batch-awaited", f"/?batch={eighth}", None, None),
+            ("desk", "batch", f"/?batch={second['batch']}", None, None),
+            ("desk", "batch-all", f"/?batch={second['batch']}&all=1", None, None),
+            ("desk", "two-languages", desk(harbor_id, tide, 2), None, "picker"),
+            # A comment drawn, written and saved; the review folded, and as
+            # a phone's sheet; a batch's, its summary being written.
+            ("desk", "drawing", desk(harbor_id, tide, 2), None, "drawing"),
+            ("desk", "writing", desk(harbor_id, tide, 2), None, "writing"),
+            ("desk", "saved", desk(harbor_id, tide, 2), None, "saved"),
+            ("desk", "folded", desk(harbor_id, tide, 2), many, "fold"),
+            ("desk", "sheet", desk(harbor_id, tide, 2), many, "sheet"),
+            ("desk", "batch-summary", sent, None, "summarize"),
+            ("desk", "batch-judged", sent, passed, None),
+            ("receipt", "awaited", sent, passed, "submit"),
+            ("desk", "looked-again", desk(pilot_id, "flow:Share a chart", 2), None, "look"),
+            ("receipt", "one", desk(harbor_id, tide, 2), draft, "submit"),
+            ("receipt", "some-unsent", desk(harbor_id, tide, 2), many, "submit-one"),
+            ("receipt", "undelivered", f"/?project={ledger_id}", None, "receipt"),
         ]
 
-    def expects(self, repo: Path, title: str, body: str, *about: str) -> None:
-        """A text item of the project `repo` is, `about` one of its versions."""
-        self.run(["add-text", "--title", title, "--body", body, "--submitter", "trot-cli", *about], cwd=repo)
+    def expects(self, repo: Path, title: str, body: str, *about: str) -> int:
+        """A text item of the project `repo` is, `about` one of its versions: its id."""
+        return self.run(["add-text", "--title", title, "--body", body, "--submitter", "trot-cli", *about], cwd=repo)["text"]
 
     def beacon(self, repo: Path) -> None:
         """The beacon project: a run of every screen, then one whose tests and
@@ -677,8 +675,8 @@ esac
         items from twelve hours on; and the batches `awaited` awaited."""
         store = sqlite3.connect(self.env["LIGHTBOX_DB"])
         store.execute(f"UPDATE batches SET created_at = {EPOCH} + 3600 * id")
-        store.execute("UPDATE reviews SET submitted_at = 1200 + (SELECT created_at FROM batches b WHERE b.id = batch)"
-                      " WHERE submitted_at IS NOT NULL")
+        store.execute("UPDATE reviews SET submitted_at = 1200 + coalesce((SELECT created_at FROM batches b WHERE b.id = batch),"
+                      f" {EPOCH} + 3600 * 16) WHERE submitted_at IS NOT NULL")
         for of in ("comments", "verdicts"):
             store.execute(f"UPDATE {of} SET done_at = 1200 + (SELECT submitted_at FROM reviews r WHERE r.id = review)"
                           " WHERE done_at IS NOT NULL")
@@ -709,7 +707,7 @@ def picture(browser, fixture: Fixture, still: Fixture, pages: list, out: Path) -
         measured(served.url)
         elsewhere = {"empty": bare, "all-aligned": quiet}
         for page, state, path, draft, action in [*pages, ("desk", "all-aligned", "/", None, "unfold"),
-                                                 ("desk", "empty", "/", None, None), ("projects", "empty", "/projects", None, None)]:
+                                                 ("desk", "empty", "/", None, None)]:
             fixture.run(["languages", *CHOSEN.get(state, ["--every"])])
             shown, shade = SWITCHED.get(state, ("wide", "light"))
             fixture.run(["display", "--width", shown, "--appearance", shade])
@@ -717,9 +715,9 @@ def picture(browser, fixture: Fixture, still: Fixture, pages: list, out: Path) -
             for width, pixels in WIDTHS.items():
                 for appearance in APPEARANCES:
                     name = f"{width}-{appearance}/{page}-{state}.png"
-                    if page == "receipt":
-                        # Submitted on a store of its own, so each picture
-                        # is of the same review and no other page has it.
+                    if page == "receipt" or action == "look":
+                        # Written on a store of its own, so each picture is
+                        # of the same write and no other page has it.
                         with fixture.copied() as own:
                             shoot(browser, own.url + path, pixels, appearance, draft, action, out / name)
                     else:
@@ -750,7 +748,7 @@ def measured(url: str) -> None:
 
 
 # The languages chosen while a page in this state is pictured; else every one.
-CHOSEN = {"languages": ["en"], "other-languages": ["en"], "two-languages": ["ja", "en"]}
+CHOSEN = {"languages": ["en"], "two-languages": ["ja", "en"]}
 
 
 # The width and the appearance the desk's switches are at while a page in this
@@ -758,14 +756,15 @@ CHOSEN = {"languages": ["en"], "other-languages": ["en"], "two-languages": ["ja"
 SWITCHED = {"narrow": ("narrow", "light"), "narrow-dark": ("narrow", "dark")}
 
 
-def drag(page, finish: bool, save: bool = False, comment: str = "The tide times could be larger") -> None:
-    """A box dragged across the commented picture, from a third down its
-    left side to the right; let go and `comment` typed if `finish`, and
+def drag(page, finish: bool, save: bool = False, comment: str = "The tide times could be larger",
+         down: float = 0.3) -> None:
+    """A box dragged across the commented picture, from `down` its left
+    side to the right; let go and `comment` typed if `finish`, and
     saved if `save`."""
     box = page.locator(".annotate img").bounding_box()
-    page.mouse.move(box["x"] + box["width"] * 0.1, box["y"] + box["height"] * 0.3)
+    page.mouse.move(box["x"] + box["width"] * 0.1, box["y"] + box["height"] * down)
     page.mouse.down()
-    page.mouse.move(box["x"] + box["width"] * 0.85, box["y"] + box["height"] * 0.42, steps=8)
+    page.mouse.move(box["x"] + box["width"] * 0.85, box["y"] + box["height"] * (down + 0.12), steps=8)
     if finish:
         page.mouse.up()
         page.keyboard.type(comment)
@@ -784,33 +783,61 @@ def submit(page, refused: bool = False) -> None:
 
 
 def summarize(page, summary: str) -> None:
-    """The review's summary written: in the column beside the page where a
-    draft has it there, else started from the page's own button."""
+    """The review's summary written: in the column where a draft has it
+    there, else started by submitting the review an agent waits on."""
     folded = page.locator("aside#review details.summary")
     if not folded.is_visible():
-        page.locator("button.summarize").click()
+        page.locator(".asks button.submit").click()
     elif folded.get_attribute("open") is None:
         folded.locator("summary").click()
     folded.locator("textarea").fill(summary)
 
 
-# The link to each listed review's receipt.
-LISTED = "#reviews a[href^='/reviews/']"
-
-
 def receipt(page) -> None:
-    """The receipt of the first review the page lists, opened."""
-    page.locator(LISTED).first.click()
+    """The receipt of the first undelivered review the list holds, opened;
+    on a phone, where a card has the window, from the list."""
+    if page.locator(".work .back").is_visible():
+        page.locator(".work .back").click()
+    page.locator("#reviews button.submitted").first.click()
     page.wait_for_selector("dialog.receipts[open]")
+
+
+def unfold(page, fold: str, row: str) -> None:
+    """The list's `fold` unfolded, what it holds read; on a phone, where a
+    card has the window, from the list."""
+    if page.locator(".work .back").is_visible():
+        page.locator(".work .back").click()
+    page.locator(f".list details.{fold} > summary").click()
+    page.wait_for_selector(f".list details.{fold} {row}")
+
+
+def deleted(page) -> None:
+    """What is deleted unfolded, and the first picture of it opened."""
+    unfold(page, "gone", "a.listed")
+    page.locator(".list details.gone a[href*='gone%3A']", has_text="listing-2.png").click()
+
+
+def look(page) -> None:
+    """The picture open looked at, as the desk's script says it once its two
+    seconds are over, and the page loaded again."""
+    page.evaluate("""async () => {
+        const view = await (await fetch("/api/" + location.search)).json();
+        const asked = new URLSearchParams(location.search);
+        const card = view.open.cards.find(({ key }) => key === asked.get("card"));
+        const [picture] = card.steps[asked.get("step") - 1].states[0].pictures;
+        const request = { command: "look", image: picture.image, version: picture.version.seq, at: Math.floor(Date.now() / 1000) };
+        const answer = await fetch("/api/look", { method: "POST", body: JSON.stringify(request) });
+        if (!answer.ok) throw new Error(await answer.text());
+    }""")
+    page.reload()
 
 
 # What a person does on a page before it is pictured: a box being drawn on
 # the commented picture, its comment being written, then saved, the review
 # column folded on a wide window, or opened as a sheet on a narrow one (each
-# pictured as it is at the other width), the comparison shown at its actual pixels, a
-# state's other languages opened, the languages to choose from opened, the
-# drafts sent, a summary written with nothing else, a submitted review's
-# receipt opened; on the desk, the aligned unfolded, the switcher opened, the
+# pictured as it is at the other width), the languages to choose from opened,
+# the drafts sent, a summary written with nothing else, a submitted review's
+# receipt opened, the picture looked at; the aligned unfolded, the switcher opened, the
 # baseline set beside this version, or held in its place.
 ACTIONS = {
     "drawing": lambda page: drag(page, finish=False),
@@ -822,23 +849,20 @@ ACTIONS = {
     "submit-one": lambda page: submit(page, refused=True),
     "summarize": lambda page: summarize(page, "All of it reads well."),
     "receipt": receipt,
-    "others": lambda page: page.locator(".grid details.others > summary").first.click(),
+    "look": look,
     "unfold": lambda page: page.locator(".desk details.group > summary").first.click(),
+    "deleted": deleted,
+    "judged": lambda page: unfold(page, "judged", "li"),
     "switch": lambda page: page.keyboard.press("g"),
     "side-by-side": lambda page: page.keyboard.press("b"),
     "hold": lambda page: page.keyboard.down("h"),
     "picker": lambda page: page.locator("details.languages > summary").click(),
-    # A page before the toggle has none to press: pictured as it is.
-    "actual": lambda page: page.locator("button.zoom").click() if page.locator("button.zoom").count() else None,
 }
 
 
 def loaded(page) -> None:
-    """Waits until every picture not folded away is loaded, and every
-    overlay drawn."""
+    """Waits until every picture not folded away is loaded."""
     page.wait_for_function("[...document.images].every((image) => image.complete || !image.checkVisibility())", timeout=20000)
-    page.wait_for_function("[...document.querySelectorAll('canvas[data-new]')]"
-                           ".every((canvas) => !canvas.checkVisibility() || (canvas.style.aspectRatio && canvas.width))", timeout=20000)
 
 
 # How tall the page is: the document, or the desk's list, which scrolls
@@ -851,7 +875,7 @@ WINDOW = 900
 
 # Two frames drawn: in the first the page answers what changed (the desk
 # makes its pictures anew when the window's size does), and by the second
-# its overlays are let go or asked for.
+# they are drawn.
 FRAMES = "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))"
 
 
@@ -864,8 +888,7 @@ def resize(page, height: int) -> None:
 
 def whole(page) -> None:
     """The window made as tall as the page, every picture on it loaded, lazy
-    ones too: Chromium leaves a full-page shot's part below the window
-    unpainted past a canvas. A page is never measured shorter than its
+    ones too. A page is never measured shorter than its
     window, so each round measures from a reader's window up, and a picture
     has no height until it loads, so rounds go on until two agree."""
     before = None

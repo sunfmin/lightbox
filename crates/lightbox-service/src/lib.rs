@@ -24,7 +24,7 @@ mod look;
 pub mod receipt;
 mod review;
 mod settings;
-mod text;
+pub mod text;
 pub mod thumbnail;
 
 use agent_cli_runtime::Refusal;

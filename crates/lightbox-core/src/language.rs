@@ -1,4 +1,4 @@
-//! The languages the person reads the pages in (ADR 0012): which pictures
+//! The languages the person reads the desk in (ADR 0012): which pictures
 //! are in one of them, and which fold away. A picture's language is its
 //! variant's dimension [`DIMENSION`], a tag such as `zh-Hans`.
 

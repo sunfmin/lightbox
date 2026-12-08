@@ -10,7 +10,7 @@ default = ["local"]
 # The transport: `handle` called in-process.
 local = ["dep:lightbox-service"]
 # `lightbox serve`: serves the `handle` in this process over HTTP, and the
-# browse pages.
+# desk.
 serve = ["local", "agent-cli-runtime/serve", "dep:serde", "dep:signal-hook"]
 # The transport: each command carried over HTTP to the server `--server`
 # names. Alone, `--no-default-features --features remote`, it is the client

@@ -1,0 +1,21 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "deleted-counts-nowhere",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "A project with nothing deleted and no text item has neither in its list, and what is deleted leaves every count as it was",
+  "seen": "It does",
+  "repro": [
+    "open the ledger project",
+    "open the beacon project and something deleted of it"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

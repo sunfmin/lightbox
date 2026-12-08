@@ -45,9 +45,9 @@ pub use review::{
     Doable, Geometry, Judged, Marked, MarkedSummary, Remark, Review, State, Submitted, Summary,
     Unread, Verdict,
 };
-pub use shot::{MANIFEST, Manifest, Shot, together};
+pub use shot::{MANIFEST, Manifest, Shot};
 pub use text::{About, MarkedText, Text, TextAdded, TextJudged, TextRead, TextVerdict};
-pub use view::{baseline, is_page, port};
+pub use view::{is_page, port};
 
 /// The binary's name, as its messages write it.
 pub const BINARY: &str = "lightbox";
@@ -236,7 +236,7 @@ pub const STEPS: &[&str] = &[
      DROP TABLE batch_images;
      ALTER TABLE batch_images_next RENAME TO batch_images;
      CREATE INDEX batch_images_image ON batch_images (image, batch);",
-    // What the person set of the pages, one row: the languages they read
+    // What the person set of the desk, one row: the languages they read
     // them in (ADR 0012), a JSON array, empty for every language.
     "CREATE TABLE settings (
          id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -432,7 +432,7 @@ pub enum Request {
     /// (ADR 0016).
     Deleted { project: String },
     /// `lightbox languages [<language>…|--every]`: the languages the person
-    /// reads the pages in (ADR 0012), set to `choose` when given, a write,
+    /// reads the desk in (ADR 0012), set to `choose` when given, a write,
     /// none of them for every language.
     Languages { choose: Option<Vec<String>> },
     /// `lightbox display [--width <width>] [--appearance <appearance>]`: the

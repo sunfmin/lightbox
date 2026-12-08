@@ -1,0 +1,22 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "batch-keeps-no-place",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "A batch looked through leaves the project where the person left it",
+  "seen": "It does",
+  "repro": [
+    "open a card of the harbor project",
+    "open /?batch=2",
+    "press Whole project"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

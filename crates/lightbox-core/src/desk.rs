@@ -1,4 +1,4 @@
-//! The desk (ADR 0021, ADR 0026): `serve`'s first page, one project's list, a
+//! The desk (ADR 0021, ADR 0026): `serve`'s one page, one project's list, a
 //! flow's steps and one picture in one window. What a card (ADR 0017) lays on
 //! it: its steps in order, each step's states, each state's pictures, the one
 //! shown first, and where it lies in the list and for which picture; and
@@ -9,10 +9,9 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::Clash;
 use crate::alignment::{Alignment, Group, Level, Mark, SAID, differs};
 use crate::card::{file, words};
-use crate::deleted::Count;
+use crate::deleted::{Count, Deleted, DeletedPicture, Gone};
 use crate::difference::{Area, Difference};
 use crate::display::{Display, beyond};
 use crate::language::Languages;
@@ -20,8 +19,9 @@ use crate::view::{
     Awaited, Compared, Gathers, Picture, Project, ReviewRow, ScreenState, Shown, TextShown,
     Variant, Version,
 };
+use crate::{Change, Clash};
 
-/// `serve`'s first page: every project for the switcher, and the one open,
+/// `serve`'s one page: every project for the switcher, and the one open,
 /// its cards laid out.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Desk {
@@ -111,28 +111,166 @@ pub fn switched(mut projects: Vec<Switched>) -> Vec<Switched> {
 }
 
 /// The project open on the desk: its id, its cards, and what is beside
-/// them.
+/// them; or, of it, one batch's pictures and clashes alone.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Desked {
     pub project: i64,
+    /// The batch shown of it; left out for the whole project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub batch: Option<Batched>,
     /// The reviews agents wait on, the first first.
     pub awaited: Vec<Awaited>,
     /// The reviews that were not delivered, the first first: the project's,
     /// and those that name none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub undelivered: Vec<ReviewRow>,
-    /// By group; within one, each flow, in the flow file's order; then each
+    /// By group, a batch's not; within one, each flow, in the flow file's order; then each
     /// screen in no flow, by name; then each directory of pictures no
     /// manifest named, by name ([`crate::card`]).
     pub cards: Vec<Laid>,
     /// The text items waiting (ADR 0013), the one waiting longest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub texts: Vec<TextShown>,
+    /// How many text items were judged.
+    #[serde(default, skip_serializing_if = "none")]
+    pub judged: u32,
     /// The pictures that are a clash (ADR 0010), the first first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub clashes: Vec<Clashing>,
-    /// How much its Deleted page lists.
+    /// How much of it is deleted ([`went`]).
     pub deleted: Count,
+}
+
+/// The one batch the desk shows: whose it is, where it came from, and how
+/// much of it is shown.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Batched {
+    pub id: i64,
+    /// The review of it an agent waits on (ADR 0005): only while one does is
+    /// a picture given a verdict.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<i64>,
+    pub submitter: String,
+    pub branch: Option<String>,
+    pub commit: Option<String>,
+    /// When it was submitted, in seconds since the epoch.
+    pub created_at: i64,
+    /// How many of its pictures it did not change.
+    pub unchanged: u32,
+    /// Whether those are shown too.
+    pub all: bool,
+}
+
+/// Whether `count` is none, left out of a view.
+fn none(count: &u32) -> bool {
+    *count == 0
+}
+
+/// What is deleted (ADR 0016), as the desk lays it: a flow with the steps
+/// that went, or one picture as its only step. It stands nowhere: no
+/// alignment, no group.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Went {
+    /// What its address names it by.
+    pub key: String,
+    pub name: String,
+    pub description: String,
+    pub steps: Vec<Placed>,
+    #[serde(flatten)]
+    pub gone: Gone,
+}
+
+/// What is `deleted` of a project, in its order: each flow, then each
+/// picture.
+pub fn went(deleted: &Deleted) -> Vec<Went> {
+    let mut all = Vec::new();
+    for entry in &deleted.flows {
+        let mut steps = Vec::new();
+        for (at, step) in entry.flow.steps.iter().enumerate() {
+            let mut pictures = Vec::new();
+            if let Picture::Latest { latest } = &step.picture {
+                for one in std::iter::once(&latest.variant).chain(&latest.beside) {
+                    pictures.push(pic(&one.shown, &values(&one.variant), &Stands::new()));
+                }
+            }
+            let state = Drawn {
+                state: words(&step.step.state),
+                only: None,
+                pictures,
+                folded: Vec::new(),
+            };
+            steps.push(Placed {
+                number: Some(at.saturating_add(1)),
+                name: step.step.name.clone(),
+                description: step.step.description.clone(),
+                gap: state.pictures.is_empty(),
+                states: vec![state],
+            });
+        }
+        all.push(Went {
+            key: format!("gone:{}:{}", entry.gone.dropped.batch, entry.flow.name),
+            name: entry.flow.name.clone(),
+            description: String::from(if entry.whole {
+                "The flow is deleted"
+            } else {
+                "Only these steps are deleted: the flow stays"
+            }),
+            steps,
+            gone: entry.gone.clone(),
+        });
+    }
+    for screen in &deleted.screens {
+        for state in &screen.states {
+            for picture in &state.pictures {
+                let (on, name) = (words(&screen.screen), words(&state.state));
+                all.push(picture_went(picture, name, on));
+            }
+        }
+    }
+    for directory in &deleted.directories {
+        for picture in &directory.pictures {
+            let name = file(&picture.path).to_owned();
+            all.push(picture_went(picture, name, directory.directory.clone()));
+        }
+    }
+    all
+}
+
+/// `picture`, deleted, called `name`, found on `place`, its screen or its
+/// directory.
+fn picture_went(picture: &DeletedPicture, name: String, place: String) -> Went {
+    let variant = values(&picture.variant);
+    let shown = Shown {
+        image: picture.image,
+        path: picture.path.clone(),
+        compared: Compared {
+            version: picture.version.clone(),
+            baseline: None,
+            difference: None,
+        },
+    };
+    Went {
+        key: format!("gone:{}", picture.image),
+        name: name.clone(),
+        description: match (place.is_empty(), variant.is_empty()) {
+            (false, false) => format!("{place}, {variant}"),
+            (true, _) => variant.clone(),
+            (_, true) => place,
+        },
+        steps: vec![Placed {
+            number: None,
+            name: name.clone(),
+            description: String::new(),
+            gap: false,
+            states: vec![Drawn {
+                state: name,
+                only: None,
+                pictures: vec![pic(&shown, &variant, &Stands::new())],
+                folded: Vec::new(),
+            }],
+        }],
+        gone: picture.gone.clone(),
+    }
 }
 
 /// A clash: the picture, beside the one at its path it is measured against,
@@ -205,8 +343,8 @@ pub struct Drawn {
 }
 
 /// One picture: the version shown, its baseline, and its alignment (ADR
-/// 0026); of one marked, what the pages say of how much it changed and the
-/// box they outline (ADR 0020), as far as is known.
+/// 0026); of one marked, what the desk says of how much it changed and the
+/// box it outlines (ADR 0020), as far as is known.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pic {
     pub image: i64,
@@ -219,6 +357,10 @@ pub struct Pic {
     pub alignment: Alignment,
     /// Its alignment once it is looked at.
     pub looked: Alignment,
+    /// What the batch shown did to it, which stands in its alignment's
+    /// place; left out on a whole project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<Change>,
     /// Whether no eye finds it different from its baseline.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unseen: bool,
@@ -232,8 +374,17 @@ pub struct Pic {
     pub seen: Option<u64>,
 }
 
-/// Each image's alignment, by its id, and what it is once looked at.
-pub type Stands = BTreeMap<i64, (Alignment, Alignment)>;
+/// How a picture stands: its alignment, and what that is once it is looked
+/// at; of a batch's, what the batch did to it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Stand {
+    pub alignment: Alignment,
+    pub looked: Alignment,
+    pub outcome: Option<Change>,
+}
+
+/// How each image stands, by its id.
+pub type Stands = BTreeMap<i64, Stand>;
 
 /// The picture that tells a card apart: the one of index `picture` of state
 /// `state` of step `step`, around `area` when it has one.
@@ -339,6 +490,26 @@ pub fn laid(gathers: &Gathers, display: Display, stands: &Stands) -> Laid {
     }
 }
 
+/// `card`, of a batch: without the steps the batch drew nothing of, the
+/// others keeping their numbers; one it drew only another state of is called
+/// by that state too.
+pub fn narrowed(mut card: Laid) -> Laid {
+    let mut steps = Vec::new();
+    for mut step in card.steps {
+        let Some(first) = step.states.first() else {
+            continue;
+        };
+        if step.gap {
+            step.name = format!("{}, {}", step.name, first.state);
+            step.gap = false;
+        }
+        steps.push(step);
+    }
+    (card.group, card.telling) = group(&steps);
+    card.steps = steps;
+    card
+}
+
 /// `state` on the desk: its representative first, then those shown beside
 /// it, then the others not folded; the folded apart.
 fn drawn(state: &ScreenState, display: Display, stands: &Stands) -> Drawn {
@@ -392,8 +563,12 @@ fn pic(shown: &Shown, variant: &str, stands: &Stands) -> Pic {
         baseline,
         difference,
     } = &shown.compared;
-    let (alignment, looked) = stands.get(&shown.image).copied().unwrap_or_default();
-    let changed = alignment.mark.is_some();
+    let Stand {
+        alignment,
+        looked,
+        outcome,
+    } = stands.get(&shown.image).copied().unwrap_or_default();
+    let changed = alignment.mark.is_some() || outcome == Some(Change::Changed);
     let size = (version.width, version.height);
     Pic {
         image: shown.image,
@@ -403,6 +578,7 @@ fn pic(shown: &Shown, variant: &str, stands: &Stands) -> Pic {
         baseline: baseline.clone(),
         alignment,
         looked,
+        outcome,
         unseen: baseline.is_some() && !differs(&shown.compared),
         said: difference.filter(|_| changed).map(|known| known.said(size)),
         outline: difference
@@ -461,6 +637,9 @@ fn puts(pic: &Pic, main: bool) -> Option<Group> {
         Level::Looked | Level::Commented => Group::Looked,
         Level::Aligned => Group::Aligned,
     };
+    if pic.outcome == Some(Change::Changed) {
+        return Some(Group::Changed);
+    }
     match pic.alignment.mark {
         Some(Mark::Acted) => Some(Group::Acted),
         Some(Mark::Changed) => Some(Group::Changed),

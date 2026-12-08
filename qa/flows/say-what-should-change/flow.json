@@ -1,0 +1,42 @@
+{
+  "kind": "trot-cli.flow",
+  "version": 1,
+  "name": "say-what-should-change",
+  "title": "Say what should change and see it done",
+  "description": "A person comments on pictures, sends it all, and looks at what was done",
+  "order": 2,
+  "engine": "playwright",
+  "script": "e2e/say-what-should-change.spec.ts",
+  "steps": [
+    {
+      "name": "Comment on a picture",
+      "description": "The comment on its place, and in the review beside the desk",
+      "screen": "desk",
+      "state": "commented"
+    },
+    {
+      "name": "Comment on another project",
+      "description": "The review holds every project's, until it is sent",
+      "screen": "desk",
+      "state": "unsent"
+    },
+    {
+      "name": "Send it all",
+      "description": "An issue for each batch, everything its agent will read",
+      "screen": "receipt",
+      "state": "desk"
+    },
+    {
+      "name": "Find it acted on",
+      "description": "The picture leads the list, the agent's note beside it",
+      "screen": "desk",
+      "state": "acted-on"
+    },
+    {
+      "name": "Look again",
+      "description": "Looked at since, it asks for nothing",
+      "screen": "desk",
+      "state": "looked-again"
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # 0005. `review` waits on a review opened before the person submits it
 
-Status: accepted, 2026-12-05.
+Status: accepted, 2026-12-05; amended 2026-12-08 by ADR 0028 (the review is given on the desk, at its batch alone).
 
 ## Decision
 
@@ -8,8 +8,8 @@ Status: accepted, 2026-12-05.
 
 - `Request::Review` adds the batch as `add` does and, in the same transaction, opens its review: a `reviews` row with no `submitted_at`, and marks the batch `awaited`. Its id is known before the person submits, so a timeout can name the review that `lightbox feedback <review>` reads later.
 - `Request::Awaited` answers that review `Waiting` until it is submitted, then its unread comments, marked read, as `feedback` answers them. The binary asks every half second until then or its `--timeout`, past which it exits with `timed_out`'s own code.
-- `submit` of a batch whose opened review is still unsubmitted fills that row instead of adding one. Delivery routes every review of an `awaited` batch to the waiting agent, never to an issue. The pages list a review only once it is submitted.
-- Before it waits, the binary writes one JSON line on stderr naming the review, its batch and its page, which it shows in Orca as `open` does: the server's page with `--server`, else `serve`'s on this machine.
+- `submit` of a batch whose opened review is still unsubmitted fills that row instead of adding one. Delivery routes every review of an `awaited` batch to the waiting agent, never to an issue. The desk lists it as awaited until it is submitted.
+- Before it waits, the binary writes one JSON line on stderr naming the review, its batch and the desk's address at it, which it shows in Orca as `open` does: the server's desk with `--server`, else `serve`'s on this machine.
 
 ## Why
 

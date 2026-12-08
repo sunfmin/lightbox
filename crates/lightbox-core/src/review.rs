@@ -1,4 +1,4 @@
-//! A review, as the person submits it from the browse pages, and the
+//! A review, as the person submits it on the desk, and the
 //! feedback agents read of it: each comment on a point or a region of one
 //! version, in the image's pixels; a verdict per version; one summary.
 
@@ -165,7 +165,7 @@ impl agent_cli_runtime::input::Format for Review {
 #[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct Judged {
-    /// The image, by its id in the browse pages.
+    /// The image, by its id on the desk.
     pub image: i64,
     /// The version judged, by its number.
     pub version: i64,

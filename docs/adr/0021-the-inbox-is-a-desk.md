@@ -1,6 +1,6 @@
 # 0021. The inbox is a desk
 
-Status: accepted, 2026-12-08; amended the same day by ADR 0022 (the only inbox), ADR 0023 (this version alone, side by side a mode), ADR 0024 (a picture's height), ADR 0025 (one width and appearance) and ADR 0026 (one project, no pass). Amends ADR 0011 (the first page), ADR 0017 (where a card opens) and ADR 0018 (the button's name).
+Status: accepted, 2026-12-08; amended the same day by ADR 0022 (the only inbox), ADR 0023 (this version alone, side by side a mode), ADR 0024 (a picture's height), ADR 0025 (one width and appearance), ADR 0026 (one project, no pass) and ADR 0028 (the only page, one batch on it). Amends ADR 0011 (the first page), ADR 0017 (where a card opens) and ADR 0018 (the button's name).
 
 ## Decision
 
@@ -12,7 +12,7 @@ Status: accepted, 2026-12-08; amended the same day by ADR 0022 (the only inbox),
 - "Pass this flow" ("Pass this screen", "Pass these pictures") is ADR 0018's press under a new name, with its Undo; it goes on to the next card waiting.
 - Keys, named on their buttons: left and right a step, up and down a state, J and K a card, P pass, B hides or shows the baseline, H held lays it in this version's place. Never while typing.
 - Each card and picture has an address; reload and Back keep the place.
-- This version is commented on in place (ADR 0014); its step links to its comparison page. Text items, clashes and awaited reviews are in the list too (ADR 0022).
+- This version is commented on in place (ADR 0014). Text items, clashes and awaited reviews are in the list too (ADR 0022).
 - On a phone's width: the list, then the card on a screen of its own; the page never scrolls sideways.
 - `/api/` answers the inbox under `"inbox"`, as `lightbox inbox` does, and each project's cards laid out under `"desk"`; the page carries that view once, and draws only the pictures in view.
 

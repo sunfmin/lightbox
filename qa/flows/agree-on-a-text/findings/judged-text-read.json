@@ -1,0 +1,21 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "judged-text-read",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "The text items judged are folded under their row, each with its verdict and its note",
+  "seen": "It does",
+  "repro": [
+    "open the harbor project",
+    "unfold Judged"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

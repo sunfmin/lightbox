@@ -1,12 +1,11 @@
 # 0019. Thumbnails are scaled down by `serve`
 
-Status: accepted, 2026-12-07.
+Status: accepted, 2026-12-07; amended 2026-12-08 by ADR 0028 (no overlay).
 
 ## Decision
 
 - `serve` answers a version's picture scaled down to one of a few fixed widths (`lightbox_core::thumbnail::WIDTHS`), its ratio kept, never enlarged; any other width is refused. The whole bytes stay at `/blobs/<sha256>`.
-- A card, a strip, a grid and a crop show the least width that is sharp on a 2x screen in the widest box the page gives it; where only the whole picture is, the whole. A comparison, its overlay and its actual size always show the whole picture: what is judged is what was rendered.
-- An overlay is drawn while it is near the window and let go past it, its place kept.
+- A card, a strip and a crop show the least width that is sharp on a 2x screen in the widest box the page gives it; where only the whole picture is, the whole. The picture open, and its baseline, are always the whole picture: what is judged is what was rendered.
 - What is scaled down is a cache, `thumbnails/` beside the store: drawn when first asked for, in no table, deleted at any time and drawn again. A change to how it is drawn gives the directory another name.
 - It is a PNG in the picture's own colour space, so a thumbnail's colours and edges are the picture's. An animation's is its first frame. A picture that cannot be decoded is served whole.
 - The decoder is the `image` crate, with the four formats `lightbox add` takes and nothing else, in the effect crate alone: the client build has none of it.

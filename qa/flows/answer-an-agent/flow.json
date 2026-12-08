@@ -1,0 +1,36 @@
+{
+  "kind": "trot-cli.flow",
+  "version": 1,
+  "name": "answer-an-agent",
+  "title": "Answer an agent that waits",
+  "description": "A person answers the review an agent waits on",
+  "order": 3,
+  "engine": "playwright",
+  "script": "e2e/answer-an-agent.spec.ts",
+  "steps": [
+    {
+      "name": "Open lightbox",
+      "description": "The project an agent waits on, its review at the top",
+      "screen": "desk",
+      "state": "every-group"
+    },
+    {
+      "name": "Open what an agent waits on",
+      "description": "Only the pictures it asks about",
+      "screen": "desk",
+      "state": "batch-awaited"
+    },
+    {
+      "name": "Judge each picture it asks about",
+      "description": "A verdict or a comment on each",
+      "screen": "desk",
+      "state": "batch-judged"
+    },
+    {
+      "name": "Submit the review it waits on",
+      "description": "The agent has it at once",
+      "screen": "receipt",
+      "state": "awaited"
+    }
+  ]
+}

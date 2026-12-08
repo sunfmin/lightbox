@@ -1,0 +1,22 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "deleted-in-the-list",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "What no test draws any more is folded at the foot of the list with its count, read once unfolded, and opens in the picture's place, saying when it went",
+  "seen": "It does",
+  "repro": [
+    "open the beacon project",
+    "unfold Deleted",
+    "open listing-2.png"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

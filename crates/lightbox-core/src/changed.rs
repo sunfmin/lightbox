@@ -47,7 +47,7 @@ impl Batch {
 #[serde(deny_unknown_fields)]
 pub struct Version {
     pub id: i64,
-    /// The image's id, as the pages name it.
+    /// The image's id, as the desk names it.
     pub image: i64,
     pub project: String,
     /// The image's path in its worktree.
@@ -168,13 +168,13 @@ impl Look {
     pub const KIND: &'static str = "look";
 }
 
-/// What the person set of the pages: one thing, its id 1.
+/// What the person set of the desk: one thing, its id 1.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
     pub id: i64,
-    /// The languages they read the pages in; none for every language.
+    /// The languages they read the desk in; none for every language.
     pub languages: Vec<String>,
     /// The width and the appearance they look at the pictures in.
     pub width: Width,

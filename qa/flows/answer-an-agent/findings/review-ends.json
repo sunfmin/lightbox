@@ -1,0 +1,22 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "review-ends",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "A review an agent waits on is opened from the list, commented on and submitted there, and the command that waits ends with the comment",
+  "seen": "It does",
+  "repro": [
+    "run lightbox review on a picture",
+    "open its project and the review at the top of the list",
+    "comment and submit"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

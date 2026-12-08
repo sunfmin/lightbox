@@ -1091,7 +1091,7 @@ fn serve_closes_a_connection_asked_to_and_one_with_a_chunked_body_unanswered() {
         stream.read_to_end(&mut answer).ok()?;
         Some(String::from_utf8_lossy(&answer).into_owned())
     };
-    let missing = "/api/batches/999999999";
+    let missing = "/api/?batch=999999999";
     for padding in [0, 2 * 1024] {
         let request = format!(
             "GET {missing} HTTP/1.1\r\nHost: {address}\r\nX-Padding: {}\r\nConnection: close\r\n\r\n",
@@ -1129,7 +1129,7 @@ impl Drop for Served {
 
 #[cfg(feature = "serve")]
 #[test]
-fn serve_shows_batches_by_directory_changed_only_each_history_and_its_baseline() {
+fn serve_answers_the_desk_as_a_page_and_as_json_what_it_names_and_no_other_page() {
     let scratch = Scratch::new("browse");
     let name = unique("browse");
     let origin = format!("https://example.test/lightbox-tests/{name}");
@@ -1151,135 +1151,78 @@ fn serve_shows_batches_by_directory_changed_only_each_history_and_its_baseline()
     let second = local(&[&dir]);
     let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
 
-    let projects = served.json("/projects");
-    let row = &projects["projects"][0];
-    assert_eq!(
-        (&row["project"], &row["images"], &row["batches"]),
-        (&project.as_str().into(), &3.into(), &2.into()),
-        "{projects}"
-    );
-    let batches = served.json(&format!("/projects/{}", row["id"]));
-    let ids: Vec<&serde_json::Value> = batches["batches"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|batch| &batch["id"])
-        .collect();
-    assert_eq!(ids, [&second["batch"], &first["batch"]], "the latest first");
-
-    // By default only what changed, by directory; the unchanged folded.
-    let page = served.json(&format!("/batches/{}", second["batch"]));
-    assert_eq!(page["folded"], 2, "{page}");
-    // With no manifest, no screens and no states: the view as it was.
-    assert!(page.get("screens").is_none(), "{page}");
-    assert!(
-        page.get("flows").is_none(),
-        "no flow file, no flows: {page}"
-    );
-    assert!(batches["batches"][0].get("states").is_none(), "{batches}");
-    let directories = page["directories"].as_array().unwrap();
-    assert_eq!(directories.len(), 1, "{page}");
-    assert_eq!(directories[0]["directory"], "shots");
-    let shown = &directories[0]["images"][0];
+    // What the batch changed alone, each beside the version it was measured
+    // against; with no manifest and no flow file, by directory.
+    let narrow = served.json(&format!("/?batch={}", second["batch"]))["open"].clone();
+    let keys = |open: &serde_json::Value| -> Vec<String> {
+        let cards = open["cards"].as_array().unwrap().iter();
+        cards
+            .map(|card| card["key"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(keys(&narrow), ["directory:shots"], "{narrow}");
+    assert_eq!(narrow["batch"]["unchanged"], 2, "{narrow}");
+    let shown = &pictures(&narrow)[0];
     assert_eq!(
         (&shown["path"], &shown["outcome"], &shown["version"]["seq"]),
         (&"shots/a.png".into(), &"changed".into(), &2.into())
     );
     assert_eq!(shown["baseline"]["seq"], 1, "the previous version");
-    let all = served.json(&format!("/batches/{}?all=1", second["batch"]));
-    let names: Vec<&str> = all["directories"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|directory| directory["directory"].as_str().unwrap())
-        .collect();
-    assert_eq!((names, &all["folded"]), (vec!["", "shots"], &0.into()));
-    let first_page = served.json(&format!("/batches/{}", first["batch"]));
-    let shots = &first_page["directories"][1]["images"];
-    assert_eq!(shots[0]["outcome"], "new", "{first_page}");
-    assert!(shots[0]["baseline"].is_null(), "the first version has none");
-
-    // Its history: every version, the latest first, each with its baseline.
-    let image = &shown["image"];
-    let history = served.json(&format!("/images/{image}"));
-    let versions = history["versions"].as_array().unwrap();
-    let seqs: Vec<(&serde_json::Value, &serde_json::Value)> = versions
-        .iter()
-        .map(|entry| (&entry["version"]["seq"], &entry["baseline"]["seq"]))
-        .collect();
-    let none = serde_json::Value::Null;
-    assert_eq!(seqs, [(&2.into(), &1.into()), (&1.into(), &none)]);
-    let compared = served.json(&format!("/images/{image}/versions/2"));
-    assert_eq!(compared["baseline"]["seq"], 1, "{compared}");
-
-    // The pages draw the same, and the blobs are served from the store.
-    let html = served.page(&format!("/batches/{}", second["batch"]));
-    assert!(html.contains("shots/a.png") && !html.contains("shots/b.png"));
-    assert!(html.contains("2 unchanged"), "{html}");
-    assert!(served.page("/?project=first").contains(&project));
-    let every = served.page("/projects");
-    let (_, short) = project.rsplit_once('/').unwrap();
-    assert!(
-        every.contains("<title>Projects · lightbox</title>"),
-        "{every}"
+    let all = batch_on(&served, &second["batch"]);
+    assert_eq!(
+        keys(&all),
+        ["directory:(the repo's root)", "directory:shots"]
     );
-    assert!(
-        every.contains(&format!(
-            "<a href=/projects/{}>{short}</a> <span class=origin>{project}</span>",
-            row["id"]
-        )),
-        "{every}"
-    );
+    let new = batch_on(&served, &first["batch"]);
+    let new = pictures(&new);
+    assert_eq!(new.len(), 3, "{new:?}");
+    for one in &new {
+        assert_eq!(one["outcome"], "new", "{one}");
+        assert!(one["baseline"].is_null(), "the first version has none");
+    }
+
+    // The page draws the same view, which it holds as JSON for its script,
+    // and where that lays the receipt of what is submitted.
     let sha = shown["version"]["sha256"].as_str().unwrap();
-    let base = shown["baseline"]["sha256"].as_str().unwrap();
-    let compare = served.page(&format!("/images/{image}/versions/2"));
-    assert!(compare.contains(&format!("/blobs/{sha}")), "{compare}");
-    assert!(compare.contains(&format!("/blobs/{base}")), "{compare}");
-    let history = served.page(&format!("/images/{image}"));
-    for (seq, sha) in [(2, sha), (1, base)] {
-        let picture =
-            format!("<a href=/images/{image}/versions/{seq}><img loading=lazy src=/blobs/{sha}");
-        assert!(history.contains(&picture), "{picture}: {history}");
-    }
-    // The pages that judge say whose review, and of which batch a summary
-    // alone is, for the script to draw the review beside them; each version
-    // judged there names the batch it is judged in, its title and picture.
-    // Pages that judge nothing have none; the project list names each draft
-    // not sent.
-    let review = format!(
-        "class=summarize data-project={} data-name=\"{short}\" data-batch={} data-awaited=\"[]\">",
-        row["id"], second["batch"]
-    );
-    let batch_page = served.page(&format!("/batches/{}", second["batch"]));
-    for page in [&batch_page, &compare] {
-        assert!(page.contains(&review), "{review}: {page}");
-        let judged = format!(
-            "class=verdicts data-image={image} data-version=2 data-path=\"shots/a.png\" data-title=\"a.png\" data-sha256={sha} "
-        );
-        assert!(page.contains(&judged), "{judged}: {page}");
-        assert!(page.contains("<a class=back href=/>"), "{page}");
-        // Where the script shows the receipt of what was submitted there.
-        assert!(page.contains("<dialog class=receipts "), "{page}");
-    }
+    let html = served.page(&format!("/?batch={}", second["batch"]));
+    assert!(html.contains(sha) && !html.contains("shots/b.png"));
     assert!(
-        compare.contains(&format!(
-            "class=annotate data-image={image} data-version=2 "
-        )),
-        "{compare}"
+        html.contains("2 pictures it did not change left out"),
+        "{html}"
     );
-    assert!(every.contains("<div id=unsent></div>"), "{every}");
-    for page in [&history, &every] {
-        assert!(!page.contains("class=summarize"), "{page}");
-        assert!(page.contains("<a class=back href=/>"), "{page}");
+    assert!(html.contains("<dialog class=receipts "), "{html}");
+    let whole = served.page("/?project=first");
+    let (_, short) = project.rsplit_once('/').unwrap();
+    let title = format!("<title>{short} · lightbox</title>");
+    assert!(whole.contains(&title), "{whole}");
+    assert!(whole.contains(&format!("title=\"{project}\"")), "{whole}");
+
+    // The desk is the only page: where another was, nothing is.
+    let image = &shown["image"];
+    for path in [
+        String::from("/projects"),
+        format!("/projects/{}", narrow["project"]),
+        format!("/projects/{}/flows", narrow["project"]),
+        format!("/projects/{}/deleted", narrow["project"]),
+        format!("/projects/{}/inbox", narrow["project"]),
+        format!("/batches/{}", second["batch"]),
+        format!("/images/{image}"),
+        format!("/images/{image}/versions/2"),
+        String::from("/reviews/1"),
+    ] {
+        assert_eq!(served.call("GET", &path, "").0, 404, "{path}");
+        // What the desk itself reads of these is answered as JSON still.
+        if !path.ends_with("/deleted") {
+            let path = format!("/api{path}");
+            assert_eq!(served.call("GET", &path, "").0, 404, "{path}");
+        }
     }
+
     let (status, content_type, bytes) = served.call("GET", &format!("/blobs/{sha}"), "");
     assert_eq!((status, content_type.as_str()), (200, "image/png"));
     assert_eq!(bytes, changed);
     let (status, _, _) = served.call("GET", &format!("/blobs/{}", "0".repeat(64)), "");
     assert_eq!(status, 404);
-    let (status, _, _) = served.call("GET", "/api/batches/999999999", "");
-    assert_eq!(status, 404);
-
     // The commands are served on the same port.
     let (status, _, body) = served.call("POST", "/doctor", r#"{"command":"doctor"}"#);
     let doctor: serde_json::Value = serde_json::from_slice(&body).unwrap();
@@ -1355,97 +1298,65 @@ fn a_batch_with_a_manifest_is_grouped_by_screen_then_state_one_variant_shown() {
     let again = local(&[&out]);
     let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
 
-    let page = served.json(&format!("/batches/{}", first["batch"]));
-    let screens = page["screens"].as_array().expect("its screens");
-    let names: Vec<&str> = screens
-        .iter()
-        .map(|screen| screen["screen"].as_str().unwrap())
+    // A card for each screen, then one for the directory; a screen's states
+    // by name, each told by the variant the project uses most: `zh`, 6 of
+    // its images, the others 4.
+    let page = batch_on(&served, &first["batch"]);
+    let cards = page["cards"].as_array().unwrap();
+    let keys: Vec<&str> = (cards.iter())
+        .map(|card| card["key"].as_str().unwrap())
         .collect();
-    assert_eq!(names, ["people", "photo"], "{page}");
-    let mut states = 0;
-    for screen in screens {
-        let names: Vec<&str> = screen["states"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|state| state["state"].as_str().unwrap())
+    assert_eq!(
+        keys,
+        ["screen:people", "screen:photo", "directory:out/loose"],
+        "{page}"
+    );
+    for card in &cards[..2] {
+        let steps = card["steps"].as_array().unwrap();
+        let names: Vec<&str> = (steps.iter())
+            .map(|step| step["name"].as_str().unwrap())
             .collect();
-        assert_eq!(names, ["empty", "failed"], "{page}");
-        for state in screen["states"].as_array().unwrap() {
-            states += 1;
-            assert_eq!(state["outcome"], "new", "{state}");
-            let variants = state["variants"].as_array().unwrap();
-            let languages: Vec<&str> = variants
-                .iter()
-                .map(|variant| variant["variant"]["language"].as_str().unwrap())
+        assert_eq!(names, ["Empty", "Failed"], "{card}");
+        for step in steps {
+            let drawn = step["states"][0]["pictures"].as_array().unwrap();
+            let variants: Vec<&str> = (drawn.iter())
+                .map(|one| one["variant"].as_str().unwrap())
                 .collect();
-            assert_eq!(languages, ["ar", "en", "zh"], "{state}");
-            assert!(variants.iter().all(|variant| variant["outcome"] == "new"));
-            // `zh`: rendered for 6 of the project's images, the others 4.
-            assert_eq!(state["representative"], 2, "{state}");
+            assert_eq!(variants, ["zh", "ar", "en"], "{step}");
+            assert!(drawn.iter().all(|one| one["outcome"] == "new"), "{step}");
         }
     }
-    assert_eq!(states, 4);
-    let directories = page["directories"].as_array().unwrap();
-    assert_eq!(directories.len(), 1, "{page}");
-    assert_eq!(directories[0]["images"][0]["path"], "out/loose/other.png");
 
-    // Counted by state as well as by picture.
-    let batches = served.json(&format!("/projects/{}", page["project"]["id"]));
-    let row = batches["batches"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|row| row["id"] == first["batch"])
-        .expect("the batch");
-    assert_eq!(row["new"], 13, "{row}");
-    assert_eq!(
-        row["states"],
-        serde_json::json!({"new": 4, "changed": 0, "unchanged": 0})
-    );
+    // Added again unchanged, nothing is shown until it is asked for.
+    let unchanged = served.json(&format!("/?batch={}", again["batch"]))["open"].clone();
+    assert_eq!(unchanged["cards"], serde_json::json!([]), "{unchanged}");
+    assert_eq!(unchanged["batch"]["unchanged"], 13, "{unchanged}");
+    let all = pictures(&batch_on(&served, &again["batch"]));
+    assert_eq!(all.len(), 13);
+    assert!(all.iter().all(|one| one["outcome"] == "unchanged"));
 
-    // Added again unchanged, every state is folded, shown with all.
-    let unchanged = served.json(&format!("/batches/{}", again["batch"]));
-    assert!(unchanged.get("screens").is_none(), "{unchanged}");
-    assert_eq!(unchanged["folded"], 13, "{unchanged}");
-    let all = served.json(&format!("/batches/{}?all=1", again["batch"]));
-    let states: Vec<&serde_json::Value> = all["screens"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .flat_map(|screen| screen["states"].as_array().unwrap())
-        .collect();
-    assert_eq!(states.len(), 4, "{all}");
-    assert!(states.iter().all(|state| state["outcome"] == "unchanged"));
-
-    // The page draws the same: each state's representative, the others in
-    // a matrix that opens on a click.
-    let html = served.page(&format!("/batches/{}", first["batch"]));
-    assert_eq!(html.matches("<details>").count(), 4, "{html}");
-    assert!(
-        html.contains("3 variants") && html.contains("states: 4 new"),
-        "{html}"
-    );
-    assert!(html.contains("<h2>out/loose</h2>"), "{html}");
-
-    // One picture of a state changed: the state is changed, and so is the
-    // badge of its representative, though that picture is unchanged.
+    // One picture of a state changed: that one alone, and beside it one
+    // asked for by its image, though the batch did not change it.
     let path = "ar/people-empty.png";
     write(&out, path, &png(4, 4, &format!("{name}-{path}-again")));
     let mixed = local(&[&out]);
-    let page = served.json(&format!("/batches/{}", mixed["batch"]));
-    let state = &page["screens"][0]["states"][0];
+    let at = |query: &str| {
+        let open = &served.json(&format!("/?batch={}{query}", mixed["batch"]))["open"];
+        let mut paths: Vec<String> = (pictures(open).iter())
+            .map(|one| one["path"].as_str().unwrap().to_owned())
+            .collect();
+        paths.sort();
+        paths
+    };
+    let changed = String::from("out/ar/people-empty.png");
+    assert_eq!(at(""), std::slice::from_ref(&changed));
+    let other = all
+        .iter()
+        .find(|one| one["path"] == "out/en/photo-failed.png");
+    let other = format!("&image={}", other.unwrap()["image"]);
     assert_eq!(
-        (&state["state"], &state["outcome"]),
-        (&serde_json::json!("empty"), &serde_json::json!("changed")),
-        "{page}"
-    );
-    let representative = &state["variants"][state["representative"].as_u64().unwrap() as usize];
-    assert_eq!(representative["outcome"], "unchanged", "{state}");
-    let html = served.page(&format!("/batches/{}", mixed["batch"]));
-    assert!(
-        html.contains(r#"<span class="badge changed">Changed</span> <b>Empty</b>"#),
-        "{html}"
+        at(&other),
+        [changed, String::from("out/en/photo-failed.png")]
     );
 }
 
@@ -1489,42 +1400,20 @@ fn two_variant_sets_at_one_path_are_a_clash_not_a_change_shown_apart_and_named_b
     assert_eq!(outcome(&again, path).0, "unchanged", "{again}");
     assert!(again["images"][0].get("clash").is_none(), "{again}");
 
-    // The batch page shows it apart from the changed ones, both variant
-    // sets named; the batch list counts it apart.
+    // Its batch shows it apart from what it changed, both variant sets
+    // named.
     let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
-    let page = served.json(&format!("/batches/{}", third["batch"]));
-    assert!(page.get("screens").is_none(), "not a changed state: {page}");
+    let page = batch_on(&served, &third["batch"]);
+    assert_eq!(page["cards"], serde_json::json!([]), "no change: {page}");
     let clashes = page["clashes"].as_array().expect("its clashes");
     assert_eq!(clashes.len(), 1, "{page}");
-    assert_eq!(
-        (&clashes[0]["path"], &clashes[0]["outcome"]),
-        (&path.into(), &"clash".into())
-    );
+    assert_eq!(clashes[0]["path"], path, "{page}");
     assert_eq!(clashes[0]["variants"], serde_json::json!({"device": "a"}));
     assert_eq!(clashes[0]["against"], serde_json::json!({"device": "b"}));
-    let batches = served.json(&format!("/projects/{}", page["project"]["id"]));
-    let row = batches["batches"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|row| row["id"] == third["batch"])
-        .expect("the batch");
-    assert_eq!(
-        (&row["clash"], &row["changed"]),
-        (&1.into(), &0.into()),
-        "{row}"
-    );
-    let html = served.page(&format!("/batches/{}", third["batch"]));
-    assert!(
-        html.contains("1 clash") && html.contains("badge clash"),
-        "{html}"
-    );
-    // One clash is said in the singular, and the counts it had none of
-    // are left out.
-    assert!(
-        !html.contains("1 clashes") && !html.contains("0 changed") && !html.contains("0 new"),
-        "{html}"
-    );
+    // An earlier batch's clash is as that batch found it.
+    let earlier = batch_on(&served, &second["batch"])["clashes"][0].clone();
+    assert_eq!(earlier["variants"], serde_json::json!({"device": "b"}));
+    assert_eq!(earlier["version"]["seq"], 2, "{earlier}");
 
     // The desk lists its project for the clash alone, one row, opening on
     // the pair, both sets named.
@@ -1541,10 +1430,10 @@ fn two_variant_sets_at_one_path_are_a_clash_not_a_change_shown_apart_and_named_b
         (&clash["version"]["seq"], &clash["baseline"]["seq"]),
         (&3.into(), &2.into())
     );
-    let row = inbox_of(&served)["inbox"][0].clone();
-    assert_eq!(clash["since"], row["since"], "{home}");
+    assert!(clash["since"].is_i64(), "{home}");
     // Never looked at, it counts in no alignment of its project's.
-    assert_eq!(row["alignment"]["never"], 0, "{row}");
+    let inbox = inbox_of(&served)["inbox"].clone();
+    assert_eq!(inbox, serde_json::json!([]), "nothing to look at");
     let html = served.page("/?project=first");
     let row = format!(
         "<a class=listed href=\"/?project={}&amp;card=clashes\"><span class=\"told many\">1</span>",
@@ -1568,7 +1457,7 @@ fn two_variant_sets_at_one_path_are_a_clash_not_a_change_shown_apart_and_named_b
 
 #[cfg(feature = "serve")]
 #[test]
-fn a_picture_its_manifest_renders_at_scale_3_is_shown_at_a_third_of_its_pixels() {
+fn a_picture_keeps_the_scale_its_manifest_renders_it_at_and_one_below_1_is_refused() {
     use std::collections::BTreeMap;
     let scratch = Scratch::new("scale");
     let name = unique("scale");
@@ -1592,13 +1481,8 @@ fn a_picture_its_manifest_renders_at_scale_3_is_shown_at_a_third_of_its_pixels()
     let (added, code) = run(command);
     assert_eq!(code, 0, "{added}");
     let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
-    let page = served.json(&format!("/batches/{}", added["batch"]));
-    let shown: Vec<&serde_json::Value> = page["screens"][0]["states"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|state| &state["variants"][0])
-        .collect();
+    let page = batch_on(&served, &added["batch"]);
+    let shown = pictures(&page);
     let scales: BTreeMap<&str, &serde_json::Value> = shown
         .iter()
         .map(|one| (one["path"].as_str().unwrap(), &one["version"]["scale"]))
@@ -1609,20 +1493,6 @@ fn a_picture_its_manifest_renders_at_scale_3_is_shown_at_a_third_of_its_pixels()
         BTreeMap::from([("out/page.png", &one), ("out/phone.png", &three)]),
         "{page}"
     );
-    // The page gives the browser its density: drawn at 2×3 points.
-    let phone = shown
-        .iter()
-        .find(|one| one["path"] == "out/phone.png")
-        .unwrap();
-    let html = served.page(&format!("/images/{}/versions/1", phone["image"]));
-    let sha = phone["version"]["sha256"].as_str().unwrap();
-    assert!(
-        html.contains(&format!("srcset=\"/blobs/{sha} 3x\"")),
-        "{html}"
-    );
-    assert!(html.contains("6×9 @3x"), "{html}");
-    // No `src` beside it: a browser takes that as the picture at 1x.
-    assert!(!html.contains(&format!("src=/blobs/{sha}")), "{html}");
 
     // A scale below 1 is refused.
     let manifest = serde_json::json!({"kind": "lightbox.manifest", "version": 1,
@@ -1719,26 +1589,6 @@ fn a_picture_is_served_at_a_width_asked_for_its_ratio_kept_and_never_enlarged() 
     }
     assert_eq!(at(&"0".repeat(64), "560").0, 404);
     assert_eq!(at("..%2Flightbox.db", "560").0, 404);
-
-    // A grid shows it scaled down, drawn as large as the whole would be:
-    // 832 pixels for its 1200, 0.6933 of them to a CSS pixel. Its
-    // comparison keeps the whole picture.
-    let page = served.json(&format!("/batches/{}", added["batch"]));
-    let images = page["directories"][0]["images"].as_array().unwrap();
-    let shown = images.iter().find(|one| one["path"] == "wide.png").unwrap();
-    let wide = sha("wide.png");
-    let html = served.page(&format!("/batches/{}", added["batch"]));
-    let scaled = format!("srcset=\"/thumbnails/{wide}/832 0.6933x\"");
-    assert!(html.contains(&scaled), "{html}");
-    assert!(!html.contains(&format!("/blobs/{wide}")), "{html}");
-    let small = format!("src=/blobs/{}", sha("narrow.png"));
-    assert!(html.contains(&small), "{html}");
-    let compared = served.page(&format!("/images/{}/versions/1", shown["image"]));
-    assert!(
-        compared.contains(&format!("src=/blobs/{wide}")),
-        "{compared}"
-    );
-    assert!(!compared.contains("/thumbnails/"), "{compared}");
 }
 
 #[cfg(feature = "serve")]
@@ -1787,17 +1637,16 @@ fn a_changed_picture_says_how_much_changed_and_outlines_where_a_new_one_says_not
     let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
     // Measured apart from the page: shown once, then known.
     let differences = || {
-        let page = served.json(&format!("/batches/{batch}"));
-        let images = page["directories"][0]["images"].as_array().unwrap().clone();
+        let images = pictures(&batch_on(&served, &batch));
         let of = |path: &str| {
             let image = images.iter().find(|image| image["path"] == path).unwrap();
-            image["difference"].clone()
+            (image["said"].clone(), image["outline"].clone())
         };
         ["corner.png", "faint.png", "resized.png", "new.png"].map(of)
     };
     let mut known = differences();
     for _ in 0..100 {
-        if !known[0].is_null() && !known[1].is_null() {
+        if !known[0].0.is_null() && !known[1].0.is_null() {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(100));
@@ -1807,34 +1656,12 @@ fn a_changed_picture_says_how_much_changed_and_outlines_where_a_new_one_says_not
     assert_eq!(
         known,
         [
-            serde_json::json!({"kind": "seen", "pixels": 50, "area": area}),
-            serde_json::json!({"kind": "unseen"}),
-            serde_json::json!({"kind": "resized"}),
-            serde_json::Value::Null,
+            ("1.0% changed".into(), area.clone()),
+            ("No visible change".into(), serde_json::Value::Null),
+            ("Changed size".into(), serde_json::Value::Null),
+            Default::default(),
         ]
     );
-
-    let html = served.page(&format!("/batches/{batch}"));
-    for said in ["1.0% changed", "No visible change", "Changed size"] {
-        assert!(
-            html.contains(&format!("<span class=amount>{said}</span>")),
-            "{said}: {html}"
-        );
-    }
-    let outline = "<svg class=outline viewBox=\"0 0 100 50\" preserveAspectRatio=\"xMidYMid meet\" \
-                   aria-hidden=true><rect x=90 y=45 width=10 height=5></rect></svg>";
-    assert_eq!(html.matches("<svg class=outline").count(), 1, "{html}");
-    assert!(html.contains(outline), "{html}");
-    let page = served.json(&format!("/batches/{batch}"));
-    let images = page["directories"][0]["images"].as_array().unwrap();
-    let image = images
-        .iter()
-        .find(|one| one["path"] == "corner.png")
-        .unwrap();
-    let compared = served.page(&format!("/images/{}/versions/2", image["image"]));
-    let said = "badge changed\">Changed</span> <span class=amount>1.0% changed</span>";
-    assert!(compared.contains(said), "{compared}");
-    assert!(compared.contains(outline), "{compared}");
 
     // The desk says nothing of how a picture never looked at changed; of one
     // last looked at before, the same, its card told by the change.
@@ -1843,7 +1670,7 @@ fn a_changed_picture_says_how_much_changed_and_outlines_where_a_new_one_says_not
             .iter()
             .all(|one| one["said"].is_null() && one["outline"].is_null())
     );
-    for image in images {
+    for image in pictures(&batch_on(&served, &batch)) {
         let id = image["image"].to_string();
         let mut look = binary(&scratch, &["look", &id, "--version", "1"]);
         look.env_remove(SERVER);
@@ -1904,41 +1731,9 @@ fn a_manifest_add_cannot_read_is_refused_naming_it() {
     );
 }
 
-/// A step as a test reads it: its name, its picture, and its outcome or
-/// the batch of its latest picture.
-#[cfg(feature = "serve")]
-type StepRead = (String, String, String);
-
-/// A flow as a test reads it: its name and its steps.
-#[cfg(feature = "serve")]
-type FlowRead = (String, Vec<StepRead>);
-
-/// The steps of each flow `page` shows.
-#[cfg(feature = "serve")]
-fn strips(page: &serde_json::Value) -> Vec<FlowRead> {
-    let flows = page["flows"]
-        .as_array()
-        .unwrap_or_else(|| panic!("no flows in {page}"));
-    flows
-        .iter()
-        .map(|flow| {
-            let steps = flow["steps"].as_array().unwrap().iter().map(|step| {
-                let picture = step["picture"].as_str().unwrap().to_owned();
-                let what = match picture.as_str() {
-                    "rendered" => step["rendered"]["outcome"].as_str().unwrap().to_owned(),
-                    "latest" => format!("#{}", step["latest"]["batch"]),
-                    _ => String::new(),
-                };
-                (step["name"].as_str().unwrap().to_owned(), picture, what)
-            });
-            (flow["name"].as_str().unwrap().to_owned(), steps.collect())
-        })
-        .collect()
-}
-
 #[cfg(feature = "serve")]
 #[test]
-fn a_batch_with_a_flow_file_opens_with_each_flow_s_steps_in_order_a_gap_and_a_change_marked() {
+fn a_flow_file_lays_each_flow_s_steps_in_order_a_gap_marked_and_a_batch_those_it_drew() {
     let scratch = Scratch::new("flows");
     let name = unique("flows");
     let origin = format!("https://example.test/lightbox-tests/{name}");
@@ -1973,7 +1768,7 @@ fn a_batch_with_a_flow_file_opens_with_each_flow_s_steps_in_order_a_gap_and_a_ch
          "steps": [step("Find them", "people", "list"), step("Give notice", "people", "notice")]},
     ]});
     write(&dir, "lightbox.flows.json", flows.to_string().as_bytes());
-    let first = local(&[&out]);
+    local(&[&out]);
     // On `proving`, one step's picture changes, and so does the state no
     // flow has.
     git(&scratch, &dir, &["checkout", "-q", "-b", "proving"]);
@@ -1985,128 +1780,79 @@ fn a_batch_with_a_flow_file_opens_with_each_flow_s_steps_in_order_a_gap_and_a_ch
     let third = local(&[&out.join("en/home-start.png")]);
     let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
 
-    let page = served.json(&format!("/batches/{}", second["batch"]));
-    let text = |rows: &[(&str, &str, &str)]| -> Vec<StepRead> {
-        rows.iter()
-            .map(|(a, b, c)| ((*a).to_owned(), (*b).to_owned(), (*c).to_owned()))
-            .collect()
-    };
+    // Each flow's steps in its file's order, the one no test draws among
+    // them; then the screen no flow has.
+    let whole = served.json("/?project=first")["open"].clone();
+    let step = |name: &str, seqs: &[i64]| (name.to_owned(), seqs.to_vec());
     assert_eq!(
-        strips(&page),
+        laid(&whole),
         [
             (
-                String::from("Sign in"),
-                text(&[
-                    ("Open", "rendered", "unchanged"),
-                    ("Signed in", "rendered", "changed")
-                ])
+                String::from("flow:Sign in"),
+                vec![step("Open", &[1]), step("Signed in", &[2])]
             ),
             (
-                String::from("Move out"),
-                text(&[
-                    ("Find them", "rendered", "unchanged"),
-                    ("Give notice", "gap", "")
-                ])
+                String::from("flow:Move out"),
+                vec![step("Find them", &[1]), step("Give notice", &[])]
             ),
+            (String::from("screen:photo"), vec![step("Empty", &[2])]),
         ],
-        "{page}"
+        "{whole}"
     );
+    let sign_in = &whole["cards"][0];
     assert_eq!(
-        page["flows"][0]["description"],
-        "A person opens the app and signs in"
+        (&sign_in["description"], &sign_in["steps"][1]["description"]),
+        (
+            &"A person opens the app and signs in".into(),
+            &"Signed in, in one line".into()
+        )
     );
-    assert_eq!(
-        page["flows"][0]["steps"][1]["description"],
-        "Signed in, in one line"
-    );
-    // Then the screen states no flow has, then the pictures no manifest
-    // named; an unchanged step is never folded.
-    let screens = page["screens"].as_array().expect("its screens");
-    assert_eq!(screens.len(), 1, "{page}");
-    assert_eq!(screens[0]["screen"], "photo");
-    assert_eq!(page["folded"], 0, "{page}");
+    assert_eq!(whole["cards"][1]["steps"][1]["gap"], true, "{whole}");
 
-    let third_page = served.json(&format!("/batches/{}", third["batch"]));
-    let sign_in = &strips(&third_page)[0].1;
-    let latest = format!("#{}", second["batch"]);
+    // A batch's has the steps it drew alone, the changed first asked for.
+    let narrow = served.json(&format!("/?batch={}", second["batch"]))["open"].clone();
     assert_eq!(
-        sign_in,
-        &text(&[
-            ("Open", "rendered", "unchanged"),
-            ("Signed in", "latest", &latest)
-        ]),
-        "{third_page}"
-    );
-
-    // The page draws the same: two strips, the change marked, the gap.
-    let html = served.page(&format!("/batches/{}", second["batch"]));
-    assert_eq!(html.matches("<ol class=strip>").count(), 2, "{html}");
-    assert_eq!(html.matches("class=\"step gap\"").count(), 1, "{html}");
-    let flows_at = html.find("Move out").unwrap();
-    let screens_at = html.find("<h2>Photo</h2>").unwrap();
-    assert!(flows_at < screens_at, "{html}");
-    // Of the steps rendered, only the one changed says so.
-    let changed = "<b>Signed in</b> <span class=\"badge changed\">Changed</span>";
-    assert!(html.contains(changed), "{html}");
-    for step in ["Open", "Find them"] {
-        let marked = format!("<b>{step}</b> <span");
-        assert!(!html.contains(&marked), "{step}: {html}");
-    }
-    // A picture is called by its flow's step, else its screen and state.
-    let rendered = &page["flows"][0]["steps"][1]["rendered"]["variants"][0]["image"];
-    let loose = &screens[0]["states"][0]["variants"][0]["image"];
-    for (image, title) in [(rendered, "Sign in, Signed in"), (loose, "Photo, Empty")] {
-        let history = served.json(&format!("/images/{image}"));
-        assert_eq!(history["title"], title, "{history}");
-        let version = served.json(&format!("/images/{image}/versions/2"));
-        assert_eq!(version["title"], title, "{version}");
-        assert_eq!(version["outcome"], "changed", "{version}");
-    }
-
-    // The project's flows page: each step's latest picture on `proving`.
-    let project = &page["project"]["id"];
-    let proving = served.json(&format!("/projects/{project}/flows"));
-    assert_eq!(
-        (&proving["branch"], &proving["batch"]),
-        (&"proving".into(), &third["batch"])
-    );
-    let third_id = format!("#{}", third["batch"]);
-    assert_eq!(
-        strips(&proving),
+        laid(&narrow),
         [
-            (
-                String::from("Sign in"),
-                text(&[
-                    ("Open", "latest", &third_id),
-                    ("Signed in", "latest", &latest)
-                ])
-            ),
-            (
-                String::from("Move out"),
-                text(&[("Find them", "latest", &latest), ("Give notice", "gap", "")])
-            ),
+            (String::from("flow:Sign in"), vec![step("Signed in", &[2])]),
+            (String::from("screen:photo"), vec![step("Empty", &[2])]),
         ],
-        "{proving}"
+        "{narrow}"
     );
-    let main = served.json(&format!("/projects/{project}/flows?branch=main"));
-    let first_id = format!("#{}", first["batch"]);
-    assert_eq!(main["batch"], first["batch"], "{main}");
     assert_eq!(
-        strips(&main)[0].1[1],
-        (String::from("Signed in"), String::from("latest"), first_id)
+        laid(&batch_on(&served, &third["batch"])),
+        [(String::from("flow:Sign in"), vec![step("Open", &[1])])]
     );
-    let html = served.page(&format!("/projects/{project}/flows"));
-    assert_eq!(html.matches("<ol class=strip>").count(), 2, "{html}");
-    assert!(
-        served
-            .page(&format!("/projects/{project}"))
-            .contains("/flows")
-    );
+}
+
+/// Steps as a test reads them: each its name and the version of every picture
+/// of it.
+#[cfg(feature = "serve")]
+type StepsRead = Vec<(String, Vec<i64>)>;
+
+/// The cards of a project as the desk lays it (`desked`): each by its key,
+/// with its steps.
+#[cfg(feature = "serve")]
+fn laid(desked: &serde_json::Value) -> Vec<(String, StepsRead)> {
+    let said = |value: &serde_json::Value| value.as_str().unwrap().to_owned();
+    let many = |value: &serde_json::Value| value.as_array().cloned().unwrap_or_default();
+    (many(&desked["cards"]).iter())
+        .map(|card| {
+            let steps = many(&card["steps"]).into_iter().map(|step| {
+                let drawn = (many(&step["states"]).iter())
+                    .flat_map(|state| many(&state["pictures"]))
+                    .map(|one| one["version"]["seq"].as_i64().unwrap())
+                    .collect();
+                (said(&step["name"]), drawn)
+            });
+            (said(&card["key"]), steps.collect())
+        })
+        .collect()
 }
 
 #[cfg(feature = "serve")]
 #[test]
-fn each_step_of_a_flow_shows_the_flow_s_common_variant_where_it_has_it_another_labelled() {
+fn each_step_of_a_flow_shows_the_flow_s_common_variant_first_where_it_has_it() {
     let scratch = Scratch::new("common");
     let name = unique("common");
     let origin = format!("https://example.test/lightbox-tests/{name}");
@@ -2147,15 +1893,9 @@ fn each_step_of_a_flow_shows_the_flow_s_common_variant_where_it_has_it_another_l
         }
     }
     manifest(&out, &named);
-    let long = "One line of what the step does, then a second one, and a third: \
-                a description long enough to wrap to three lines at any width.";
     let steps: Vec<serde_json::Value> = shots
         .iter()
-        .enumerate()
-        .map(|(at, (state, _))| {
-            let description = if at % 2 == 0 { "In one line." } else { long };
-            serde_json::json!({"name": state, "description": description, "screen": "app", "state": state})
-        })
+        .map(|(state, _)| serde_json::json!({"name": state, "description": "In one line.", "screen": "app", "state": state}))
         .collect();
     let flows = serde_json::json!({"kind": "lightbox.flows", "version": 1, "flows": [
         {"name": "Use it", "description": "A person goes through the app", "steps": steps},
@@ -2171,61 +1911,18 @@ fn each_step_of_a_flow_shows_the_flow_s_common_variant_where_it_has_it_another_l
     local(&[&earlier.join("zh/home-a.png")]);
     let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
 
-    let languages = |flow: &serde_json::Value, picture: &str| -> Vec<String> {
-        let steps = flow["steps"].as_array().expect("its steps");
-        steps
-            .iter()
-            .map(|step| {
-                let variant = match picture {
-                    "rendered" => {
-                        let state = &step["rendered"];
-                        let at = state["representative"].as_u64().unwrap() as usize;
-                        state["variants"][at]["variant"].clone()
-                    }
-                    _ => step["latest"]["variant"].clone(),
-                };
-                variant["language"].as_str().unwrap().to_owned()
-            })
-            .collect()
-    };
-    let page = served.json(&format!("/batches/{}", batch["batch"]));
-    let flow = &page["flows"][0];
-    assert_eq!(
-        languages(flow, "rendered"),
-        ["en", "en", "en", "zh"],
-        "{page}"
-    );
-    assert_eq!(flow["variant"]["language"], "en", "{page}");
-    let project = &page["project"]["id"];
-    let latest = served.json(&format!("/projects/{project}/flows?branch=main"));
-    let flow = &latest["flows"][0];
-    assert_eq!(
-        languages(flow, "latest"),
-        ["en", "en", "en", "zh"],
-        "{latest}"
-    );
-    assert_eq!(flow["variant"]["language"], "en", "{latest}");
-
-    // The page labels the one step not in the flow's variant, once.
-    for path in [
-        format!("/batches/{}", batch["batch"]),
-        format!("/projects/{project}/flows?branch=main"),
+    let project = served.json("/")["open"]["project"].clone();
+    for open in [
+        batch_on(&served, &batch["batch"]),
+        desked(&served, &project),
     ] {
-        let html = served.page(&path);
-        assert_eq!(html.matches("class=\"badge other\"").count(), 1, "{html}");
-        // The label names the step's variant and the flow's.
-        assert!(
-            html.contains("title=\"not the flow's variant, light, en\">light, zh</span>"),
-            "{html}"
-        );
+        let flow = &open["cards"][0];
+        assert_eq!(flow["key"], "flow:Use it", "{open}");
+        let first: Vec<&serde_json::Value> = (flow["steps"].as_array().unwrap().iter())
+            .map(|step| &step["states"][0]["pictures"][0]["variant"])
+            .collect();
+        assert_eq!(first, ["en", "en", "en", "zh"], "{open}");
     }
-    // A step rendered in one variant says so in the singular.
-    let html = served.page(&format!("/batches/{}", batch["batch"]));
-    assert!(
-        html.contains("<summary>1 variant</summary>")
-            && html.contains("<summary>2 variants</summary>"),
-        "{html}"
-    );
 }
 
 #[test]
@@ -2286,7 +1983,7 @@ fn add_s_help_describes_the_manifest() {
 
 #[cfg(feature = "serve")]
 #[test]
-fn a_version_s_previous_on_the_pages_is_the_one_its_batch_was_measured_against() {
+fn a_version_s_previous_in_its_batch_is_the_one_its_batch_was_measured_against() {
     let scratch = Scratch::new("previous");
     let name = unique("previous");
     let origin = format!("https://example.test/lightbox-tests/{name}");
@@ -2315,15 +2012,9 @@ fn a_version_s_previous_on_the_pages_is_the_one_its_batch_was_measured_against()
     assert_eq!(outcome(&changed, "a.png"), ("changed".to_owned(), 3));
     let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
     // v3 was measured against main's v1, not other's v2, the latest.
-    let page = served.json(&format!("/batches/{}", changed["batch"]));
-    let shown = &page["directories"][0]["images"][0];
-    assert_eq!(shown["version"]["seq"], 3, "{page}");
-    assert_eq!(shown["baseline"]["seq"], 1, "{page}");
-    let history = served.json(&format!("/images/{}", shown["image"]));
-    assert_eq!(history["versions"][0]["baseline"]["seq"], 1, "{history}");
-    assert_eq!(history["versions"][1]["baseline"]["seq"], 1, "{history}");
-    let compared = served.json(&format!("/images/{}/versions/3", shown["image"]));
-    assert_eq!(compared["baseline"]["seq"], 1, "{compared}");
+    let shown = pictures(&batch_on(&served, &changed["batch"]));
+    assert_eq!(shown[0]["version"]["seq"], 3, "{shown:?}");
+    assert_eq!(shown[0]["baseline"]["seq"], 1, "{shown:?}");
 }
 
 #[cfg(feature = "serve")]
@@ -2583,7 +2274,7 @@ fn domain() -> String {
 
 #[cfg(feature = "serve")]
 #[test]
-fn a_review_submitted_to_the_server_is_read_once_marked_done_and_its_pass_is_the_baseline() {
+fn a_review_submitted_to_the_server_is_read_once_and_marked_done() {
     let scratch = Scratch::new("review");
     let name = unique("review");
     let origin = format!("https://example.test/lightbox-tests/{name}");
@@ -2611,13 +2302,9 @@ fn a_review_submitted_to_the_server_is_read_once_marked_done_and_its_pass_is_the
         batches.push(answer["batch"].clone());
     }
     let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
-    let page = served.json(&format!("/batches/{}", batches[2]));
-    let image = page["directories"][0]["images"][0]["image"].clone();
-    let compared = |seq: i64| served.json(&format!("/images/{image}/versions/{seq}"));
-    assert_eq!(compared(3)["baseline"]["seq"], 2, "the previous version");
-    let html = served.page(&format!("/images/{image}/versions/3"));
-    let previous = "The one before: you passed none";
-    assert!(html.contains(previous), "{html}");
+    let image = pictures(&batch_on(&served, &batches[2]))[0]["image"].clone();
+    let said =
+        |seq: i64| served.json(&format!("/images/{image}/versions/{seq}/past"))["said"].clone();
     // The page submits to its own path; the command's path answers the same.
     let to = |path: &'static str| {
         let served = &served;
@@ -2632,7 +2319,6 @@ fn a_review_submitted_to_the_server_is_read_once_marked_done_and_its_pass_is_the
     };
     let (post, command) = (to("/api/submit"), to("/submit"));
 
-    // A pass makes that version the baseline the browse view picks.
     let (status, passed) = post(serde_json::json!({
         "batch": batches[0], "summary": "the first is right",
         "images": [{"image": image, "version": 1, "verdict": "pass", "comments": []}],
@@ -2642,16 +2328,8 @@ fn a_review_submitted_to_the_server_is_read_once_marked_done_and_its_pass_is_the
         (200, &serde_json::json!([])),
         "{passed}"
     );
-    assert_eq!(compared(3)["baseline"]["seq"], 1, "the version marked pass");
-    assert_eq!(compared(2)["baseline"]["seq"], 1);
-    let html = served.page(&format!("/images/{image}/versions/3"));
-    assert!(html.contains("The latest you passed"), "{html}");
-    // The verdict, as a badge on its version's page.
-    let html = served.page(&format!("/images/{image}/versions/1"));
-    assert!(
-        html.contains(r#"<span class="badge pass">Passed</span>"#),
-        "{html}"
-    );
+    let first = &said(1);
+    assert_eq!(first, &serde_json::json!([]), "a pass says nothing");
 
     // Comments on a point and a region, in the image's pixels.
     let point = serde_json::json!({"shape": "point", "x": 39, "y": 0});
@@ -2667,10 +2345,6 @@ fn a_review_submitted_to_the_server_is_read_once_marked_done_and_its_pass_is_the
     let ids = submitted["comments"].as_array().unwrap().clone();
     assert_eq!(ids.len(), 2, "{submitted}");
     let review = submitted["review"].to_string();
-    // Each comment is marked on the version it was made on.
-    let html = served.page(&format!("/images/{image}/versions/3"));
-    let marks = html.matches(r#"<span class="mark "#).count();
-    assert_eq!(marks, 2, "{html}");
 
     // A comment off the image, and a version not there, are refused.
     let off = serde_json::json!({"shape": "region", "x": 10, "y": 5, "width": 31, "height": 1});
@@ -2741,28 +2415,17 @@ fn a_review_submitted_to_the_server_is_read_once_marked_done_and_its_pass_is_the
         add
     });
     assert_eq!(code, 0, "{fourth}");
-    let next = compared(4);
-    let states: Vec<(&serde_json::Value, &serde_json::Value, &serde_json::Value)> =
-        next["comments"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|comment| (&comment["version"], &comment["state"], &comment["note"]))
-            .collect();
+    let next = said(4);
+    let states: Vec<(&serde_json::Value, &serde_json::Value, &serde_json::Value)> = next
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|comment| (&comment["version"], &comment["state"], &comment["note"]))
+        .collect();
     let none = serde_json::Value::Null;
     let three = 3.into();
     let (done, read, said) = ("done".into(), "read".into(), "unclipped it".into());
-    assert_eq!(states, [(&three, &done, &said), (&three, &read, &none)]);
-    let html = served.page(&format!("/images/{image}/versions/4"));
-    assert!(html.contains("unclipped it") && html.contains("this card overlaps"));
-    assert!(
-        html.contains(r#"<span class="badge done">Done</span>"#),
-        "{html}"
-    );
-    assert!(
-        !html.contains(r#"<span class="mark "#),
-        "v3's comments: {html}"
-    );
+    assert_eq!(states, [(&three, &read, &none), (&three, &done, &said)]);
 
     // A browser keeps its connection: a page read, then a review submitted
     // on it, each answered.
@@ -2771,7 +2434,11 @@ fn a_review_submitted_to_the_server_is_read_once_marked_done_and_its_pass_is_the
         "batch": null, "summary": summary, "images": [],
     }});
     let answers = served.kept(&[
-        ("GET", format!("/api/images/{image}"), String::new()),
+        (
+            "GET",
+            format!("/api/images/{image}/versions/4/past"),
+            String::new(),
+        ),
         ("POST", String::from("/api/submit"), review.to_string()),
     ]);
     let statuses: Vec<u16> = answers.iter().map(|(status, _)| *status).collect();
@@ -2874,10 +2541,7 @@ fn each_review_is_one_issue_on_its_checkout_else_undelivered_with_the_reason() {
         batches.push(answer["batch"].clone());
     }
     let served = Served::spawn(local(&["serve", "--port", "0"], &with_tracker)).expect("it serves");
-    let image = |batch: &serde_json::Value| {
-        let page = served.json(&format!("/batches/{batch}"));
-        page["directories"][0]["images"][0]["image"].clone()
-    };
+    let image = |batch: &serde_json::Value| pictures(&batch_on(&served, batch))[0]["image"].clone();
     let (ours_image, stray_image) = (image(&batches[0]), image(&batches[1]));
     let post = |batch: &serde_json::Value, image: &serde_json::Value| {
         let comment = serde_json::json!({
@@ -2895,6 +2559,13 @@ fn each_review_is_one_issue_on_its_checkout_else_undelivered_with_the_reason() {
     let issues = || {
         let issues = std::fs::read_to_string(scratch.0.join("issues")).unwrap_or_default();
         issues.lines().map(str::to_owned).collect::<Vec<_>>()
+    };
+
+    // The reviews the desk says were not delivered, at the batch's project.
+    let undelivered = |batch: &serde_json::Value| -> Vec<serde_json::Value> {
+        let open = desked(&served, &batch_on(&served, batch)["project"]);
+        let reviews = open["undelivered"].as_array().cloned().unwrap_or_default();
+        reviews.iter().map(|review| review["id"].clone()).collect()
     };
 
     // A review of the project a checkout's origin is: one issue there,
@@ -2921,22 +2592,20 @@ fn each_review_is_one_issue_on_its_checkout_else_undelivered_with_the_reason() {
         !body.contains("the corner is clipped") && !body.contains("fix it"),
         "{body}"
     );
-    let page = served.json(&format!("/batches/{}", batches[0]));
-    assert_eq!(page["reviews"][0]["delivery"], expected, "{page}");
-    let html = served.page(&format!("/batches/{}", batches[0]));
-    assert!(
-        html.contains("Delivered</span> as the issue shots#41"),
-        "{html}"
-    );
+    let receipt = served.page(&format!("/receipts/{review}"));
+    assert!(receipt.contains("shots#41"), "{receipt}");
+    assert!(undelivered(&batches[0]).is_empty());
 
     // A project no checkout's origin is: no issue, undelivered, the reason
-    // on its pages.
+    // on the desk.
     let strayed = post(&batches[1], &stray_image);
     assert_eq!(strayed["delivery"]["state"], "undelivered", "{strayed}");
     let reason = strayed["delivery"]["reason"].as_str().unwrap();
     assert!(reason.contains(&format!("{name}-stray")), "{reason}");
     assert_eq!(issues().len(), 1, "no second issue");
-    let html = served.page(&format!("/images/{stray_image}/versions/1"));
+    assert_eq!(undelivered(&batches[1]), [strayed["review"].clone()]);
+    let project = &batch_on(&served, &batches[1])["project"];
+    let html = served.page(&format!("/?project={project}"));
     assert!(
         html.contains("Undelivered</span>") && html.contains(reason),
         "{html}"
@@ -2952,14 +2621,7 @@ fn each_review_is_one_issue_on_its_checkout_else_undelivered_with_the_reason() {
         "{reason}"
     );
     assert!(reason.contains("the daemon is not running"), "{reason}");
-    let page = served.json(&format!("/batches/{}", batches[0]));
-    let states: Vec<&serde_json::Value> = page["reviews"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|review| &review["delivery"]["state"])
-        .collect();
-    assert_eq!(states, ["delivered", "undelivered"], "{page}");
+    assert_eq!(undelivered(&batches[0]), [failed["review"].clone()]);
 
     // No tracker on this machine at all: undelivered, saying so.
     let (missing, code) = submit(
@@ -3016,8 +2678,7 @@ fn a_review_refused_as_a_maybe_duplicate_is_filed_naming_each_listed_issue_disti
     assert_eq!(code, 0, "{added}");
     let batch = added["batch"].clone();
     let served = Served::spawn(local(&["serve", "--port", "0"])).expect("it serves");
-    let page = served.json(&format!("/batches/{batch}"));
-    let image = page["directories"][0]["images"][0]["image"].clone();
+    let image = pictures(&batch_on(&served, &batch))[0]["image"].clone();
     let post = |path: &str, request: serde_json::Value| {
         let (status, _, answer) = served.call("POST", path, &request.to_string());
         let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
@@ -3064,8 +2725,8 @@ fn a_review_refused_as_a_maybe_duplicate_is_filed_naming_each_listed_issue_disti
     );
     std::fs::remove_file(&duplicate).unwrap();
 
-    // The tracker failing: undelivered, and its pages offer to deliver it
-    // again beside the reason.
+    // The tracker failing: undelivered, and the desk offers to deliver it
+    // again beside the reason, on its receipt too.
     std::fs::write(scratch.0.join("fail"), "").unwrap();
     let failed = post(
         "/api/submit",
@@ -3075,8 +2736,8 @@ fn a_review_refused_as_a_maybe_duplicate_is_filed_naming_each_listed_issue_disti
     assert_eq!(failed["delivery"]["state"], "undelivered", "{failed}");
     let button = format!("<button type=button class=deliver data-review={again}>");
     for page in [
-        format!("/batches/{batch}"),
-        format!("/images/{image}/versions/1?batch={batch}"),
+        String::from("/?project=first"),
+        format!("/receipts/{again}"),
     ] {
         let html = served.page(&page);
         assert!(html.contains(&button), "{page}: {html}");
@@ -3102,7 +2763,7 @@ fn a_review_refused_as_a_maybe_duplicate_is_filed_naming_each_listed_issue_disti
         serde_json::json!({"review": again, "delivery": expected, "changed": false})
     );
     assert_eq!(issues().len(), 4, "no issue filed twice");
-    let html = served.page(&format!("/batches/{batch}"));
+    let html = served.page("/?project=first");
     assert!(!html.contains("class=deliver"), "{html}");
     let (answer, code) = run(local(&["deliver", &i64::MAX.to_string()]));
     assert_eq!(
@@ -3220,8 +2881,7 @@ fn install_writes_the_plist_and_reloads_the_agent_and_off_removes_it() {
         add
     });
     assert_eq!(code, 0, "{added}");
-    let page = served.json(&format!("/batches/{}", added["batch"]));
-    let image = &page["directories"][0]["images"][0]["image"];
+    let image = &pictures(&batch_on(&served, &added["batch"]))[0]["image"];
     let review = serde_json::json!({"batch": added["batch"], "summary": "fix it", "images": [
         {"image": image, "version": 1, "verdict": "needs_change", "comments": []},
     ]});
@@ -3326,7 +2986,7 @@ fn open_shows_the_page_in_orca_else_answers_it_and_refuses_when_nothing_serves()
 
     let with_orca = StandIns::new(&scratch, true);
     let (answer, code) = run(with_orca.binary(&scratch, &["open", "--batch", "7"], base));
-    let page = format!("http://127.0.0.1:{port}/batches/7");
+    let page = format!("http://127.0.0.1:{port}/?batch=7");
     let expected = serde_json::json!({"url": page, "orca": true, "ssh": null});
     assert_eq!((&answer, code), (&expected, 0));
     assert_eq!(with_orca.take(), [format!("orca tab create --url {page}")]);
@@ -3384,12 +3044,11 @@ fn reviewing(mut command: Command, dir: &Path) -> (std::process::Child, serde_js
     }
 }
 
-/// The review of `batch` a person submits on `served`'s batch page: a
+/// The review of `batch` a person submits on `served`'s desk: a
 /// comment on a point of its one image, `text`.
 #[cfg(feature = "serve")]
 fn submit_on_page(served: &Served, batch: &serde_json::Value, text: &str) -> serde_json::Value {
-    let page = served.json(&format!("/batches/{batch}"));
-    let image = &page["directories"][0]["images"][0]["image"];
+    let image = &pictures(&batch_on(served, batch))[0]["image"];
     let body = serde_json::json!({"command": "submit", "review": {
         "batch": batch, "summary": "one thing",
         "images": [{"image": image, "version": 1, "verdict": "needs_change", "comments": [
@@ -3404,7 +3063,7 @@ fn submit_on_page(served: &Served, batch: &serde_json::Value, text: &str) -> ser
 
 #[cfg(feature = "serve")]
 #[test]
-fn review_adds_opens_the_batch_page_waits_for_the_submit_and_prints_its_feedback() {
+fn review_adds_opens_its_batch_on_the_desk_waits_for_the_submit_and_prints_its_feedback() {
     let scratch = Scratch::new("review-waits");
     let name = unique("review-waits");
     let origin = format!("https://example.test/lightbox-tests/{name}");
@@ -3419,13 +3078,11 @@ fn review_adds_opens_the_batch_page_waits_for_the_submit_and_prints_its_feedback
     command.env_remove(SERVER);
     let (child, waiting) = reviewing(command, &dir);
     let batch = &waiting["batch"];
-    let page = format!("http://127.0.0.1:{port}/batches/{batch}");
+    let page = format!("http://127.0.0.1:{port}/?batch={batch}");
     assert_eq!(waiting["url"], page.as_str(), "{waiting}");
     assert_eq!(stand_ins.take(), [format!("orca tab create --url {page}")]);
 
-    let open = served.json(&format!("/batches/{batch}"));
-    assert_eq!(open["reviews"], serde_json::json!([]), "none submitted yet");
-    let receipt = format!("/reviews/{}", waiting["waiting"]);
+    let receipt = format!("/receipts/{}", waiting["waiting"]);
     assert_eq!(served.call("GET", &receipt, "").0, 404, "none yet");
     let submitted = submit_on_page(&served, batch, "the corner is clipped");
     let receipt = served.page(&receipt);
@@ -3436,12 +3093,8 @@ fn review_adds_opens_the_batch_page_waits_for_the_submit_and_prints_its_feedback
             && receipt.contains("data-geometry="),
         "{receipt}"
     );
-    // The batch's page lists it among the reviews submitted.
-    let html = served.page(&format!("/batches/{batch}"));
-    assert!(
-        html.contains("<h2>Reviews submitted</h2><ol class=reviews><li>"),
-        "{html}"
-    );
+    let open = batch_on(&served, batch);
+    assert!(open["batch"]["review"].is_null(), "no agent waits: {open}");
     assert_eq!(
         submitted["review"], waiting["waiting"],
         "the review it waits for"
@@ -3511,21 +3164,16 @@ fn review_times_out_with_its_own_code_and_the_review_is_read_later_never_deliver
         "{feedback}"
     );
 
-    // Its batch is awaited, and the page lists the review once submitted.
+    // Its batch was awaited, and no agent waits there once it is submitted.
     let (export, code) = run(on_server(&["db", "export"]));
     assert_eq!(code, 0, "{export}");
     let batch = rows(&export, "batches")
         .iter()
         .find(|row| row["id"] == waiting["batch"]);
     assert_eq!(batch.unwrap()["awaited"], 1, "{export}");
-    let page = served.json(&format!("/batches/{}", waiting["batch"]));
-    let listed: Vec<&serde_json::Value> = page["reviews"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|r| &r["id"])
-        .collect();
-    assert_eq!(listed, [&waiting["waiting"]], "{page}");
+    let open = batch_on(&served, &waiting["batch"]);
+    assert_eq!(open["awaited"], serde_json::json!([]), "{open}");
+    assert!(open["batch"]["review"].is_null(), "{open}");
 }
 
 /// A stand-in for `serve`'s health check on loopback: `/healthz` answers
@@ -3792,23 +3440,10 @@ fn inboxed(inbox: &serde_json::Value, origin: &str) -> Vec<serde_json::Value> {
     mine.cloned().collect()
 }
 
-/// Of an inbox's `entries`, those where something waits for a verdict, or an
-/// agent for a review.
-#[cfg(feature = "serve")]
-fn waits(mut entries: Vec<serde_json::Value>) -> Vec<serde_json::Value> {
-    entries.retain(|entry| {
-        !entry["since"].is_null()
-            || entry["awaited"]
-                .as_array()
-                .is_some_and(|all| !all.is_empty())
-    });
-    entries
-}
-
 #[cfg(feature = "serve")]
 #[test]
-fn inbox_lists_each_project_s_images_waiting_for_a_verdict_folded_across_batches_and_the_reviews_awaited()
- {
+fn inbox_lists_each_project_with_pictures_to_look_at_folded_across_batches_and_the_reviews_awaited()
+{
     let scratch = Scratch::new("inbox");
     let name = unique("inbox");
     let origin = format!("https://example.test/lightbox-tests/{name}");
@@ -3822,7 +3457,7 @@ fn inbox_lists_each_project_s_images_waiting_for_a_verdict_folded_across_batches
     let inbox = || {
         let (answer, code) = run(on_server(&["inbox"]));
         assert_eq!(code, 0, "{answer}");
-        waits(inboxed(&answer, &origin))
+        inboxed(&answer, &origin)
     };
     let add_here = |files: &[&Path]| {
         let mut command = on_server(&["add"]);
@@ -3832,16 +3467,17 @@ fn inbox_lists_each_project_s_images_waiting_for_a_verdict_folded_across_batches
         answer
     };
 
-    // Two new images: both wait, new.
+    // Two new images: both are to be looked at.
     let a = write(&dir, "shots/a.png", &png(4, 3, &format!("{name}a1")));
     let b = write(&dir, "shots/b.png", &png(4, 3, &format!("{name}b1")));
     add_here(&[&a, &b]);
     let entries = inbox();
     assert_eq!(entries.len(), 1, "{entries:?}");
     let entry = &entries[0];
-    let pending = serde_json::json!({"new": 2, "changed": 0, "unjudged": 0, "text": 0});
-    assert_eq!(entry["pending"], pending, "{entry}");
-    assert!(entry["since"].is_i64(), "{entry}");
+    let counts = |acted: u32, changed: u32, never: u32| serde_json::json!({"acted": acted, "changed": changed, "never": never});
+    assert_eq!(entry["alignment"], counts(0, 0, 2), "{entry}");
+    assert_eq!(entry["pending"], serde_json::json!({"text": 0}), "{entry}");
+    assert!(entry["since"].is_null(), "no text item waits: {entry}");
     assert_eq!(entry["awaited"], serde_json::json!([]), "{entry}");
     let page = format!("/?project={}", entry["id"]);
     assert_eq!(entry["page"], page.as_str(), "{entry}");
@@ -3851,23 +3487,21 @@ fn inbox_lists_each_project_s_images_waiting_for_a_verdict_folded_across_batches
         let image = images.iter().find(|image| image["path"] == path);
         image.unwrap_or_else(|| panic!("{path} in {shown}"))["image"].clone()
     };
-    let (a_id, b_id) = (id("shots/a.png"), id("shots/b.png"));
+    let b_id = id("shots/b.png");
     assert_eq!(images[0]["alignment"]["level"], "never", "{shown}");
     assert_eq!(shown["cards"][0]["key"], "directory:shots", "{shown}");
 
-    // A pass and a needs change: neither waits for a verdict.
+    // One looked at, one asked to change: neither is left to look at.
+    looked_at(&served, &images[0]);
     let review = serde_json::json!({
         "kind": "lightbox.review", "version": 1, "batch": null, "summary": "",
-        "images": [
-            {"image": a_id, "version": 1, "verdict": "pass", "comments": []},
-            {"image": b_id, "version": 1, "verdict": "needs_change", "comments": []},
-        ],
+        "images": [{"image": b_id, "version": 1, "verdict": "needs_change", "comments": []}],
     });
     let (submitted, code) = submit(on_server(&["submit", "-"]), &review);
     assert_eq!(code, 0, "{submitted}");
     assert_eq!(inbox(), Vec::<serde_json::Value>::new());
 
-    // Unchanged again: still none; b waits for its next version.
+    // Unchanged again: still none.
     add_here(&[&a, &b]);
     assert_eq!(inbox(), Vec::<serde_json::Value>::new());
 
@@ -3879,8 +3513,7 @@ fn inbox_lists_each_project_s_images_waiting_for_a_verdict_folded_across_batches
     add_here(&[&c]);
     let entries = inbox();
     assert_eq!(entries.len(), 1, "two batches fold into one: {entries:?}");
-    let pending = serde_json::json!({"new": 1, "changed": 1, "unjudged": 1, "text": 0});
-    assert_eq!(entries[0]["pending"], pending, "{entries:?}");
+    assert_eq!(entries[0]["alignment"], counts(0, 0, 1), "{entries:?}");
     let shown = desked(&served, &entries[0]["id"]);
     let images = pictures(&shown);
     let latest: Vec<(&str, i64)> = images
@@ -3910,7 +3543,7 @@ fn inbox_lists_each_project_s_images_waiting_for_a_verdict_folded_across_batches
     // its batch.
     let html = served.page(&page);
     let line = format!(
-        "<p class=awaited data-review={}><a href=/batches/{}>",
+        "<p class=awaited data-review={}><a href=\"/?batch={}\">",
         waiting["waiting"], waiting["batch"]
     );
     let at = html.find(&line).unwrap_or_else(|| panic!("{line}: {html}"));
@@ -3954,19 +3587,19 @@ fn the_inbox_holds_only_landed_pictures_of_a_project_with_a_proving_branch() {
         answer
     };
     let inbox = |of: &str| inboxed(&inbox_of(&served), of);
-    let listed = |of: &str| -> Vec<(String, i64)> {
-        let Some(entry) = inbox(of).pop() else {
-            return Vec::new();
-        };
-        let page = desked(&served, &entry["id"]);
-        let images = pictures(&page);
-        images
-            .iter()
+    let listed_of = |page: &serde_json::Value| -> Vec<(String, i64)> {
+        (pictures(page).iter())
             .map(|image| {
                 let path = image["path"].as_str().unwrap().to_owned();
                 (path, image["version"]["seq"].as_i64().unwrap())
             })
             .collect()
+    };
+    let listed = |of: &str| -> Vec<(String, i64)> {
+        let Some(entry) = inbox(of).pop() else {
+            return Vec::new();
+        };
+        listed_of(&desked(&served, &entry["id"]))
     };
     let one = |path: &str, seq: i64| vec![(String::from(path), seq)];
 
@@ -4016,21 +3649,13 @@ fn the_inbox_holds_only_landed_pictures_of_a_project_with_a_proving_branch() {
     assert_eq!(next["images"][0]["version"], 2, "{next}");
     assert_eq!(listed(&origin), one("shots/a.png", 1));
     let entry = inbox(&origin).pop().unwrap();
-    let image = pictures(&desked(&served, &entry["id"]))[0]["image"].clone();
-    let review = serde_json::json!({
-        "kind": "lightbox.review", "version": 1, "batch": null, "summary": "",
-        "images": [{"image": image, "version": 1, "verdict": "pass", "comments": []}],
-    });
-    let (submitted, code) = submit(
-        binary(&scratch, &["submit", "-", "--server", &served.url]),
-        &review,
-    );
-    assert_eq!(code, 0, "{submitted}");
-    // Judged, it waits no more; the desk lists it still.
-    assert!(waits(inbox(&origin)).is_empty());
-    assert_eq!(listed(&origin), one("shots/a.png", 1));
+    let laid = || listed_of(&desked(&served, &entry["id"]));
+    looked_at(&served, &pictures(&desked(&served, &entry["id"]))[0]);
+    // Looked at, it leaves the inbox; the desk lists it still.
+    assert!(inbox(&origin).is_empty());
+    assert_eq!(laid(), one("shots/a.png", 1));
     land("side");
-    let mut landed = listed(&origin);
+    let mut landed = laid();
     landed.sort();
     assert_eq!(
         landed,
@@ -4059,6 +3684,32 @@ fn the_inbox_holds_only_landed_pictures_of_a_project_with_a_proving_branch() {
     let mut still = listed(&origin);
     still.sort();
     assert_eq!(still.len(), 2, "c is not landed: {still:?}");
+    // Its batch is on the desk at its own address, landed or not: what it
+    // changed alone, the rest of it when asked for.
+    let at = |query: &str| {
+        let open = served.json(&format!("/?batch={}{query}", awaited["batch"]))["open"].clone();
+        let told = |picture: &serde_json::Value| {
+            let of = |name: &str| picture[name].as_str().unwrap().to_owned();
+            (of("path"), of("outcome"))
+        };
+        let mut told: Vec<_> = pictures(&open).iter().map(told).collect();
+        told.sort();
+        (open, told)
+    };
+    let told = |path: &str, outcome: &str| (path.to_owned(), outcome.to_owned());
+    let (open, changed) = at("");
+    assert_eq!(open["batch"]["review"], awaited["waiting"], "{open}");
+    assert_eq!(open["batch"]["unchanged"], 2, "{open}");
+    assert_eq!(changed, [told("shots/c.png", "new")]);
+    let (_, all) = at("&all=1");
+    let unchanged = ["shots/a.png", "shots/b.png"].map(|path| told(path, "unchanged"));
+    assert_eq!(
+        all,
+        [&unchanged[..], &[told("shots/c.png", "new")]].concat()
+    );
+    for unknown in ["/?batch=999999", "/?batch=x"] {
+        assert_eq!(served.call("GET", unknown, "").0, 404, "{unknown}");
+    }
 }
 
 #[cfg(feature = "serve")]
@@ -4157,13 +3808,7 @@ fn a_landed_run_of_a_directory_deletes_what_it_lacks_until_one_draws_it_again() 
 
     // b judged, then no longer drawn: a partial run, a file given alone, a
     // run of another directory and an unlanded run delete nothing.
-    let id = served.json("/projects")["projects"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|row| row["project"] == project)
-        .unwrap()["id"]
-        .clone();
+    let id = served.json("/")["open"]["project"].clone();
     let inbox = desked(&served, &id);
     let b_image = pictures(&inbox)
         .iter()
@@ -4210,28 +3855,27 @@ fn a_landed_run_of_a_directory_deletes_what_it_lacks_until_one_draws_it_again() 
     assert_eq!(waiting(), all[..2]);
     let count = serde_json::json!({"flows": 0, "pictures": 1});
     assert_eq!(desked(&served, &id)["deleted"], count);
-    assert_eq!(served.json(&format!("/projects/{id}"))["deleted"], count);
-    for page in [format!("/projects/{id}"), format!("/?project={id}")] {
-        assert!(
-            served.page(&page).contains(&format!(
-                "/projects/{id}/deleted>Deleted</a> <span class=quiet>1 picture"
-            )),
-            "{page}"
-        );
-    }
-    let flows = served.json(&format!("/projects/{id}/flows?branch=main"));
-    assert_eq!(flows["flows"][0]["steps"][1]["picture"], "gap", "{flows}");
-    assert_eq!(served.json(&format!("/projects/{id}/deleted")), answer);
-    let html = served.page(&format!("/projects/{id}/deleted"));
-    assert!(
-        html.contains("Last drawn") && !html.contains("class=verdict"),
-        "{html}"
+    let listed = format!(
+        "data-opens=/api/projects/{id}/deleted><summary>Deleted <span class=quiet>1 picture<"
     );
-    // Captioned by its state and its variant.
-    assert!(
-        html.contains("<figcaption><b>Done</b><br>light, en<br>"),
-        "{html}"
-    );
+    assert!(served.page(&format!("/?project={id}")).contains(&listed));
+    let flow = desked(&served, &id)["cards"][0].clone();
+    assert_eq!(flow["steps"][1]["gap"], true, "{flow}");
+    // On the desk, called by its state, then its screen and variant.
+    let laid = || served.json(&format!("/projects/{id}/deleted"))["cards"].clone();
+    let called = |cards: &serde_json::Value| -> Vec<(String, String)> {
+        let said = |card: &serde_json::Value, of: &str| card[of].as_str().unwrap().to_owned();
+        (cards.as_array().unwrap().iter())
+            .map(|card| (said(card, "name"), said(card, "description")))
+            .collect()
+    };
+    let cards = laid();
+    let done = (String::from("Done"), String::from("Home, light, en"));
+    assert_eq!(called(&cards), [done]);
+    assert_eq!(cards[0]["key"], format!("gone:{b_image}"));
+    assert_eq!(cards[0]["dropped"], picture["dropped"]);
+    let shown = &cards[0]["steps"][0]["states"][0]["pictures"][0];
+    assert_eq!(shown["version"], picture["version"], "{cards}");
 
     // Drawn again by a landed run, changed, it is back with its verdict: its
     // baseline is the version passed.
@@ -4301,25 +3945,30 @@ fn a_landed_run_of_a_directory_deletes_what_it_lacks_until_one_draws_it_again() 
         (String::from("Sign in"), false, 1),
     );
     assert_eq!(listed(&deleted()), [leave.clone(), signed.clone()]);
-    let html = served.page(&format!("/projects/{id}/deleted"));
-    for name in ["Leave", "Sign in"] {
-        assert!(html.contains(&format!("<h2>{name}</h2>")), "{name}: {html}");
-    }
+    let pair = |name: &str, said: &str| (name.to_owned(), said.to_owned());
+    let mut flows = called(&laid());
+    flows.sort();
+    let stays = "Only these steps are deleted: the flow stays";
+    assert_eq!(
+        flows,
+        [pair("Leave", "The flow is deleted"), pair("Sign in", stays)]
+    );
     declare(serde_json::json!([]));
     land();
     add_here(&[]);
     let whole = (String::from("Sign in"), true, 1);
     assert_eq!(listed(&deleted()), [leave, signed, whole]);
 
-    // A picture no manifest names is captioned by its file's name.
+    // A picture no manifest names is called by its file's name.
     std::fs::rename(&other, other.with_file_name("d.png")).unwrap();
     git(&scratch, &dir, &["add", "."]);
     commit(&scratch, &dir, "c is d");
     land();
     let (answer, code) = on_server(&["add", other.parent().unwrap().to_str().unwrap()]);
     assert_eq!(code, 0, "{answer}");
-    let html = served.page(&format!("/projects/{id}/deleted"));
-    assert!(html.contains("<figcaption><b>c.png</b><br>"), "{html}");
+    let last = called(&laid()).pop();
+    assert_eq!(last, Some(pair("c.png", "shots-mac")));
+    assert_eq!(served.call("GET", "/api/projects/0/deleted", "").0, 404);
     assert_eq!(
         on_server(&["deleted", "example.test/none"]).0["faults"][0]["code"],
         "not_found"
@@ -4369,10 +4018,9 @@ fn the_desk_opens_one_project_and_its_switcher_lists_every_one_an_awaited_review
         enter.contains("places.last() ?? \"/?project=first\""),
         "{enter}"
     );
-    // Nothing yet: the desk says so, and leads to every project.
+    // Nothing yet: the desk says so.
     let html = served.page("/?project=first");
     assert!(html.contains("No pictures yet"), "{html}");
-    assert!(html.contains("href=/projects>"), "{html}");
     // It is still the desk: a draft not sent is gathered there, and sent
     // from there, its receipt over it.
     assert!(
@@ -4418,16 +4066,10 @@ fn the_desk_opens_one_project_and_its_switcher_lists_every_one_an_awaited_review
     assert_eq!(home["open"]["project"], c_id, "{home}");
     let awaited = &home["open"]["awaited"];
     assert_eq!(awaited[0]["review"], waiting["waiting"], "{home}");
-    // Each opened carries its own cards only, as many as `lightbox inbox`
-    // counts, which answers of every project.
+    // `lightbox inbox` answers of every project, so too.
     let rows = inbox["inbox"].as_array().unwrap();
     let order: Vec<String> = rows.iter().map(project_of).collect();
-    assert_eq!(order, ["c", "b", "a"], "{inbox}");
-    for row in rows {
-        let laid = desked(&served, &row["id"]);
-        let cards = laid["cards"].as_array().unwrap().len();
-        assert_eq!(row["cards"], cards, "{laid}");
-    }
+    assert_eq!(order, ["c", "a", "b"], "{inbox}");
     // Opened on c, no other has news; on a, c's is marked.
     let elsewhere = "class=elsewhere";
     let html = served.page(&format!("/?project={c_id}"));
@@ -4467,65 +4109,51 @@ fn the_desk_opens_one_project_and_its_switcher_lists_every_one_an_awaited_review
         "{html}"
     );
     assert!(html.contains("<script src=/desk.js></script>"), "{html}");
-    let every = served.json("/projects");
-    assert_eq!(every["projects"].as_array().unwrap().len(), 3, "{every}");
 
-    // The address each project's inbox had before the desk leads to the
-    // desk at that project, its view's to the desk's.
-    let b_row = &rows[1];
-    for under in ["", "/api"] {
-        let kept = format!("{under}/projects/{}/inbox", b_row["id"]);
-        let (head, _) = served.raw("GET", &kept, "", "");
-        assert!(head.starts_with("HTTP/1.1 302"), "{head}");
-        let page = format!("{under}{}", b_row["page"].as_str().unwrap());
-        assert_eq!(header(&head, "location"), page, "{head}");
-        served.page(&page);
-    }
-    assert_eq!(served.call("GET", "/projects/x/inbox", "").0, 404);
     let image = pictures(&desked(&served, &b_id))[0].clone();
     // a's: its new version beside the one passed.
     let a_shown = pictures(&a_laid);
     assert_eq!(a_shown[0]["baseline"]["seq"], 1, "{a_shown:?}");
 
-    // Judged, b's picture waits no more, and b leaves the inbox; the
+    // Commented on, b's picture was looked at, and b leaves the inbox; the
     // switcher has it still.
     let judged = serde_json::json!([{"image": image["image"], "version": 1,
         "verdict": "needs_change", "comments": [
             {"geometry": {"shape": "point", "x": 1, "y": 1}, "text": "too dim"}]}]);
     submit_page(&image["version"]["batch"], judged);
     let listed = || inbox_of(&served)["inbox"].as_array().unwrap().clone();
-    let order: Vec<String> = waits(listed()).iter().map(project_of).collect();
+    let order: Vec<String> = listed().iter().map(project_of).collect();
     assert_eq!(order, ["c", "a"]);
     assert_eq!(switcher(&served.json("/")), ["c", "a", "b"]);
 
-    // a's and c's judged, c's in the review its agent waits on: nothing
-    // waits, and each project opens still.
+    // a's and c's looked at and passed, c's in the review its agent waits
+    // on: nothing waits, and each project opens still.
     for project in [&a_id, &c_id] {
         for image in pictures(&desked(&served, project)) {
             let seq = &image["version"]["seq"];
             let pass = serde_json::json!([{"image": image["image"], "version": seq, "verdict": "pass", "comments": []}]);
             submit_page(&image["version"]["batch"], pass);
+            looked_at(&served, &image);
         }
     }
     let c_batch = &waiting["batch"];
     assert!(
-        waits(listed()).is_empty(),
+        listed().is_empty(),
         "the awaited review of {c_batch} is the one submitted"
     );
     let home = served.json("/");
-    // b's, commented on, is after those never looked at; those by name.
-    assert_eq!(switcher(&home), ["a", "c", "b"], "{home}");
+    assert_eq!(switcher(&home), ["a", "b", "c"], "by name: {home}");
     assert_eq!(home["open"]["project"], a_id, "{home}");
 }
 
 #[cfg(feature = "serve")]
 #[test]
-fn the_pages_show_each_chosen_language_side_by_side_and_fold_the_others_until_all_are_chosen() {
+fn the_desk_shows_each_chosen_language_side_by_side_and_folds_the_others_until_all_are_chosen() {
     let scratch = Scratch::new("languages");
     let name = unique("languages");
     let origin = format!("https://example.test/lightbox-tests/{name}");
     let dir = repo(&scratch, "repo", Some(&origin));
-    // In this test's own store: the choice is every page's of a store.
+    // In this test's own store: the choice is every project's of a store.
     let local = |args: &[&str]| {
         let mut command = binary(&scratch, args);
         command.env_remove(SERVER);
@@ -4555,10 +4183,9 @@ fn the_pages_show_each_chosen_language_side_by_side_and_fold_the_others_until_al
     let (added, code) = local(&["add", out.to_str().unwrap()]);
     assert_eq!(code, 0, "{added}");
     let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
-    let batch = format!("/batches/{}", added["batch"]);
-    let project = served.json(&batch)["project"]["id"].clone();
+    let batch = format!("/?batch={}", added["batch"]);
+    let project = served.json(&batch)["open"]["project"].clone();
     let desk = format!("/?project={project}");
-    let flows = format!("/projects/{project}/flows?branch=main");
 
     // None chosen: every language, nothing folded.
     let (answer, code) = local(&["languages"]);
@@ -4569,10 +4196,9 @@ fn the_pages_show_each_chosen_language_side_by_side_and_fold_the_others_until_al
         serde_json::json!({"chosen": [], "offered": offered})
     );
     assert_eq!(pictures(&desked(&served, &project)).len(), 10);
-    for page in [&batch, &desk, &flows] {
+    for page in [&batch, &desk] {
         let html = served.page(page);
         assert!(html.contains("Languages: all"), "{html}");
-        assert!(!html.contains("class=others"), "{html}");
     }
 
     // Chosen on a page, as its script posts it: one change of the store.
@@ -4591,48 +4217,16 @@ fn the_pages_show_each_chosen_language_side_by_side_and_fold_the_others_until_al
     assert_eq!(changes[0]["kind"], "settings");
 
     // A state in both shows both, the first chosen first; the others fold.
-    let page = served.json(&batch);
-    let shown = |state: &serde_json::Value| {
-        let language = |at: &serde_json::Value| {
-            let variant = &state["variants"][at.as_u64().unwrap() as usize];
-            variant["variant"]["language"].as_str().unwrap().to_owned()
-        };
-        let many = |field: &str| -> Vec<String> {
-            let many = state[field].as_array();
-            many.map_or_else(Vec::new, |many| many.iter().map(language).collect())
-        };
-        let mut shown = vec![language(&state["representative"])];
-        shown.extend(many("beside"));
-        (shown, many("folded"))
+    let first = served.json(&batch)["open"]["cards"][0]["steps"][0]["states"][0].clone();
+    let told = |state: &serde_json::Value, of: &str| -> Vec<String> {
+        let pictures = state[of].as_array().unwrap().iter();
+        pictures
+            .map(|one| one["variant"].as_str().unwrap().to_owned())
+            .collect()
     };
-    let texts = |texts: &[&str]| -> Vec<String> { texts.iter().map(|&text| text.into()).collect() };
-    let both = texts(&["zh-Hans", "en"]);
-    let step = &page["flows"][0]["steps"][0]["rendered"];
-    assert_eq!(shown(step), (both.clone(), texts(&["ar", "de"])), "{page}");
-    let states = page["screens"][0]["states"].as_array().unwrap();
-    assert_eq!(states[0]["state"], "legal");
-    let (one, folded) = shown(&states[0]);
-    assert_eq!(
-        (one.len(), folded),
-        (1, texts(&["ar", "de"])),
-        "a state in neither still has a picture"
-    );
-    assert_eq!(shown(&states[1]), (both, texts(&["ar"])), "{page}");
-    let html = served.page(&batch);
-    assert!(html.contains("Languages: zh, en"), "{html}");
-    assert!(html.contains("--together:2"), "{html}");
-    assert!(
-        html.contains("<details class=others><summary>2 other languages: ar, de</summary>"),
-        "{html}"
-    );
-    assert!(!html.contains("badge other"), "each is the flow's: {html}");
-    let latest = served.json(&flows)["flows"][0]["steps"][0]["latest"].clone();
-    assert_eq!(latest["variant"]["language"], "zh-Hans", "{latest}");
-    let beside = latest["beside"].as_array().unwrap();
-    assert_eq!(beside.len(), 1, "{latest}");
-    assert_eq!(beside[0]["variant"]["language"], "en", "{latest}");
-    let html = served.page(&flows);
-    assert!(html.contains("--together:2"), "both, side by side: {html}");
+    assert_eq!(told(&first, "pictures"), ["zh-Hans", "en"], "{first}");
+    assert_eq!(told(&first, "folded"), ["ar", "de"], "{first}");
+    assert!(served.page(&batch).contains("Languages: zh, en"));
 
     // The inbox: a picture in neither does not wait, but a state in neither
     // waits by one picture, and one that names no language stays.
@@ -4645,7 +4239,6 @@ fn the_pages_show_each_chosen_language_side_by_side_and_fold_the_others_until_al
             .collect();
         paths.sort_unstable();
         let row = inbox_of(&served)["inbox"][0].clone();
-        assert_eq!(row["pending"]["new"], count, "{page}");
         assert_eq!(row["alignment"]["never"], count, "nor counts: {row}");
         paths.into_iter().map(str::to_owned).collect::<Vec<_>>()
     };
@@ -4666,10 +4259,7 @@ fn the_pages_show_each_chosen_language_side_by_side_and_fold_the_others_until_al
     let html = served.page(&desk);
     assert!(html.contains("Languages: zh, en"), "{html}");
     let step = &home["open"]["cards"][0]["steps"][0]["states"][0];
-    let folded: Vec<&str> = (step["folded"].as_array().unwrap().iter())
-        .map(|picture| picture["variant"].as_str().unwrap())
-        .collect();
-    assert_eq!(folded, ["ar", "de"], "a card folds them: {step}");
+    assert_eq!(told(step, "folded"), ["ar", "de"], "as a batch's: {step}");
     local(&["languages", "zh"]);
     let zh = vec![
         legal,
@@ -4776,7 +4366,7 @@ fn the_desk_shows_the_width_and_appearance_chosen_wide_and_light_until_one_is() 
         let files: Vec<String> = files.iter().map(|&file| file.into()).collect();
         (files, only.map(str::to_owned))
     };
-    let waiting = || local(&["inbox"]).0["inbox"][0]["pending"]["new"].clone();
+    let waiting = || local(&["inbox"]).0["inbox"][0]["alignment"]["never"].clone();
 
     // None chosen: wide and light. The state only in the dark shows, marked,
     // at the width chosen; what names another width always does.
@@ -4797,17 +4387,14 @@ fn the_desk_shows_the_width_and_appearance_chosen_wide_and_light_until_one_is() 
     let tablet = served.json("/")["open"]["cards"][0]["steps"][2]["states"][0].clone();
     assert_eq!(tablet["pictures"][0]["variant"], "desk");
 
-    // Passed so, its other pictures wait once they are chosen; its card is
+    // Looked at so, its other pictures wait once they are chosen; its card is
     // still laid.
-    let images: Vec<serde_json::Value> = (pictures(&served.json("/")["open"]).iter())
-        .map(|one| serde_json::json!({"image": one["image"], "version": one["version"]["seq"], "verdict": "pass", "comments": []}))
-        .collect();
+    let images = pictures(&served.json("/")["open"]);
     assert_eq!(images.len(), 4, "{images:?}");
-    let review = serde_json::json!({"batch": null, "summary": "", "images": images});
-    let request = serde_json::json!({"command": "submit", "review": review});
-    let (status, _, _) = served.call("POST", "/api/submit", &request.to_string());
-    assert_eq!(status, 200);
-    assert_eq!(waiting(), 0);
+    for image in &images {
+        looked_at(&served, image);
+    }
+    assert!(waiting().is_null(), "nothing to look at");
     assert_eq!(shown("/"), wide, "nothing new, it is listed still");
 
     // Chosen on the desk, as its script posts it, one at a time: one change
@@ -4830,7 +4417,7 @@ fn the_desk_shows_the_width_and_appearance_chosen_wide_and_light_until_one_is() 
         step(&["tablet.png"], None),
     ];
     assert_eq!(shown("/"), narrow);
-    assert_eq!(waiting(), 2, "the tablet's was passed");
+    assert_eq!(waiting(), 2, "the tablet's was looked at");
     let html = served.page(&format!("/?project={project}"));
     for pressed in [
         "name=width value=narrow aria-pressed=true>Narrow<",
@@ -4847,11 +4434,6 @@ fn the_desk_shows_the_width_and_appearance_chosen_wide_and_light_until_one_is() 
         step(&["tablet.png"], None),
     ];
     assert_eq!(shown("/"), dark);
-
-    // Only the desk: the batch's page has every picture still.
-    let batch = served.json(&format!("/batches/{}", added["batch"]));
-    let start = &batch["flows"][0]["steps"][0]["rendered"]["variants"];
-    assert_eq!(start.as_array().unwrap().len(), 5, "{batch}");
 
     // Another value is refused, and changes nothing; the languages stay.
     let (refused, code) = local(&["display", "--width", "desk"]);
@@ -4942,11 +4524,12 @@ fn a_text_item_waits_in_the_inbox_and_its_accept_and_ignore_go_back_as_feedback(
             .cloned()
     };
     let inboxed = entry(&ran(&["inbox"])).expect("the project waits");
-    let pending = serde_json::json!({"new": 1, "changed": 0, "unjudged": 0, "text": 2});
-    assert_eq!(inboxed["pending"], pending, "{inboxed}");
+    assert_eq!(inboxed["pending"], serde_json::json!({"text": 2}));
+    assert!(inboxed["since"].is_i64(), "{inboxed}");
+    assert_eq!(inboxed["alignment"]["never"], 1, "{inboxed}");
 
     // On the desk one row for both, before the cards, and each to read and
-    // judge there; on the project's page too.
+    // judge there.
     let served = Served::spawn(local(&["serve", "--port", "0"])).expect("it serves");
     let shown = desked(&served, &inboxed["id"]);
     let texts = shown["texts"].as_array().unwrap();
@@ -4969,11 +4552,8 @@ fn a_text_item_waits_in_the_inbox_and_its_accept_and_ignore_go_back_as_feedback(
         html.contains("<b class=name>Text to agree on</b>"),
         "{html}"
     );
-    let project_page = format!("/projects/{}", inboxed["id"]);
-    let listed = served.json(&project_page);
-    assert_eq!(listed["texts"].as_array().unwrap().len(), 2, "{listed}");
-    assert!(listed["texts"][0]["verdict"].is_null(), "{listed}");
-    assert!(served.page(&project_page).contains("A meal can be renamed"));
+    let judged = || served.json(&format!("/projects/{}/judged", inboxed["id"]))["texts"].clone();
+    assert_eq!(judged(), serde_json::json!([]), "none judged yet");
 
     // Judged on the page: an ignore needs a note.
     let submit_texts = |texts: serde_json::Value| {
@@ -5016,10 +4596,10 @@ fn a_text_item_waits_in_the_inbox_and_its_accept_and_ignore_go_back_as_feedback(
         "{again}"
     );
 
-    // Judged, neither waits; the project's page shows each verdict.
+    // Judged, neither waits; the desk reads each verdict once asked.
     assert!(entry(&ran(&["inbox"])).is_none_or(|entry| entry["pending"]["text"] == 0));
-    let listed = served.json(&project_page);
-    let verdicts: Vec<(&serde_json::Value, &serde_json::Value)> = listed["texts"]
+    let listed = judged();
+    let verdicts: Vec<(&serde_json::Value, &serde_json::Value)> = listed
         .as_array()
         .unwrap()
         .iter()
@@ -5096,8 +4676,8 @@ fn a_review_s_receipt_shows_what_was_stored_and_filed_and_marks_nothing_read() {
         serve
     })
     .expect("it serves");
-    let page = served.json(&format!("/batches/{batch}"));
-    let image = |at: usize| page["directories"][0]["images"][at]["image"].clone();
+    let shown = pictures(&batch_on(&served, &batch));
+    let image = |at: usize| shown[at]["image"].clone();
     let post = |path: &str, request: serde_json::Value| {
         let (status, _, answer) = served.call("POST", path, &request.to_string());
         let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
@@ -5115,6 +4695,7 @@ fn a_review_s_receipt_shows_what_was_stored_and_filed_and_marks_nothing_read() {
     let submit = serde_json::json!({"command": "submit", "review": review});
     let submitted = post("/api/submit", submit.clone());
     let path = format!("/reviews/{}", submitted["review"]);
+    let drawn = |review: &serde_json::Value| format!("/receipts/{}", review["review"]);
 
     // What was stored, and the issue's title and body as the tracker got
     // them.
@@ -5144,8 +4725,8 @@ fn a_review_s_receipt_shows_what_was_stored_and_filed_and_marks_nothing_read() {
     assert_eq!(judged["verdict"], "ignore", "{receipt}");
     assert_eq!(judged["note"], "it never could", "{receipt}");
 
-    // Its page, linked from the batch's, draws the same.
-    let html = served.page(&path);
+    // What the desk lays over itself draws the same.
+    let html = served.page(&drawn(&submitted));
     for part in [
         "shots#41",
         "Nearly &lt;there&gt;",
@@ -5158,8 +4739,6 @@ fn a_review_s_receipt_shows_what_was_stored_and_filed_and_marks_nothing_read() {
     ] {
         assert!(html.contains(part), "{part}: {html}");
     }
-    let listed = served.page(&format!("/batches/{batch}"));
-    assert!(listed.contains(&format!("href={path}")), "{listed}");
 
     // Read twice, as the page and as JSON, it marked nothing read: only
     // `feedback` does.
@@ -5187,7 +4766,7 @@ fn a_review_s_receipt_shows_what_was_stored_and_filed_and_marks_nothing_read() {
         states(&served.json(&path)),
         ["done", "done", "done", "read"]
     );
-    let html = served.page(&path);
+    let html = served.page(&drawn(&submitted));
     for note in ["widened it", "all but one", "dropped it"] {
         assert!(html.contains(&format!("Agent: {note}")), "{note}: {html}");
     }
@@ -5204,7 +4783,7 @@ fn a_review_s_receipt_shows_what_was_stored_and_filed_and_marks_nothing_read() {
     assert_eq!(receipt["delivery"], failed["delivery"], "{receipt}");
     assert!(receipt.get("filed").is_none(), "{receipt}");
     assert!(receipt["batch"].is_null(), "{receipt}");
-    let html = served.page(&path);
+    let html = served.page(&drawn(&failed));
     assert!(html.contains("the daemon is not running"), "{html}");
     assert!(
         html.contains(&format!("class=deliver data-review={}", failed["review"])),
@@ -5212,8 +4791,14 @@ fn a_review_s_receipt_shows_what_was_stored_and_filed_and_marks_nothing_read() {
     );
 
     // No review, or one not submitted: nothing there.
-    assert_eq!(served.call("GET", "/reviews/999999", "").0, 404);
-    assert_eq!(served.call("GET", "/reviews/x", "").0, 404);
+    for none in [
+        "/api/reviews/999999",
+        "/api/reviews/x",
+        "/receipts/999999",
+        "/receipts/x",
+    ] {
+        assert_eq!(served.call("GET", none, "").0, 404, "{none}");
+    }
 }
 
 /// Project `id` as the desk lays it, open.
@@ -5222,6 +4807,23 @@ fn desked(served: &Served, id: &serde_json::Value) -> serde_json::Value {
     let open = served.json(&format!("/?project={id}"))["open"].clone();
     assert_eq!(open["project"], *id, "{open}");
     open
+}
+
+/// All of `batch` as the desk shows it.
+#[cfg(feature = "serve")]
+fn batch_on(served: &Served, batch: &serde_json::Value) -> serde_json::Value {
+    served.json(&format!("/?batch={batch}&all=1"))["open"].clone()
+}
+
+/// The person looks at `picture`, one of [`pictures`], at the version it
+/// shows, as the desk says they did.
+#[cfg(feature = "serve")]
+fn looked_at(served: &Served, picture: &serde_json::Value) {
+    let request = serde_json::json!({
+        "command": "look", "image": picture["image"], "version": picture["version"]["seq"],
+    });
+    let (status, _, answer) = served.call("POST", "/api/look", &request.to_string());
+    assert_eq!(status, 200, "{}", String::from_utf8_lossy(&answer));
 }
 
 /// What `lightbox inbox` answers of the store `served` serves.
@@ -5252,7 +4854,7 @@ fn pictures(desked: &serde_json::Value) -> Vec<serde_json::Value> {
 
 #[cfg(feature = "serve")]
 #[test]
-fn the_desk_is_one_card_per_flow_each_state_on_one_and_the_inbox_counts_those_where_one_waits() {
+fn the_desk_is_one_card_per_flow_each_state_on_one_and_the_inbox_counts_the_pictures() {
     let scratch = Scratch::new("cards");
     let name = unique("cards");
     let local = |args: &[&str]| {
@@ -5265,8 +4867,8 @@ fn the_desk_is_one_card_per_flow_each_state_on_one_and_the_inbox_counts_those_wh
         assert_eq!(code, 0, "{added}");
         added
     };
-    // Project a: two flows waiting and one not, a state off a flow's
-    // main line, a screen in no flow, and a picture no manifest names.
+    // Project a: three flows, a state off a flow's main line, a screen in
+    // no flow, and a picture no manifest names.
     let a = repo(
         &scratch,
         "a",
@@ -5281,57 +4883,28 @@ fn the_desk_is_one_card_per_flow_each_state_on_one_and_the_inbox_counts_those_wh
         {"name": "Settle", "description": "A person sets an alert", "steps": [
             step("Settings", "settings", "default"),
             step("Alert on", "alerts", "on")]},
-        {"name": "Idle", "description": "Nothing waits here", "steps": [
+        {"name": "About it", "description": "A person reads of it", "steps": [
             step("About", "about", "main")]},
     ]});
     write(&a, "lightbox.flows.json", flows.to_string().as_bytes());
     let out = a.join("out");
-    let render = |round: &str, states: &[(&str, &str)]| {
-        let mut named = Vec::new();
-        for (screen, state) in states {
-            let path = format!("{screen}-{state}.png");
-            let salt = if matches!(*state, "results" | "error" | "faq") {
-                round
-            } else {
-                "1"
-            };
-            write(&out, &path, &png(4, 8, &format!("{name}-{path}-{salt}")));
-            named.push((path, *screen, *state, "en"));
-        }
-        manifest(&out, &named);
-        let icon_salt = format!("{name}-icon-{round}");
-        write(&out, "icons/icon.png", &png(4, 4, &icon_salt));
-    };
-    let first: &[(&str, &str)] = &[
+    let mut named = Vec::new();
+    for (screen, state) in [
         ("search", "empty"),
         ("search", "results"),
         ("search", "by-name"),
         ("search", "error"),
         ("about", "main"),
         ("help", "faq"),
-    ];
-    render("1", first);
-    let batch = add(&a);
-    // Every picture of the first batch passed.
-    let (exported, code) = local(&["db", "export"]);
-    assert_eq!(code, 0, "{exported}");
-    let images: Vec<serde_json::Value> = rows(&exported, "images")
-        .iter()
-        .map(|image| serde_json::json!({"image": image["id"], "version": 1, "verdict": "pass", "comments": []}))
-        .collect();
-    let review = serde_json::json!({"kind": "lightbox.review", "version": 1, "batch": batch["batch"], "summary": "", "images": images});
-    let mut command = binary(&scratch, &["submit", "-"]);
-    command.env_remove(SERVER);
-    command
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped());
-    let (answer, code) = submit(command, &review);
-    assert_eq!(code, 0, "{answer}");
-    // The next: results, the error and the FAQ changed, the icon too, and
-    // the Settle flow's states new.
-    let mut second = first.to_vec();
-    second.extend([("settings", "default"), ("alerts", "on")]);
-    render("2", &second);
+        ("settings", "default"),
+        ("alerts", "on"),
+    ] {
+        let path = format!("{screen}-{state}.png");
+        write(&out, &path, &png(4, 8, &format!("{name}-{path}")));
+        named.push((path, screen, state, "en"));
+    }
+    manifest(&out, &named);
+    write(&out, "icons/icon.png", &png(4, 4, &format!("{name}-icon")));
     add(&a);
     // Project b declares no flows: a card per screen.
     let b = repo(
@@ -5359,18 +4932,13 @@ fn the_desk_is_one_card_per_flow_each_state_on_one_and_the_inbox_counts_those_wh
             .unwrap_or_else(|| panic!("{repo}: {inbox}"))
     };
     let (a_entry, b_entry) = (entry("a"), entry("b"));
-    assert_eq!(
-        (a_entry["cards"].clone(), b_entry["cards"].clone()),
-        (4.into(), 2.into()),
-        "{inbox}"
-    );
     for (entry, listed) in [(&a_entry, 5), (&b_entry, 2)] {
         let html = served.page(&format!("/?project={}", entry["id"]));
         assert_eq!(html.matches("<a class=listed ").count(), listed, "{html}");
     }
 
-    // a: Search, then Settle, in the file's order; Idle, nothing waiting,
-    // is listed too; then the screen in no flow; then the folder.
+    // a: its flows in the file's order; then the screen in no flow; then
+    // the folder.
     let page = desked(&served, &a_entry["id"]);
     let cards = page["cards"].as_array().unwrap();
     let keys = |page: &serde_json::Value| -> Vec<String> {
@@ -5383,7 +4951,7 @@ fn the_desk_is_one_card_per_flow_each_state_on_one_and_the_inbox_counts_those_wh
         [
             "flow:Search photos",
             "flow:Settle",
-            "flow:Idle",
+            "flow:About it",
             "screen:help",
             "directory:out/icons"
         ],
@@ -5416,11 +4984,9 @@ fn the_desk_is_one_card_per_flow_each_state_on_one_and_the_inbox_counts_those_wh
         vec![("icon.png", vec!["icon.png"])],
     ];
     assert_eq!(states, expected, "{page}");
-    // Results, the error, the FAQ, the icon; the settings and the alert.
-    assert_eq!(
-        (&a_entry["pending"]["changed"], &a_entry["pending"]["new"]),
-        (&4.into(), &2.into())
-    );
+    // Each picture, never looked at.
+    let counted = serde_json::json!({"acted": 0, "changed": 0, "never": 9});
+    assert_eq!(a_entry["alignment"], counted, "{a_entry}");
 
     // b: one card per screen, by name.
     let page = desked(&served, &b_entry["id"]);
@@ -5461,16 +5027,11 @@ fn a_review_that_only_passes_files_no_issue_and_has_nothing_to_deliver_again() {
     let nothing = serde_json::json!({"state": "nothing_to_act_on"});
     assert_eq!(passed["delivery"], nothing, "{passed}");
     // Its receipt says so, and the desk lists it among none not delivered.
-    let receipt = served.page(&format!("/reviews/{}", passed["review"]));
+    let receipt = served.page(&format!("/receipts/{}", passed["review"]));
     assert!(receipt.contains("Nothing to act on"), "{receipt}");
     assert!(
         !receipt.contains("Not delivered") && !receipt.contains("class=deliver"),
         "{receipt}"
-    );
-    let listed = served.page(&format!("/images/{image}/versions/1"));
-    assert!(
-        listed.contains("<span class=\"badge nothing_to_act_on\">Nothing to act on</span>"),
-        "{listed}"
     );
     assert!(!served.page("/?project=1").contains("class=deliver"));
     let again = answered(&["deliver", &passed["review"].to_string()]);

@@ -77,11 +77,11 @@ pub fn url(port: u16) -> String {
     format!("http://127.0.0.1:{port}")
 }
 
-/// The page `open` and `review` show of the pages at `base`
-/// (`http://<address>`): batch `batch`'s, else the first, the inbox.
+/// What `open` and `review` show of `serve` at `base`
+/// (`http://<address>`): the desk, at batch `batch` alone when one is named.
 pub fn page(base: &str, batch: Option<i64>) -> String {
     match batch {
-        Some(batch) => format!("{base}/batches/{batch}"),
+        Some(batch) => format!("{base}{}", crate::view::batch_page(batch)),
         None => format!("{base}/"),
     }
 }

@@ -18,59 +18,6 @@ const times = (root) => {
   }
 };
 
-// The comparison's overlay: this version faded, each pixel that differs
-// from the baseline's in the pencil, drawn at the version's scale as its
-// picture is.
-const load = (src) =>
-  new Promise((done, failed) => {
-    const image = new Image();
-    image.onload = () => done(image);
-    image.onerror = failed;
-    image.src = src;
-  });
-
-// The pencil, the page's accent: page.css's token, as red, green, blue.
-const pencil = () => {
-  const hex = getComputedStyle(document.documentElement).getPropertyValue("--pencil").trim();
-  return [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
-};
-
-const overlay = (canvas) =>
-  Promise.all([load(canvas.dataset.base), load(canvas.dataset.new)]).then(([base, now]) => {
-    const width = Math.max(base.naturalWidth, now.naturalWidth);
-    const height = Math.max(base.naturalHeight, now.naturalHeight);
-    canvas.width = width;
-    canvas.height = height;
-    canvas.style.width = `${width / (Number(canvas.dataset.scale) || 1)}px`;
-    canvas.style.aspectRatio = `${width} / ${height}`;
-    const context = canvas.getContext("2d");
-    const sample = (image) => {
-      context.clearRect(0, 0, width, height);
-      context.drawImage(image, 0, 0);
-      return context.getImageData(0, 0, width, height);
-    };
-    const a = sample(base).data;
-    const overlay = sample(now);
-    const b = overlay.data;
-    const marked = pencil();
-    let differ = 0;
-    for (let i = 0; i < a.length; i += 4) {
-      const same = a[i] === b[i] && a[i + 1] === b[i + 1] && a[i + 2] === b[i + 2] && a[i + 3] === b[i + 3];
-      if (same) {
-        const grey = 255 - (255 - (b[i] + b[i + 1] + b[i + 2]) / 3) * 0.3;
-        b.set([grey, grey, grey, 255], i);
-      } else {
-        differ += 1;
-        b.set([...marked, 255], i);
-      }
-    }
-    context.putImageData(overlay, 0, 0);
-    const said = canvas.closest("figure").querySelector("output");
-    if (said) said.textContent = `${differ} of ${width * height} pixels differ.`;
-  });
-
-for (const canvas of document.querySelectorAll("canvas[data-new]")) overlay(canvas);
-
 // A command's Request posted to the pages' own path (a browser speaks
 // only to the pages): `done` given the answer on success, else what went
 // wrong in `said`; whether it was taken.
@@ -170,22 +117,18 @@ const finished = (root) => {
 };
 finished(document);
 
-// The page at `path`, as the server draws it now; a failure to read it
-// thrown.
-const drawn = async (path) => {
+// The part `selector` finds of what the server draws at `path` now; a
+// failure to read it thrown.
+const part = async (path, selector) => {
   const response = await fetch(path);
   if (!response.ok) throw new Error(`${path}: ${response.status}`);
-  return new DOMParser().parseFromString(await response.text(), "text/html");
-};
-// The part `selector` finds of it.
-const part = async (path, selector) => {
-  const read = (await drawn(path)).querySelector(selector);
+  const read = new DOMParser().parseFromString(await response.text(), "text/html").querySelector(selector);
   if (!read) throw new Error(`${path} has no ${selector}`);
   return finished(document.adoptNode(read));
 };
 // A review's receipt; one that cannot be read says so in its place.
 const receipt = (review) =>
-  part(`/reviews/${review}`, "article.receipt").catch((error) =>
+  part(`/receipts/${review}`, "article.receipt").catch((error) =>
     element("article", "receipt", `Review #${review} is submitted, but what it holds could not be read: ${error.message}`),
   );
 // The reviews this page lists, read anew in place: the page is not
@@ -214,18 +157,16 @@ const showReceipts = async (reviews, unsent = []) => {
 // own): a press that began inside, text being selected, closes nothing.
 // The wheel outside it leaves the page where it is; the page's overflow
 // is not hidden for that, as a page reflowed for its scrollbar moves.
-if (receipts) {
-  let outside = false;
-  receipts.addEventListener("pointerdown", (event) => (outside = event.target === receipts));
-  const wheel = (event) => {
-    const body = event.target.closest(".body");
-    if (!body || body.scrollHeight <= body.clientHeight) event.preventDefault();
-  };
-  receipts.addEventListener("wheel", wheel, { passive: false });
-  receipts.addEventListener("click", (event) => {
-    if (outside && event.target === receipts) receipts.close();
-  });
-}
+let outside = false;
+receipts.addEventListener("pointerdown", (event) => (outside = event.target === receipts));
+const wheel = (event) => {
+  const body = event.target.closest(".body");
+  if (!body || body.scrollHeight <= body.clientHeight) event.preventDefault();
+};
+receipts.addEventListener("wheel", wheel, { passive: false });
+receipts.addEventListener("click", (event) => {
+  if (outside && event.target === receipts) receipts.close();
+});
 
 // An undelivered review delivered again, as `lightbox deliver`'s Request,
 // from its receipt or the list: both then say where it went.
@@ -242,15 +183,13 @@ const deliver = async (button) => {
   const still = document.querySelectorAll(`button.deliver[data-review="${review}"] + output`);
   for (const one of still) one.textContent = "Still not delivered.";
   // Gone from a list of those not delivered: its receipt says where it went.
-  if (!shown && !document.querySelector(`#reviews a[href="/reviews/${review}"]`)) await showReceipts([review]);
+  if (!shown && !document.querySelector(`#reviews .submitted[data-review="${review}"]`)) await showReceipts([review]);
 };
 document.addEventListener("click", (event) => {
   const button = event.target.closest("button.deliver");
   if (button) deliver(button);
-  const link = event.target.closest("#reviews a[href^='/reviews/']");
-  if (!link || !receipts || event.metaKey || event.ctrlKey || event.shiftKey) return;
-  event.preventDefault();
-  showReceipts([link.pathname.split("/").at(-1)]);
+  const opens = event.target.closest("#reviews button.submitted");
+  if (opens) showReceipts([opens.dataset.review]);
 });
 
 // The languages shown, chosen as `lightbox languages`' Request.
@@ -261,27 +200,6 @@ if (languages) {
     const choose = new FormData(languages).getAll("language");
     const said = languages.querySelector("output");
     await post("/api/languages", { command: "languages", choose }, said, "not chosen", () => location.reload());
-  });
-}
-
-// The comparisons' scale: each picture fitted to its column's width, or
-// at its actual size; the choice kept in this browser.
-const zoom = document.querySelector("button.zoom");
-if (zoom) {
-  const pairs = document.querySelectorAll(".pair");
-  const show = (actual) => {
-    for (const pair of pairs) pair.classList.toggle("actual", actual);
-    zoom.setAttribute("aria-pressed", String(actual));
-  };
-  try {
-    show(localStorage.getItem("lightbox-zoom") === "actual");
-  } catch {}
-  zoom.addEventListener("click", () => {
-    const actual = zoom.getAttribute("aria-pressed") !== "true";
-    show(actual);
-    try {
-      localStorage.setItem("lightbox-zoom", actual ? "actual" : "fit");
-    } catch {}
   });
 }
 
@@ -314,8 +232,7 @@ const kept = {
   },
 };
 
-// The review being written: one draft per project, whatever page it was
-// written on, kept in this browser until it is submitted. Each version in
+// The review being written: one draft per project, kept in this browser until it is submitted. Each version in
 // it keeps the batch it was judged in, its review's, and what the column
 // shows of it (its title, path, picture and size); each text item its title.
 const DRAFT = "lightbox-draft-";
@@ -358,104 +275,8 @@ const words = ({ comments, verdicts, texts }) => {
   return parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
 };
 
-// A page's view as `/api` answers it: its JSON, or null when nothing is
-// there; a failure to reach it thrown.
-const view = async (path) => {
-  const response = await fetch(`/api${path}`);
-  if (response.status === 404) return null;
-  if (!response.ok) throw new Error(`${path}: ${response.status}`);
-  return response.json();
-};
-
-// The drafts written before there was one per project, under a key per
-// batch (`lightbox-review-<batch>`), per project's inbox
-// (`lightbox-review-inbox-<project>`) and for versions reviewed on their
-// own (`lightbox-review-own`), moved each into its project's draft: each
-// version's project, picture and batch asked of its comparison's view.
-// What is moved leaves the old draft at once, so a failure part way
-// moves nothing twice; the old key goes once it is empty.
-const OLD = "lightbox-review-";
-const migrate = async () => {
-  for (const key of kept.keys().filter((key) => key.startsWith(OLD))) {
-    const old = kept.get(key);
-    if (!old || typeof old !== "object") {
-      kept.remove(key);
-      continue;
-    }
-    old.images ??= {};
-    old.texts ??= {};
-    const inbox = key.startsWith(`${OLD}inbox-`) ? Number(key.slice(`${OLD}inbox-`.length)) : null;
-    let project = inbox === null ? null : { id: inbox, project: undefined };
-    try {
-      for (const [id, one] of Object.entries(old.images)) {
-        const shown = (one.verdict || one.comments?.length) && (await view(`/images/${one.image}/versions/${one.version}`));
-        if (shown) {
-          project = shown.project;
-          const draft = drafted(project.id, project.project);
-          const { version } = shown;
-          const into = (draft.images[id] ??= { image: one.image, version: one.version, verdict: null, comments: [] });
-          into.verdict ??= one.verdict ?? null;
-          into.comments.push(...(one.comments ?? []));
-          into.batch ??= one.batch ?? old.batch ?? version.batch;
-          Object.assign(into, { path: shown.path, title: shown.title, sha256: version.sha256, width: version.width, height: version.height });
-          keep(draft);
-        }
-        delete old.images[id];
-        kept.set(key, old);
-      }
-      if (!project && old.batch && (Object.keys(old.texts).length || old.summary?.trim()))
-        project = (await view(`/batches/${old.batch}`))?.project ?? null;
-      if (project) {
-        project.project ??= (await view(`/projects/${project.id}`))?.project.project;
-        const draft = drafted(project.id, project.project);
-        for (const [id, one] of Object.entries(old.texts)) {
-          draft.texts[id] ??= { text: Number(id), verdict: one.verdict ?? null, note: one.note ?? "", title: `text item #${id}` };
-        }
-        const summary = old.summary?.trim();
-        if (summary && !draft.summary.includes(summary)) draft.summary = [draft.summary.trim(), summary].filter(Boolean).join("\n");
-        keep(draft);
-      }
-      kept.remove(key);
-    } catch {
-      // Not reached now: kept as it is, moved on a later load.
-    }
-  }
-};
-
-// Every project's draft this browser keeps and has not sent, listed where
-// the page has room for it (the project list): how many of what, each
-// linked to the desk at its project, whose column sends it.
-const unsent = (list) => {
-  const drafts = kept
-    .keys()
-    .filter((key) => key.startsWith(DRAFT))
-    .map((key) => drafted(Number(key.slice(DRAFT.length))))
-    .filter((draft) => tally(draft).total || draft.summary.trim());
-  if (!drafts.length) return;
-  const heading = document.createElement("h2");
-  heading.textContent = "Not sent yet";
-  const items = document.createElement("ul");
-  for (const draft of drafts) {
-    const item = document.createElement("li");
-    const link = document.createElement("a");
-    link.href = `/?project=${draft.project}`;
-    link.textContent = draft.name;
-    const counts = tally(draft);
-    const count = document.createElement("span");
-    count.className = "badge unsent";
-    count.textContent = counts.total ? `${words(counts)}, not sent yet` : "a summary, not sent yet";
-    item.append(link, " ", count);
-    items.append(item);
-  }
-  list.append(heading, items);
-};
-
 // A version's key in a draft.
 const draftKey = ({ image, version }) => `${image}:${version}`;
-// The comparison page of a version a draft holds, its comment `number`
-// aimed at.
-const comparisonOf = (one, number) =>
-  `/images/${one.image}/versions/${one.version}?batch=${one.batch}${number ? `#draft-${number}` : ""}`;
 // A comment being written, in a form of its own: Enter or Save gives its
 // words to `keep`, Escape or Cancel calls `leave`; `extra`, buttons after
 // those.
@@ -488,8 +309,7 @@ const writer = ({ className, text, label, placeholder = "", keep, leave, extra =
   return { form, field };
 };
 
-// A version to comment on (`area`, web.rs `about`'s data on it: a
-// comparison page's, the desk's picture): a drag a region
+// A version to comment on (`area`, the desk's picture): a drag a region
 // and a click a point, in the image's own pixels at whatever scale it is
 // shown; each comment written in a box beside its mark, never a browser
 // dialog. `comments()` are its comments in the draft, `add` keeps a new
@@ -676,12 +496,13 @@ const notSent = ({ batch, what, why }) => {
 // its versions were judged in, the text items in one of no batch (ADR
 // 0013), each with the summary; a summary alone goes to `batch`. Each
 // version leaves the draft once its review is in; one refused stays, with
-// the summary, and the others are sent still. Answers the reviews sent,
+// the summary, and the others are sent still. With `alone`, only what is of
+// `batch` goes. Answers the reviews sent,
 // the versions and the text items they judged, and what was not sent, with
 // why.
-const sendDraft = async (draft, batch) => {
-  const images = Object.values(draft.images).filter((one) => one.verdict || one.comments.length);
-  const texts = Object.values(draft.texts).filter((one) => one.verdict);
+const sendDraft = async (draft, batch, alone) => {
+  const images = Object.values(draft.images).filter((one) => (one.verdict || one.comments.length) && (!alone || one.batch === batch));
+  const texts = alone ? [] : Object.values(draft.texts).filter((one) => one.verdict);
   const reviews = new Map();
   for (const one of images) {
     if (!reviews.has(one.batch)) reviews.set(one.batch, []);
@@ -729,18 +550,18 @@ const instead = { accept: "ignore", ignore: "accept" };
 const textKey = (id) => `text ${id}`;
 
 // What `draft` keeps of the version `about` describes (image, version,
-// batch, path, title, sha256, width, height), made where it has none.
-const entry = (draft, about) => (draft.images[draftKey(about)] ??= { ...about, verdict: null, comments: [] });
+// batch, path, title, sha256, width, height), made where it has none; judged
+// in two batches, it is of the last.
+const entry = (draft, about) => Object.assign((draft.images[draftKey(about)] ??= { verdict: null, comments: [] }), about);
 
-// The review column (ADR 0014) beside a page where pictures are judged, the
-// same on each: there only while a draft holds anything, every project's by
+// The review column (ADR 0014) beside the desk: there only while a draft holds anything, every project's by
 // project. Each comment is a record, its crop numbered as its mark, its
 // words and what its picture is called, to go back to, edit or remove; a
 // verdict on a picture not commented on, or a pass of one that is, and a
 // text item judged, a record too. A project's summary is folded behind "Add
-// a summary"; one button, always in view, sends it all. The page gives
+// a summary"; one button, always in view, sends it all. The desk gives
 //
-// - `names`, its projects' short names by id;
+// - `names`, the projects' short names by id;
 // - `title(one)`, what it calls a version, none where it does not know it;
 // - `aim(one, number)`, which goes to a version, its comment `number`'s mark
 //   focused; `reread(draft, one)`, to a text item;
@@ -748,7 +569,7 @@ const entry = (draft, about) => (draft.images[draftKey(about)] ??= { ...about, v
 // - `redraw(moved)`, called once a draft changed, `moved` when the column
 //   came, went or folded, so the room beside it is another;
 // - `sent(done)`, called with what each send judged and its reviews.
-const reviewing = ({ names, title = () => null, aim, reread, home, redraw, sent = () => {} }) => {
+const reviewing = ({ names, title, aim, reread, home, redraw, sent }) => {
   // Every project's draft this browser keeps.
   const drafts = new Map();
   const draftOf = (project) => {
@@ -909,7 +730,7 @@ const reviewing = ({ names, title = () => null, aim, reread, home, redraw, sent 
     const section = element("section", "drafted");
     section.dataset.project = draft.project;
     const link = element("a", "", draft.name);
-    link.href = `/projects/${draft.project}`;
+    link.href = `/?project=${draft.project}`;
     const named = element("h3");
     named.append(link);
     section.append(named);
@@ -926,7 +747,7 @@ const reviewing = ({ names, title = () => null, aim, reread, home, redraw, sent 
     field.setAttribute("aria-label", `${draft.name}'s summary`);
     field.addEventListener("input", () => {
       draft.summary = field.value;
-      // The batch it is of, should it be sent alone, from any page.
+      // The batch it is of, should it be sent alone.
       draft.batch = home(draft.project) ?? draft.batch;
       keep(draft);
       counts();
@@ -971,15 +792,15 @@ const reviewing = ({ names, title = () => null, aim, reread, home, redraw, sent 
   // Every draft sent (`sendDraft`), a comment meaning needs change. What
   // one project fails to send stays, with why; the receipts of what was
   // sent open over the page.
-  sendButton.addEventListener("click", async () => {
+  const send = async (all, batch = null) => {
     sendButton.disabled = true;
     said.textContent = "Sending…";
     const reviews = [];
     const left = [];
     failed.clear();
-    for (const draft of [...drafts.values()].filter(holds)) {
+    for (const draft of all) {
       for (const one of Object.values(draft.images)) if (one.comments.length && !one.verdict) one.verdict = "needs_change";
-      const done = await sendDraft(draft, draft.batch ?? home(draft.project));
+      const done = await sendDraft(draft, batch ?? draft.batch ?? home(draft.project), batch !== null);
       reviews.push(...done.sent.map(({ review }) => review));
       left.push(...done.unsent.map((one) => ({ ...one, what: `${one.what} of ${draft.name}` })));
       if (done.unsent.length) failed.set(draft.project, done.unsent.map(({ why }) => why));
@@ -992,7 +813,16 @@ const reviewing = ({ names, title = () => null, aim, reread, home, redraw, sent 
     if (!reviews.length) return;
     relist();
     await showReceipts(reviews, left.map(notSent));
-  });
+  };
+  sendButton.addEventListener("click", () => send([...drafts.values()].filter(holds)));
+  // What `project`'s draft holds of `batch`, and its summary, sent as the
+  // review of it; with neither, the summary is to be written.
+  const submit = (project, batch) => {
+    const draft = draftOf(project);
+    const said = Object.values(draft.images).some((one) => one.batch === batch && (one.verdict || one.comments.length));
+    if (said || draft.summary.trim()) send([draft], batch);
+    else summarize(project);
+  };
   // A draft changed in another tab of this browser: taken as it is now.
   addEventListener("storage", (event) => {
     if (!event.key?.startsWith(DRAFT)) return;
@@ -1019,96 +849,5 @@ const reviewing = ({ names, title = () => null, aim, reread, home, redraw, sent 
       add: (comment) => entry(draftOf(project), about).comments.push(comment),
       saved: (number) => changed(draftOf(project), number && `comment ${draftKey(about)} ${number}`),
     });
-  return { draftOf, gather, changed, summarize, commented };
+  return { draftOf, gather, changed, submit, commented };
 };
-
-// A batch's page or a comparison, judged in place: its verdicts' buttons,
-// the version to comment on, and the review column, which `start`, the
-// button that writes the summary (web.rs `summarize`), names the project and
-// the batch of.
-const judge = (start) => {
-  const project = Number(start.dataset.project);
-  // A comparison opened from a batch (`?batch=<id>`) judges in that batch.
-  const opened = Number(new URLSearchParams(location.search).get("batch")) || null;
-  const draft = () => column.draftOf(project);
-  // The version an element of the page describes (web.rs `about`).
-  const described = ({ dataset: { image, version, batch, path, title, sha256, width, height } }) => ({
-    image: Number(image),
-    version: Number(version),
-    batch: opened ?? Number(batch),
-    path,
-    title,
-    sha256,
-    width: Number(width),
-    height: Number(height),
-  });
-  // A version's comment `number`'s mark on this page, scrolled to and
-  // focused; else its own page, aimed at it there.
-  const aim = (one, number) => {
-    const mark = document.getElementById(`draft-${one.image}-${one.version}-${number}`);
-    if (!mark) {
-      location.href = comparisonOf(one, number);
-      return;
-    }
-    mark.scrollIntoView({ block: "center" });
-    mark.querySelector(".tag").focus({ preventScroll: true });
-  };
-  const draws = [];
-  const redraw = () => {
-    for (const draw of draws) draw();
-  };
-  const column = reviewing({
-    names: new Map([[project, start.dataset.name]]),
-    aim,
-    reread: ({ project }) => (location.href = `/?project=${project}&card=texts`),
-    home: (id) => (id === project ? Number(start.dataset.batch) : null),
-    redraw,
-  });
-  start.addEventListener("click", () => column.summarize(project));
-
-  // A verdict is given only in a batch whose review an agent waits on.
-  const awaited = JSON.parse(start.dataset.awaited);
-  for (const choice of document.querySelectorAll(".verdicts[data-image]")) {
-    if (!awaited.includes(described(choice).batch)) continue;
-    for (const verdict of ["pass", "needs_change"]) {
-      const pressed = button(verdictSaid[verdict]);
-      choice.append(pressed);
-      const given = () => draft().images[draftKey(choice.dataset)]?.verdict === verdict;
-      pressed.addEventListener("click", () => {
-        const one = entry(draft(), described(choice));
-        one.verdict = given() ? null : verdict;
-        column.changed(draft(), one.verdict && `verdict ${draftKey(one)}`);
-      });
-      draws.push(() => pressed.setAttribute("aria-pressed", String(given())));
-    }
-  }
-  const area = document.querySelector(".annotate");
-  if (area) draws.push(column.commented(area, project, described(area)));
-  column.gather();
-  redraw();
-  // A record chosen on another page: its mark aimed at here.
-  const aimed = /^#draft-(\d+)$/.exec(location.hash);
-  const held = aimed && area && draft().images[draftKey(area.dataset)];
-  if (held) aim(held, Number(aimed[1]));
-};
-
-// The way back to the desk: to the card last open there in this tab, which
-// the desk keeps as its address and name.
-const CAME = "lightbox-came-from";
-const way = document.querySelector(".bar .back");
-if (way) {
-  try {
-    const { address, name } = JSON.parse(sessionStorage.getItem(CAME)) ?? {};
-    if (address) {
-      way.href = address;
-      way.textContent = `Back to ${name}`;
-    }
-  } catch {}
-}
-
-migrate().finally(() => {
-  const start = document.querySelector("button.summarize");
-  if (start) judge(start);
-  const list = document.querySelector("#unsent");
-  if (list) unsent(list);
-});

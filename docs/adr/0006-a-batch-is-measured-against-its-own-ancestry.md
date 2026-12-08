@@ -1,6 +1,6 @@
 # 0006. A batch is measured against the version its own code descends from
 
-Status: accepted, 2026-12-06; amended 2026-12-08 by ADR 0026 (the desk's baseline is the version last looked at). Amends ADR 0001's "Versions" and "Baseline", and what ADR 0003's client sends.
+Status: accepted, 2026-12-06; amended 2026-12-08 by ADR 0026 (the desk's baseline is the version last looked at) and ADR 0028 (but in one batch). Amends ADR 0001's "Versions" and "Baseline", and what ADR 0003's client sends.
 
 ## Decision
 
@@ -14,7 +14,7 @@ Each image of a batch is measured against one version, which the batch records b
 
 Only `add` sees git (ADR 0003): the client sends its HEAD's ancestors, `git rev-list --max-count=500 HEAD`, and the store decides which batch counts. A client that sends none falls to the worktree and branch's latest.
 
-The baseline with no pass, the "previous version" the pages show, is that recorded version: `add`'s `against`, and the pages' baseline, are one column, `batch_images.against`.
+That recorded version is the baseline while one batch is shown alone (ADR 0028): `add`'s `against` and that baseline are one column, `batch_images.against`.
 
 Batches stored before keep their outcomes. Each was measured against the image's latest version then, so the migration records that: a changed version's predecessor, an unchanged one's own version.
 

@@ -1,6 +1,6 @@
 # 0011. lightbox is the owner's acceptance desk
 
-Status: accepted, 2026-12-06; amended 2026-12-07 by ADR 0012, ADR 0015, ADR 0017 and ADR 0018, and 2026-12-08 by ADR 0021 (the first page is the desk), ADR 0022 (the only inbox) and ADR 0026 (looks, not verdicts). Builds on ADR 0001 and ADR 0005.
+Status: accepted, 2026-12-06; amended 2026-12-07 by ADR 0012, ADR 0015, ADR 0017 and ADR 0018, and 2026-12-08 by ADR 0021 (the first page is the desk), ADR 0022 (the only inbox), ADR 0026 (looks, not verdicts) and ADR 0028 (the only page). Builds on ADR 0001 and ADR 0005.
 
 ## Decision
 
@@ -8,12 +8,12 @@ What a person must see before it counts as done, in every project, and their ver
 
 - Acceptance does not hold a landing: land first, look after; needs change becomes an issue (ADR 0001). An agent that must wait runs `lightbox review`.
 - Looked at means judged: a submitted verdict on that version. Opening a page is not; there is no read state.
-- An image waits while its latest version has no verdict: one newer than its baseline (`view::baseline`), or one with none. Needs change waits for the next version. Its latest version is the latest one a landed batch saw (ADR 0015), in a language chosen (ADR 0012).
+- An image waits while its latest version has no verdict: one newer than its baseline, or one with none. Needs change waits for the next version. Its latest version is the latest one a landed batch saw (ADR 0015), in a language chosen (ADR 0012).
 - Counted per image, so a project's newer batches fold over older ones.
 - One press on a card passes all of it without a comment, in one press; never a whole project (ADR 0018).
 - One reviewer, the owner; no assigning.
 - Pictures first. Showing an agent's use of a CLI (transcript, recording), and viewing from a phone or by the team (tailnet and authentication, its own ADR), are not decided.
-- `serve`'s first page is the inbox, from the one query `lightbox inbox` answers, and the only one: what waits in every project is judged there (ADR 0021, ADR 0022). Every project's pages are a link from it.
+- `serve`'s first page is the inbox, from the one query `lightbox inbox` answers, and the only one: what waits in every project is judged there (ADR 0021, ADR 0022).
 - lightbox sends no notice: factorium reads `lightbox inbox` and pushes through its one channel.
 
 ## Why

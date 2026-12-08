@@ -21,7 +21,7 @@ When the answer has `aligned`, your change visibly altered pictures the person a
 
 ## When you must wait for the person
 
-When your task cannot go on without the person's judgement, run `lightbox review <out dir>` in place of `add`: it opens the batch's page for them, waits until they submit, and prints the feedback. Past `--timeout` it exits with a code of its own and the review stays open; `lightbox feedback <review>` prints it once they submit.
+When your task cannot go on without the person's judgement, run `lightbox review <out dir>` in place of `add`: it opens the desk at that batch for them, waits until they submit, and prints the feedback. Past `--timeout` it exits with a code of its own and the review stays open; `lightbox feedback <review>` prints it once they submit.
 
 ## Acting on feedback
 
@@ -31,7 +31,7 @@ Deal with each, then run `lightbox done <id> --note "<what you did>"` for a comm
 
 ## The person's commands
 
-`lightbox install` keeps the browse pages served on this machine, and `lightbox open` shows them (`--batch <id>` one batch's), in Orca when it is there. Both are the person's: when `lightbox review` or `lightbox open` refuses `not_serving`, tell the person to run `lightbox install` rather than install it unasked.
+`lightbox install` keeps the desk served on this machine, and `lightbox open` shows it (`--batch <id>` at one batch), in Orca when it is there. Both are the person's: when `lightbox review` or `lightbox open` refuses `not_serving`, tell the person to run `lightbox install` rather than install it unasked.
 
 ## An expectation no picture shows
 

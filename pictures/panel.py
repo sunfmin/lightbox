@@ -4,28 +4,22 @@
 # ///
 """The review column, tested in the page picture run's browser: a comment
 saved on a tall picture lands in the column in view, one draft per project
-whatever page it was written on, drafts under the old keys moved into it,
-and no browser dialog.
+whether the whole of it or one batch is open, and no browser dialog.
 
     uv run pictures/panel.py [--binary target/debug/lightbox]
 
 It adds two versions of one tall picture to a store of its own, serves it,
 and checks, in a window 1440 px wide and 640 tall unless it says:
 
-- on the second version's comparison page, opened without `?batch=`, there is
-  no column until a box drawn and its comment saved appears as a record in it
+- on the desk at the project there is no column until a box drawn and its comment saved appears as a record in it
   in view, no scroll, marked in the pencil, the button that sends it in view
   and counting it;
-- the same record shows beside the batch that made the version; back on the
-  comparison, a record is edited in place, and removing one removes its mark;
-- the project list names the project's unsent count, linked to the desk at
-  it, whose column gathers it;
-- submitted from the batch's page, it is one review of that batch, and the count
-  leaves the first page;
-- a summary is written and sent with nothing else, and one left empty takes
-  the column with it;
-- drafts under the three old keys appear in the column after a load, the
-  old keys gone;
+- the same record shows with the batch that made the version open alone; back
+  at the project, a record is edited in place, and removing one removes its
+  mark;
+- submitted from the batch, it is one review of that batch, and the column goes;
+- the review an agent waits on is sent with a summary and nothing else, and a
+  summary left empty takes the column with it;
 - at 390 px the column is a bar at the window's foot, its button in
   view, its count opening it as a sheet;
 - no `prompt`, `confirm`, `alert` or `beforeunload` is ever used.
@@ -34,8 +28,6 @@ It prints one JSON object and exits 1 on the first check that fails. Like
 pictures.py it is not in `./gate.sh`: a browser is too slow for the fast
 gate.
 """
-
-import json
 
 from annotate import run, tall
 from pictures import Fixture, Served, drag, summarize
@@ -51,6 +43,10 @@ EventTarget.prototype.addEventListener = function (type, ...rest) {
   return listen.call(this, type, ...rest);
 };
 """
+
+
+# How far the picture open is scrolled.
+SCROLLED = "document.querySelector('.work .stage').scrollTop"
 
 
 def in_view(page, selector: str) -> bool:
@@ -77,16 +73,16 @@ def check(fixture: Fixture) -> list:
             page.goto(f"{served.url}{path}")
             page.wait_for_function("[...document.images].every((image) => image.complete || !image.checkVisibility())")
 
-        # A box saved on the comparison opened without ?batch=.
-        load(f"/images/{image}/versions/2")
+        # A box saved with the whole project open.
+        load(f"/?project={project}")
         box = page.locator(".annotate img").bounding_box()
         assert box["height"] > 640, f"the picture is not taller than the window: {box}"
-        scrolled = page.evaluate("scrollY")
+        scrolled = page.evaluate(SCROLLED)
         assert page.locator("aside#review").is_hidden(), "a column with nothing to send"
-        drag(page, finish=True, save=True, comment="The tide times are too small")
+        drag(page, finish=True, save=True, comment="The tide times are too small", down=0.05)
         record = "aside#review .record[data-record^=comment]"
         assert page.locator(record).count() == 1, "the saved comment is no record in the column"
-        assert page.evaluate("scrollY") == scrolled, "the page scrolled"
+        assert page.evaluate(SCROLLED) == scrolled, "the picture scrolled"
         assert in_view(page, record), "the record is out of view"
         assert in_view(page, "aside#review button.submit"), "the submit button is out of view"
         assert page.locator(f"{record}.fresh").count() == 1, "the new record is not marked"
@@ -106,13 +102,13 @@ def check(fixture: Fixture) -> list:
         assert kept["batch"] == second, f"kept in batch {kept['batch']}, not the version's {second}"
         checked.append(f"saved on a {box['height']:.0f} px picture: a record in view, no scroll, the button saying {submit!r}")
 
-        # The same draft on the batch's page.
-        load(f"/batches/{second}")
+        # The same draft with the batch open alone.
+        load(f"/?batch={second}")
         assert page.locator(record).count() == 1, "the batch's column lacks the comment"
-        checked.append("the comment shows on the batch's page")
+        checked.append("the comment shows with its batch open alone")
 
-        # Back on the comparison.
-        load(f"/images/{image}/versions/2")
+        # Back at the project.
+        load(f"/?project={project}")
         assert page.locator(".mark.drafted").count() == 1, "the picture lacks the mark"
 
         # A second comment, a point, removed by its record: its mark goes.
@@ -137,23 +133,12 @@ def check(fixture: Fixture) -> list:
         checked.append("a record's words edited in place")
 
         # Choosing a record goes to its mark.
-        page.evaluate("scrollTo(0, 0)")
         page.locator(f"{record} button.go").click()
         assert page.evaluate("document.activeElement.closest('.mark.drafted') !== null"), "the record's mark is not aimed at"
         checked.append("choosing a record focuses its mark")
 
-        # The project list counts it, and the desk's column gathers it.
-        for path, where, leads in (("/projects", "#unsent", f"/?project={project}"),
-                                   ("/", "aside#review", f"/projects/{project}")):
-            load(path)
-            said = page.locator(where).inner_text()
-            assert "1 comment, not sent yet" in said.lower() and "tall" in said, f"{path} says {said!r}"
-            href = page.locator(f"{where} a").first.get_attribute("href")
-            assert href == leads, f"{path} links to {href}"
-        checked.append("the project list says 1 comment, not sent yet; the desk gathers it")
-
-        # Submitted from the batch's page: one review of it.
-        load(f"/batches/{second}")
+        # Submitted from the batch: one review of it.
+        load(f"/?batch={second}")
         summarize(page, "Larger times, please.")
         submit_draft(page)
         reviews = [row for row in fixture.run(["db", "export"])["tables"]["reviews"] if row["submitted_at"]]
@@ -162,14 +147,16 @@ def check(fixture: Fixture) -> list:
         assert [row["text"] for row in comments] == ["The tide times are far too small"], comments
         assert drafted() is None, f"the draft stayed: {drafted()}"
         load("/")
-        assert page.locator("aside#review").is_hidden(), "the desk still gathers it"
-        checked.append(f"submitted as one review of batch {second}; the count is gone")
+        assert page.locator("aside#review").is_hidden(), "the desk still holds it"
+        checked.append(f"submitted as one review of batch {second}; the column is gone")
 
-        # A summary alone: started, left empty, then written and sent.
-        load(f"/batches/{first}")
-        page.locator("button.summarize").click()
+        # A summary alone, to an agent that waits: started, left empty, then
+        # written and sent.
+        fixture.await_review(first)
+        load(f"/?batch={first}")
+        page.locator(".asks button.submit").click()
         assert page.locator("aside#review textarea").is_visible(), "no summary to write"
-        page.locator("h1").click()
+        page.locator(".work h1").click()
         assert page.locator("aside#review").is_hidden(), "an empty summary keeps the column"
         summarize(page, "All of it reads well.")
         submit_draft(page)
@@ -177,36 +164,8 @@ def check(fixture: Fixture) -> list:
         assert (last["batch"], last["summary"]) == (first, "All of it reads well."), last
         checked.append(f"a summary alone sent as a review of batch {first}")
 
-        assert page.evaluate("window.dialogs ?? []") == [], page.evaluate("window.dialogs")
-        context.close()
-
-        # Drafts under the three old keys, moved into the project's one.
-        old = {
-            "lightbox-review-own": {"batch": None, "summary": "Mostly fine", "images": {f"{image}:1": {
-                "image": image, "version": 1, "verdict": "needs_change", "comments": [
-                    {"geometry": {"shape": "point", "x": 10, "y": 20}, "text": "own"}]}}},
-            f"lightbox-review-{first}": {"batch": first, "summary": "", "images": {f"{image}:2": {
-                "image": image, "version": 2, "verdict": None, "comments": [
-                    {"geometry": {"shape": "point", "x": 30, "y": 40}, "text": "batch"}]}}},
-            f"lightbox-review-inbox-{project}": {"batch": None, "summary": "", "texts": {}, "images": {f"{image}:2": {
-                "image": image, "version": 2, "verdict": "pass", "batch": second, "comments": [
-                    {"geometry": {"shape": "region", "x": 0, "y": 0, "width": 50, "height": 50}, "text": "inbox"}]}}},
-        }
-        context = fixture.browser.new_context(viewport={"width": 1440, "height": 900})
-        context.add_init_script(DIALOGS + "if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); "
-                                + "".join(f"localStorage.setItem({json.dumps(key)}, {json.dumps(json.dumps(value))});"
-                                          for key, value in old.items()) + "}")
-        page = context.new_page()
-        load(f"/batches/{second}")
-        page.wait_for_selector(record)
-        texts = sorted(page.locator(f"{record} .words").all_inner_texts())
-        assert texts == ["batch", "inbox", "own"], f"the column shows {texts}"
-        keys = page.evaluate("Object.keys(localStorage).filter((key) => key.startsWith('lightbox-review-'))")
-        assert keys == [], f"the old keys stay: {keys}"
-        moved = drafted()
-        assert moved["summary"] == "Mostly fine", moved
-        assert moved["images"][f"{image}:1"]["batch"] == first, moved
-        checked.append("drafts under the three old keys appear after a load, the keys gone")
+        load(f"/?project={project}")
+        drag(page, finish=True, save=True, down=0.05)
 
         # A narrow window: a bar at the foot, its count opening the sheet.
         page.set_viewport_size({"width": 390, "height": 844})

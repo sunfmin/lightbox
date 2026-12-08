@@ -1,0 +1,81 @@
+{
+  "kind": "trot-cli.replay",
+  "version": 1,
+  "commit": "505e5f0fad1b3ed40f6c6169a4b81fc6facc620e",
+  "verdict": "green",
+  "findings": [
+    {
+      "id": "acted-then-looked",
+      "result": "passed",
+      "commit": "505e5f0fad1b3ed40f6c6169a4b81fc6facc620e",
+      "red": null
+    },
+    {
+      "id": "an-issue-a-batch",
+      "result": "passed",
+      "commit": "505e5f0fad1b3ed40f6c6169a4b81fc6facc620e",
+      "red": null
+    },
+    {
+      "id": "comments-gathered",
+      "result": "passed",
+      "commit": "505e5f0fad1b3ed40f6c6169a4b81fc6facc620e",
+      "red": null
+    },
+    {
+      "id": "deliver-from-the-desk",
+      "result": "passed",
+      "commit": "505e5f0fad1b3ed40f6c6169a4b81fc6facc620e",
+      "red": null
+    },
+    {
+      "id": "draft-found-again",
+      "result": "passed",
+      "commit": "505e5f0fad1b3ed40f6c6169a4b81fc6facc620e",
+      "red": null
+    },
+    {
+      "id": "draft-sent-once",
+      "result": "passed",
+      "commit": "505e5f0fad1b3ed40f6c6169a4b81fc6facc620e",
+      "red": null
+    },
+    {
+      "id": "failed-send-stays",
+      "result": "passed",
+      "commit": "505e5f0fad1b3ed40f6c6169a4b81fc6facc620e",
+      "red": null
+    },
+    {
+      "id": "fold-keeps-the-count",
+      "result": "passed",
+      "commit": "505e5f0fad1b3ed40f6c6169a4b81fc6facc620e",
+      "red": null
+    },
+    {
+      "id": "read-what-was-said",
+      "result": "passed",
+      "commit": "505e5f0fad1b3ed40f6c6169a4b81fc6facc620e",
+      "red": null
+    },
+    {
+      "id": "receipt-says-why",
+      "result": "passed",
+      "commit": "505e5f0fad1b3ed40f6c6169a4b81fc6facc620e",
+      "red": null
+    },
+    {
+      "id": "scroll-kept",
+      "result": "passed",
+      "commit": "505e5f0fad1b3ed40f6c6169a4b81fc6facc620e",
+      "red": null
+    },
+    {
+      "id": "sheet-opens",
+      "result": "passed",
+      "commit": "505e5f0fad1b3ed40f6c6169a4b81fc6facc620e",
+      "red": null
+    }
+  ],
+  "pictures": []
+}

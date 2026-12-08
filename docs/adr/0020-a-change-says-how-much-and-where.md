@@ -1,12 +1,12 @@
 # 0020. A changed picture says how much changed, and where
 
-Status: accepted, 2026-12-07; amended 2026-12-08 by ADR 0026 (on the desk, against the version last looked at).
+Status: accepted, 2026-12-07; amended 2026-12-08 by ADR 0026 (on the desk, against the version last looked at) and ADR 0028 (no comparison page, no overlay).
 
 ## Decision
 
 - A version beside its baseline carries its difference (`lightbox_core::difference`): another size, no visible change, or how many pixels differ visibly and the box that holds them. A pixel differs visibly when one of its channels, red, green, blue or alpha, differs by more than 24 of 255 (`VISIBLE`).
-- The pages say it beside "changed", in quiet ink: "2.8% changed" (to a tenth of a percent, rounded down, "Under 0.1% changed" below it), "Changed size", "No visible change". A thumbnail and a comparison outline the box, dashed in the pencil, unless it covers more than half the picture.
-- Another size is known from the versions' sizes at once. The rest is measured from the two blobs once, by `serve`, on a thread apart from the page that first shows the pair, and kept in `differences/` beside the store, a cache: deleted, it is measured again. Until then a view leaves it out; so does `/api`. A change to how it is measured gives the directory another name.
+- The desk says it beside "changed", in quiet ink: "2.8% changed" (to a tenth of a percent, rounded down, "Under 0.1% changed" below it), "Changed size", "No visible change". The picture open outlines the box, dashed in the pencil, unless it covers more than half the picture.
+- Another size is known from the versions' sizes at once. The rest is measured from the two blobs once, by `serve`, on a thread apart from the page that first shows the pair, and kept in `differences/` beside the store, a cache: deleted, it is measured again. Until then the view leaves it out. A change to how it is measured gives the directory another name.
 - A picture with no visible change still waits, and is passed with its card: only a press passes a picture (ADR 0018), and a threshold must not judge in the owner's place.
 
 ## Why
