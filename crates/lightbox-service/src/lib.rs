@@ -565,6 +565,9 @@ fn persist(
             )
             .map_err(failed)?;
     }
+    if !versions.is_empty() {
+        named(blobs)?;
+    }
     let mut edits = Vec::new();
     edits.extend(changed::created::<lightbox_core::changed::Batch>(
         transaction,
@@ -596,6 +599,22 @@ fn stored(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), Refusal> {
     });
     written.map_err(|error| io(&partial, &error))?;
     std::fs::rename(&partial, &file).map_err(|error| io(&file, &error))
+}
+
+/// Flushes the names in `dir`, and its own: the rename that gave a blob its
+/// name outlasts a power loss only once its directory is flushed, so this
+/// comes before the commit of the rows that point at it. Windows flushes no
+/// directory.
+fn named(dir: &Path) -> Result<(), Refusal> {
+    #[cfg(unix)]
+    for dir in [dir, &dir.join("..")] {
+        std::fs::File::open(dir)
+            .and_then(|dir| dir.sync_all())
+            .map_err(|error| io(dir, &error))?;
+    }
+    #[cfg(not(unix))]
+    let _ = dir;
+    Ok(())
 }
 
 /// The transaction of a write: it takes the lock before it reads, so no

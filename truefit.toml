@@ -53,9 +53,9 @@ kept_until = "2027-03-05"
 name = "no-row-without-its-blob"
 says = "a row never points at a missing blob, while a blob no row points at (a write that failed after it) is allowed until a gc exists."
 source = "docs/adr/0003-ingest-reads-on-the-client.md:12"
-check = ["test every_write_appends_its_change_a_dry_run_writes_nothing_and_changes_since_the_export_s_cursor_answers_them"]
+check = ["test a_blob_the_file_system_refuses_is_told_by_its_path_and_records_nothing, every_write_appends_its_change_a_dry_run_writes_nothing_and_changes_since_the_export_s_cursor_answers_them"]
 concurrent = true
-why = "one add writes each blob (a dot name renamed) before the transaction holding its rows commits, both in the one handle call, under the store's write lock; a crash between leaves only an orphan blob, which the promise allows. Nothing deletes a blob until a gc exists, the one step that could race it; the gc needs sim and model"
+why = "one add writes each blob (a dot name flushed, renamed, its directory flushed) before the transaction holding its rows commits, both in the one handle call, under the store's write lock; a crash between leaves only an orphan blob, which the promise allows. Nothing deletes a blob until a gc exists, the one step that could race it; the gc needs sim and model"
 why_until = "2027-06-05"
 
 [[promise]]
