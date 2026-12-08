@@ -51,6 +51,9 @@ truefit contract
 # factorium`).
 slimfit check
 
+# The doctests, which nextest does not run.
+cargo test --quiet --doc --workspace
+
 # The three builds of the one binary: all-in-one and the client, which links
 # no store, here, and the server below, which serves the tests.
 cargo clippy -p lightbox --all-targets --quiet --all-features -- -D warnings
