@@ -1,0 +1,29 @@
+{
+  "tip": "c634839c02c4ecc12218346300bca9d005113e52",
+  "from": "e1f51ecc522ace963a7f8bb1fbd61b63b54c7606",
+  "pool": 385,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox/src/web.rs:1014:5: replace comparison -> String with \"xyzzy\".into()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/inbox.rs:708:5: replace counted -> Result<BTreeMap<i64, (i64, i64)>, Refusal> with Ok(BTreeMap::from_iter([(1, (0, -1))]))",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-core/src/alignment.rs:182:39: replace > with == in since",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/inbox.rs:708:5: replace counted -> Result<BTreeMap<i64, (i64, i64)>, Refusal> with Ok(BTreeMap::from_iter([(-1, (0, 1))]))",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/inbox.rs:708:5: replace counted -> Result<BTreeMap<i64, (i64, i64)>, Refusal> with Ok(BTreeMap::from_iter([(-1, (0, -1))]))",
+        "outcome": "killed"
+      }
+    ]
+  }
+}

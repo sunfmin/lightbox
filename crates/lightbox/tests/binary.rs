@@ -1541,11 +1541,10 @@ fn two_variant_sets_at_one_path_are_a_clash_not_a_change_shown_apart_and_named_b
         (&clash["version"]["seq"], &clash["baseline"]["seq"]),
         (&3.into(), &2.into())
     );
-    assert_eq!(
-        clash["since"],
-        inbox_of(&served)["inbox"][0]["since"],
-        "{home}"
-    );
+    let row = inbox_of(&served)["inbox"][0].clone();
+    assert_eq!(clash["since"], row["since"], "{home}");
+    // Never looked at, it counts in no alignment of its project's.
+    assert_eq!(row["alignment"]["never"], 0, "{row}");
     let html = served.page("/?project=first");
     let row = format!(
         "<a class=listed href=\"/?project={}&amp;card=clashes\"><span class=\"told many\">1</span>",
@@ -4645,11 +4644,9 @@ fn the_pages_show_each_chosen_language_side_by_side_and_fold_the_others_until_al
             .map(|image| image["path"].as_str().unwrap())
             .collect();
         paths.sort_unstable();
-        assert_eq!(
-            inbox_of(&served)["inbox"][0]["pending"]["new"],
-            count,
-            "{page}"
-        );
+        let row = inbox_of(&served)["inbox"][0].clone();
+        assert_eq!(row["pending"]["new"], count, "{page}");
+        assert_eq!(row["alignment"]["never"], count, "nor counts: {row}");
         paths.into_iter().map(str::to_owned).collect::<Vec<_>>()
     };
     let legal = String::from("out/ar/app-legal.png");
@@ -5517,6 +5514,9 @@ fn a_look_is_counted_once_in_half_an_hour_for_its_image_alone_and_is_a_change_of
     assert_eq!((status, &first["looks"]), (200, &1.into()), "{first}");
     let (_, second) = look(2, 1_000_600);
     assert_eq!(second["looks"], 1, "ten minutes later: {second}");
+    let help = Command::new(BINARY).args(["look", "--help"]).output();
+    let help = String::from_utf8(help.unwrap().stdout).unwrap();
+    assert!(help.contains("A look within 30 minutes of"), "{help}");
     let (exported, _) = local(&["db", "export"]);
     let rows = exported["tables"]["looks"].as_array().unwrap();
     assert_eq!(rows.len(), 1, "a's alone: {rows:?}");
@@ -5617,9 +5617,11 @@ fn a_picture_s_alignment_follows_its_looks_its_comments_and_what_landed() {
     assert_eq!(stands(), is("aligned", "", 1, None));
 
     // A version not landed changes nothing; landed, it is compared with the
-    // one last looked at, which is not the one before it.
-    draw(2);
-    draw(3);
+    // one last looked at, which is not the one before it. Until one lands,
+    // each add that changes the picture names it.
+    let named = serde_json::json!(["shots/a.png"]);
+    assert_eq!(draw(2)["aligned"], named);
+    assert_eq!(draw(3)["aligned"], named, "aligned at what landed");
     assert_eq!(stands(), is("aligned", "", 1, None));
     land();
     assert_eq!(stands(), is("looked", "changed", 3, Some(1)));

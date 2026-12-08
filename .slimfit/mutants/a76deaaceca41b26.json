@@ -1,0 +1,49 @@
+{
+  "tree": "c634839c02c4ecc12218346300bca9d005113e52+01ac6e8528d3556f",
+  "picker": "codex:01a25476-f93e-70b3-9952-984248d6a9e6:default",
+  "author": "claude-code:7364af4d-9040-5e58-b39b-c057e15ccd4d:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox/src/lib.rs:458:68: replace / with % in help",
+        "why": "Look timing tests exercise the runtime interval and may miss the help text reporting zero minutes.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox/src/web/desk.rs:235:5: replace crop -> String with String::new()",
+        "why": "The removed cover test checked which picture represented the card, and its replacements may accept the correct opening picture even when the list thumbnail is missing.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/inbox.rs:294:9: replace Counted::counts -> bool with true",
+        "why": "Tests can verify that folded languages and clashes display correctly while missing their contribution to project alignment totals.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-service/src/landed.rs:67:5: replace landing -> Result<BTreeSet<i64>, Refusal> with Ok(BTreeSet::new())",
+        "why": "Regular landing tests exercise settle, so add may silently use an unlanded version when deciding whether it changed an aligned picture.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-service/src/review.rs:448:5: replace verdicts_done -> Result<Vec<Edit>, Refusal> with Ok(vec![])",
+        "why": "The summary still reports done, so a test must inspect a commentless needs-change verdict after prior looks to catch the missing completion snapshot.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/lightbox-core/tests/decide.rs:805: a_closed_card_shows_the_first_step_changed_or_new_beside_one_passed_else_the_first_pictured",
+      "crates/lightbox-core/tests/decide.rs:1151: a_card_with_no_change_measured_is_told_by_its_cover_and_projects_by_their_repo_s_name",
+      "crates/lightbox/tests/binary.rs:4307: serve_s_first_page_is_the_inbox_awaited_first_then_waiting_longest_each_judged_off_it",
+      "crates/lightbox/tests/binary.rs:5226: the_inbox_is_one_card_per_flow_with_a_picture_waiting_each_state_on_one_told_by_its_states",
+      "crates/lightbox/tests/binary.rs:5453: a_card_looked_through_passes_the_versions_shown_files_no_issue_and_is_undone_exactly"
+    ]
+  },
+  "added_lines": 1421
+}
