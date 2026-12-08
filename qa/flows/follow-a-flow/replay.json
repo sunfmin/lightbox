@@ -1,25 +1,25 @@
 {
   "kind": "trot-cli.replay",
   "version": 1,
-  "commit": "fbe338d4c83303ac90ea5660077a44443b592f37",
+  "commit": "d02839119a8d9a51633d5d24e4588b2868fb8152",
   "verdict": "green",
   "findings": [
     {
       "id": "gap-said",
       "result": "passed",
-      "commit": "fbe338d4c83303ac90ea5660077a44443b592f37",
+      "commit": "d02839119a8d9a51633d5d24e4588b2868fb8152",
       "red": null
     },
     {
       "id": "note-on-next-version",
       "result": "passed",
-      "commit": "fbe338d4c83303ac90ea5660077a44443b592f37",
+      "commit": "d02839119a8d9a51633d5d24e4588b2868fb8152",
       "red": null
     },
     {
       "id": "steps-in-order",
       "result": "passed",
-      "commit": "fbe338d4c83303ac90ea5660077a44443b592f37",
+      "commit": "d02839119a8d9a51633d5d24e4588b2868fb8152",
       "red": null
     }
   ],

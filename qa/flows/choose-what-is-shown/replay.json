@@ -1,0 +1,33 @@
+{
+  "kind": "trot-cli.replay",
+  "version": 1,
+  "commit": "d02839119a8d9a51633d5d24e4588b2868fb8152",
+  "verdict": "green",
+  "findings": [
+    {
+      "id": "only-in-dark",
+      "result": "passed",
+      "commit": "d02839119a8d9a51633d5d24e4588b2868fb8152",
+      "red": null
+    },
+    {
+      "id": "pass-only-shown",
+      "result": "passed",
+      "commit": "d02839119a8d9a51633d5d24e4588b2868fb8152",
+      "red": null
+    },
+    {
+      "id": "switch-keeps-place",
+      "result": "passed",
+      "commit": "d02839119a8d9a51633d5d24e4588b2868fb8152",
+      "red": null
+    },
+    {
+      "id": "switch-remembered",
+      "result": "passed",
+      "commit": "d02839119a8d9a51633d5d24e4588b2868fb8152",
+      "red": null
+    }
+  ],
+  "pictures": []
+}
