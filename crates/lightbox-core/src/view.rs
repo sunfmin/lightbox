@@ -18,8 +18,15 @@ pub fn port(base: Option<&str>) -> Option<u16> {
 }
 
 /// The paths the browse pages `POST` a command's `Request` to: a review
-/// submitted, delivered again or undone, the languages chosen.
-pub const POSTS: [&str; 4] = ["/api/submit", "/api/deliver", "/api/languages", "/api/undo"];
+/// submitted, delivered again or undone, the languages, or the width and the
+/// appearance, chosen.
+pub const POSTS: [&str; 5] = [
+    "/api/submit",
+    "/api/deliver",
+    "/api/languages",
+    "/api/display",
+    "/api/undo",
+];
 
 /// Whether a request whose first bytes are `head` is a browser's, for the
 /// pages: a `GET` or `HEAD` of any path but the load balancer's `/healthz`
@@ -211,6 +218,11 @@ fn is_zero(count: &u32) -> bool {
 }
 
 impl Tally {
+    /// Whether any of what it counts waits for a verdict.
+    pub fn waits(&self) -> bool {
+        self.new > 0 || self.changed > 0
+    }
+
     /// Counts one more `outcome`; a clash is none of these.
     pub fn add(&mut self, outcome: Change) {
         let count = match outcome {
@@ -757,8 +769,9 @@ pub struct Card {
     /// screen's `states` or a directory's `images` ([`crate::card::cover`]).
     pub cover: usize,
     /// What its press passes (ADR 0018), by state: each picture
-    /// counted on it whose latest version no review judged, one in a
-    /// language not chosen too, which does not wait.
+    /// counted on it whose latest version no review judged, in the width
+    /// and the appearance chosen (ADR 0025); one in a language not chosen
+    /// too, which does not wait.
     pub passes: Vec<Passes>,
 }
 

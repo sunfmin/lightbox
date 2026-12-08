@@ -61,8 +61,10 @@
     [...(card.texts ?? []).map(({ id }) => textKey(id)), ...card.steps.map((step) => picKey(step.states[0].pictures[0]))].filter(
       (key) => !judged.has(key),
     ).length;
-  // Whether nothing of card `c` waits any more.
-  const settled = (c) => passed.has(c) || (apart(cards[c].card) && !unjudged(cards[c]));
+  // Whether nothing of card `c` waits any more; or, laid because its address
+  // names it, nothing did.
+  const waits = ({ tally }) => tally.new + tally.changed > 0;
+  const settled = (c) => passed.has(c) || (apart(cards[c].card) ? !unjudged(cards[c]) : !waits(cards[c].card));
   // What `card` holds in its project's draft, in words; empty for nothing.
   const notes = ({ project, card }) => {
     const { images, texts } = column.draftOf(project.project);
@@ -180,7 +182,7 @@
   // What the list says: how many cards are left, and text items and
   // clashes, each card settled dimmed and ticked, the one open marked.
   const mark = () => {
-    const count = cards.filter(({ card }) => !apart(card)).length - passed.size;
+    const count = cards.filter(({ card }, c) => !apart(card) && !settled(c)).length;
     if (left) left.textContent = `${counted(count, "card")} left`;
     cards.forEach((one, c) => {
       const { link } = one;
@@ -282,6 +284,8 @@
       const undo = button("Undo");
       undo.addEventListener("click", () => unpass(at.c));
       acts.append(element("span", "badge pass", "Passed"), undo);
+    } else if (!waits(card)) {
+      acts.append(element("span", "badge", "Nothing waits here"));
     } else {
       // A picture commented on is not passed (ADR 0018): the press passes
       // the rest.
@@ -422,6 +426,7 @@
     const { project, card, step: one, state: shown, pic } = here();
     const side = element("div", "about");
     side.append(element("h2", "", shown && at.x ? shown.state : one.name), outcome(pic, one));
+    if (shown?.only) side.append(element("p", "badge other", `Only in ${shown.only}`));
     if (before(pic)) side.append(holder());
     if (one.description) side.append(element("p", "", one.description));
     if (card.kind === "clashes") side.append(clash(project, pic));
@@ -633,7 +638,7 @@
 
   // A card passed (ADR 0018), then on to the next card waiting.
   const pass = async (c) => {
-    if (passed.has(c) || apart(cards[c].card)) return;
+    if (settled(c) || apart(cards[c].card)) return;
     const { project, card } = cards[c];
     const draft = column.draftOf(project.project);
     const said = element("p");
@@ -747,6 +752,18 @@
     },
   });
 
+  // The width or the appearance shown, chosen as `lightbox display`'s Request
+  // (ADR 0025): the page is loaded again at the same card, step and state.
+  const display = list.querySelector(".display");
+  display.addEventListener("click", async (event) => {
+    const chosen = event.target.closest("button");
+    if (!chosen || chosen.getAttribute("aria-pressed") === "true") return;
+    const request = { command: "display", [chosen.name]: chosen.value };
+    await post("/api/display", request, display.querySelector("output"), "not chosen", () => {
+      if (at) history.replaceState(null, "", address({ ...at, v: 0 }));
+      location.reload();
+    });
+  });
   // The list's links open their card here.
   list.addEventListener("click", (event) => {
     const link = event.target.closest("a.listed");

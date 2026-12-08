@@ -1,19 +1,13 @@
-//! The languages the person reads the pages in (ADR 0012): the store's one
-//! row of settings, and the languages its pictures were rendered in.
+//! The languages the person reads the pages in (ADR 0012), and those the
+//! store's pictures were rendered in.
 
 use agent_cli_runtime::Refusal;
-use agent_cli_runtime::changes::Log;
-use lightbox_core::changed::Settings;
 use lightbox_core::language::{DIMENSION, choice};
 use lightbox_core::{Answer, Languages};
 use rusqlite::{Connection, params};
 
 use crate::browse::open;
-use crate::changed::Tracked;
-use crate::{Process, changed, failed, write};
-
-/// The id of the one row of settings.
-const ONE: i64 = 1;
+use crate::{Process, failed, settings};
 
 /// `languages`: those chosen, set to `choose` first when given, its change
 /// appended, and those any project's pictures offer.
@@ -28,17 +22,7 @@ pub fn languages(process: &Process, choose: Option<Vec<String>>) -> Result<Answe
                 )));
             }
         };
-        let mut transaction = write(&mut store, false)?;
-        let settings = Tracked::<Settings>::before(&transaction, ONE)?;
-        transaction
-            .execute(
-                "UPDATE settings SET languages = ?2 WHERE id = ?1",
-                params![ONE, serde_json::Value::from(chosen).to_string()],
-            )
-            .map_err(failed)?;
-        let edits: Vec<_> = settings.after(&transaction)?.into_iter().collect();
-        transaction.append(&edits)?;
-        transaction.commit().map_err(failed)?;
+        settings::change(&mut store, |settings| settings.languages = chosen)?;
     }
     offered(store.connection(), None).map(Answer::Languages)
 }
@@ -64,6 +48,5 @@ pub fn offered(connection: &Connection, project: Option<i64>) -> Result<Language
 /// The languages the person chose, in their order; none for every
 /// language.
 pub fn chosen(connection: &Connection) -> Result<Vec<String>, Refusal> {
-    let settings: Option<Settings> = changed::read(connection, ONE)?;
-    Ok(settings.map_or_else(Vec::new, |settings| settings.languages))
+    Ok(settings::read(connection)?.languages)
 }

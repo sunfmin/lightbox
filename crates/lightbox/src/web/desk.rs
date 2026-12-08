@@ -5,7 +5,9 @@
 
 use std::fmt::Write;
 
+use lightbox_core::card::words;
 use lightbox_core::desk::{Desk, Desked, Laid};
+use lightbox_core::display::{Appearance, Display, Width};
 use lightbox_core::view::{Inboxed, Tally};
 
 use super::{HOME, deleted, escape, picker, plural, said, time};
@@ -13,7 +15,10 @@ use super::{HOME, deleted, escape, picker, plural, said, time};
 /// The desk: its title.
 pub(super) fn page(out: &mut String, view: &Desk) -> String {
     let title = String::from("Waiting for you");
-    let left: usize = view.desk.iter().map(|desked| desked.cards.len()).sum();
+    let left = (view.desk.iter())
+        .flat_map(|desked| &desked.cards)
+        .filter(|card| card.tally.waits())
+        .count();
     out.push_str("<div class=desk><nav class=list aria-label=\"What waits\"><header><p>");
     out.push_str(HOME);
     out.push_str("</p><h1>Waiting for you</h1>");
@@ -30,6 +35,7 @@ pub(super) fn page(out: &mut String, view: &Desk) -> String {
             left_said(left)
         );
     }
+    switches(out, view.display);
     picker(out, &view.languages);
     for (row, desked) in view.inbox.inbox.iter().zip(&view.desk) {
         project(out, row, desked);
@@ -43,6 +49,29 @@ pub(super) fn page(out: &mut String, view: &Desk) -> String {
         json.replace("</", "<\\/")
     );
     title
+}
+
+/// The width and the appearance shown of every picture (ADR 0025), each a
+/// switch between its two, for the script to post.
+fn switches(out: &mut String, shown: Display) {
+    let widths = Width::ALL.map(|width| (width.name(), width == shown.width));
+    let appearances = Appearance::ALL.map(|one| (one.name(), one == shown.appearance));
+    out.push_str("<div class=display>");
+    for (dimension, values) in [("width", widths), ("appearance", appearances)] {
+        let _ = write!(
+            out,
+            "<span role=group aria-label=\"The pictures' {dimension}\">"
+        );
+        for (value, pressed) in values {
+            let _ = write!(
+                out,
+                "<button type=button name={dimension} value={value} aria-pressed={pressed}>{said}</button>",
+                said = words(value),
+            );
+        }
+        out.push_str("</span>");
+    }
+    out.push_str("<output></output></div>");
 }
 
 /// How many cards are left, in words.

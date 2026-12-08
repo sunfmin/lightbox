@@ -1,0 +1,21 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "pass-only-shown",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "A flow passed wide and light is still open at its address with nothing waiting, and waits once narrow is chosen",
+  "seen": "It does",
+  "repro": [
+    "open the card Read the log and press P",
+    "open its address again, then press Narrow"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

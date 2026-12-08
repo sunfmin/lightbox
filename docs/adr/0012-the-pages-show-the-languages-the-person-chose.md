@@ -1,6 +1,6 @@
 # 0012. The pages show the languages the person chose
 
-Status: accepted, 2026-12-07; amended the same day, a picture folded does not wait, and 2026-12-08 by ADR 0022 (chosen on the desk too). Amends ADR 0007's one representative per state, ADR 0009's one variant per flow, and ADR 0011's inbox.
+Status: accepted, 2026-12-07; amended the same day, a picture folded does not wait, and 2026-12-08 by ADR 0022 (chosen on the desk too) and ADR 0025 (the width and the appearance, chosen before them). Amends ADR 0007's one representative per state, ADR 0009's one variant per flow, and ADR 0011's inbox.
 
 ## Decision
 

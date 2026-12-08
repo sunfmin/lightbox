@@ -1,6 +1,6 @@
 # 0018. A card looked through is passed in one press
 
-Status: accepted, 2026-12-07; amended 2026-12-08 by ADR 0021 (the button is "Pass this flow", "Pass this screen", "Pass these pictures"). Amends ADR 0011 and ADR 0001.
+Status: accepted, 2026-12-07; amended 2026-12-08 by ADR 0021 (the button is "Pass this flow", "Pass this screen", "Pass these pictures") and ADR 0025 (only in the width and the appearance chosen). Amends ADR 0011 and ADR 0001.
 
 ## Decision
 

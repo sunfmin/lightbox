@@ -1,0 +1,10 @@
+{
+  "tree": "fbe338d4c83303ac90ea5660077a44443b592f37+8729558a16ac3b46",
+  "lines": 282,
+  "serves": "lightbox#121",
+  "considered": "the languages' setting, its folding and its picker: its write to settings is now shared (settings::change); its folding keeps what is not chosen on the page, which the width and appearance must not",
+  "reviewer": "codex:01a25362-38d1-7690-a436-8df415605243:default",
+  "author": "claude-code:3635fcf8-cdee-5144-898e-f5d3ffd3b1e6:opus",
+  "cut": "In crates/lightbox-service/src/inbox.rs, let dealt admit the addressed flow or screen alongside waiting places and delete the separate addressed scan. In crates/lightbox-core/src/desk.rs, reuse one variant-to-Pic conversion for the visible and folded lists. In crates/lightbox-core/src/display.rs, implement both named lookups with ALL and name, and build the fallback label by joining the present width and appearance names.",
+  "answer": "Made the cuts in desk.rs and display.rs; kept addressed apart from dealt, the one rule lightbox inbox counts waiting cards by, which an opened card that waits for nothing is no part of"
+}

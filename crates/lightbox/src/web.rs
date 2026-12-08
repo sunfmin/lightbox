@@ -88,10 +88,14 @@ fn post(process: &Process, body: &mut dyn std::io::Read) -> Answered {
     use lightbox_core::Request::{self, Deliver, Submit, Undo};
     let answer = match serde_json::from_slice(&bytes) {
         Ok(
-            request @ (Submit { .. } | Deliver { .. } | Undo { .. } | Request::Languages { .. }),
+            request @ (Submit { .. }
+            | Deliver { .. }
+            | Undo { .. }
+            | Request::Languages { .. }
+            | Request::Display { .. }),
         ) => lightbox_service::answer(process, request),
         Ok(_) => lightbox_core::Answer::usage(String::from(
-            "only `submit`, `deliver`, `undo` and `languages` are answered here",
+            "only `submit`, `deliver`, `undo`, `languages` and `display` are answered here",
         )),
         Err(error) => {
             lightbox_core::Answer::usage(format!("the body is not a page's Request: {error}"))
@@ -182,13 +186,19 @@ fn read(process: &Process, path: &str, query: &str) -> Result<Option<View>, Refu
     let parts: Vec<&str> = path.trim_matches('/').split('/').collect();
     let id = |part: &str| part.parse::<i64>().ok();
     let all = query.split('&').any(|pair| pair == "all=1");
-    let branch = query
-        .split('&')
-        .find_map(|pair| pair.strip_prefix("branch="))
-        .map(unescaped)
-        .unwrap_or_else(|| LINEAGE.to_owned());
+    let asked = |name: &str| {
+        let mut pairs = query.split('&').filter_map(|pair| pair.split_once('='));
+        pairs.find_map(|(asked, value)| (asked == name).then(|| unescaped(value)))
+    };
+    let branch = asked("branch").unwrap_or_else(|| LINEAGE.to_owned());
+    let opened = || {
+        Some(inbox::Opened {
+            project: id(&asked("project")?)?,
+            card: asked("card")?,
+        })
+    };
     Ok(match parts.as_slice() {
-        [""] => Some(View::Desk(inbox::desk(process)?)),
+        [""] => Some(View::Desk(inbox::desk(process, opened().as_ref())?)),
         ["projects"] => Some(View::Projects(browse::projects(process)?)),
         ["projects", project] => match id(project) {
             Some(project) => browse::batches(process, project)?.map(View::Batches),

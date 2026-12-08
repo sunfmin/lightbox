@@ -8,6 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::display::{Appearance, Display, Width};
 use crate::{State, TextVerdict, Verdict};
 
 /// A batch: what one `add` submitted, whether a `lightbox review` awaits
@@ -141,9 +142,20 @@ pub struct Settings {
     pub id: i64,
     /// The languages they read the pages in; none for every language.
     pub languages: Vec<String>,
+    /// The width and the appearance they look at the pictures in.
+    pub width: Width,
+    pub appearance: Appearance,
 }
 
 impl Settings {
+    /// The width and the appearance, as one choice.
+    pub fn display(&self) -> Display {
+        Display {
+            width: self.width,
+            appearance: self.appearance,
+        }
+    }
+
     /// The kind of thing it is, as its changes name it.
     pub const KIND: &'static str = "settings";
 }

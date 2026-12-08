@@ -24,6 +24,7 @@ pub mod deleted;
 pub mod delivery;
 pub mod desk;
 pub mod difference;
+pub mod display;
 pub mod flow;
 mod image;
 pub mod language;
@@ -35,6 +36,7 @@ pub mod view;
 
 pub use agent::AgentReport;
 pub use delivery::Delivery;
+pub use display::Display;
 pub use flow::{FLOWS, Flow, FlowFile, Step};
 pub use image::{dimensions, is_image, media_type};
 pub use language::Languages;
@@ -345,6 +347,12 @@ pub const STEPS: &[&str] = &[
      DROP TABLE verdicts_aside;
      DROP TABLE comments_aside;
      DROP TABLE text_verdicts_aside;",
+    // The width and the appearance the person looks at the pictures in (ADR
+    // 0025), wide and light until they choose.
+    "ALTER TABLE settings ADD COLUMN width TEXT NOT NULL DEFAULT 'wide'
+         CHECK (width IN ('wide', 'narrow'));
+     ALTER TABLE settings ADD COLUMN appearance TEXT NOT NULL DEFAULT 'light'
+         CHECK (appearance IN ('light', 'dark'));",
 ];
 
 /// The store's tables, as `doctor` counts them.
@@ -408,6 +416,15 @@ pub enum Request {
     /// reads the pages in (ADR 0012), set to `choose` when given, a write,
     /// none of them for every language.
     Languages { choose: Option<Vec<String>> },
+    /// `lightbox display [--width <width>] [--appearance <appearance>]`: the
+    /// width and the appearance the person looks at the pictures in (ADR
+    /// 0025), each set when given, a write then.
+    Display {
+        #[serde(default)]
+        width: Option<display::Width>,
+        #[serde(default)]
+        appearance: Option<display::Appearance>,
+    },
     /// `lightbox changes`: what the store's writes changed after a cursor;
     /// a stream with `--follow`, its events the changes.
     Changes(ChangesCommand),
@@ -519,6 +536,8 @@ pub enum Answer {
     Deleted(deleted::Deleted),
     /// `languages`' answer.
     Languages(Languages),
+    /// `display`'s answer.
+    Display(Display),
     /// `install`'s answer: the agent's label and plist, whether it is
     /// installed now, and where `serve` answers once it runs.
     Installed {

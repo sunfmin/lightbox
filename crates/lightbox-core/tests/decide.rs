@@ -180,6 +180,7 @@ fn a_browser_s_get_is_a_page_and_anything_else_a_command() {
     // A review the page submits is the pages', which a browser only speaks to.
     assert!(is_page(b"POST /api/submit HTTP/1.1"));
     assert!(is_page(b"POST /api/languages HTTP/1.1"));
+    assert!(is_page(b"POST /api/display HTTP/1.1"));
     assert!(is_page(b"POST /api/undo HTTP/1.1"));
     assert!(!is_page(b"POST /languages HTTP/1.1"));
     assert!(
@@ -615,6 +616,80 @@ fn a_chosen_language_holds_its_narrower_ones_and_a_picture_in_none_chosen_folds(
 }
 
 #[test]
+fn a_state_shows_the_width_and_appearance_chosen_else_the_nearest_it_has() {
+    use lightbox_core::Display;
+    use lightbox_core::display::{Appearance, Width, beyond};
+    let variant = |pairs: &[(&str, &str)]| -> std::collections::BTreeMap<String, String> {
+        let owned = |&(name, value): &(&str, &str)| (name.to_owned(), value.to_owned());
+        pairs.iter().map(owned).collect()
+    };
+    let drawn =
+        |width: &str, appearance: &str| variant(&[("width", width), ("appearance", appearance)]);
+    let chosen = Display::default();
+    assert_eq!(
+        (chosen.width, chosen.appearance),
+        (Width::Wide, Appearance::Light)
+    );
+    let said = |variant| chosen.astray(&variant).said();
+    assert_eq!(said(drawn("wide", "light")), None);
+    assert_eq!(said(drawn("wide", "dark")).as_deref(), Some("dark"));
+    assert_eq!(said(drawn("narrow", "light")).as_deref(), Some("narrow"));
+    assert_eq!(
+        said(drawn("narrow", "dark")).as_deref(),
+        Some("narrow, dark")
+    );
+    assert_eq!(said(drawn("phone", "sepia")), None, "other values");
+    assert_eq!(said(variant(&[])), None, "names neither");
+
+    let shows = |display: Display, pictures: &[(Option<&str>, (&str, &str))]| -> Vec<bool> {
+        let variants: Vec<_> = (pictures.iter())
+            .map(|(state, (width, appearance))| (*state, drawn(width, appearance)))
+            .collect();
+        let pictures: Vec<_> = (variants.iter())
+            .map(|(state, variant)| (*state, variant))
+            .collect();
+        display.shows(&pictures)
+    };
+    let pictures = [
+        (Some("all"), ("narrow", "dark")),
+        (Some("all"), ("narrow", "light")),
+        (Some("all"), ("wide", "dark")),
+        (Some("all"), ("wide", "light")),
+        // With neither chosen together, the width is kept.
+        (Some("split"), ("narrow", "light")),
+        (Some("split"), ("wide", "dark")),
+        (Some("split"), ("wide", "dark")),
+        (Some("far"), ("narrow", "dark")),
+        (None, ("narrow", "dark")),
+    ];
+    assert_eq!(
+        shows(chosen, &pictures),
+        [false, false, false, true, false, true, true, true, true]
+    );
+    let narrow = Display {
+        width: Width::Narrow,
+        ..chosen
+    };
+    assert_eq!(
+        shows(narrow, &pictures),
+        [false, true, false, false, true, false, false, true, true]
+    );
+
+    // What tells the pictures shown apart: neither of the two, but a value
+    // there is no choosing.
+    let mut large = drawn("wide", "dark");
+    large.insert(String::from("text"), String::from("large"));
+    assert_eq!(beyond(&large), ["large"]);
+    assert_eq!(beyond(&drawn("phone", "dark")), ["phone"]);
+    for width in Width::ALL {
+        assert_eq!(Width::named(width.name()), Some(width));
+    }
+    for appearance in Appearance::ALL {
+        assert_eq!(Appearance::named(appearance.name()), Some(appearance));
+    }
+}
+
+#[test]
 fn a_text_item_needs_a_one_line_title_and_an_ignore_a_note() {
     use lightbox_core::text::{faults, judged_faults};
     use lightbox_core::{Text, TextJudged, TextVerdict};
@@ -1034,7 +1109,7 @@ fn a_card_on_the_desk_is_its_steps_states_and_pictures_told_apart_by_its_largest
         cover: 1,
         passes: Vec::new(),
     };
-    let laid = laid(&card);
+    let laid = laid(&card, lightbox_core::Display::default());
     assert_eq!(laid.key, "flow:Sign in");
     let names: Vec<(Option<usize>, &str, usize)> = (laid.steps.iter())
         .map(|step| (step.number, step.name.as_str(), step.states.len()))
@@ -1080,6 +1155,7 @@ fn a_card_with_no_change_measured_is_told_by_its_cover_and_projects_by_their_rep
         lightbox_core::desk::Drawn {
             state: String::from("s"),
             outcome: shown.outcome,
+            only: None,
             pictures: Vec::new(),
             folded: Vec::new(),
         }
@@ -1092,7 +1168,7 @@ fn a_card_with_no_change_measured_is_told_by_its_cover_and_projects_by_their_rep
     };
     // A cover with no picture: the first step that has one.
     let mut pictured = new(1);
-    let card = lightbox_core::desk::laid(&lightbox_core::view::Card {
+    let card = lightbox_core::view::Card {
         gathers: lightbox_core::view::Gathers::Directory {
             directory: lightbox_core::view::Directory {
                 directory: String::new(),
@@ -1102,7 +1178,8 @@ fn a_card_with_no_change_measured_is_told_by_its_cover_and_projects_by_their_rep
         tally: lightbox_core::view::Tally::default(),
         cover: 0,
         passes: Vec::new(),
-    });
+    };
+    let card = lightbox_core::desk::laid(&card, lightbox_core::Display::default());
     pictured.pictures = card.steps[0].states[0].pictures.clone();
     assert_eq!(card.name, "(the repo's root)");
     assert_eq!(card.steps[0].name, "7.png");
@@ -1202,7 +1279,7 @@ fn a_state_s_pictures_follow_its_chosen_order_and_a_tie_in_change_tells_the_card
         cover: 0,
         passes: Vec::new(),
     };
-    let laid = laid(&card);
+    let laid = laid(&card, lightbox_core::Display::default());
     let order: Vec<&str> = (laid.steps[0].states[0].pictures.iter())
         .map(|pic| pic.variant.as_str())
         .collect();
