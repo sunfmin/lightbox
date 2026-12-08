@@ -1,0 +1,6 @@
+{
+  "kind": "model-owed",
+  "mark": "not",
+  "summary": "1 promises of what runs at once or out of order are held by cheaper checks, and the repo has no model: no-row-without-its-blob",
+  "why": "No order can break it: an add holds the store's one write lock (BEGIN IMMEDIATE) from its reads to its commit, and in it, in one thread, flushes each new blob's bytes, renames it to its name, flushes the directory, and only then commits the rows that point at it, so adds at once take turns and a crash or a power loss between two steps leaves at most a blob no row points at, which the promise allows. (Windows flushes no directory; there the rename's order rests on the file system's journal.) A blob's name is its content's sha256, nothing deletes or rewrites one, and a retry finds it there or writes it again. A gc, the one step that could race an add, is not built: the promise's why ends 2027-06-05 and says the gc needs sim and model."
+}
