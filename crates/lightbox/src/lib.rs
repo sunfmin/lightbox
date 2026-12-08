@@ -130,7 +130,7 @@ enum Command {
         #[command(flatten)]
         dry_run: agent_help::DryRun,
     },
-    /// Adds a text item, an expectation for the person to accept or ignore, to the store: a write (ADR 0013).
+    /// Adds a text item, an expectation for the person to accept or ignore, to the store: a write.
     ///
     /// A text item is what a picture cannot show: an expectation nobody agreed on yet, such as "the export says how many meals it holds", written by an agent or a tool (trot-cli's suggestions). It is the project of the repo whose worktree it is run in, known by its `origin` as `add` knows an image's, and records that worktree, its branch and commit, the time and `--submitter`. `--image` and `--version` name the one image version it is about, if any, as `add` answered them: the path from the repo's root and the version's number in that project.
     ///
@@ -221,6 +221,8 @@ enum Command {
     ///
     /// `alignment` counts pictures by how far each agrees with the person, worked out from their looks, their comments and what changed, never set by hand. A look is a picture open large on the desk for {const:LOOK} seconds (`lightbox look --help`). With n the looks since what the person last said of a picture was done, or all of them, it is commented while a comment or needs change on it is not done, or its change has not landed; never looked at with n 0; looked at below {const:ALIGNED}; and aligned from {const:ALIGNED} on, until it differs visibly from the version last looked at, when one more look aligns it again. A change no eye sees changes nothing; another size is visible, and a change not measured yet counts as visible.
     ///
+    /// lightbox is the one place, for every project, of what the person must see for themselves, and it sends them no notice: a tool that does reads this answer, as factorium does (`feishu_owner` in `factorium settings`). Nothing here holds back a landing: land first, they look after. An agent that cannot go on without their judgement runs `lightbox review`, listed in `awaited`.
+    ///
     /// Each image counts once, whatever batches made its versions: a project's batches fold into one entry.
     ///
     /// Only landed pictures count. An image's latest version here is the latest one a landed batch saw: a batch lands once its commit is reachable from its project's proving branch, as git answers it in the project's checkout, the one `factorium checkout list` names whose origin is the project's, against `refs/remotes/origin/<proving>` there. It is asked each time until it is, then kept, so a batch added before its commit landed counts from its landing on, with no other `add`; a newer version not landed neither hides nor replaces the landed one. A batch rendered from a worktree with changes not committed never lands, whatever its commit (`lightbox add --help`). A project with no checkout on this host, or no proving branch there, or a host where `factorium checkout list` fails, has no landing to wait for: every batch of it counts.
@@ -262,7 +264,7 @@ enum Command {
         #[arg(long, verbatim_doc_comment)]
         state: Option<String>,
     },
-    /// Answers what a project's tests no longer draw: its flows, steps and pictures deleted, each with its last picture (ADR 0016).
+    /// Answers what a project's tests no longer draw: its flows, steps and pictures deleted, each with its last picture.
     ///
     /// A picture is deleted when a later run of its own directory lacks it. A batch that was given a directory speaks for all of it (`lightbox add --help`): a picture known under it and absent from the batch is deleted as of that batch. Only a landed batch does, as `lightbox inbox --help` says what lands and which projects have no landing to wait for, and only of what its code had seen: the batch that last drew the picture is at a commit its own descends from, or of its worktree and branch, so a run at an older commit deletes nothing newer. A partial run, files given alone and a run of another directory delete nothing. A flow, known by its name, or a step, by its flow, screen and state, is deleted when a later landed flow file lacks it; a repo without the file declares nothing and deletes nothing, so to delete the last flow keep the file with `"flows": []`.
     ///
@@ -844,6 +846,17 @@ mod tests {
     #[test]
     fn the_manual_is_whole() {
         agent_help::check(&super::help()).unwrap();
+    }
+
+    /// Its reader has the binary alone, and cannot open a decision record.
+    #[test]
+    fn the_manual_cites_no_decision_record() {
+        let super::Printed::Help(manual) = super::run(["lightbox", "help", "all"].map(Into::into))
+        else {
+            panic!("`help all` answers the manual");
+        };
+        let citing: Vec<&str> = manual.lines().filter(|l| l.contains("ADR ")).collect();
+        assert!(citing.is_empty(), "{citing:#?}");
     }
 
     /// clap refuses a malformed command tree here, not when a run reaches it.
