@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "Each comment, verdict and text item judged is a record in it the moment it is saved (crop, words, name, a way back, what is done with it); what is not sent is counted at its head and on its one button, both always in view (docs/design.md, Layout).",
+  "source": "docs/adr/0014-the-review-is-a-panel-beside-the-pictures.md:7",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

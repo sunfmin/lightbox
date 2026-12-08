@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "The person chooses the languages they read the pages in, one or several, for every project; the pictures in the others fold behind a button, closed until pressed.",
+  "source": "docs/adr/0012-the-pages-show-the-languages-the-person-chose.md:7",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

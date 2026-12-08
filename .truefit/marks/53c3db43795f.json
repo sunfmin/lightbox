@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "So a browser, which keeps its connections, speaks only to the pages: it submits a review to `/api/submit`, which the pages answer with `submit`'s `Request` and `Answer` through the same `handle`, and no command's path is under `/api`. A client only sends commands.",
+  "source": "docs/adr/0004-serve-relays-pages-and-commands.md:14",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

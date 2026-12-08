@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The `reviews` table is rebuilt by a migration step of its own so that `submitted_at` may be null, which the schema allows only for a pending review of a batch.",
+  "source": "docs/adr/0005-review-waits-for-an-awaited-review.md:16",
+  "why": "how the parts are made or who does which, not a behaviour promised to anyone"
+}

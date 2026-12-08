@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "A sibling branch's or worktree's pictures never count.",
+  "source": "docs/adr/0006-a-batch-is-measured-against-its-own-ancestry.md:13",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

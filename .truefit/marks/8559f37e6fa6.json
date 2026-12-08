@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "A renderer says, for each picture, its screen, the state of that screen, and its variant (named dimensions with values, such as `language=ar`, `appearance=dark`), in a manifest, a file named lightbox.json, it writes from its own test declarations, never by hand.",
+  "source": "docs/adr/0007-a-manifest-says-what-each-picture-shows.md:7",
+  "why": "where a thing is written down or kept, or what another tool or a renderer does, not lightbox's behaviour"
+}

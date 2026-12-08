@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Status: accepted, 2026-12-07; amended the same day, a picture folded does not wait, and 2026-12-08 by ADR 0022 (chosen on the desk too), ADR 0025 (the width and the appearance, chosen before them) and ADR 0028 (the desk is the only page). Amends ADR 0007's one representative per state, ADR 0009's one variant per flow, and ADR 0011's inbox.",
+  "source": "docs/adr/0012-the-pages-show-the-languages-the-person-chose.md:3",
+  "why": "the ADR's status line: which decisions amend it"
+}

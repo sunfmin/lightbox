@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The runtime's server reads a request's headers only through its authenticator, so `serve` gives it one that lets every loopback caller in and reads the header as the caller's identity; the `Request` and the API stay as they were.",
+  "source": "docs/adr/0008-an-upgrade-restarts-serve.md:15",
+  "why": "how the parts are made or who does which, not a behaviour promised to anyone"
+}

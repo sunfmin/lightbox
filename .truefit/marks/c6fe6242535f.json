@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "语言只显示用户设定的语言。",
+  "source": "docs/adr/0012-the-pages-show-the-languages-the-person-chose.md:17",
+  "why": "the owner's words, quoted as the reason; the decision they led to is marked where it stands"
+}

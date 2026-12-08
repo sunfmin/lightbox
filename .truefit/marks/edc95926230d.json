@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Undo takes back exactly what the press passed (`lightbox undo`). The review stays, empty, so its number is never another's.",
+  "source": "docs/adr/0018-a-card-looked-through-is-passed.md:11",
+  "why": "superseded: ADR 0026 ends the press that passes a card; what still holds is said and marked there"
+}

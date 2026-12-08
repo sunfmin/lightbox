@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "The list, at the left: every project with something waiting, in the inbox's order, by its repo's name (`owner/repo` where two share it), its cards under it (ADR 0017's, dealt by the same function), each a small crop of what tells it apart, around its largest visible change (ADR 0020), else its cover, with its name and counts.",
+  "source": "docs/adr/0021-the-inbox-is-a-desk.md:9",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

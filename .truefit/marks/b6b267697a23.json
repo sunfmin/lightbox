@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Status: accepted, 2026-12-06; amended 2026-12-07 by ADR 0012, ADR 0015, ADR 0017 and ADR 0018, and 2026-12-08 by ADR 0021 (the first page is the desk), ADR 0022 (the only inbox), ADR 0026 (looks, not verdicts) and ADR 0028 (the only page). Builds on ADR 0001 and ADR 0005.",
+  "source": "docs/adr/0011-lightbox-is-the-owner-s-acceptance-desk.md:3",
+  "why": "the ADR's status line: which decisions amend it"
+}

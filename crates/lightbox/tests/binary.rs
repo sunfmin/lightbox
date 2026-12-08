@@ -203,33 +203,6 @@ fn outcome(answer: &serde_json::Value, path: &str) -> (String, i64) {
 }
 
 #[test]
-fn doctor_answers_its_findings_and_the_store_and_exits_0() {
-    let (answer, code) = run(binary(&Scratch::new("doctor"), &["doctor"]));
-    assert_eq!((&answer["findings"], code), (&serde_json::json!([]), 0));
-    let tables = answer["store"]["tables"]
-        .as_object()
-        .expect("rows per table");
-    let mut names: Vec<&str> = tables.keys().map(String::as_str).collect();
-    names.sort_unstable();
-    let expected = [
-        "batch_images",
-        "batches",
-        "comments",
-        "images",
-        "looks",
-        "projects",
-        "reviews",
-        "settings",
-        "text_verdicts",
-        "texts",
-        "verdicts",
-        "versions",
-    ];
-    assert_eq!(names, expected, "{answer}");
-    assert!(answer["store"]["blob_bytes"].is_u64(), "{answer}");
-}
-
-#[test]
 fn version_answers_the_release_it_was_built_as() {
     let output = Command::new(BINARY).arg("--version").output().unwrap();
     let version = option_env!("LIGHTBOX_RELEASE");
@@ -489,38 +462,6 @@ fn re_adding_unchanged_files_makes_no_version_and_a_changed_one_makes_version_2(
     assert_eq!(outcomes, ["unchanged", "unchanged"]);
 }
 
-#[test]
-fn dry_run_answers_the_write_and_writes_no_row_and_no_blob() {
-    let scratch = Scratch::new("dry");
-    let name = unique("dry");
-    let origin = format!("https://example.test/lightbox-tests/{name}");
-    let project = format!("example.test/lightbox-tests/{name}");
-    let dir = repo(&scratch, "repo", Some(&origin));
-    let bytes = png(2, 2, &name);
-    let file = write(&dir, "x.png", &bytes);
-    let blobs = scratch.blobs();
-    let (dry, code) = add(&scratch, &[&file], &["--dry-run"]);
-    assert_eq!(code, 0, "{dry}");
-    assert_eq!(outcome(&dry, "x.png"), ("new".to_owned(), 1));
-    assert!(history(&export(&scratch), &project, "x.png").is_empty());
-    let projects = rows(&export(&scratch), "projects").clone();
-    assert!(!projects.iter().any(|row| row["origin"] == project.as_str()));
-    assert_eq!(scratch.blobs(), blobs, "a dry run wrote a blob");
-    let (written, code) = add(&scratch, &[&file], &[]);
-    assert_eq!(code, 0, "{written}");
-    assert_eq!(
-        written["images"], dry["images"],
-        "a dry run answers its write"
-    );
-    let sha = written["images"][0]["sha256"].as_str().unwrap().to_owned();
-    if let Some(blobs) = scratch.blobs() {
-        assert_eq!(blobs, std::slice::from_ref(&sha));
-        let blob = scratch.0.join("store").join("blobs").join(&sha);
-        assert_eq!(std::fs::read(blob).unwrap(), bytes);
-    }
-    assert_eq!(history(&export(&scratch), &project, "x.png"), [(1, sha)]);
-}
-
 /// Every change `lightbox changes --since <cursor>` answers, each page
 /// read until one answers none.
 fn changes_since(scratch: &Scratch, cursor: &str) -> Vec<serde_json::Value> {
@@ -546,24 +487,44 @@ fn of<'a>(change: &'a serde_json::Value, field: &str) -> &'a serde_json::Value {
 }
 
 #[test]
-fn every_write_appends_its_change_a_dry_run_none_and_changes_since_the_export_s_cursor_answers_them()
+fn every_write_appends_its_change_a_dry_run_writes_nothing_and_changes_since_the_export_s_cursor_answers_them()
  {
     let scratch = Scratch::new("changes");
     let name = unique("changes");
     let origin = format!("https://example.test/lightbox-tests/{name}");
     let project = format!("example.test/lightbox-tests/{name}");
     let dir = repo(&scratch, "repo", Some(&origin));
-    let file = write(&dir, "x.png", &png(4, 4, &name));
+    let bytes = png(4, 4, &name);
+    let file = write(&dir, "x.png", &bytes);
     let exported = export(&scratch);
     let cursor = exported["cursor"].as_str().expect("the export's cursor");
     assert!(!cursor.is_empty(), "{exported}");
 
+    // A dry run answers its write, and writes no row and no blob.
+    let blobs = scratch.blobs();
     let (dry, code) = add(&scratch, &[&file], &["--dry-run"]);
     assert_eq!(code, 0, "{dry}");
+    assert_eq!(outcome(&dry, "x.png"), ("new".to_owned(), 1));
+    let unwritten = export(&scratch);
+    assert!(history(&unwritten, &project, "x.png").is_empty());
+    let mut projects = rows(&unwritten, "projects").iter();
+    assert!(!projects.any(|row| row["origin"] == project.as_str()));
+    assert_eq!(scratch.blobs(), blobs, "a dry run wrote a blob");
     let (added, code) = add(&scratch, &[&file], &[]);
     assert_eq!(code, 0, "{added}");
+    assert_eq!(
+        dry["images"], added["images"],
+        "a dry run answers its write"
+    );
+    let sha = added["images"][0]["sha256"].as_str().unwrap().to_owned();
+    if let Some(blobs) = scratch.blobs() {
+        assert_eq!(blobs, std::slice::from_ref(&sha));
+        let blob = scratch.0.join("store").join("blobs").join(&sha);
+        assert_eq!(std::fs::read(blob).unwrap(), bytes);
+    }
     let batch = added["batch"].as_i64().unwrap();
     let after = export(&scratch);
+    assert_eq!(history(&after, &project, "x.png"), [(1, sha)]);
     let mut images = rows(&after, "images").iter();
     let image = images.find(|row| {
         row["path"] == "x.png" && {
@@ -664,10 +625,6 @@ fn every_write_appends_its_change_a_dry_run_none_and_changes_since_the_export_s_
             .iter()
             .all(|c| c["cursor"].is_string() && c["at"].is_i64())
     );
-    assert_eq!(
-        dry["images"], added["images"],
-        "a dry run answers its write"
-    );
 }
 
 #[test]
@@ -720,13 +677,35 @@ fn changes_follow_prints_a_batch_s_change_as_its_add_commits_and_the_manual_list
 }
 
 #[test]
-fn doctor_shows_the_bytes_the_blobs_take() {
+fn doctor_answers_its_findings_each_table_and_the_bytes_the_blobs_take() {
     let scratch = Scratch::new("bytes");
     let name = unique("bytes");
     let origin = format!("https://example.test/lightbox-tests/{name}");
     let dir = repo(&scratch, "repo", Some(&origin));
     let bytes = |answer: &serde_json::Value| answer["store"]["blob_bytes"].as_u64().unwrap();
-    let before = bytes(&run(binary(&scratch, &["doctor"])).0);
+    let (answer, code) = run(binary(&scratch, &["doctor"]));
+    assert_eq!((&answer["findings"], code), (&serde_json::json!([]), 0));
+    let tables = answer["store"]["tables"]
+        .as_object()
+        .expect("rows per table");
+    let mut names: Vec<&str> = tables.keys().map(String::as_str).collect();
+    names.sort_unstable();
+    let expected = [
+        "batch_images",
+        "batches",
+        "comments",
+        "images",
+        "looks",
+        "projects",
+        "reviews",
+        "settings",
+        "text_verdicts",
+        "texts",
+        "verdicts",
+        "versions",
+    ];
+    assert_eq!(names, expected, "{answer}");
+    let before = bytes(&answer);
     let (one, two) = (
         png(3, 3, &format!("{name}-1")),
         png(3, 3, &format!("{name}-22")),
@@ -1247,7 +1226,8 @@ fn manifest(dir: &Path, images: &[(String, &str, &str, &str)]) {
 
 #[cfg(feature = "serve")]
 #[test]
-fn a_batch_with_a_manifest_is_grouped_by_screen_then_state_one_variant_shown() {
+fn a_batch_with_a_manifest_is_grouped_by_screen_then_state_one_variant_shown_each_picture_at_its_scale()
+ {
     let scratch = Scratch::new("screens");
     let name = unique("screens");
     let origin = format!("https://example.test/lightbox-tests/{name}");
@@ -1358,6 +1338,31 @@ fn a_batch_with_a_manifest_is_grouped_by_screen_then_state_one_variant_shown() {
         at(&other),
         [changed, String::from("out/en/photo-failed.png")]
     );
+
+    // A picture keeps the scale its manifest renders it at, 1 when it names
+    // none.
+    let scaled = dir.join("scaled");
+    write(&scaled, "page.png", &png(4, 4, &format!("{name}-page")));
+    write(&scaled, "phone.png", &png(6, 9, &format!("{name}-phone")));
+    let manifest = serde_json::json!({"kind": "lightbox.manifest", "version": 1, "images": {
+        "page.png": {"screen": "home", "state": "page"},
+        "phone.png": {"screen": "home", "state": "phone", "scale": 3},
+    }});
+    write(&scaled, "lightbox.json", manifest.to_string().as_bytes());
+    let page = batch_on(&served, &local(&[&scaled])["batch"]);
+    let mut scales: Vec<(String, i64)> = (pictures(&page).iter())
+        .map(|one| {
+            let path = one["path"].as_str().unwrap().to_owned();
+            (path, one["version"]["scale"].as_i64().unwrap())
+        })
+        .collect();
+    scales.sort();
+    let expected = [("scaled/page.png", 1), ("scaled/phone.png", 3)];
+    assert_eq!(
+        scales,
+        expected.map(|(path, scale)| (path.to_owned(), scale)),
+        "{page}"
+    );
 }
 
 #[cfg(feature = "serve")]
@@ -1457,57 +1462,6 @@ fn two_variant_sets_at_one_path_are_a_clash_not_a_change_shown_apart_and_named_b
 
 #[cfg(feature = "serve")]
 #[test]
-fn a_picture_keeps_the_scale_its_manifest_renders_it_at_and_one_below_1_is_refused() {
-    use std::collections::BTreeMap;
-    let scratch = Scratch::new("scale");
-    let name = unique("scale");
-    let origin = format!("https://example.test/lightbox-tests/{name}");
-    let dir = repo(&scratch, "repo", Some(&origin));
-    let out = dir.join("out");
-    write(&out, "phone.png", &png(6, 9, &format!("{name}-phone")));
-    write(&out, "page.png", &png(4, 4, &format!("{name}-page")));
-    let shot = |state: &str, scale: Option<u32>| {
-        let mut shot = serde_json::json!({"screen": "home", "state": state});
-        if let Some(scale) = scale {
-            shot["scale"] = scale.into();
-        }
-        shot
-    };
-    let manifest = serde_json::json!({"kind": "lightbox.manifest", "version": 1,
-        "images": {"phone.png": shot("phone", Some(3)), "page.png": shot("page", None)}});
-    write(&out, "lightbox.json", manifest.to_string().as_bytes());
-    let mut command = binary(&scratch, &["add"]);
-    command.arg(&out).env_remove(SERVER);
-    let (added, code) = run(command);
-    assert_eq!(code, 0, "{added}");
-    let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
-    let page = batch_on(&served, &added["batch"]);
-    let shown = pictures(&page);
-    let scales: BTreeMap<&str, &serde_json::Value> = shown
-        .iter()
-        .map(|one| (one["path"].as_str().unwrap(), &one["version"]["scale"]))
-        .collect();
-    let (one, three) = (serde_json::json!(1), serde_json::json!(3));
-    assert_eq!(
-        scales,
-        BTreeMap::from([("out/page.png", &one), ("out/phone.png", &three)]),
-        "{page}"
-    );
-
-    // A scale below 1 is refused.
-    let manifest = serde_json::json!({"kind": "lightbox.manifest", "version": 1,
-        "images": {"phone.png": shot("phone", Some(0)), "page.png": shot("page", None)}});
-    write(&out, "lightbox.json", manifest.to_string().as_bytes());
-    let (answer, code) = add(&scratch, &[&out], &[]);
-    assert_eq!(
-        (code, &answer["faults"][0]["code"]),
-        (1, &"bad_manifest".into()),
-        "{answer}"
-    );
-}
-
-#[cfg(feature = "serve")]
-#[test]
 fn a_picture_is_served_at_a_width_asked_for_its_ratio_kept_and_never_enlarged() {
     use image::ImageFormat::{Gif, Jpeg, Png, WebP};
     let scratch = Scratch::new("thumbnails");
@@ -1593,7 +1547,8 @@ fn a_picture_is_served_at_a_width_asked_for_its_ratio_kept_and_never_enlarged() 
 
 #[cfg(feature = "serve")]
 #[test]
-fn a_changed_picture_says_how_much_changed_and_outlines_where_a_new_one_says_nothing() {
+fn a_changed_picture_says_how_much_changed_and_outlines_where_beside_the_version_it_was_measured_against()
+ {
     let scratch = Scratch::new("differences");
     let name = unique("differences");
     let origin = format!("https://example.test/lightbox-tests/{name}");
@@ -1678,9 +1633,9 @@ fn a_changed_picture_says_how_much_changed_and_outlines_where_a_new_one_says_not
     }
     let desk = served.json("/");
     let card = &desk["open"]["cards"][0];
-    let pictures = pictures(&desk["open"]);
+    let laid = pictures(&desk["open"]);
     let of = |path: &str| {
-        let picture = pictures.iter().find(|one| one["path"] == path).unwrap();
+        let picture = laid.iter().find(|one| one["path"] == path).unwrap();
         (picture["said"].clone(), picture["outline"].clone())
     };
     let null = serde_json::Value::Null;
@@ -1696,6 +1651,35 @@ fn a_changed_picture_says_how_much_changed_and_outlines_where_a_new_one_says_not
         "{desk}"
     );
     assert_eq!(card["telling"]["area"], area, "{card}");
+
+    // Two worktrees draw one picture, each its own: main's change, v3, is
+    // beside main's v1, which it was measured against, not other's v2, the
+    // latest.
+    let other = scratch.0.join("other");
+    let other_path = other.to_str().unwrap();
+    git(
+        &scratch,
+        &dir,
+        &["worktree", "add", "-q", "-b", "other", other_path],
+    );
+    commit(&scratch, &dir, "main's");
+    commit(&scratch, &other, "other's");
+    let drawn_in = |dir: &Path, salt: &str| {
+        let file = write(dir, "a.png", &png(4, 4, &format!("{name}-{salt}")));
+        let mut command = binary(&scratch, &["add"]);
+        command.arg(file).env_remove(SERVER);
+        let (answer, code) = run(command);
+        assert_eq!(code, 0, "{answer}");
+        answer
+    };
+    drawn_in(&dir, "a");
+    drawn_in(&other, "b");
+    commit(&scratch, &dir, "main's change");
+    let changed = drawn_in(&dir, "a2");
+    assert_eq!(outcome(&changed, "a.png"), ("changed".to_owned(), 3));
+    let shown = pictures(&batch_on(&served, &changed["batch"]));
+    assert_eq!(shown[0]["version"]["seq"], 3, "{shown:?}");
+    assert_eq!(shown[0]["baseline"]["seq"], 1, "{shown:?}");
 }
 
 #[test]
@@ -1709,17 +1693,26 @@ fn a_manifest_add_cannot_read_is_refused_naming_it() {
     );
     let out = dir.join("out");
     write(&out, "a.png", &png(4, 4, &format!("{name}-a")));
-    write(&out, "lightbox.json", br#"{"kind": "lightbox.manifest", "version": 1, "images": {"a.png": {"screen": "", "state": "s"}}}"#);
-    let (answer, code) = add(&scratch, &[&out], &[]);
-    assert_eq!(
-        (code, &answer["faults"][0]["code"]),
-        (1, &"bad_manifest".into()),
-        "{answer}"
-    );
-    assert!(
-        answer["error"].as_str().unwrap().contains("lightbox.json"),
-        "{answer}"
-    );
+    // A screen with no name, and a scale below 1.
+    for shot in [
+        r#"{"screen": "", "state": "s"}"#,
+        r#"{"screen": "s", "state": "s", "scale": 0}"#,
+    ] {
+        let manifest = format!(
+            r#"{{"kind": "lightbox.manifest", "version": 1, "images": {{"a.png": {shot}}}}}"#
+        );
+        write(&out, "lightbox.json", manifest.as_bytes());
+        let (answer, code) = add(&scratch, &[&out], &[]);
+        assert_eq!(
+            (code, &answer["faults"][0]["code"]),
+            (1, &"bad_manifest".into()),
+            "{shot}: {answer}"
+        );
+        assert!(
+            answer["error"].as_str().unwrap().contains("lightbox.json"),
+            "{shot}: {answer}"
+        );
+    }
     // Two manifests naming one image.
     write(&out, "lightbox.json", br#"{"kind": "lightbox.manifest", "version": 1, "images": {"a.png": {"screen": "s", "state": "s"}}}"#);
     write(&dir, "lightbox.json", br#"{"kind": "lightbox.manifest", "version": 1, "images": {"out/a.png": {"screen": "s", "state": "s"}}}"#);
@@ -1979,42 +1972,6 @@ fn add_s_help_describes_the_manifest() {
     ] {
         assert!(help.contains(word), "no {word} in {help}");
     }
-}
-
-#[cfg(feature = "serve")]
-#[test]
-fn a_version_s_previous_in_its_batch_is_the_one_its_batch_was_measured_against() {
-    let scratch = Scratch::new("previous");
-    let name = unique("previous");
-    let origin = format!("https://example.test/lightbox-tests/{name}");
-    let main = repo(&scratch, "main", Some(&origin));
-    let other = scratch.0.join("other");
-    let other_path = other.to_str().unwrap();
-    git(
-        &scratch,
-        &main,
-        &["worktree", "add", "-q", "-b", "other", other_path],
-    );
-    commit(&scratch, &main, "main's");
-    commit(&scratch, &other, "other's");
-    let local = |dir: &Path, salt: &str| {
-        let file = write(dir, "a.png", &png(4, 4, &format!("{name}-{salt}")));
-        let mut command = binary(&scratch, &["add"]);
-        command.arg(file).env_remove(SERVER);
-        let (answer, code) = run(command);
-        assert_eq!(code, 0, "{answer}");
-        answer
-    };
-    local(&main, "a");
-    local(&other, "b");
-    commit(&scratch, &main, "main's change");
-    let changed = local(&main, "a2");
-    assert_eq!(outcome(&changed, "a.png"), ("changed".to_owned(), 3));
-    let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
-    // v3 was measured against main's v1, not other's v2, the latest.
-    let shown = pictures(&batch_on(&served, &changed["batch"]));
-    assert_eq!(shown[0]["version"]["seq"], 3, "{shown:?}");
-    assert_eq!(shown[0]["baseline"]["seq"], 1, "{shown:?}");
 }
 
 #[cfg(feature = "serve")]
@@ -2501,7 +2458,8 @@ esac
 
 #[cfg(feature = "serve")]
 #[test]
-fn each_review_is_one_issue_on_its_checkout_else_undelivered_with_the_reason() {
+fn a_review_is_one_issue_on_its_checkout_past_a_maybe_duplicate_else_undelivered_until_delivered_again_and_none_when_it_only_passes()
+ {
     let scratch = Scratch::new("deliver");
     let name = unique("deliver");
     let origin = format!("https://example.test/lightbox-tests/{name}");
@@ -2543,41 +2501,87 @@ fn each_review_is_one_issue_on_its_checkout_else_undelivered_with_the_reason() {
     let served = Served::spawn(local(&["serve", "--port", "0"], &with_tracker)).expect("it serves");
     let image = |batch: &serde_json::Value| pictures(&batch_on(&served, batch))[0]["image"].clone();
     let (ours_image, stray_image) = (image(&batches[0]), image(&batches[1]));
-    let post = |batch: &serde_json::Value, image: &serde_json::Value| {
+    let post = |path: &str, request: serde_json::Value| {
+        let (status, _, answer) = served.call("POST", path, &request.to_string());
+        let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
+        assert_eq!(status, 200, "{answer}");
+        answer
+    };
+    let ask = |batch: &serde_json::Value, image: &serde_json::Value| {
         let comment = serde_json::json!({
             "geometry": {"shape": "point", "x": 1, "y": 1}, "text": "the corner is clipped",
         });
         let review = serde_json::json!({"batch": batch, "summary": "fix it", "images": [
             {"image": image, "version": 1, "verdict": "needs_change", "comments": [comment]},
         ]});
-        let body = serde_json::json!({"command": "submit", "review": review}).to_string();
-        let (status, _, answer) = served.call("POST", "/api/submit", &body);
-        let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
-        assert_eq!(status, 200, "{answer}");
-        answer
+        post(
+            "/api/submit",
+            serde_json::json!({"command": "submit", "review": review}),
+        )
     };
+    let deliver =
+        |review: &serde_json::Value| run(local(&["deliver", &review.to_string()], &with_tracker));
     let issues = || {
         let issues = std::fs::read_to_string(scratch.0.join("issues")).unwrap_or_default();
         issues.lines().map(str::to_owned).collect::<Vec<_>>()
     };
+    let title = |review: &serde_json::Value| {
+        format!(
+            "Act on lightbox review {review} of example.test/lightbox-tests/{name}'s screenshots"
+        )
+    };
 
-    // The reviews the desk says were not delivered, at the batch's project.
+    // The reviews the desk says were not delivered, at the batch's project,
+    // and that project's page.
     let undelivered = |batch: &serde_json::Value| -> Vec<serde_json::Value> {
         let open = desked(&served, &batch_on(&served, batch)["project"]);
         let reviews = open["undelivered"].as_array().cloned().unwrap_or_default();
         reviews.iter().map(|review| review["id"].clone()).collect()
     };
+    let desk = |batch: &serde_json::Value| {
+        served.page(&format!(
+            "/?project={}",
+            batch_on(&served, batch)["project"]
+        ))
+    };
+
+    // A review that only passes: no issue, and nothing to deliver again. Its
+    // receipt says so, and the desk lists it among none not delivered.
+    let review = serde_json::json!({"batch": batches[0], "summary": "", "images": [
+        {"image": ours_image, "version": 1, "verdict": "pass", "comments": []}]});
+    let passed = post(
+        "/api/submit",
+        serde_json::json!({"command": "submit", "review": review}),
+    );
+    let nothing = serde_json::json!({"state": "nothing_to_act_on"});
+    assert_eq!(passed["delivery"], nothing, "{passed}");
+    let receipt = served.page(&format!("/receipts/{}", passed["review"]));
+    assert!(receipt.contains("Nothing to act on"), "{receipt}");
+    assert!(
+        !receipt.contains("Not delivered") && !receipt.contains("class=deliver"),
+        "{receipt}"
+    );
+    let html = desk(&batches[0]);
+    assert!(!html.contains("class=deliver"), "only passed: {html}");
+    let (again, code) = deliver(&passed["review"]);
+    assert_eq!(
+        (&again["changed"], code),
+        (&false.into(), 0),
+        "only passed: {again}"
+    );
+    assert!(
+        !scratch.0.join("issues").exists(),
+        "no issue is filed of a pass"
+    );
 
     // A review of the project a checkout's origin is: one issue there,
     // its body only the commands that print the feedback and mark it done.
-    let delivered = post(&batches[0], &ours_image);
+    let delivered = ask(&batches[0], &ours_image);
     let review = delivered["review"].clone();
     let expected = serde_json::json!({"state": "delivered", "issue": "shots#41"});
     assert_eq!(delivered["delivery"], expected, "{delivered}");
-    let title = format!(
-        "Act on lightbox review {review} of example.test/lightbox-tests/{name}'s screenshots"
-    );
-    assert_eq!(issues(), [format!("issue add shots {title} --body-file -")]);
+    let filed = format!("issue add shots {} --body-file -", title(&review));
+    assert_eq!(issues(), [filed]);
     let body = std::fs::read_to_string(scratch.0.join("body-1")).unwrap();
     assert!(
         body.contains(&format!("`lightbox feedback {review}`")),
@@ -2598,22 +2602,23 @@ fn each_review_is_one_issue_on_its_checkout_else_undelivered_with_the_reason() {
 
     // A project no checkout's origin is: no issue, undelivered, the reason
     // on the desk.
-    let strayed = post(&batches[1], &stray_image);
+    let strayed = ask(&batches[1], &stray_image);
     assert_eq!(strayed["delivery"]["state"], "undelivered", "{strayed}");
     let reason = strayed["delivery"]["reason"].as_str().unwrap();
     assert!(reason.contains(&format!("{name}-stray")), "{reason}");
     assert_eq!(issues().len(), 1, "no second issue");
     assert_eq!(undelivered(&batches[1]), [strayed["review"].clone()]);
-    let project = &batch_on(&served, &batches[1])["project"];
-    let html = served.page(&format!("/?project={project}"));
+    let html = desk(&batches[1]);
     assert!(
         html.contains("Undelivered</span>") && html.contains(reason),
         "{html}"
     );
 
-    // The tracker failing: undelivered, with what it said.
+    // The tracker failing: undelivered, with what it said, and the desk
+    // offers to deliver it again beside the reason, on its receipt too.
     std::fs::write(scratch.0.join("fail"), "").unwrap();
-    let failed = post(&batches[0], &ours_image);
+    let failed = ask(&batches[0], &ours_image);
+    let again = failed["review"].clone();
     assert_eq!(failed["delivery"]["state"], "undelivered", "{failed}");
     let reason = failed["delivery"]["reason"].as_str().unwrap();
     assert!(
@@ -2621,7 +2626,71 @@ fn each_review_is_one_issue_on_its_checkout_else_undelivered_with_the_reason() {
         "{reason}"
     );
     assert!(reason.contains("the daemon is not running"), "{reason}");
-    assert_eq!(undelivered(&batches[0]), [failed["review"].clone()]);
+    assert_eq!(undelivered(&batches[0]), std::slice::from_ref(&again));
+    let button = format!("<button type=button class=deliver data-review={again}>");
+    for html in [
+        desk(&batches[0]),
+        served.page(&format!("/receipts/{again}")),
+    ] {
+        assert!(html.contains(&button), "{html}");
+    }
+    assert_eq!(issues().len(), 2);
+
+    // Delivered again once the tracker answers, from the page's path;
+    // again, from the command, it changes nothing and files nothing.
+    std::fs::remove_file(scratch.0.join("fail")).unwrap();
+    // Only a POST is a review's: a GET of its path reads a view, and none
+    // is there.
+    assert_eq!(served.call("GET", "/api/deliver", "").0, 404);
+    let redelivered = post(
+        "/api/deliver",
+        serde_json::json!({"command": "deliver", "review": again}),
+    );
+    let expected = serde_json::json!({"state": "delivered", "issue": "shots#43"});
+    assert_eq!(
+        redelivered,
+        serde_json::json!({"review": again, "delivery": expected, "changed": true})
+    );
+    let unchanged = serde_json::json!({"review": again, "delivery": expected, "changed": false});
+    assert_eq!(deliver(&again), (unchanged, 0));
+    assert_eq!(issues().len(), 3, "no issue filed twice");
+    let html = desk(&batches[0]);
+    assert!(!html.contains("class=deliver"), "{html}");
+    let (answer, code) = deliver(&i64::MAX.into());
+    assert_eq!(
+        (&answer["faults"][0]["code"], code),
+        (&"not_found".into(), 1)
+    );
+
+    // Refused once as a maybe duplicate: filed again, each listed issue
+    // named distinct, and delivered. factorium's refusal, as it prints it:
+    // the issues listed only in its message, each `- <checkout>#<n>
+    // "<title>", …` with its first lines indented under it, one of them
+    // naming yet another issue.
+    let message = "shots has open issues other workers filed in the last `duplicate_window`; \
+        one may be what you file. Answer each:\n\
+        - shots#23 \"The header overlaps\", filed 2026-12-05 01:00 from shots#20:\n    \
+        it overlaps\n    - shots#99 is not listed\n\
+        - shots#24 \"Icons blur\", filed 2026-12-05 02:00 from worker 7:\n    blurred\n\
+        Either comment on it instead (`issue comment`); or file anyway naming each listed issue \
+        distinct, with why: `--distinct-from \"N: why\"`, once for each.";
+    let refusal = serde_json::json!({"error": {"code": "maybe_duplicate", "message": message}});
+    let refusal = serde_json::to_string_pretty(&refusal).unwrap();
+    std::fs::write(scratch.0.join("duplicate.json"), refusal).unwrap();
+    let delivered = ask(&batches[0], &ours_image);
+    let id = delivered["review"].clone();
+    let expected = serde_json::json!({"state": "delivered", "issue": "shots#45"});
+    assert_eq!(delivered["delivery"], expected, "{delivered}");
+    let filed = format!("issue add shots {} --body-file -", title(&id));
+    let why =
+        format!("a person's review of renders in lightbox (review {id}), not a worker's finding");
+    let distinct = format!("{filed} --distinct-from 23: {why} --distinct-from 24: {why}");
+    assert_eq!(issues()[3..], [filed, distinct]);
+    let body = std::fs::read_to_string(scratch.0.join("body-5")).unwrap();
+    assert!(
+        body.contains(&format!("`lightbox feedback {id}`")),
+        "{body}"
+    );
 
     // No tracker on this machine at all: undelivered, saying so.
     let (missing, code) = submit(
@@ -2635,141 +2704,6 @@ fn each_review_is_one_issue_on_its_checkout_else_undelivered_with_the_reason() {
     assert_eq!(missing["delivery"]["state"], "undelivered", "{missing}");
     let reason = missing["delivery"]["reason"].as_str().unwrap();
     assert!(reason.contains("did not run"), "{reason}");
-}
-
-#[cfg(feature = "serve")]
-#[test]
-fn a_review_refused_as_a_maybe_duplicate_is_filed_naming_each_listed_issue_distinct_and_one_left_undelivered_is_delivered_again()
- {
-    let scratch = Scratch::new("redeliver");
-    let name = unique("redeliver");
-    let origin = format!("https://example.test/lightbox-tests/{name}");
-    let dir = repo(&scratch, "repo", Some(&origin));
-    let ours = repo(&scratch, "ours", Some(&origin));
-    let bin = tracker(
-        &scratch,
-        &serde_json::json!([{"name": "shots", "path": ours, "base": "main"}]),
-    );
-    // factorium's refusal, as it prints it: the issues listed only in its
-    // message, each `- <checkout>#<n> "<title>", …` with its first lines
-    // indented under it, one of them naming yet another issue.
-    let message = "shots has open issues other workers filed in the last `duplicate_window`; \
-        one may be what you file. Answer each:\n\
-        - shots#23 \"The header overlaps\", filed 2026-12-05 01:00 from shots#20:\n    \
-        it overlaps\n    - shots#99 is not listed\n\
-        - shots#24 \"Icons blur\", filed 2026-12-05 02:00 from worker 7:\n    blurred\n\
-        Either comment on it instead (`issue comment`); or file anyway naming each listed issue \
-        distinct, with why: `--distinct-from \"N: why\"`, once for each.";
-    let refusal = serde_json::json!({"error": {"code": "maybe_duplicate", "message": message}});
-    let duplicate = scratch.0.join("duplicate.json");
-    std::fs::write(&duplicate, serde_json::to_string_pretty(&refusal).unwrap()).unwrap();
-    let local = |args: &[&str]| {
-        let mut command = binary(&scratch, args);
-        let path = format!("{}:/usr/bin:/bin", bin.display());
-        command.env_remove(SERVER).env("PATH", path);
-        command
-    };
-    write(&dir, "shots/a.png", &png(40, 30, &name));
-    let (added, code) = run({
-        let mut add = local(&["add"]);
-        add.arg(&dir);
-        add
-    });
-    assert_eq!(code, 0, "{added}");
-    let batch = added["batch"].clone();
-    let served = Served::spawn(local(&["serve", "--port", "0"])).expect("it serves");
-    let image = pictures(&batch_on(&served, &batch))[0]["image"].clone();
-    let post = |path: &str, request: serde_json::Value| {
-        let (status, _, answer) = served.call("POST", path, &request.to_string());
-        let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
-        assert_eq!(status, 200, "{answer}");
-        answer
-    };
-    // Only a POST is a review's: a GET of its path reads a view, and none
-    // is there.
-    assert_eq!(served.call("GET", "/api/deliver", "").0, 404);
-    let review = serde_json::json!({"batch": batch, "summary": "fix it", "images": [
-        {"image": image, "version": 1, "verdict": "needs_change", "comments": []},
-    ]});
-    let issues = || {
-        let issues = std::fs::read_to_string(scratch.0.join("issues")).unwrap_or_default();
-        issues.lines().map(str::to_owned).collect::<Vec<_>>()
-    };
-
-    // Refused once as a maybe duplicate: filed again, each listed issue
-    // named distinct, and delivered.
-    let delivered = post(
-        "/api/submit",
-        serde_json::json!({"command": "submit", "review": review}),
-    );
-    let id = delivered["review"].clone();
-    let expected = serde_json::json!({"state": "delivered", "issue": "shots#42"});
-    assert_eq!(delivered["delivery"], expected, "{delivered}");
-    let title =
-        format!("Act on lightbox review {id} of example.test/lightbox-tests/{name}'s screenshots");
-    let why =
-        format!("a person's review of renders in lightbox (review {id}), not a worker's finding");
-    assert_eq!(
-        issues(),
-        [
-            format!("issue add shots {title} --body-file -"),
-            format!(
-                "issue add shots {title} --body-file - --distinct-from 23: {why} --distinct-from 24: {why}"
-            ),
-        ]
-    );
-    let body = std::fs::read_to_string(scratch.0.join("body-2")).unwrap();
-    assert!(
-        body.contains(&format!("`lightbox feedback {id}`")),
-        "{body}"
-    );
-    std::fs::remove_file(&duplicate).unwrap();
-
-    // The tracker failing: undelivered, and the desk offers to deliver it
-    // again beside the reason, on its receipt too.
-    std::fs::write(scratch.0.join("fail"), "").unwrap();
-    let failed = post(
-        "/api/submit",
-        serde_json::json!({"command": "submit", "review": review}),
-    );
-    let again = failed["review"].clone();
-    assert_eq!(failed["delivery"]["state"], "undelivered", "{failed}");
-    let button = format!("<button type=button class=deliver data-review={again}>");
-    for page in [
-        String::from("/?project=first"),
-        format!("/receipts/{again}"),
-    ] {
-        let html = served.page(&page);
-        assert!(html.contains(&button), "{page}: {html}");
-    }
-    assert_eq!(issues().len(), 3);
-
-    // Delivered again once the tracker answers, from the page's path;
-    // again, from the command, it changes nothing and files nothing.
-    std::fs::remove_file(scratch.0.join("fail")).unwrap();
-    let redelivered = post(
-        "/api/deliver",
-        serde_json::json!({"command": "deliver", "review": again}),
-    );
-    let expected = serde_json::json!({"state": "delivered", "issue": "shots#44"});
-    assert_eq!(
-        redelivered,
-        serde_json::json!({"review": again, "delivery": expected, "changed": true})
-    );
-    let (answer, code) = run(local(&["deliver", &again.to_string()]));
-    assert_eq!(code, 0, "{answer}");
-    assert_eq!(
-        answer,
-        serde_json::json!({"review": again, "delivery": expected, "changed": false})
-    );
-    assert_eq!(issues().len(), 4, "no issue filed twice");
-    let html = served.page("/?project=first");
-    assert!(!html.contains("class=deliver"), "{html}");
-    let (answer, code) = run(local(&["deliver", &i64::MAX.to_string()]));
-    assert_eq!(
-        (&answer["faults"][0]["code"], code),
-        (&"not_found".into(), 1)
-    );
 }
 
 #[cfg(feature = "serve")]
@@ -5004,52 +4938,6 @@ fn the_desk_is_one_card_per_flow_each_state_on_one_and_the_inbox_counts_the_pict
     // b: one card per screen, by name.
     let page = desked(&served, &b_entry["id"]);
     assert_eq!(keys(&page), ["screen:detail", "screen:list"], "{page}");
-}
-
-#[cfg(feature = "serve")]
-#[test]
-fn a_review_that_only_passes_files_no_issue_and_has_nothing_to_deliver_again() {
-    let scratch = Scratch::new("passes");
-    let name = unique("passes");
-    let origin = format!("https://example.test/lightbox-tests/{name}");
-    let dir = repo(&scratch, "repo", Some(&origin));
-    let checkouts = serde_json::json!([{"name": "shots", "path": dir, "base": "main"}]);
-    let path = format!("{}:/usr/bin:/bin", tracker(&scratch, &checkouts).display());
-    let local = |args: &[&str]| {
-        let mut command = binary(&scratch, args);
-        command.env_remove(SERVER).env("PATH", &path);
-        command
-    };
-    let answered = |args: &[&str]| {
-        let (answer, code) = run(local(args));
-        assert_eq!(code, 0, "{answer}");
-        answer
-    };
-    let file = write(&dir, "a.png", &png(4, 3, &name));
-    let batch = answered(&["add", file.to_str().unwrap()])["batch"].clone();
-    let served = Served::spawn(local(&["serve", "--port", "0"])).expect("it serves");
-    let image =
-        served.json("/")["open"]["cards"][0]["steps"][0]["states"][0]["pictures"][0]["image"]
-            .clone();
-    let review = serde_json::json!({"batch": batch, "summary": "", "images": [
-        {"image": image, "version": 1, "verdict": "pass", "comments": []}]});
-    let request = serde_json::json!({"command": "submit", "review": review});
-    let (status, _, answer) = served.call("POST", "/api/submit", &request.to_string());
-    let passed: serde_json::Value = serde_json::from_slice(&answer).unwrap();
-    assert_eq!(status, 200, "{passed}");
-    let nothing = serde_json::json!({"state": "nothing_to_act_on"});
-    assert_eq!(passed["delivery"], nothing, "{passed}");
-    // Its receipt says so, and the desk lists it among none not delivered.
-    let receipt = served.page(&format!("/receipts/{}", passed["review"]));
-    assert!(receipt.contains("Nothing to act on"), "{receipt}");
-    assert!(
-        !receipt.contains("Not delivered") && !receipt.contains("class=deliver"),
-        "{receipt}"
-    );
-    assert!(!served.page("/?project=1").contains("class=deliver"));
-    let again = answered(&["deliver", &passed["review"].to_string()]);
-    assert_eq!(again["changed"], false, "{again}");
-    assert!(!scratch.0.join("issues").exists(), "no issue is filed");
 }
 
 #[cfg(feature = "serve")]

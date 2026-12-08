@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "A batch rendered from a worktree with changes not committed never lands, whatever its commit.",
+  "source": "docs/adr/0015-only-landed-pictures-wait.md:11",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

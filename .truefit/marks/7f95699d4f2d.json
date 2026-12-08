@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The first page, the owner's tech lead, 2026-12-06: Felix opens lightbox to see what waits for him; every project's pages stay one link away.",
+  "source": "docs/adr/0011-lightbox-is-the-owner-s-acceptance-desk.md:27",
+  "why": "why the decision was made, the evidence for it or how to undo it, not a behaviour a run could break"
+}

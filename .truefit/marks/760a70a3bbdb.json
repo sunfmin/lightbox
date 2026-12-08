@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The owner chose the redesign on 2026-12-07 in the control session, from three prototypes over their own store (branch prototype/redesign): the desk (A), one picture at a time (B), a wall of every flow (C). 「选 A」, then 「按照你的推荐」, the recommendation: A, with B's look back at the baseline and C's close-up of the change.",
+  "source": "docs/adr/0021-the-inbox-is-a-desk.md:21",
+  "why": "why the decision was made, the evidence for it or how to undo it, not a behaviour a run could break"
+}
