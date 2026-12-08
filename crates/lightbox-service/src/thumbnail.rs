@@ -1,4 +1,4 @@
-//! A version's picture scaled down to a width, for the pages' thumbnails:
+//! A version's picture scaled down to a width, for the desk's thumbnails:
 //! drawn from its blob when first asked for and kept in `thumbnails/`
 //! beside the store, a cache: deleted, it is drawn again.
 

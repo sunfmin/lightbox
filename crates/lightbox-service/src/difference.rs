@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use agent_cli_runtime::Refusal;
 use lightbox_core::difference::{Difference, Pixels, measure};
-use lightbox_core::view::{BatchPage, Compared, FlowShown, Picture, ScreenState, Shown};
+use lightbox_core::view::Compared;
 
 use crate::{Process, beside, blobs, stored, thumbnail};
 
@@ -158,48 +158,3 @@ fn decoded(bytes: &[u8]) -> Option<Pixels> {
 
 /// What [`fill`] does to each comparison a view holds.
 pub(crate) type Each<'a> = &'a mut dyn FnMut(&mut Compared);
-
-/// Each comparison of a batch's page.
-pub(crate) fn batch(page: &mut BatchPage, each: Each<'_>) {
-    flows(&mut page.flows, each);
-    states(
-        page.screens
-            .iter_mut()
-            .flat_map(|screen| &mut screen.states),
-        each,
-    );
-    let clashes = page.clashes.iter_mut().map(|clashed| &mut clashed.shown);
-    let others = page
-        .directories
-        .iter_mut()
-        .flat_map(|directory| &mut directory.images);
-    shown(clashes.chain(others), each);
-}
-
-/// Each comparison of `flows`' steps and the states under them.
-pub(crate) fn flows(flows: &mut [FlowShown], each: Each<'_>) {
-    for step in flows.iter_mut().flat_map(|flow| &mut flow.steps) {
-        match &mut step.picture {
-            Picture::Rendered { rendered } => states([rendered], each),
-            Picture::Latest { latest } => {
-                let variants = std::iter::once(&mut latest.variant).chain(&mut latest.beside);
-                shown(variants.map(|variant| &mut variant.shown), each);
-            }
-            Picture::Gap => {}
-        }
-        states(&mut step.others, each);
-    }
-}
-
-/// Each comparison of every variant of `states`.
-fn states<'a>(states: impl IntoIterator<Item = &'a mut ScreenState>, each: Each<'_>) {
-    let variants = states.into_iter().flat_map(|state| &mut state.variants);
-    shown(variants.map(|variant| &mut variant.shown), each);
-}
-
-/// Each comparison of `images`.
-fn shown<'a>(images: impl IntoIterator<Item = &'a mut Shown>, each: Each<'_>) {
-    images
-        .into_iter()
-        .for_each(|image| each(&mut image.compared));
-}

@@ -15,8 +15,8 @@ use lightbox_core::desk::{
 };
 use lightbox_core::language::{folds, waiting};
 use lightbox_core::view::{
-    Alignments, Awaited, Compared, Directory, Gathers, Inbox, Inboxed, Pending, Pendings, Project,
-    Screen, ScreenState, Shown, Variant, Version, directory, inbox_page, pending,
+    Alignments, Awaited, Compared, Directory, Gathers, Inbox, Inboxed, Pendings, Screen,
+    ScreenState, Shown, Variant, Version, directory, inbox_page, unjudged,
 };
 use lightbox_core::{Change, Clash, Flow};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -65,52 +65,34 @@ fn gathered(process: &Process, connection: &mut Connection) -> Result<Gathered, 
     })
 }
 
-/// `inbox`: each project with an image waiting for the person's verdict
-/// or a review an agent waits on, those an agent waits on first, then the
-/// one waiting longest (ADR 0011).
+/// `inbox`: each project with a picture to look at, a text item waiting or a
+/// review an agent waits on, those an agent waits on first, then the one
+/// whose text item waits longest.
 pub fn inbox(process: &Process) -> Result<Inbox, Refusal> {
     let mut store = open(process)?;
-    let gathered = gathered(process, store.connection())?;
-    let connection = store.connection();
-    let mut waiting: BTreeMap<i64, Waiting> = BTreeMap::new();
-    for (id, images) in &gathered.images {
+    let mut gathered = gathered(process, store.connection())?;
+    let mut inbox = Vec::new();
+    for (project, _) in listed(store.connection())? {
         let mut alignment = Alignments::default();
-        for image in images.iter().filter(|image| image.counts()) {
+        let images = gathered.images.get(&project.id).into_iter().flatten();
+        for image in images.filter(|image| image.counts()) {
             alignment.add(&image.stand.alignment);
         }
-        if alignment != Alignments::default() {
-            waiting.entry(*id).or_default().alignment = alignment;
-        }
-        let waits: Vec<(Pending, i64)> = images.iter().filter_map(|image| image.waits).collect();
-        if waits.is_empty() {
+        let awaited = gathered.awaited.remove(&project.id).unwrap_or_default();
+        let texts = gathered.texts.get(&project.id);
+        if alignment == Alignments::default() && awaited.is_empty() && texts.is_none() {
             continue;
         }
-        let flows = declared_flows(connection, *id, &gathered.landing)?;
-        let row = waiting.entry(*id).or_default();
-        let places = dealt(&flows, images.iter().filter(|image| image.waits.is_some()));
-        let clashes = (places.iter())
-            .filter(|place| matches!(place, Place::Clash(_)))
-            .count();
-        row.cards = u32::try_from(places.len() - clashes).unwrap_or(u32::MAX);
-        row.clashes = u32::try_from(clashes).unwrap_or(u32::MAX);
-        for (why, since) in waits {
-            row.pending.add(why);
-            row.since = Some(row.since.map_or(since, |first| first.min(since)));
-        }
-    }
-    for (id, (count, first)) in gathered.texts {
-        let row = waiting.entry(id).or_default();
-        row.pending.text = count;
-        row.since = Some(row.since.map_or(first, |since| since.min(first)));
-    }
-    for (id, awaited) in gathered.awaited {
-        waiting.entry(id).or_default().awaited = awaited;
-    }
-    let mut inbox = Vec::new();
-    for (id, row) in waiting {
-        if let Some(project) = project(connection, id)? {
-            inbox.push(inboxed(project, row));
-        }
+        inbox.push(Inboxed {
+            page: inbox_page(project.id),
+            project,
+            pending: Pendings {
+                text: texts.map_or(0, |(count, _)| *count),
+            },
+            since: texts.map(|(_, first)| *first),
+            awaited,
+            alignment,
+        });
     }
     inbox.sort_by_key(|row| {
         (
@@ -122,42 +104,23 @@ pub fn inbox(process: &Process) -> Result<Inbox, Refusal> {
     Ok(Inbox { inbox })
 }
 
-/// What waits in one project, as [`inbox`] gathers it.
-#[derive(Default)]
-struct Waiting {
-    pending: Pendings,
-    since: Option<i64>,
-    awaited: Vec<Awaited>,
-    cards: u32,
-    clashes: u32,
-    alignment: Alignments,
-}
-
-/// `project` in the inbox, `waiting` there.
-fn inboxed(project: Project, waiting: Waiting) -> Inboxed {
-    Inboxed {
-        page: inbox_page(project.id),
-        project,
-        pending: waiting.pending,
-        since: waiting.since,
-        awaited: waiting.awaited,
-        cards: waiting.cards,
-        clashes: waiting.clashes,
-        alignment: waiting.alignment,
-    }
-}
-
 /// What the desk is asked to open.
 #[derive(Clone, Copy, Debug)]
 pub enum Asked {
     /// A project, whole: the switcher's first for none, or when the store
     /// holds none such.
     Project(Option<i64>),
-    /// What batch `id` made new or changed, and with `all` the rest of it.
-    Batch { id: i64, all: bool },
+    /// What batch `id` made new or changed, with `all` the rest of it, and
+    /// the picture of `image` whatever the batch did to it and the person
+    /// chose to see.
+    Batch {
+        id: i64,
+        all: bool,
+        image: Option<i64>,
+    },
 }
 
-/// `serve`'s first page, the desk (ADR 0021, ADR 0026): what is `asked`, and
+/// `serve`'s one page, the desk (ADR 0021, ADR 0026): what is `asked`, and
 /// every project for the switcher; none for a batch the store does not hold.
 pub fn desk(process: &Process, asked: Asked) -> Result<Option<Desk>, Refusal> {
     let mut store = open(process)?;
@@ -186,10 +149,12 @@ pub fn desk(process: &Process, asked: Asked) -> Result<Option<Desk>, Refusal> {
     }
     let projects = switched(projects);
     let open = match asked {
-        Asked::Batch { id, all } => match batched(process, connection, id, all, &gathered)? {
-            Some(open) => Some(open),
-            None => return Ok(None),
-        },
+        Asked::Batch { id, all, image } => {
+            match batched(process, connection, (id, all, image), &gathered)? {
+                Some(open) => Some(open),
+                None => return Ok(None),
+            }
+        }
         Asked::Project(asked) => {
             let named = |id: &i64| projects.iter().any(|one| one.project.id == *id);
             let id = (asked.filter(named)).or_else(|| Some(projects.first()?.project.id));
@@ -207,14 +172,13 @@ pub fn desk(process: &Process, asked: Asked) -> Result<Option<Desk>, Refusal> {
 }
 
 /// Batch `id` on the desk, whose reviews awaited are among what is
-/// `gathered`: the pictures it made new or changed, with `all` every one,
-/// dealt by the flows it declared, landed or not (ADR 0015), and its clashes.
+/// `gathered`: the pictures it made new or changed, with `all` every one, and
+/// that of `image` always, dealt by the flows it declared, landed or not (ADR 0015), and its clashes.
 /// None when the store holds no such batch.
 fn batched(
     process: &Process,
     connection: &Connection,
-    id: i64,
-    all: bool,
+    (id, all, image): (i64, bool, Option<i64>),
     gathered: &Gathered,
 ) -> Result<Option<Desked>, Refusal> {
     let mut rows = batch_images(connection, id)?;
@@ -224,7 +188,7 @@ fn batched(
     let whole = rows.len();
     let drew = |row: &Pictured| row.outcome != Change::Unchanged;
     let unchanged = whole - rows.iter().filter(|row| drew(row)).count();
-    rows.retain(|row| all || drew(row));
+    rows.retain(|row| all || drew(row) || Some(row.image) == image);
     let mut batch = connection
         .query_row(
             "SELECT submitter, branch, commit_sha, created_at FROM batches WHERE id = ?1",
@@ -249,7 +213,7 @@ fn batched(
     for row in rows {
         counted.extend(in_batch(connection, &batch, row)?);
     }
-    let mut counted = in_chosen(connection, counted)?;
+    let mut counted = in_chosen(connection, counted, image)?;
     difference::fill(process, |each| {
         counted.iter_mut().for_each(|one| each(&mut one.compared));
     })?;
@@ -302,8 +266,7 @@ fn in_batch(
         variant,
         batch: batch.id,
         look: None,
-        waits: Some((Pending::New, batch.created_at)),
-        clash: row.outcome == Change::Clash,
+        clash: (row.outcome == Change::Clash).then_some(batch.created_at),
         chosen: true,
         compared: Compared {
             baseline: all.into_iter().find(|one| Some(one.seq) == before),
@@ -349,7 +312,7 @@ fn desked(
 /// The clashes of `counted`, the first first.
 fn clashes(connection: &Connection, counted: &[Counted]) -> Result<Vec<Clashing>, Refusal> {
     let mut clashes = Vec::new();
-    for found in counted.iter().filter(|counted| counted.clash) {
+    for found in counted {
         clashes.extend(clash(connection, found)?);
     }
     clashes.sort_by(|a, b| a.since.cmp(&b.since).then(a.pic.path.cmp(&b.pic.path)));
@@ -395,7 +358,6 @@ fn deal(
             Place::Flow(at) => cards.extend(dealer.flow(at)?),
             Place::Screen(screen) => cards.push(dealer.screen(&screen)),
             Place::Directory(directory) => cards.push(loose(&directory, counted)),
-            Place::Clash(_) => {}
         }
     }
     let display = settings::read(connection)?.display();
@@ -419,12 +381,10 @@ pub(crate) struct Counted {
     batch: i64,
     /// The looks at it, with the number of the version last looked at.
     pub look: Option<(Look, i64)>,
-    /// Why it waits, and since when; none when it does not, or when it is
-    /// in no language the person chose (ADR 0012).
-    waits: Option<(Pending, i64)>,
-    /// Whether no review judged its latest version, which its batch found
-    /// a clash (ADR 0010), in whatever language.
-    clash: bool,
+    /// Since when it is a clash (ADR 0010), in whatever language: while no
+    /// review judged its latest version, which its batch found one; none
+    /// when it is none.
+    clash: Option<i64>,
     /// Whether it is in a language the person chose (ADR 0012), or stands
     /// for its state, which has none.
     chosen: bool,
@@ -437,7 +397,7 @@ pub(crate) struct Counted {
 impl Counted {
     /// Whether its alignment counts in its project's.
     fn counts(&self) -> bool {
-        self.chosen && !self.clash
+        self.chosen && self.clash.is_none()
     }
 
     /// Whether the version last looked at is another than the latest.
@@ -459,7 +419,7 @@ fn counted_images(
     connection: &Connection,
     landing: &BTreeSet<i64>,
 ) -> Result<Vec<Counted>, Refusal> {
-    let mut all = in_chosen(connection, drawn(connection, landing, None)?)?;
+    let mut all = in_chosen(connection, drawn(connection, landing, None)?, None)?;
     difference::fill(process, |each| {
         let moved = all.iter_mut().filter(|one| one.moved());
         moved.for_each(|one| each(&mut one.compared));
@@ -517,12 +477,14 @@ fn drawn(
         let Some(latest) = versions.last().cloned() else {
             continue;
         };
-        let waits = pending(&versions);
         let (shows, variant) = named.remove(&image).unwrap_or_default();
-        let clash = waits.is_some() && clashed.contains(&(image, latest.seq));
+        let clash = unjudged(&versions).filter(|_| clashed.contains(&(image, latest.seq)));
         // A clash is measured against what its batch found at its path.
         let look = looks.remove(&image);
-        let last = look.as_ref().filter(|_| !clash).map(|(_, seq)| *seq);
+        let last = look
+            .as_ref()
+            .filter(|_| clash.is_none())
+            .map(|(_, seq)| *seq);
         let before = against(&latest, last);
         all.push(Counted {
             project: owner,
@@ -540,7 +502,6 @@ fn drawn(
             variant,
             batch,
             look,
-            waits,
         });
     }
     Ok(all)
@@ -564,9 +525,9 @@ fn weigh(connection: &Connection, all: &mut [Counted]) -> Result<(), Refusal> {
 
 /// `counted`, a clash, as the desk shows it: its latest version beside its
 /// baseline, with the variant sets the latest batch that found it one
-/// recorded; none when it does not wait.
+/// recorded; none when it is none, or in no language the person chose.
 fn clash(connection: &Connection, counted: &Counted) -> Result<Option<Clashing>, Refusal> {
-    let Some((_, since)) = counted.waits else {
+    let Some(since) = counted.clash.filter(|_| counted.chosen) else {
         return Ok(None);
     };
     let (batch, variants, against): (i64, Option<String>, Option<String>) = connection
@@ -593,21 +554,17 @@ fn clash(connection: &Connection, counted: &Counted) -> Result<Option<Clashing>,
     Ok(Some(clashing(&shown(counted), clash, since)))
 }
 
-/// Where a picture lies among its project's: on its
-/// flow's card, its screen's, its directory's, or apart as a clash.
+/// Where a picture lies among its project's: on its flow's card, its
+/// screen's or its directory's.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Place {
     Flow(usize),
     Screen(String),
     Directory(String),
-    Clash(i64),
 }
 
 /// Where `counted` lies among the cards of a project that declares `flows`.
 fn place(flows: &[Flow], counted: &Counted) -> Place {
-    if counted.clash {
-        return Place::Clash(counted.image);
-    }
     match &counted.shows {
         Some((screen, state)) => match home(flows, screen, state) {
             Home::Step { flow, .. } | Home::Under { flow, .. } => Place::Flow(flow),
@@ -618,10 +575,10 @@ fn place(flows: &[Flow], counted: &Counted) -> Place {
 }
 
 /// The places of a project that declares `flows` where one of `counted`
-/// lies, in the desk's order: its cards, flows in the file's, then
-/// screens, then directories, by name; then each clash, apart.
-fn dealt<'a>(flows: &[Flow], counted: impl IntoIterator<Item = &'a Counted>) -> BTreeSet<Place> {
-    let counted = counted.into_iter();
+/// lies, but a clash, shown apart, in the desk's order: its flows in the
+/// file's, then screens, then directories, by name.
+fn dealt(flows: &[Flow], counted: &[Counted]) -> BTreeSet<Place> {
+    let counted = counted.iter().filter(|counted| counted.clash.is_none());
     counted.map(|counted| place(flows, counted)).collect()
 }
 
@@ -632,7 +589,7 @@ type States<'a> = BTreeMap<(String, String), Vec<&'a Counted>>;
 /// The screen states of `counted`.
 fn states(counted: &[Counted]) -> States<'_> {
     let mut states = States::new();
-    for counted in counted.iter().filter(|counted| !counted.clash) {
+    for counted in counted.iter().filter(|counted| counted.clash.is_none()) {
         if let Some(shows) = &counted.shows {
             states.entry(shows.clone()).or_default().push(counted);
         }
@@ -720,7 +677,6 @@ impl Dealer<'_> {
             .collect();
         let mut state = ScreenState {
             state: name.to_owned(),
-            outcome: OUTCOME,
             representative: 0,
             beside: Vec::new(),
             folded,
@@ -736,7 +692,7 @@ impl Dealer<'_> {
 fn loose(directory_name: &str, counted: &[Counted]) -> Gathers {
     let mut images: Vec<Shown> = counted
         .iter()
-        .filter(|counted| counted.shows.is_none() && !counted.clash)
+        .filter(|counted| counted.shows.is_none() && counted.clash.is_none())
         .filter(|counted| directory(&counted.path) == directory_name)
         .map(shown)
         .collect();
@@ -749,16 +705,11 @@ fn loose(directory_name: &str, counted: &[Counted]) -> Gathers {
     }
 }
 
-/// What a batch did to a picture: the desk is of no batch, and says nothing
-/// of it.
-const OUTCOME: Change = Change::Unchanged;
-
 /// `counted`'s latest version beside its baseline.
 fn shown(counted: &Counted) -> Shown {
     Shown {
         image: counted.image,
         path: counted.path.clone(),
-        outcome: OUTCOME,
         compared: counted.compared.clone(),
     }
 }
@@ -803,11 +754,15 @@ fn clashed(connection: &Connection) -> Result<BTreeSet<(i64, i64)>, Refusal> {
     rows.collect::<Result<_, _>>().map_err(failed)
 }
 
-/// Of `all`, what the person chose to see: those in the width and the
-/// appearance chosen (ADR 0025), a state's clashes, shown apart, weighed
+/// Of `all`, what the person chose to see, and image `kept`: those in the
+/// width and the appearance chosen (ADR 0025), a state's clashes, shown apart, weighed
 /// apart; of these, one in no language chosen (ADR 0012) waits for nothing.
 /// A state's pictures are weighed together, the first by variant first.
-fn in_chosen(connection: &Connection, mut all: Vec<Counted>) -> Result<Vec<Counted>, Refusal> {
+fn in_chosen(
+    connection: &Connection,
+    mut all: Vec<Counted>,
+    kept: Option<i64>,
+) -> Result<Vec<Counted>, Refusal> {
     let chosen = settings::read(connection)?;
     all.sort_by(|a, b| a.variant.cmp(&b.variant).then(a.image.cmp(&b.image)));
     let state = |counted: &Counted| {
@@ -817,19 +772,18 @@ fn in_chosen(connection: &Connection, mut all: Vec<Counted>) -> Result<Vec<Count
     let pictures: Vec<_> = (all.iter())
         .map(|counted| {
             (
-                state(counted).map(|state| (state, counted.clash)),
+                state(counted).map(|state| (state, counted.clash.is_some())),
                 &counted.variant,
             )
         })
         .collect();
     let mut shows = chosen.display().shows(&pictures).into_iter();
-    all.retain(|_| shows.next().unwrap_or(true));
+    all.retain(|one| shows.next().unwrap_or(true) || Some(one.image) == kept);
     let pictures: Vec<_> = (all.iter())
         .map(|counted| (state(counted), &counted.variant))
         .collect();
     let waits = waiting(&pictures, &chosen.languages);
     for (counted, waits) in all.iter_mut().zip(waits) {
-        counted.waits = counted.waits.filter(|_| waits);
         counted.chosen = waits;
     }
     all.sort_by_key(|counted| counted.image);

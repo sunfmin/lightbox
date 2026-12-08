@@ -45,7 +45,9 @@
   // the whole project. What every address here begins with.
   const batch = project?.batch;
   const asks = work.querySelector(".asks");
-  const shows = batch ? { batch: batch.id, ...(batch.all && { all: 1 }) } : { project: project?.project };
+  // Of a batch, `image` is a picture it shows whatever is left out.
+  const aimed = batch && new URLSearchParams(location.search).get("image");
+  const shows = batch ? { batch: batch.id, ...(batch.all && { all: 1 }), ...(aimed && { image: aimed }) } : { project: project?.project };
   const cards = (project ? [textsOf(project), ...project.cards, clashesOf(project)] : [])
     .map((card) => ({ card, link: links.get(card.key) }))
     .filter(({ link }) => link);
@@ -175,10 +177,10 @@
     fold.open = true;
   };
 
-  // Where the address leads: the place it names, else the first card, the
-  // text items only without one; on a phone, the list.
+  // Where the address leads: the place it names, else the picture, else the
+  // first card, the text items only without one; on a phone, the list.
   const start = () => {
-    const named = read();
+    const named = read() ?? (aimed ? find(({ image }) => String(image) === aimed) : null);
     if (named || narrow.matches || !cards.length) return named;
     return opening(Math.max(cards.findIndex(({ card }) => !apart(card)), 0));
   };
@@ -321,10 +323,6 @@
     });
     desk.classList.toggle("flowing", at !== null);
     if (project && !batch) places.keep(project.project, address(at));
-    // Where every other page leads back to.
-    try {
-      sessionStorage.setItem(CAME, JSON.stringify(at && { address: address(at), name: cards[at.c].card.name }));
-    } catch {}
   };
 
   // A version's picture as large as `room`, never larger than its points:
@@ -544,8 +542,15 @@
       const from = element("p", "quiet");
       from.append(`By ${text.submitter} on ${text.branch ?? "(detached)"} ${(text.commit ?? "").slice(0, 7)}, `, since(text.created_at));
       if (text.image) {
-        const { image, title, seq } = text.image;
-        from.append(", about ", linked(`${title} v${seq}`, `/images/${image}/versions/${seq}`));
+        const { image, title, seq, batch: made } = text.image;
+        const one = { image, version: seq, batch: made };
+        const link = linked(`${title} v${seq}`, away(one));
+        link.addEventListener("click", (event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+          event.preventDefault();
+          aim(one, 0);
+        });
+        from.append(", about ", link);
       }
       item.append(element("h2", "", text.title), from, element("div", "text-body", text.body));
       if (judged.has(text.id)) item.append(element("p", "badge done", "Judged and sent"));
@@ -922,31 +927,37 @@
     work.querySelector(".run [aria-current]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   };
 
-  // Where a version of `one` lies on the desk; none when no card shows it.
-  const find = (one) => {
+  // Where the first picture that `is` what is looked for lies on the desk;
+  // none when no card shows it.
+  const find = (is) => {
     for (const [c, { card }] of cards.entries())
       for (const [s, step] of card.steps.entries())
         for (const [x, state] of step.states.entries()) {
-          const v = pictures(state).findIndex((pic) => pic.image === one.image && pic.version.seq === one.version);
+          const v = pictures(state).findIndex(is);
           if (v >= 0) return { c, s, x, v };
         }
     return null;
   };
-  // Its card and step, in words.
+  const holding = (one) => find((pic) => pic.image === one.image && pic.version.seq === one.version);
+  // The address of a version no card here shows: its batch, with it.
+  const away = (one) => `/?${new URLSearchParams({ batch: one.batch, image: one.image })}`;
+  // A card and step, in words.
   const flowOf = (place) => {
     const { card } = cards[place.c];
     return ["flow", "clashes"].includes(card.kind) ? `${card.name}, ${card.steps[place.s].name}` : card.name;
   };
-  // Its picture, its comment `number`'s mark focused: on the desk, else
-  // on its comparison page.
+  // Its picture, its comment `number`'s mark focused: here, else in its
+  // batch.
+  const focus = (mark) => document.getElementById(mark)?.querySelector(".tag").focus();
   const aim = (one, number) => {
-    const place = find(one);
+    const place = holding(one);
+    const mark = `draft-${one.image}-${one.version}-${number}`;
     if (!place) {
-      location.href = comparisonOf(one, number);
+      location.href = `${away(one)}#${mark}`;
       return;
     }
     go(place);
-    document.getElementById(`draft-${one.image}-${one.version}-${number}`)?.querySelector(".tag").focus();
+    focus(mark);
   };
   // Text item `one` of `draft`, read again; nothing for one not here.
   const reread = (draft, one) => {
@@ -972,7 +983,7 @@
   const column = reviewing({
     names,
     title: (one) => {
-      const place = find(one);
+      const place = holding(one);
       return place && flowOf(place);
     },
     aim,
@@ -1120,9 +1131,11 @@
     });
   });
 
+  const pointed = location.hash.slice(1);
   ready().then(() => {
     enter();
     column.gather();
     draw();
+    focus(pointed);
   });
 })();

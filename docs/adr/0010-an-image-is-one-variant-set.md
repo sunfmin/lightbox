@@ -1,6 +1,6 @@
 # 0010. An image is one variant set
 
-Status: accepted, 2026-12-06. Amends ADR 0001's "Identity of an image" and "Versions", and ADR 0007's batch page.
+Status: accepted, 2026-12-06; amended 2026-12-08 by ADR 0028 (no batch page: clashes are on the desk). Amends ADR 0001's "Identity of an image" and "Versions", and ADR 0007's batch page.
 
 ## Decision
 

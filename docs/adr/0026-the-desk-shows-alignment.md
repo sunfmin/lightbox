@@ -1,6 +1,6 @@
 # 0026. The desk shows one project, by alignment, and nothing is passed
 
-Status: accepted, 2026-12-08. Supersedes ADR 0018. Amends ADR 0006, 0011, 0017, 0020, 0021, 0022.
+Status: accepted, 2026-12-08; amended the same day by ADR 0028 (the deleted and one batch on the desk; a look at a batch counts none). Supersedes ADR 0018. Amends ADR 0006, 0011, 0017, 0020, 0021, 0022.
 
 ## Decision
 

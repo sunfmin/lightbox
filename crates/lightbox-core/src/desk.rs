@@ -1,4 +1,4 @@
-//! The desk (ADR 0021, ADR 0026): `serve`'s first page, one project's list, a
+//! The desk (ADR 0021, ADR 0026): `serve`'s one page, one project's list, a
 //! flow's steps and one picture in one window. What a card (ADR 0017) lays on
 //! it: its steps in order, each step's states, each state's pictures, the one
 //! shown first, and where it lies in the list and for which picture; and
@@ -21,7 +21,7 @@ use crate::view::{
 };
 use crate::{Change, Clash};
 
-/// `serve`'s first page: every project for the switcher, and the one open,
+/// `serve`'s one page: every project for the switcher, and the one open,
 /// its cards laid out.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Desk {
@@ -243,7 +243,6 @@ fn picture_went(picture: &DeletedPicture, name: String, place: String) -> Went {
     let shown = Shown {
         image: picture.image,
         path: picture.path.clone(),
-        outcome: Change::Unchanged,
         compared: Compared {
             version: picture.version.clone(),
             baseline: None,
@@ -344,8 +343,8 @@ pub struct Drawn {
 }
 
 /// One picture: the version shown, its baseline, and its alignment (ADR
-/// 0026); of one marked, what the pages say of how much it changed and the
-/// box they outline (ADR 0020), as far as is known.
+/// 0026); of one marked, what the desk says of how much it changed and the
+/// box it outlines (ADR 0020), as far as is known.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pic {
     pub image: i64,

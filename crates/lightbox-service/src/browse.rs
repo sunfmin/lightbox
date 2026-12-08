@@ -1,6 +1,7 @@
-//! What the browse pages read of the store: projects, their batches, a
-//! batch's images, an image's history, a version beside its baseline, and
-//! a blob. Each answers none when what it was asked for is not there.
+//! What the desk, and the commands that answer what it shows, read of the
+//! store: the projects, a batch's images, an image's versions and what lies
+//! behind one, the reviews, and a blob. Each answers none when what it was
+//! asked for is not there.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -12,79 +13,20 @@ use agent_cli_runtime::db::Store;
 use lightbox_core::card::title;
 use lightbox_core::changed::Look;
 use lightbox_core::desk::short;
-use lightbox_core::language::folds;
 use lightbox_core::view::{
-    self, BatchPage, BatchRow, Batches, Clashed, Comment, Compared, Comparison, Directory,
-    FlowShown, History, Latest, Past, Picture, Project, ProjectFlows, ProjectRow, Projects,
-    ReviewRow, Screen, ScreenState, Shown, StepShown, Tally, Variant, Version, commons, directory,
-    in_flows,
+    self, Comment, Compared, FlowShown, Latest, Past, Picture, Project, ReviewRow, ScreenState,
+    Shown, StepShown, Variant, Version, commons,
 };
-use lightbox_core::{
-    BINARY, Change, Delivery, Flow, STEPS, State, Step, Verdict, baseline, together,
-};
+use lightbox_core::{BINARY, Change, Delivery, Flow, STEPS, State, Step, Verdict};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
-use crate::inbox::awaited;
-use crate::landed::settle;
-use crate::language::offered;
 use crate::look::said;
 use crate::review::geometry_at;
-use crate::{
-    Process, blobs, changed, delivery, difference, failed, io, rendered_in, text, variant_set,
-};
+use crate::{Process, blobs, changed, delivery, failed, io};
 
 /// The store, opened and migrated.
 pub(crate) fn open(process: &Process) -> Result<Store, Refusal> {
     Store::open(BINARY, process.db.as_deref(), STEPS)
-}
-
-/// Every project, the one with the latest batch first.
-pub fn projects(process: &Process) -> Result<Projects, Refusal> {
-    let mut store = open(process)?;
-    let connection = store.connection();
-    let mut statement = connection
-        .prepare(
-            "SELECT p.id, p.origin, count(DISTINCT i.id), count(DISTINCT bi.batch),
-                    max(b.created_at)
-             FROM projects p
-             LEFT JOIN images i ON i.project = p.id
-             LEFT JOIN batch_images bi ON bi.image = i.id
-             LEFT JOIN batches b ON b.id = bi.batch
-             GROUP BY p.id ORDER BY max(b.created_at) DESC, p.id DESC",
-        )
-        .map_err(failed)?;
-    let rows = statement
-        .query_map([], |row| {
-            Ok(ProjectRow {
-                project: project_at(row)?,
-                images: row.get(2)?,
-                batches: row.get(3)?,
-                latest: row.get(4)?,
-            })
-        })
-        .map_err(failed)?;
-    let projects = rows.collect::<Result<_, _>>().map_err(failed)?;
-    Ok(Projects { projects })
-}
-
-/// Project `id`'s batches, the latest first.
-pub fn batches(process: &Process, id: i64) -> Result<Option<Batches>, Refusal> {
-    let mut store = open(process)?;
-    let connection = store.connection();
-    let Some(project) = project(connection, id)? else {
-        return Ok(None);
-    };
-    let landing = settle(connection, Some(id))?;
-    let deleted = deleted::gone(connection, id, &landing)?.count();
-    let batches = batch_rows(connection, "i.project = ?1", id)?;
-    let mut texts = text::shown(connection, id, false)?;
-    texts.reverse();
-    Ok(Some(Batches {
-        project,
-        batches,
-        deleted,
-        texts,
-    }))
 }
 
 /// One image of a batch, as its row says: the image, its path, what the
@@ -96,142 +38,6 @@ pub(crate) struct Pictured {
     pub seq: i64,
     pub project: i64,
     pub shot: Option<(String, String, String)>,
-    /// The variant set the version it was measured against was rendered
-    /// in, as `rendered_in` reads it.
-    rendered: Option<String>,
-}
-
-/// Batch `id`'s page: the images a manifest named by screen and state,
-/// the others by directory, those unchanged in it only with `all`.
-pub fn batch(process: &Process, id: i64, all: bool) -> Result<Option<BatchPage>, Refusal> {
-    let mut store = open(process)?;
-    let connection = store.connection();
-    let Some(batch) = batch_rows(connection, "b.id = ?1", id)?.pop() else {
-        return Ok(None);
-    };
-    let mut directories: BTreeMap<String, Vec<Shown>> = BTreeMap::new();
-    let (clashed, rows) = clashed(batch_images(connection, id)?);
-    let (states, others) = grouped(rows);
-    let first = states.values().flatten().map(|(_, row)| row);
-    let project_id = first
-        .chain(&others)
-        .chain(&clashed)
-        .map(|row| row.project)
-        .next();
-    let mut clashes = Vec::new();
-    for row in clashed {
-        if let Some(clashed) = clash(connection, id, row)? {
-            clashes.push(clashed);
-        }
-    }
-    let mut folded = 0;
-    for row in others {
-        if row.outcome == Change::Unchanged && !all {
-            folded += 1;
-            continue;
-        }
-        if let Some(shown) = shown(connection, row)? {
-            let directory = directory(&shown.path).to_owned();
-            directories.entry(directory).or_default().push(shown);
-        }
-    }
-    let Some(project_id) = project_id else {
-        return Ok(None);
-    };
-    let Some(project) = project(connection, project_id)? else {
-        return Ok(None);
-    };
-    let used = used(connection, project_id)?;
-    let languages = offered(connection, Some(project_id))?;
-    let chosen = &languages.chosen;
-    let declared = declared(connection, id)?;
-    let mut screens: Vec<Screen> = Vec::new();
-    let mut rendered: BTreeMap<(String, String), ScreenState> = BTreeMap::new();
-    for ((screen, state), rows) in states {
-        let Some(outcome) = together(rows.iter().map(|(_, row)| row.outcome)) else {
-            continue;
-        };
-        let stepped = in_flows(&declared, &screen, &state);
-        if outcome == Change::Unchanged && !all && !stepped {
-            folded += u32::try_from(rows.len()).unwrap_or(u32::MAX);
-            continue;
-        }
-        let state = screen_state(connection, id, state, outcome, rows, &used, chosen)?;
-        if stepped {
-            rendered.insert((screen, state.state.clone()), state);
-            continue;
-        }
-        match screens.last_mut() {
-            Some(last) if last.screen == screen => last.states.push(state),
-            _ => screens.push(Screen {
-                screen,
-                states: vec![state],
-            }),
-        }
-    }
-    let directories = directories
-        .into_iter()
-        .map(|(directory, images)| Directory { directory, images })
-        .collect();
-    let flows = shown_flows(declared, &used, chosen, |step| {
-        let key = (step.screen.clone(), step.state.clone());
-        if let Some(state) = rendered.get(&key) {
-            return Ok(Found::Rendered(state.clone()));
-        }
-        latest(connection, project_id, step, None, id, "[]")
-    })?;
-    let reviews = reviews(connection, "r.batch = ?1", [id])?;
-    let mut page = BatchPage {
-        awaited: awaited_batches(connection, &project)?,
-        project,
-        batch,
-        all,
-        languages,
-        flows,
-        screens,
-        clashes,
-        directories,
-        folded,
-        reviews,
-    };
-    difference::fill(process, |each| difference::batch(&mut page, each))?;
-    Ok(Some(page))
-}
-
-/// The batches of `project` whose review an agent waits on.
-fn awaited_batches(connection: &Connection, project: &Project) -> Result<Vec<i64>, Refusal> {
-    let all = awaited(connection)?.into_iter();
-    let here = all.filter(|(of, _)| *of == project.id);
-    Ok(here.map(|(_, awaited)| awaited.batch).collect())
-}
-
-/// The screen state `state` of batch `id`, `outcome` what the batch did
-/// to it: each of its `rows`' pictures in its variant, those shown for it,
-/// by `used`, and those folded, in none of the languages `chosen`.
-fn screen_state(
-    connection: &Connection,
-    id: i64,
-    state: String,
-    outcome: Change,
-    rows: Vec<(String, Pictured)>,
-    used: &BTreeMap<String, u32>,
-    chosen: &[String],
-) -> Result<ScreenState, Refusal> {
-    let variants = variants(connection, id, rows)?;
-    let folded = (variants.iter().enumerate())
-        .filter(|(_, variant)| folds(&variant.variant, chosen))
-        .map(|(at, _)| at)
-        .collect();
-    let mut state = ScreenState {
-        state,
-        outcome,
-        representative: 0,
-        beside: Vec::new(),
-        folded,
-        variants,
-    };
-    show(&mut state, &[], used, chosen);
-    Ok(state)
 }
 
 /// Sets the pictures `state` is shown by, in its flow's variants `commons`
@@ -271,50 +77,6 @@ fn variants(
             .then(a.shown.path.cmp(&b.shown.path))
     });
     Ok(variants)
-}
-
-/// Project `id`'s flows page: the flows of the latest batch on `branch`
-/// that declared any, each step with the latest picture of it a batch on
-/// `branch` rendered; what is deleted (ADR 0016) left out.
-pub fn flows(process: &Process, id: i64, branch: &str) -> Result<Option<ProjectFlows>, Refusal> {
-    let mut store = open(process)?;
-    let connection = store.connection();
-    let Some(project) = project(connection, id)? else {
-        return Ok(None);
-    };
-    let batch: Option<i64> = connection
-        .query_row(
-            "SELECT b.id FROM batches b WHERE b.flows IS NOT NULL AND b.branch = ?2
-             AND EXISTS (SELECT 1 FROM batch_images bi JOIN images i ON i.id = bi.image
-                         WHERE bi.batch = b.id AND i.project = ?1)
-             ORDER BY b.id DESC LIMIT 1",
-            params![id, branch],
-            |row| row.get(0),
-        )
-        .optional()
-        .map_err(failed)?;
-    let declared = match batch {
-        Some(batch) => declared(connection, batch)?,
-        None => Vec::new(),
-    };
-    let landing = settle(connection, Some(id))?;
-    let gone = deleted::gone(connection, id, &landing)?;
-    let declared = lightbox_core::deleted::kept(declared, &gone.flows);
-    let deleted = serde_json::Value::from_iter(gone.images.keys().copied()).to_string();
-    let used = used(connection, id)?;
-    let languages = offered(connection, Some(id))?;
-    let flows = shown_flows(declared, &used, &languages.chosen, |step| {
-        latest(connection, id, step, Some(branch), i64::MAX, &deleted)
-    })?;
-    let mut page = ProjectFlows {
-        project,
-        branch: branch.to_owned(),
-        batch,
-        languages,
-        flows,
-    };
-    difference::fill(process, |each| difference::flows(&mut page.flows, each))?;
-    Ok(Some(page))
 }
 
 /// The flows batch `id` declared; none when its repo declared none.
@@ -415,26 +177,15 @@ pub(crate) fn shown_flows(
     Ok(flows)
 }
 
-/// What of `step`'s screen state in project `project` the latest batch,
-/// up to batch `upto` and on `branch` when one is named, rendered: each
-/// of its variants; a gap when none did. The images `but`, a JSON array of
-/// their ids, do not count.
-fn latest(
-    connection: &Connection,
-    project: i64,
-    step: &Step,
-    branch: Option<&str>,
-    upto: i64,
-    but: &str,
-) -> Result<Found, Refusal> {
+/// What of `step`'s screen state in project `project` the latest batch up to
+/// batch `upto` rendered: each of its variants; a gap when none did.
+fn latest(connection: &Connection, project: i64, step: &Step, upto: i64) -> Result<Found, Refusal> {
     let batch: Option<i64> = connection
         .query_row(
             "SELECT max(bi.batch) FROM batch_images bi JOIN images i ON i.id = bi.image
-             JOIN batches b ON b.id = bi.batch
              WHERE i.project = ?1 AND bi.screen = ?2 AND bi.state = ?3
-             AND (?4 IS NULL OR b.branch = ?4) AND bi.batch <= ?5
-             AND bi.image NOT IN (SELECT value FROM json_each(?6))",
-            params![project, step.screen, step.state, branch, upto, but],
+             AND bi.batch <= ?4",
+            params![project, step.screen, step.state, upto],
             |row| row.get(0),
         )
         .map_err(failed)?;
@@ -452,14 +203,13 @@ fn latest(
 /// Batch `id`'s images, by path.
 pub(crate) fn batch_images(connection: &Connection, id: i64) -> Result<Vec<Pictured>, Refusal> {
     let mut statement = connection
-        .prepare(&format!(
+        .prepare(
             "SELECT bi.image, i.path, bi.outcome, v.seq, i.project, bi.screen, bi.state,
-                    bi.variants, {}
+                    bi.variants
              FROM batch_images bi JOIN images i ON i.id = bi.image
              JOIN versions v ON v.id = bi.version
              WHERE bi.batch = ?1 ORDER BY i.path",
-            rendered_in("bi.against", "bi.batch")
-        ))
+        )
         .map_err(failed)?;
     let rows = statement
         .query_map([id], |row| {
@@ -476,35 +226,11 @@ pub(crate) fn batch_images(connection: &Connection, id: i64) -> Result<Vec<Pictu
                     .zip(state)
                     .zip(variants)
                     .map(|((screen, state), variants)| (screen, state, variants)),
-                rendered: row.get(8)?,
                 path,
             })
         })
         .map_err(failed)?;
     rows.collect::<Result<_, _>>().map_err(failed)
-}
-
-/// `rows` split: those that were a clash (ADR 0010), shown apart; the others.
-fn clashed(rows: Vec<Pictured>) -> (Vec<Pictured>, Vec<Pictured>) {
-    rows.into_iter()
-        .partition(|row| row.outcome == Change::Clash)
-}
-
-/// `row`, a clash of batch `id`, with its variant set and that of the
-/// version it was measured against; none when the store holds no such
-/// version.
-fn clash(connection: &Connection, id: i64, mut row: Pictured) -> Result<Option<Clashed>, Refusal> {
-    let set = |key: Option<&str>, path: &str| {
-        key.map(|key| variant_set(key, id, path))
-            .transpose()
-            .map(Option::unwrap_or_default)
-    };
-    let variants = row.shot.take().map(|(_, _, variants)| variants);
-    let clash = lightbox_core::Clash {
-        against: set(row.rendered.as_deref(), &row.path)?,
-        variants: set(variants.as_deref(), &row.path)?,
-    };
-    Ok(shown(connection, row)?.map(|shown| Clashed { clash, shown }))
 }
 
 /// The outcome in column `column` of `row`.
@@ -516,15 +242,19 @@ fn outcome_at(row: &Row<'_>, column: usize) -> rusqlite::Result<Change> {
     })
 }
 
-/// `row`'s image as the batch saw it; none when the store holds no such
-/// version.
+/// `row`'s image at the version the batch saw, beside none; none when the
+/// store holds no such version.
 fn shown(connection: &Connection, row: Pictured) -> Result<Option<Shown>, Refusal> {
-    let compared = compared(connection, row.image, row.seq)?;
-    Ok(compared.map(|compared| Shown {
+    let mut all = versions(connection, row.image)?.into_iter();
+    let version = all.find(|version| version.seq == row.seq);
+    Ok(version.map(|version| Shown {
         image: row.image,
         path: row.path,
-        outcome: row.outcome,
-        compared,
+        compared: Compared {
+            version,
+            baseline: None,
+            difference: None,
+        },
     }))
 }
 
@@ -542,63 +272,6 @@ pub(crate) fn used(connection: &Connection, id: i64) -> Result<BTreeMap<String, 
         .query_map([id], |row| Ok((row.get(0)?, row.get(1)?)))
         .map_err(failed)?;
     rows.collect::<Result<_, _>>().map_err(failed)
-}
-
-/// Image `id`'s history: every version, the latest first.
-pub fn history(process: &Process, id: i64) -> Result<Option<History>, Refusal> {
-    let mut store = open(process)?;
-    let connection = store.connection();
-    let Some((project, path)) = image(connection, id)? else {
-        return Ok(None);
-    };
-    let title = titled(connection, id, &path)?;
-    let all = versions(connection, id)?;
-    let mut versions = Vec::new();
-    for version in all.iter().rev() {
-        versions.push(beside(&all, version.clone()));
-    }
-    let mut page = History {
-        project,
-        image: id,
-        path,
-        title,
-        versions,
-    };
-    difference::fill(process, |each| page.versions.iter_mut().for_each(each))?;
-    Ok(Some(page))
-}
-
-/// Version `seq` of image `id` beside its baseline, with every comment
-/// on it and on the versions before it.
-pub fn comparison(process: &Process, id: i64, seq: i64) -> Result<Option<Comparison>, Refusal> {
-    let mut store = open(process)?;
-    let connection = store.connection();
-    let Some((project, path)) = image(connection, id)? else {
-        return Ok(None);
-    };
-    let Some(compared) = compared(connection, id, seq)? else {
-        return Ok(None);
-    };
-    let outcome = connection
-        .query_row(
-            "SELECT outcome FROM batch_images WHERE image = ?1 AND batch = ?2",
-            [id, compared.version.batch],
-            |row| outcome_at(row, 0),
-        )
-        .map_err(failed)?;
-    let mut page = Comparison {
-        awaited: awaited_batches(connection, &project)?,
-        project,
-        image: id,
-        title: titled(connection, id, &path)?,
-        path,
-        outcome,
-        compared,
-        comments: comments(connection, "v.image = ?1 AND v.seq <= ?2", params![id, seq])?,
-        reviews: reviews(connection, ON_IMAGE, params![id, seq])?,
-    };
-    difference::fill(process, |each| each(&mut page.compared))?;
-    Ok(Some(page))
 }
 
 /// What lies behind version `seq` of image `id`, shown on the desk; none when
@@ -698,14 +371,6 @@ pub(crate) fn state_at(row: &Row<'_>, column: usize) -> rusqlite::Result<State> 
     })
 }
 
-/// The reviews of image `?1`'s versions up to `?2`: those that judged or
-/// commented on one.
-const ON_IMAGE: &str =
-    "r.id IN (SELECT vd.review FROM verdicts vd JOIN versions v ON v.id = vd.version
-                  WHERE v.image = ?1 AND v.seq <= ?2
-                  UNION SELECT c.review FROM comments c JOIN versions v ON v.id = c.version
-                  WHERE v.image = ?1 AND v.seq <= ?2)";
-
 /// The submitted reviews `filter` (an SQL condition on `r`, of `values`)
 /// keeps, the first first, each with where it went: one a `lightbox review`
 /// opened is listed once the person submits it.
@@ -767,12 +432,6 @@ pub(crate) fn bytes(file: &Path) -> Result<Vec<u8>, Refusal> {
     std::fs::read(file).map_err(|error| io(file, &error))
 }
 
-/// Every project's short name, by its id: one name wherever it is shown.
-pub fn names(process: &Process) -> Result<BTreeMap<i64, String>, Refusal> {
-    let projects = listed(open(process)?.connection())?.into_iter();
-    Ok(projects.map(|(project, name)| (project.id, name)).collect())
-}
-
 /// Every project of the store, each with its short name ([`short`]).
 pub(crate) fn listed(connection: &Connection) -> Result<Vec<(Project, String)>, Refusal> {
     let mut statement = connection
@@ -823,76 +482,6 @@ fn project_at(row: &Row<'_>) -> rusqlite::Result<Project> {
         id: row.get(0)?,
         project: row.get(1)?,
     })
-}
-
-/// Image `id`'s project and path, none when there is none.
-fn image(connection: &Connection, id: i64) -> Result<Option<(Project, String)>, Refusal> {
-    connection
-        .query_row(
-            "SELECT p.id, p.origin, i.path FROM images i JOIN projects p ON p.id = i.project
-             WHERE i.id = ?1",
-            [id],
-            |row| {
-                let project = Project {
-                    id: row.get(0)?,
-                    project: row.get(1)?,
-                };
-                Ok((project, row.get(2)?))
-            },
-        )
-        .optional()
-        .map_err(failed)
-}
-
-/// The batches `filter` (an SQL condition on `b` and `i`, its one
-/// parameter `value`) keeps, the latest first, each with what it did.
-fn batch_rows(connection: &Connection, filter: &str, value: i64) -> Result<Vec<BatchRow>, Refusal> {
-    let mut statement = connection
-        .prepare(&format!(
-            "SELECT b.id, b.worktree, b.branch, b.commit_sha, b.created_at, b.submitter,
-                    sum(bi.outcome = 'new'), sum(bi.outcome = 'changed'),
-                    sum(bi.outcome = 'unchanged'), sum(bi.outcome = 'clash')
-             FROM batches b JOIN batch_images bi ON bi.batch = b.id
-             JOIN images i ON i.id = bi.image
-             WHERE {filter} GROUP BY b.id ORDER BY b.id DESC"
-        ))
-        .map_err(failed)?;
-    let rows = statement
-        .query_map(params![value], |row| {
-            Ok(BatchRow {
-                id: row.get(0)?,
-                worktree: row.get(1)?,
-                branch: row.get(2)?,
-                commit: row.get(3)?,
-                created_at: row.get(4)?,
-                submitter: row.get(5)?,
-                new: row.get(6)?,
-                changed: row.get(7)?,
-                unchanged: row.get(8)?,
-                clash: row.get(9)?,
-                states: None,
-            })
-        })
-        .map_err(failed)?;
-    let mut batches: Vec<BatchRow> = rows.collect::<Result<_, _>>().map_err(failed)?;
-    for batch in &mut batches {
-        batch.states = tally(connection, batch.id)?;
-    }
-    Ok(batches)
-}
-
-/// What batch `id` did to the screens' states its pictures show; none
-/// when no manifest named one of them.
-fn tally(connection: &Connection, id: i64) -> Result<Option<Tally>, Refusal> {
-    let (_, rows) = clashed(batch_images(connection, id)?);
-    let (states, _) = grouped(rows);
-    let mut tallied: Option<Tally> = None;
-    for rows in states.values() {
-        if let Some(outcome) = together(rows.iter().map(|(_, row)| row.outcome)) {
-            tallied.get_or_insert_default().add(outcome);
-        }
-    }
-    Ok(tallied)
 }
 
 /// A screen's state, and each of its pictures with its variant.
@@ -970,29 +559,4 @@ fn version(row: &Row<'_>) -> rusqlite::Result<Version> {
         created_at: row.get(5)?,
         previous: row.get(7)?,
     })
-}
-
-/// Version `seq` of image `id` beside its baseline, none when it has no
-/// such version.
-fn compared(connection: &Connection, id: i64, seq: i64) -> Result<Option<Compared>, Refusal> {
-    let all = versions(connection, id)?;
-    let version = all.iter().find(|version| version.seq == seq).cloned();
-    Ok(version.map(|version| beside(&all, version)))
-}
-
-/// `version` beside its baseline among `all`: the latest of them marked
-/// pass before it, else the one its batch measured it against.
-pub(crate) fn beside(all: &[Version], version: Version) -> Compared {
-    let passed: Vec<i64> = all
-        .iter()
-        .filter(|other| other.verdict == Some(Verdict::Pass))
-        .map(|other| other.seq)
-        .collect();
-    let seq = baseline(version.seq, version.previous, &passed);
-    let baseline = all.iter().find(|other| Some(other.seq) == seq).cloned();
-    Compared {
-        version,
-        baseline,
-        difference: None,
-    }
 }

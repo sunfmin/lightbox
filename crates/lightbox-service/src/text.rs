@@ -1,5 +1,5 @@
 //! What the store does with text items (ADR 0013): `add-text` keeps one,
-//! and the pages read those of a project.
+//! and the desk reads those of a project.
 
 use agent_cli_runtime::Refusal;
 use agent_cli_runtime::changes::Log;
@@ -113,7 +113,8 @@ pub(crate) fn shown(
     let mut statement = connection
         .prepare_cached(
             "SELECT t.id, t.title, t.body, t.submitter, t.branch, t.commit_sha, t.created_at,
-                    i.id, i.path, v.seq, tv.verdict, tv.note
+                    i.id, i.path, v.seq, tv.verdict, tv.note,
+                    (SELECT min(bi.batch) FROM batch_images bi WHERE bi.version = v.id)
              FROM texts t LEFT JOIN versions v ON v.id = t.version
              LEFT JOIN images i ON i.id = v.image
              LEFT JOIN text_verdicts tv ON tv.text = t.id
@@ -138,6 +139,7 @@ pub(crate) fn shown(
                         path: row.get(8)?,
                         title: String::new(),
                         seq: row.get(9)?,
+                        batch: row.get(12)?,
                     }),
                     None => None,
                 },

@@ -1,6 +1,6 @@
-# The pages' design: a light table
+# The desk's design: a light table
 
-lightbox's pages are a light table: a person lays out what agents rendered, sees what changed and marks it up with a grease pencil. Pictures dominate.
+lightbox's one page is a light table: a person lays out what agents rendered, sees what changed and marks it up with a grease pencil. Pictures dominate.
 
 Every value is a custom property in `:root` of `crates/lightbox/src/web/page.css`, its dark appearance below it; nothing else writes a colour or size.
 
@@ -23,13 +23,13 @@ A 4 px step. The page takes the full window. A picture lies on the table as a pr
 
 ## Layout
 
-The first page is a desk of one project (ADR 0021, 0026). Its list is on the sheet: the switcher, which stays in place, what is asked of the person, the cards by group, the aligned and the clashes folded; each a crop of what put it there, with its steps' dots. Beside it the card's steps, a strip of numbered pictures, over its picture as wide as fits; its baseline beside it is a mode (ADR 0023). The switches of what is shown are at the top right. Buttons name their keys.
+The one page is a desk of one project (ADR 0021, 0026, 0028). Its list is on the sheet: the switcher, which stays in place, what is asked of the person, the cards by group, the aligned, the deleted and the clashes folded; each a crop of what put it there, with its steps' dots. Beside it the card's steps, a strip of numbered pictures, over its picture as wide as fits; its baseline beside it is a mode (ADR 0023). The switches of what is shown are at the top right. Buttons name their keys.
 
 Beside the picture, in order: its level and what that rests on, hold to see before, the description, what was said, the states, the variants, the versions.
 
-Every other page opens with a bar: the way back to the desk, then the project. Lists are full-width tables, counts in words; a batch is a grid, a flow a strip.
+One batch is the same desk, narrowed: a band over the card says who asks and leads to the whole project. Each picture's dot is then what the batch did to it.
 
-A comparison sets the baseline, this version and their overlay at one scale. A change says how much in quiet ink (ADR 0020) and outlines where, dashed in the pencil, unless that is most of it. A drag draws a box in the pencil (a click a point), its comment beside the mark, never in a dialog.
+Side by side, the baseline and this version are at one scale. A change says how much in quiet ink (ADR 0020) and outlines where, dashed in the pencil, unless that is most of it. A drag draws a box in the pencil (a click a point), its comment beside the mark, never in a dialog.
 
 The review is one column at the right (ADR 0014), only while something is not sent; it folds to an edge, on a narrow window to a bar at the foot. A submit opens its receipt.
 

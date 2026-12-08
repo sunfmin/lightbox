@@ -1,11 +1,11 @@
 # 0025. The desk shows one width and one appearance, chosen at its top
 
-Status: accepted, 2026-12-08. Amends ADR 0012 (what waits), ADR 0018 (what a press passes) and ADR 0021 (the variants beside a picture, and which cards are laid).
+Status: accepted, 2026-12-08; amended the same day by ADR 0028 (one batch alone follows them too). Amends ADR 0012 (what waits), ADR 0018 (what a press passes) and ADR 0021 (the variants beside a picture, and which cards are laid).
 
 ## Decision
 
 - Two switches at the top of the desk, beside the languages: Wide or Narrow, Light or Dark. One value of each, for every project, kept in the store's row of `settings` and written by `lightbox display`. Before any choice, wide and light, whatever the system's appearance.
-- They choose the pictures, never the colours of lightbox's pages. Only the desk and `lightbox inbox` follow them.
+- They choose the pictures, never the colours of lightbox's own page. The desk and `lightbox inbox` follow them.
 - A picture's are its variant's dimensions `width` (`wide`, `narrow`) and `appearance` (`light`, `dark`). One that does not name a dimension, or names another value, is shown whatever is chosen.
 - A state with no picture in what is chosen shows those nearest to it, the width kept before the appearance, marked "Only in dark": a state never goes missing. A state's clashes (ADR 0010) are weighed apart.
 - A picture not shown does not wait, and no press passes it: it waits once it is chosen. The languages are weighed after, among what is shown, and keep ADR 0018's rule.

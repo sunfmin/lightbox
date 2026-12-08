@@ -1,7 +1,7 @@
 //! How a submitted review reaches an agent without one waiting for it
 //! (ADR 0001): as one factorium issue on the checkout whose origin is the
 //! review's project, its body only the commands that print the feedback
-//! and mark it done. What the store keeps of it, and what the pages show.
+//! and mark it done. What the store keeps of it, and what the desk shows.
 
 use serde::{Deserialize, Serialize};
 

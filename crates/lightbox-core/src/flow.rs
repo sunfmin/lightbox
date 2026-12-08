@@ -1,8 +1,8 @@
 //! The app's business flows, as its repo declares them in one file at its
 //! root: each flow an ordered list of steps, each step a screen state the
 //! manifests name (`shot`). `add` reads the file on the client and sends
-//! it with the batch; the store keeps it as of that batch, and the pages
-//! show each flow's steps in order.
+//! it with the batch; the store keeps it as of that batch, and the desk
+//! shows each flow's steps in order.
 
 use serde::{Deserialize, Serialize};
 

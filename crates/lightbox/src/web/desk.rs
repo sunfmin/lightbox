@@ -1,4 +1,4 @@
-//! `serve`'s first page, the desk (ADR 0021; docs/design.md, Layout): the
+//! `serve`'s one page, the desk (ADR 0021; docs/design.md, Layout): the
 //! open project's list, drawn here, beside the place where web/desk.js lays
 //! the chosen card's flow and picture, the text items or the clashes from
 //! the view's JSON, written into the page once.
@@ -10,9 +10,9 @@ use lightbox_core::card::words;
 use lightbox_core::deleted::Count;
 use lightbox_core::desk::{Batched, Desk, Desked, Laid, News, Switched};
 use lightbox_core::display::{Appearance, Display, Width};
-use lightbox_core::view::{batch_page, inbox_page};
+use lightbox_core::view::{ReviewRow, batch_page, inbox_page};
 
-use super::{HOME, escape, picker, plural, submitted, time};
+use super::{badge, deliver_again, escape, picker, plural, time};
 
 /// The page at an address that names no project: it leads to where the
 /// person was in the project last open in their browser, else to the
@@ -42,7 +42,7 @@ pub(super) fn page(out: &mut String, view: &Desk) -> String {
     }
     let _ = write!(
         out,
-        "<footer>{HOME}</footer></nav><section class=work aria-label=\"The card\" data-look={LOOK}>"
+        "</nav><section class=work aria-label=\"The card\" data-look={LOOK}>"
     );
     if let Some((desked, batch)) =
         open.and_then(|(_, desked)| Some((desked, desked.batch.as_ref()?)))
@@ -147,6 +147,35 @@ fn switches(out: &mut String, shown: Display) {
     out.push_str("<output></output></div>");
 }
 
+/// The reviews not delivered, each with why, the button that delivers it
+/// again, and its receipt to open. The section is there with none too: the
+/// script reads it anew once one is submitted.
+fn undelivered(out: &mut String, reviews: &[ReviewRow]) {
+    out.push_str("<section id=reviews>");
+    if !reviews.is_empty() {
+        out.push_str("<h2>Reviews not delivered</h2><ol class=reviews>");
+    }
+    for review in reviews {
+        let (state, _, why) = review.delivery.parts();
+        let _ = write!(
+            out,
+            "<li>{badge} {why} {again} \
+             <span class=quiet>review #{id}, {time}</span> \
+             <button type=button class=submitted data-review={id}>What you submitted</button><br>{summary}</li>",
+            badge = badge(state),
+            why = escape(why.unwrap_or_default()),
+            again = deliver_again(review.id),
+            id = review.id,
+            time = time(review.submitted_at),
+            summary = escape(&review.summary),
+        );
+    }
+    if !reviews.is_empty() {
+        out.push_str("</ol>");
+    }
+    out.push_str("</section>");
+}
+
 /// The open project's list, from its top: the reviews agents wait on, each
 /// leading to its batch; those not delivered; the row of its text items,
 /// those judged folded under it; its cards by group, each under its name with
@@ -167,7 +196,7 @@ fn project(out: &mut String, desked: &Desked) {
             since = time(awaited.since),
         );
     }
-    submitted(out, "Reviews not delivered", &desked.undelivered);
+    undelivered(out, &desked.undelivered);
     if !desked.texts.is_empty() || desked.judged > 0 {
         let said = ("texts", "Text to agree on", "What agents expect");
         row(out, &whole, desked.texts.len(), said);

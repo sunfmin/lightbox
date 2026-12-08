@@ -27,7 +27,7 @@ pub struct Found {
 }
 
 impl Found {
-    /// How much it is, as the links to the Deleted page say it.
+    /// How much it is, as the desk says it.
     pub fn count(&self) -> Count {
         Count {
             flows: self.flows.len(),
@@ -120,7 +120,7 @@ pub fn of(process: &Process, name: &str) -> Result<Option<Deleted>, Refusal> {
     }
 }
 
-/// Project `id`'s Deleted page.
+/// What is deleted of project `id`.
 pub fn page(process: &Process, id: i64) -> Result<Option<Deleted>, Refusal> {
     let mut store = open(process)?;
     let landing = settle(store.connection(), Some(id))?;
@@ -147,7 +147,7 @@ fn deleted_flows(
     for GoneFlow { flow, whole, gone } in gone {
         let upto = gone.dropped.batch;
         let shown = shown_flows(vec![flow], &used, chosen, |step| {
-            latest(connection, id, step, None, upto, "[]")
+            latest(connection, id, step, upto)
         })?;
         flows.extend(shown.into_iter().map(|flow| DeletedFlow {
             whole,
@@ -158,7 +158,7 @@ fn deleted_flows(
     Ok(flows)
 }
 
-/// `project`'s Deleted page of `flows` and the pictures `images`: those a
+/// What is deleted of `project`: `flows` and the pictures `images`, those a
 /// manifest named by screen and state, the others by directory; of those
 /// dropped together, the ones in the languages `chosen` first.
 fn listed(

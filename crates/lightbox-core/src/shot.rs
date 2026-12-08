@@ -1,13 +1,13 @@
 //! What a picture shows, as its renderer says in a manifest beside it:
 //! the screen, the state of that screen, and the variant it was rendered
 //! in. `add` reads the manifests on the client and sends each image's
-//! with it; the batch page groups by them.
+//! with it; the desk lays them out by it.
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{BINARY, Change, Fault, Refusal};
+use crate::{BINARY, Fault, Refusal};
 
 /// The manifest's file name, in a directory of images or one above them.
 pub const MANIFEST: &str = "lightbox.json";
@@ -82,24 +82,11 @@ impl Manifest {
     }
 }
 
-/// A variant as the store writes it, and as the batch page counts how
+/// A variant as the store writes it, and as the desk counts how
 /// often the project's images were rendered in it: a JSON object, its
 /// names in order.
 pub fn variant_key(variant: &BTreeMap<String, String>) -> String {
     serde_json::to_string(variant).unwrap_or_default()
-}
-
-/// What a batch did to a screen's state, from what it did to each of its
-/// pictures: what it did to each when that is one thing, else changed;
-/// none for no picture.
-pub fn together(outcomes: impl IntoIterator<Item = Change>) -> Option<Change> {
-    let mut outcomes = outcomes.into_iter();
-    let first = outcomes.next()?;
-    Some(if outcomes.all(|outcome| outcome == first) {
-        first
-    } else {
-        Change::Changed
-    })
 }
 
 impl Fault {

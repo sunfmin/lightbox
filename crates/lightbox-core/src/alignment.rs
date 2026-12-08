@@ -48,7 +48,7 @@ pub enum Mark {
     Changed,
 }
 
-/// Each level and mark, by its name in a view, and its words on the pages.
+/// Each level and mark, by its name in a view, and its words on the desk.
 pub const SAID: [(&str, &str); 6] = [
     ("never", "Never looked at"),
     ("looked", "Looked at"),

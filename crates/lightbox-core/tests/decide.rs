@@ -4,8 +4,8 @@
 use lightbox_core::difference::{Area, Difference, Pixels, measure};
 use lightbox_core::thumbnail::Width;
 use lightbox_core::{
-    Answer, Change, Fault, Refusal, alternates, apart, baseline, change, dimensions, is_image,
-    is_page, media_type, port, project,
+    Answer, Change, Fault, Refusal, alternates, apart, change, dimensions, is_image, is_page,
+    media_type, port, project,
 };
 
 #[test]
@@ -155,26 +155,9 @@ fn the_port_is_dev_port_base_plus_95_and_none_without_a_base() {
 }
 
 #[test]
-fn the_baseline_is_the_latest_passed_before_else_the_one_measured_against() {
-    assert_eq!(baseline(1, None, &[]), None);
-    assert_eq!(baseline(4, Some(3), &[]), Some(3));
-    // Measured against another branch's earlier version: that one.
-    assert_eq!(baseline(4, Some(1), &[]), Some(1));
-    assert_eq!(baseline(4, Some(3), &[1, 2]), Some(2));
-    // A pass of this version or a later one is no baseline of it.
-    assert_eq!(baseline(4, Some(3), &[1, 4, 6]), Some(1));
-    assert_eq!(baseline(1, None, &[1]), None);
-    // A version measured against itself, or one after it, has none.
-    assert_eq!(baseline(4, Some(4), &[]), None);
-    // Versions count from 1: a 0, passed or measured against, is none.
-    assert_eq!(baseline(4, None, &[0]), None);
-    assert_eq!(baseline(4, Some(0), &[]), None);
-}
-
-#[test]
 fn a_browser_s_get_is_a_page_and_anything_else_a_command() {
     assert!(is_page(b"GET / HTTP/1.1\r\n"));
-    assert!(is_page(b"GET /batches/3?all=1 HTTP/1.1"));
+    assert!(is_page(b"GET /?batch=3&all=1 HTTP/1.1"));
     assert!(is_page(b"HEAD /blobs/ab HTTP/1.1"));
     assert!(!is_page(b"POST /doctor HTTP/1.1"));
     // A review the page submits is the pages', which a browser only speaks to.
@@ -404,17 +387,6 @@ fn a_review_goes_to_the_first_checkout_of_its_project_else_nowhere_with_why() {
 }
 
 #[test]
-fn a_state_is_new_or_unchanged_only_when_each_picture_is_else_changed() {
-    use Change::{Changed, New, Unchanged};
-    use lightbox_core::together;
-    assert_eq!(together([]), None);
-    assert_eq!(together([New, New]), Some(New));
-    assert_eq!(together([Unchanged, Unchanged]), Some(Unchanged));
-    assert_eq!(together([New, Unchanged]), Some(Changed));
-    assert_eq!(together([Unchanged, Changed]), Some(Changed));
-}
-
-#[test]
 fn a_manifest_of_another_kind_or_with_a_blank_screen_is_faulted_once_each() {
     let manifest: lightbox_core::Manifest = serde_json::from_str(
         r#"{"kind": "x", "version": 2, "images": {"a.png": {"screen": " ", "state": "s"},
@@ -458,7 +430,6 @@ fn a_flow_s_common_variant_is_the_one_most_steps_have_then_the_most_used_and_eac
         shown: Shown {
             image: 1,
             path: format!("{size}.png"),
-            outcome: Change::New,
             compared: Compared {
                 version: Version {
                     seq: 1,
@@ -542,45 +513,24 @@ fn version(
 }
 
 #[test]
-fn an_image_is_pending_while_its_latest_version_has_no_verdict_its_kind_from_its_baseline() {
+fn an_image_is_unjudged_since_the_first_version_after_the_latest_one_judged() {
     use lightbox_core::Verdict::{NeedsChange, Pass};
-    use lightbox_core::view::{Pending, pending};
-    assert_eq!(pending(&[]), None);
-    // Never judged, no baseline: new, waiting since its first version.
-    let fresh = [version(1, 10, None, None)];
-    assert_eq!(pending(&fresh), Some((Pending::New, 10)));
-    // Its baseline a version nobody passed: unjudged, since the first.
-    let unjudged = [version(1, 10, None, None), version(2, 20, Some(1), None)];
-    assert_eq!(pending(&unjudged), Some((Pending::Unjudged, 10)));
-    // Passed: none waits.
-    let passed = [version(1, 10, None, Some(Pass))];
-    assert_eq!(pending(&passed), None);
-    // A version after the pass: changed, since that version.
-    let changed = [
-        version(1, 10, None, Some(Pass)),
-        version(2, 20, Some(1), None),
-        version(3, 30, Some(2), None),
-    ];
-    assert_eq!(pending(&changed), Some((Pending::Changed, 20)));
-    // Judged needs change: none waits until its next version, which is
-    // changed against the pass before it.
-    let needs = [
-        version(1, 10, None, Some(Pass)),
-        version(2, 20, Some(1), Some(NeedsChange)),
-    ];
-    assert_eq!(pending(&needs), None);
-    let next = [
-        needs[0].clone(),
-        needs[1].clone(),
-        version(3, 30, Some(2), None),
-    ];
-    assert_eq!(pending(&next), Some((Pending::Changed, 30)));
-    // Needs change with no pass ever: its next is unjudged.
-    let never = [
-        version(1, 10, None, Some(NeedsChange)),
-        version(2, 20, Some(1), None),
-    ];
-    assert_eq!(pending(&never), Some((Pending::Unjudged, 20)));
+    use lightbox_core::view::unjudged;
+    assert_eq!(unjudged(&[]), None);
+    let never = [version(1, 10, None, None), version(2, 20, Some(1), None)];
+    assert_eq!(unjudged(&never), Some(10));
+    for verdict in [Pass, NeedsChange] {
+        let judged = [never[0].clone(), version(2, 20, Some(1), Some(verdict))];
+        assert_eq!(unjudged(&judged), None);
+        let [first, second] = judged;
+        let since = [
+            first,
+            second,
+            version(3, 30, Some(2), None),
+            version(4, 40, Some(3), None),
+        ];
+        assert_eq!(unjudged(&since), Some(30));
+    }
 }
 
 #[test]
@@ -829,23 +779,6 @@ fn a_path_is_under_a_directory_by_whole_parts_and_every_path_under_the_root() {
 }
 
 #[test]
-fn a_thumbnail_is_the_least_width_sharp_at_2x_where_it_is_shown_and_never_wider() {
-    let enough = |size, fitted| Width::enough(size, fitted).map(Width::pixels);
-    // A phone's 1206×2622 in 416×520 is 239 wide: 478 pixels at 2x.
-    assert_eq!(enough((1206, 2622), (416, 520)), Some(560));
-    // In 496×882 it is 405.7 wide: 811 pixels.
-    assert_eq!(enough((1206, 2622), (496, 882)), Some(832));
-    // A window's 2880×1800 is as wide as its box: 832 pixels, then 992.
-    assert_eq!(enough((2880, 1800), (416, 520)), Some(832));
-    assert_eq!(enough((2880, 1800), (496, 882)), Some(1120));
-    assert_eq!(enough((2880, 1800), (140, 520)), Some(280));
-    // Only the whole is enough, or it is no wider than what would be.
-    assert_eq!(enough((2880, 1800), (561, 882)), None);
-    assert_eq!(enough((832, 400), (416, 520)), None);
-    assert_eq!(enough((0, 0), (416, 520)), None);
-}
-
-#[test]
 fn a_picture_scaled_down_keeps_its_ratio_and_is_never_enlarged() {
     let width = Width::asked("560").unwrap();
     assert_eq!(width.scaled((1200, 600)), Some((560, 280)));
@@ -979,13 +912,9 @@ fn desk_shown(
         previous: None,
         verdict: None,
     };
-    let (outcome, baseline, difference) = match change {
-        Some((pixels, area)) => (
-            Change::Changed,
-            Some(made(1)),
-            Some(Difference::Seen { pixels, area }),
-        ),
-        None => (Change::New, None, None),
+    let (baseline, difference) = match change {
+        Some((pixels, area)) => (Some(made(1)), Some(Difference::Seen { pixels, area })),
+        None => (None, None),
     };
     Variant {
         variant: std::collections::BTreeMap::from([(
@@ -995,7 +924,6 @@ fn desk_shown(
         shown: Shown {
             image,
             path: format!("{language}/{image}.png"),
-            outcome,
             compared: Compared {
                 version: made(if change.is_some() { 2 } else { 1 }),
                 baseline,
@@ -1024,7 +952,6 @@ fn a_card_on_the_desk_is_its_steps_states_and_pictures_told_apart_by_its_largest
     let state =
         |name: &str, variants: Vec<lightbox_core::view::Variant>, folded: Vec<usize>| ScreenState {
             state: name.to_owned(),
-            outcome: variants[0].shown.outcome,
             representative: 1,
             beside: Vec::new(),
             folded,
@@ -1131,7 +1058,6 @@ fn a_batch_s_card_keeps_only_the_steps_it_drew_numbered_as_they_were() {
     };
     let state = |name: &str, shown| ScreenState {
         state: name.to_owned(),
-        outcome: Change::Changed,
         representative: 0,
         beside: Vec::new(),
         folded: Vec::new(),
@@ -1368,7 +1294,6 @@ fn a_state_s_pictures_follow_its_chosen_order_and_a_tie_in_change_tells_the_card
     };
     let state = |name: &str, variants, beside| ScreenState {
         state: name.to_owned(),
-        outcome: Change::Changed,
         representative: 0,
         beside,
         folded: Vec::new(),

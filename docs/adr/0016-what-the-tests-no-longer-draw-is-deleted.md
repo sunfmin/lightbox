@@ -1,10 +1,10 @@
 # 0016. What the tests no longer draw is deleted
 
-Status: accepted, 2026-12-07. Amends ADR 0015's inbox and ADR 0009's flows page.
+Status: accepted, 2026-12-07; amended 2026-12-08 by ADR 0028 (listed on the desk, not a page of its own). Amends ADR 0015's inbox and ADR 0009's flows page.
 
 ## Decision
 
-What a project's tests no longer draw leaves the inbox and its flows page for a page of its own, Deleted (`lightbox deleted` for agents), where nothing asks for a verdict.
+What a project's tests no longer draw leaves the inbox and its cards for a fold of the desk's list, Deleted (`lightbox deleted` for agents), where nothing asks for a look.
 
 - `add` given a directory gives a whole run of it: the batch records the directory and speaks for every picture known under it. One absent from a landed batch (ADR 0015) is deleted as of that batch. A file given alone, and a run that says `--partial`, delete nothing; nor does a batch of another directory.
 - A batch deletes only what its code had seen: the batch that last drew the picture is one its own comes after by ADR 0006's ancestry, recorded as it is added. A run at an older commit, or of a branch begun before the picture, lacks it without having dropped it.

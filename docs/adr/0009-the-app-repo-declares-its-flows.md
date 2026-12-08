@@ -1,6 +1,6 @@
 # 0009. The app's repo declares its flows; the pages open with them
 
-Status: accepted, 2026-12-06. Builds on ADR 0007's screen states; ADR 0016 says when a flow is deleted.
+Status: accepted, 2026-12-06; amended 2026-12-08 by ADR 0028 (no batch or flows page: each flow is a card on the desk). Builds on ADR 0007's screen states; ADR 0016 says when a flow is deleted.
 
 ## Decision
 

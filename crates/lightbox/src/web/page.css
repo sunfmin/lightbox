@@ -49,11 +49,7 @@
   --dot: 7px;
   --check-size: var(--space-4);
   --thumb: 200px;
-  --thumb-height: 520px;
-  --step: var(--thumb);
-  --step-wide: 280px;
   --composer: 280px;
-  --alone: 480px;
   --column: 72ch;
   --panel: 360px;
   --panel-folded: var(--space-7);
@@ -101,23 +97,12 @@ body {
   font: var(--size-body) / var(--leading) var(--font);
   font-variant-numeric: tabular-nums;
 }
-main { padding: var(--space-4) var(--gutter) var(--space-7); }
+main { padding: 0; }
 a { color: inherit; text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: var(--underline-offset); }
 a:hover { text-decoration-color: var(--pencil); }
 :focus-visible { outline: var(--stroke) solid var(--pencil); outline-offset: var(--stroke); }
 code { font-family: var(--code); font-size: var(--code-scale); }
-/* The bar over every page but the desk, on the sheet as the desk's list is:
-   the way back there, then where the page is. */
-.bar {
-  display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-5);
-  margin: calc(-1 * var(--space-4)) calc(-1 * var(--gutter)) var(--space-5); padding: var(--space-3) var(--gutter);
-  background: var(--sheet); border-bottom: var(--hairline) solid var(--rule);
-  color: var(--quiet); font-size: var(--size-small); overflow-wrap: anywhere;
-}
-.bar b { color: var(--ink); }
-.bar .back { color: var(--ink); font-size: var(--size-body); font-weight: var(--weight-section); }
-.bar .back::before { content: "← "; }
-/* A page's head: what it is, and what is done with it at the right. */
+/* A card's head: what it is, and what is done with it at the right. */
 .head { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); align-items: flex-start; }
 .head .words { flex: 1 1 var(--thumb); min-width: 0; overflow-wrap: anywhere; }
 .acts { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
@@ -144,53 +129,21 @@ p { margin: 0 0 var(--space-2); }
 .badge.pass, .badge.done, .badge.delivered, .badge.accept { color: var(--pass); }
 .badge.needs_change, .badge.unread, .badge.undelivered, .badge.ignore { color: var(--caution); }
 
-/* A list: a table as wide as the window, scrolled sideways on a phone. */
-table { border-collapse: collapse; }
-.rows { overflow-x: auto; margin-top: var(--space-4); }
-.rows table { width: 100%; }
-th, td { text-align: left; padding: var(--space-2) var(--space-4) var(--space-2) 0; border-bottom: var(--hairline) solid var(--rule); white-space: nowrap; }
-.rows th { font-size: var(--size-small); font-weight: var(--weight-section); color: var(--quiet); }
-.rows td:first-child a { font-weight: var(--weight-section); }
-.rows tr:hover td { background: var(--sheet); }
-.rows td:last-child, .rows th:last-child { padding-right: 0; }
-th.count, td.count { text-align: right; }
-/* The columns share the window's width, each on one line; only a phone
-   wraps the first. */
-@media (max-width: 719px) {
-  .head .words { flex-basis: 100%; }
-  .rows td:first-child { white-space: normal; overflow-wrap: anywhere; min-width: var(--thumb); }
-}
 /* Pictures lie on the table as prints: a hairline edge, the caption under
-   them, no card; a grid as many columns wide as the window takes. */
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--thumb), 1fr)); gap: var(--space-5) var(--space-4); align-items: start; margin-top: var(--space-3); }
+   them, no card. */
 figure { margin: 0; }
 figure img {
-  display: block; max-width: 100%; max-height: var(--thumb-height); margin-right: auto;
+  display: block; margin-right: auto;
   outline: var(--hairline) solid var(--rule);
   background: repeating-conic-gradient(var(--check) 0 25%, transparent 0 50%) 0 0 / var(--check-size) var(--check-size);
 }
-figure a:hover img { outline: var(--stroke) solid var(--ink); }
 /* The box a changed picture differs in, dashed in the pencil over it: drawn
    in the picture's own pixels, so it fits however the picture is fitted. */
-.outlined { position: relative; display: inline-block; max-width: 100%; vertical-align: top; }
-.strip .outlined { display: block; }
 .outline { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .outline rect { fill: none; stroke: var(--pencil); stroke-width: var(--stroke); stroke-dasharray: var(--dash); vector-effect: non-scaling-stroke; }
 figcaption { font-size: var(--size-small); margin-top: var(--space-2); overflow-wrap: anywhere; color: var(--ink); }
-/* Where a picture's file is, where a project comes from: what the eye may skip. */
-.path, .origin { color: var(--quiet); font-size: var(--size-small); overflow-wrap: anywhere; }
-.grid + p, .strip + p { margin-top: var(--space-4); }
-/* A comparison: the baseline, this version and their overlay side by side,
-   each fitted to its column's width and never cut to a height, so the page
-   scrolls down for a tall one; or each at its actual size, its column
-   scrolled sideways. */
-.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--thumb), 1fr)); gap: var(--space-5) var(--space-4); align-items: start; margin-top: var(--space-2); }
-.pair img, .pair canvas { display: block; max-width: 100%; max-height: none; width: auto; height: auto; }
-/* A version with no baseline lies alone: one column, never the window's width. */
-.pair.alone { grid-template-columns: minmax(var(--thumb), var(--alone)); }
-.pair.actual > figure { overflow-x: auto; }
-.pair.actual img, .pair.actual canvas, .pair.actual .annotate { max-width: none; }
-.pair canvas { outline: var(--hairline) solid var(--rule); }
+/* Where a picture's file is: what the eye may skip. */
+.path { color: var(--quiet); font-size: var(--size-small); overflow-wrap: anywhere; }
 textarea, button { font: inherit; color: var(--ink); }
 textarea {
   display: block; width: 100%; background: var(--table); border: var(--hairline) solid var(--rule);
@@ -204,8 +157,6 @@ button:hover { border-color: var(--ink); }
 button[aria-pressed=true] { background: var(--ink); color: var(--table); border-color: var(--ink); }
 /* A verdict given by pressing its name. */
 .verdicts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-figcaption .verdicts { margin-top: var(--space-1); }
-figcaption .verdicts button { padding: 0 var(--space-2); }
 button.submit { background: var(--ink); color: var(--table); border-color: var(--ink); font-weight: var(--weight-section); padding: var(--space-2) var(--space-4); }
 button.submit:hover { background: var(--pencil); border-color: var(--pencil); }
 output { color: var(--quiet); }
@@ -229,40 +180,22 @@ output { color: var(--quiet); }
 .mark.region { background: var(--pencil-wash); border: var(--stroke) solid var(--pencil); border-radius: var(--radius); color: var(--pencil); }
 .mark.drafted { background: var(--caution); }
 .mark.drafted.region { background: transparent; border-color: var(--caution); color: var(--caution); }
-.comments li, .reviews li { margin: var(--space-2) 0; overflow-wrap: anywhere; }
+.reviews li { margin: var(--space-2) 0; overflow-wrap: anywhere; }
 .note { color: var(--quiet); font-style: italic; }
 details summary { cursor: pointer; color: var(--quiet); margin-top: var(--space-1); }
-details table th, details table td { padding: var(--space-1) var(--space-2) var(--space-1) 0; font-size: var(--size-small); }
-/* What folds behind a button: the languages to choose, and the pictures in
-   those not chosen, spread over the table's width once open. */
-.languages > summary, .others > summary {
+/* What folds behind a button: the languages to choose. */
+.languages > summary {
   width: fit-content; color: var(--ink); border: var(--hairline) solid var(--rule); border-radius: var(--radius);
   padding: var(--space-1) var(--space-3);
 }
-.languages > summary:hover, .others > summary:hover { border-color: var(--ink); }
+.languages > summary:hover { border-color: var(--ink); }
 .languages form { margin-top: var(--space-2); max-width: var(--column); }
 .languages label { display: inline-block; margin-right: var(--space-3); }
-main > .others { margin-top: var(--space-6); }
-.grid > figure:has(.others[open]) { grid-column: 1 / -1; }
-/* A strip's steps share its three rows (number, name and outcome; picture;
-   description and caption) through subgrid,
-   so each row is level across the steps however their text wraps; every
-   picture one box, a phone's shape. */
-.strip { display: grid; grid-auto-flow: column; grid-template-rows: auto auto auto; grid-auto-columns: minmax(var(--step), var(--step-wide)); gap: var(--space-2) var(--space-4); overflow-x: auto; list-style: none; padding: 0 0 var(--space-3); margin: var(--space-3) 0 0; }
-/* A step as many columns wide as the languages it is shown in. */
-.strip > li { display: grid; grid-row: span 3; grid-column: span var(--together); grid-template-rows: subgrid; grid-template-columns: repeat(var(--together), minmax(0, 1fr)); column-gap: var(--space-2); }
-.strip > li > p { grid-column: 1 / -1; margin: 0; overflow-wrap: anywhere; }
-.strip .number { font-weight: var(--weight-title); margin-right: var(--space-1); }
-.strip > li > figure { display: grid; grid-row: 2 / span 2; grid-template-rows: subgrid; }
-.strip > li > figure img { width: 100%; max-height: none; aspect-ratio: 9 / 16; object-fit: contain; }
-.strip > li > figure figcaption { margin-top: 0; }
-.strip > li.gap > figure { display: block; aspect-ratio: 9 / 16; border: var(--hairline) dashed var(--rule); padding: var(--space-3); color: var(--quiet); }
-.strip > li.gap > figure figcaption { color: var(--quiet); }
 article.text-item { margin-top: var(--space-5); max-width: var(--column); }
 article.text-item h2, article.text-item h3 { margin: 0; }
 .text-body { white-space: pre-wrap; }
 .badge.awaited { color: var(--pencil); }
-/* The review column (ADR 0014), the same beside every page that judges: on
+/* The review column (ADR 0014), beside the desk: on
    the sheet at the right, only while a draft holds anything; its records
    scroll between its heading and the button that sends them. */
 #review { display: flex; flex-direction: column; background: var(--sheet); }
@@ -310,8 +243,8 @@ article.text-item h2, article.text-item h3 { margin: 0; }
   position: absolute; top: var(--space-1); left: var(--space-1); font-size: var(--size-small); line-height: var(--space-4);
   color: var(--on-hue); background: var(--caution); border-radius: var(--radius-mark); padding: 0 var(--space-1);
 }
-/* A review's receipt (docs/design.md, Layout): a sheet over the table, or
-   its own page. Its marks are in the pencil, as any submitted. */
+/* A review's receipt (docs/design.md, Layout): a sheet over the table.
+   Its marks are in the pencil, as any submitted. */
 dialog.receipts {
   width: min(var(--receipt), 100vw - 2 * var(--gutter)); max-width: none; max-height: var(--sheet-height);
   padding: 0; color: var(--ink); background: var(--sheet);
@@ -344,10 +277,6 @@ article.receipt + article.receipt { margin-top: var(--space-5); padding-top: var
 .receipt .crop-mark.point { background: var(--pencil); }
 .receipt details { margin-top: var(--space-5); }
 .receipt .filed { margin-top: var(--space-2); white-space: pre-wrap; color: var(--quiet); }
-/* The drafts not sent, by project, on the project list. */
-#unsent ul { padding-left: var(--space-5); }
-#unsent li { margin: var(--space-1) 0; }
-.badge.unsent { color: var(--pencil); }
 /* Widths a custom property cannot hold: where the review is a column beside
    the page, and below it a bar at the window's foot, opened as a sheet. */
 @media (min-width: 960px) {
@@ -382,11 +311,9 @@ article.receipt + article.receipt { margin-top: var(--space-5); padding-top: var
    left, a project's cards under its name, each a crop of what tells it
    apart; beside it the card: its head, its steps as a strip, and the stage,
    what the step is beside its picture, as wide as fits; it scrolls. */
-body.desking main { padding: 0; }
 .desk { display: grid; grid-template-columns: var(--desk-list) minmax(0, 1fr); height: calc(100vh - var(--foot)); }
 .desk .list { margin: 0; overflow-y: auto; padding: 0 0 var(--space-5); scroll-padding: var(--space-7) 0 0; border-right: var(--hairline) solid var(--rule); background: var(--sheet); color: var(--ink); font-size: var(--size-body); }
-.desk .list h2, .desk .list summary, .desk .list p.awaited, .desk .list footer, .desk .list > p { padding: 0 var(--space-4); }
-.desk .list footer { margin-top: var(--space-5); font-size: var(--size-small); color: var(--quiet); }
+.desk .list h2, .desk .list summary, .desk .list p.awaited, .desk .list > p { padding: 0 var(--space-4); }
 /* The switcher: the project's name over the list, in place while the list
    scrolls; open, every project over the desk, what is new at the right. */
 .switcher { position: sticky; top: 0; z-index: 1; padding: var(--space-2); background: var(--sheet); border-bottom: var(--hairline) solid var(--rule); margin-bottom: var(--space-2); }
@@ -515,13 +442,13 @@ body.desking main { padding: 0; }
 .desk .remark summary, .desk .older > summary { font-size: var(--size-small); }
 .desk .older { margin-bottom: var(--space-2); }
 .desk .list #reviews li { padding: 0 var(--space-4); font-size: var(--size-small); }
+.desk .list #reviews button { font-size: inherit; padding: 0 var(--space-2); }
 .desk .about > button.by { font-size: var(--size-small); margin: 0 var(--space-1) var(--space-1) 0; }
 /* The change enlarged, before over now: beside the pictures, else here. */
 .desk .close { display: grid; gap: var(--space-4); flex: none; max-width: 100%; }
 .desk .about .close { margin-top: var(--space-4); }
 .desk .close figcaption { margin: 0 0 var(--space-1); color: var(--quiet); }
 .desk .close .crop { width: 100%; }
-.desk .close .crop img { max-height: none; }
 .desk .close .crop-mark { border: 0; outline: var(--hairline) dashed var(--pencil); outline-offset: var(--space-1); }
 .desk .about .path { margin-top: var(--space-4); }
 .desk .about .hint { font-size: var(--size-small); margin-top: var(--space-2); }
@@ -540,7 +467,6 @@ body.desking main { padding: 0; }
 .desk .holding [data-was]::after { content: attr(data-was); position: absolute; top: 0; left: 0; visibility: visible; white-space: nowrap; }
 .desk button.hold { margin-bottom: var(--space-2); touch-action: none; user-select: none; -webkit-user-select: none; }
 .desk .holding button.hold { background: var(--ink); color: var(--table); border-color: var(--ink); }
-.desk .view img { max-width: none; max-height: none; }
 .desk .view a.fit:hover img { outline: var(--stroke) solid var(--ink); }
 .desk .view .gap { color: var(--quiet); }
 /* The text items, read and judged one under the other. */
@@ -555,6 +481,7 @@ body.desking main { padding: 0; }
   .desk.flowing .list, .desk:not(.flowing) .work { display: none; }
   .desk .work { display: block; height: auto; overflow: visible; }
   .desk .back { display: block; width: 100%; font-size: var(--size-small); }
+  .head .words { flex-basis: 100%; }
   .desk .head, .desk .stage, .desk .texts, .asks { padding-left: var(--space-4); padding-right: var(--space-4); }
   .desk .steps { padding: 0 var(--space-4) var(--space-3); }
   .desk .steps > .by { display: none; }

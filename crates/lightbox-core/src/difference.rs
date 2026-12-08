@@ -104,7 +104,7 @@ fn area((left, top, right, bottom): (u64, u64, u64, u64)) -> Option<Area> {
 }
 
 impl Difference {
-    /// What the pages say of it, on a version `width` by `height`: "2.8%
+    /// What the desk says of it, on a version `width` by `height`: "2.8%
     /// changed", "Changed size", "No visible change".
     pub fn said(self, (width, height): (u32, u32)) -> String {
         let pixels = match self {
@@ -122,7 +122,7 @@ impl Difference {
         }
     }
 
-    /// The box the pages outline on a version `width` by `height`: none
+    /// The box the desk outlines on a version `width` by `height`: none
     /// when nothing differs visibly, or it covers most of the picture.
     pub fn outline(self, (width, height): (u32, u32)) -> Option<Area> {
         let Difference::Seen { area, .. } = self else {

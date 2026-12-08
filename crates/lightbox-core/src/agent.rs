@@ -77,7 +77,7 @@ pub fn url(port: u16) -> String {
     format!("http://127.0.0.1:{port}")
 }
 
-/// The page `open` and `review` show of the pages at `base`
+/// What `open` and `review` show of `serve` at `base`
 /// (`http://<address>`): the desk, at batch `batch` alone when one is named.
 pub fn page(base: &str, batch: Option<i64>) -> String {
     match batch {

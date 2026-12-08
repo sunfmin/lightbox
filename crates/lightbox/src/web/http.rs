@@ -28,12 +28,8 @@ pub fn converse(client: TcpStream, answer: impl Fn(&str, &str, &mut dyn Read) ->
         // What the answer left of the body is read past, to the next request.
         let keep = keep && io::copy(&mut body, &mut io::sink()).is_ok();
         let close = if keep { "" } else { "Connection: close\r\n" };
-        let location = match status {
-            302 => format!("Location: {}\r\n", String::from_utf8_lossy(&bytes)),
-            _ => String::new(),
-        };
         let mut head = format!(
-            "HTTP/1.1 {status} \r\nContent-Type: {content_type}\r\n{location}Content-Length: {}\r\n{close}\r\n",
+            "HTTP/1.1 {status} \r\nContent-Type: {content_type}\r\nContent-Length: {}\r\n{close}\r\n",
             bytes.len()
         )
         .into_bytes();
