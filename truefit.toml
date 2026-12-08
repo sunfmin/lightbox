@@ -15,7 +15,7 @@ tests = "cargo nextest list --workspace --features lightbox/serve --message-form
 name = "same-content-stored-once"
 says = "images content-addressed by sha256 in `~/.local/share/lightbox/blobs/` (same content stored once). Every version is kept"
 source = "docs/adr/0001-lightbox-design.md:9"
-check = ["test doctor_shows_the_bytes_the_blobs_take, re_adding_unchanged_files_makes_no_version_and_a_changed_one_makes_version_2"]
+check = ["test doctor_answers_its_findings_each_table_and_the_bytes_the_blobs_take, re_adding_unchanged_files_makes_no_version_and_a_changed_one_makes_version_2"]
 
 [[promise]]
 name = "one-history-per-origin"
@@ -53,7 +53,7 @@ kept_until = "2027-03-05"
 name = "no-row-without-its-blob"
 says = "a row never points at a missing blob, while a blob no row points at (a write that failed after it) is allowed until a gc exists."
 source = "docs/adr/0003-ingest-reads-on-the-client.md:12"
-check = ["test dry_run_answers_the_write_and_writes_no_row_and_no_blob"]
+check = ["test every_write_appends_its_change_a_dry_run_writes_nothing_and_changes_since_the_export_s_cursor_answers_them"]
 concurrent = true
 why = "one add writes each blob (a dot name renamed) before the transaction holding its rows commits, both in the one handle call, under the store's write lock; a crash between leaves only an orphan blob, which the promise allows. Nothing deletes a blob until a gc exists, the one step that could race it; the gc needs sim and model"
 why_until = "2027-06-05"
