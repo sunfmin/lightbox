@@ -11,7 +11,7 @@ use lightbox_core::desk::{Desk, Desked, Laid, News, Switched};
 use lightbox_core::display::{Appearance, Display, Width};
 use lightbox_core::view::{Project, inbox_page};
 
-use super::{HOME, deleted, escape, picker, plural, time};
+use super::{HOME, deleted, escape, picker, plural, submitted, time};
 
 /// The page at an address that names no project: it leads to where the
 /// person was in the project last open in their browser, else to the
@@ -152,7 +152,8 @@ fn project(out: &mut String, project: &Project, desked: &Desked) {
             since = time(awaited.since),
         );
     }
-    out.push_str("<ol>");
+    submitted(out, "Reviews not delivered", &desked.undelivered);
+    out.push_str("<ol class=cards>");
     for card in &desked.cards {
         listed(out, id, card);
     }

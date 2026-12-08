@@ -186,9 +186,44 @@
     if (!left.length) return;
     for (const { card } of cards)
       for (const pic of card.steps.flatMap((step) => step.states.flatMap(pictures)))
-        if (left.includes(pic.image)) Object.assign(pic, { alignment: pic.looked, said: undefined, outline: undefined });
+        if (left.includes(pic.image)) {
+          Object.assign(pic, { alignment: pic.looked, said: undefined, outline: undefined });
+          pasts.delete(picKey(pic));
+        }
     for (const image of left) seen.delete(image);
   };
+  // What lies behind each picture opened: its versions, and what was said of
+  // it. Read once it is, null until it answers; one not read is read when it
+  // is next opened.
+  const pasts = new Map();
+  const behind = async (pic) => {
+    const key = picKey(pic);
+    if (pasts.has(key)) return;
+    pasts.set(key, null);
+    try {
+      const answer = await fetch(`/api/images/${pic.image}/versions/${pic.version.seq}/past`);
+      if (!answer.ok) throw new Error(answer.status);
+      pasts.set(key, await answer.json());
+    } catch {
+      pasts.delete(key);
+      return;
+    }
+    tell();
+  };
+  // What is laid of it once it is read, in the picture open.
+  let tells = [];
+  const tell = () => {
+    const pic = at && here().pic;
+    const past = pic && pasts.get(picKey(pic));
+    if (!past) return;
+    for (const each of tells) each(past);
+    tells = [];
+  };
+  // The version the person chose to compare the picture open with, in its
+  // baseline's place; forgotten once they leave it.
+  let chosen = null;
+  const against = (pic) => (chosen?.of === picKey(pic) ? chosen.version : pic.baseline);
+
   // How the steps of `card` stand, in its row of the list.
   const PARTS = { flow: "step", screen: "state", directory: "picture" };
   const steps = ({ card, link }) => {
@@ -452,8 +487,101 @@
   // the window, so never drawn anew under a note being typed.
   const reading = () => at !== null && cards[at.c].card.kind === "texts";
 
+  // A comment's place on a picture, in percents of its size, numbered as it
+  // is beside it.
+  const placed = ({ geometry: { shape, x, y, width, height }, text }, version, number) => {
+    const made = element("span", `mark ${shape}`, String(number));
+    const percent = (part, whole) => `${(part * 100) / whole}%`;
+    Object.assign(made.style, { left: percent(x, version.width), top: percent(y, version.height) });
+    if (shape === "region") Object.assign(made.style, { width: percent(width, version.width), height: percent(height, version.height) });
+    made.title = text;
+    return made;
+  };
+  // The comments on `version` marked on `frame`, its picture.
+  const marks = (frame, version) =>
+    tells.push(({ said }) =>
+      said.forEach((one, at_) => {
+        if (one.version === version.seq && one.geometry) frame.append(placed(one, version, said.length - at_));
+      }),
+    );
+  const aged = (seconds) => {
+    const made = element("span", "ago");
+    made.append(since(seconds), " ago");
+    return made;
+  };
+  // What was said of the picture, the latest first, each with its state and
+  // the agent's note: open where the person did not look since. Past the
+  // first few, the older are folded.
+  const RECENT = 3;
+  const STATES = { unread: "Unread", read: "Read", done: "Done" };
+  const remarks = (section, { said }) => {
+    if (!said.length) return;
+    const entry = (one, at_) => {
+      const item = element("li", "remark");
+      if (one.geometry) item.append(element("span", "number", String(said.length - at_)));
+      const from = element("p", "quiet");
+      from.append(element("span", `badge ${one.state}`, STATES[one.state]), ` on v${one.version}, `, aged(one.submitted_at));
+      item.append(element("span", "text", one.text || "Needs change"), from);
+      if (one.note) {
+        const note = element("details", "noted");
+        note.open = one.fresh;
+        note.append(element("summary", "", "What the agent did"), element("p", "", one.note));
+        item.append(note);
+      }
+      return item;
+    };
+    const entries = said.map(entry);
+    const old = entries.filter((_, at_) => at_ >= RECENT && !said[at_].fresh);
+    const list = element("ol", "remarks");
+    list.append(...entries.filter((one) => !old.includes(one)));
+    section.append(element("h3", "", "What you said of it"), list);
+    if (old.length) {
+      const fold = element("details", "older");
+      const rest = element("ol", "remarks");
+      rest.append(...old);
+      fold.append(element("summary", "", `${old.length} older`), rest);
+      section.append(fold);
+    }
+    times(section);
+  };
+  // Its versions, the latest first: one pressed is what this one is compared
+  // with.
+  const versions = (section, pic, { versions: all }) => {
+    if (all.length < 2) return;
+    const list = element("ul", "choices versions many");
+    for (const version of all) {
+      const item = element("li");
+      const pressed = button("");
+      const small = element("span", "small");
+      small.append(sized(version, { width: SMALL, height: Math.round((version.height * SMALL) / version.width) }, "lazy"));
+      const words = element("span", "words");
+      words.append(element("b", "", `v${version.seq}`), " ", aged(version.created_at));
+      const shown = version.seq === pic.version.seq;
+      const compared = version.seq === against(pic)?.seq;
+      if (shown || compared) words.append(element("span", "is", shown ? "Shown" : "Compared with"));
+      pressed.append(small, words);
+      pressed.disabled = shown;
+      if (compared) pressed.setAttribute("aria-current", "true");
+      pressed.addEventListener("click", () => {
+        chosen = version.seq === pic.baseline?.seq ? null : { of: picKey(pic), version };
+        draw();
+      });
+      item.append(pressed);
+      list.append(item);
+    }
+    section.append(element("h3", "", "Its versions"), list);
+    times(section);
+  };
+  const SMALL = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--version"));
+  // A list longer than its box, scrolled to what is chosen in it.
+  const reveal = (list) => {
+    const now = list.querySelector("[aria-current]");
+    if (now) list.scrollTop = now.offsetTop - (list.clientHeight - now.offsetHeight) / 2;
+  };
+
   // Beside the picture: the step's name, its alignment, its description,
-  // its other states and the variants it is also drawn in.
+  // what was said of it, its other states, the variants it is also drawn in
+  // and its versions.
   const about = () => {
     const { card, step: one, state: shown, pic } = here();
     const side = element("div", "about");
@@ -462,16 +590,21 @@
     if (before(pic)) side.append(holder());
     if (one.description) side.append(element("p", "", one.description));
     if (card.kind === "clashes") side.append(clash(pic));
+    if (pic && card.kind !== "clashes") {
+      const said = element("section");
+      side.append(said);
+      tells.push((past) => remarks(said, past));
+    }
     if (one.states.length > 1) {
       side.append(element("h3", "", "Its states"));
-      const states = element("ul", "choices");
+      const states = element("ul", "choices many");
       one.states.forEach((each, x) => {
-        const chosen = button("");
-        chosen.append(dot(each.pictures[0]), each.state);
-        if (x === at.x) chosen.setAttribute("aria-current", "true");
-        chosen.addEventListener("click", () => go({ ...at, x, v: 0 }));
+        const pressed = button("");
+        pressed.append(dot(each.pictures[0]), each.state);
+        if (x === at.x) pressed.setAttribute("aria-current", "true");
+        pressed.addEventListener("click", () => go({ ...at, x, v: 0 }));
         const item = element("li");
-        item.append(chosen);
+        item.append(pressed);
         states.append(item);
       });
       side.append(states, keyed("Previous state", "↑", () => state(-1), "by"), keyed("Next state", "↓", () => state(1), "by"));
@@ -482,11 +615,11 @@
       const listed = (pics, from, into) =>
         pics.forEach((each, at_) => {
           const v = from + at_;
-          const chosen = button(each.variant || each.path);
-          if (v === at.v) chosen.setAttribute("aria-current", "true");
-          chosen.addEventListener("click", () => go({ ...at, v }));
+          const pressed = button(each.variant || each.path);
+          if (v === at.v) pressed.setAttribute("aria-current", "true");
+          pressed.addEventListener("click", () => go({ ...at, v }));
           const item = element("li");
-          item.append(chosen);
+          item.append(pressed);
           into.append(item);
         });
       listed(shown.pictures, 0, variants);
@@ -502,18 +635,24 @@
       }
     }
     if (pic) {
-      const page = element("a", "", "Its page, every version and the overlay");
-      page.href = `/images/${pic.image}/versions/${pic.version.seq}`;
-      side.append(element("p", "path", pic.path), page);
+      if (card.kind !== "clashes") {
+        const section = element("section");
+        side.append(section);
+        tells.push((past) => {
+          versions(section, pic, past);
+          section.querySelectorAll(".many").forEach(reveal);
+        });
+      }
+      side.append(element("p", "path", pic.path));
       side.append(element("p", "quiet hint", "Drag across this version to comment on a region, or click it for a point."));
     }
     return side;
   };
 
-  // Hold to see before (H): while the key or the button is held, the
-  // baseline in this version's place. Held by a class on the work, which
+  // Hold to see before (H): while the key or the button is held, what it is
+  // compared with in this version's place. Held by a class on the work, which
   // outlives each draw, and let go by the window, wherever the pointer is.
-  const before = (pic) => (pic && pic.outcome !== "clash" ? pic.baseline : null);
+  const before = (pic) => (pic && pic.outcome !== "clash" ? against(pic) : null);
   const hold = (held) => work.classList.toggle("holding", held);
   const holder = () => {
     const made = button("Hold to see before");
@@ -537,7 +676,7 @@
   // look at (ADR 0020), or when it would hardly enlarge it. Never past the
   // picture's own pixels, nor wider than it.
   const closeUp = (pic, shown, room) => {
-    if (!pic?.outline || !before(pic)) return null;
+    if (!pic?.outline || before(pic) !== pic.baseline) return null;
     const { outline: box, version } = pic;
     const width = Math.floor(Math.min(CLOSE, room.width, ((room.height - GAP) / 2 - CAPTION) * (4 / 3)));
     const wide = Math.max(width, Math.min(box.width * 1.3, version.width), box.height * 1.3 * (4 / 3));
@@ -555,7 +694,7 @@
 
   // The picture: this version as wide as fits, however tall (ADR 0024), the
   // change outlined; side by side, the baseline beside it where the eye sees
-  // a change, and always beside a clash. The close-up lies beside them in the
+  // a change, the version chosen in its place always, as beside a clash. The close-up lies beside them in the
   // room they leave, else in `side`: it takes none of theirs.
   const picture = (room, side) => {
     const { step: one, pic } = here();
@@ -564,7 +703,9 @@
       shown.append(element("p", "gap", `No test draws “${one.name}” yet.`));
       return shown;
     }
-    const two = pic.baseline && (pic.outcome === "clash" || (sideBySide && !pic.unseen));
+    const other = against(pic);
+    const two = other && (pic.outcome === "clash" || (sideBySide && (other !== pic.baseline || !pic.unseen)));
+    const called = other && `${other === pic.baseline ? "Baseline" : "Earlier version"}, v${other.seq}`;
     const columns = two ? 2 : 1;
     const box = { width: (room.width - (columns - 1) * GAP) / columns, height: Infinity };
     const size = fitted(pic.version, box);
@@ -573,20 +714,21 @@
       const frame = element("span", drawn ? "fit annotate" : "fit");
       frame.append(img(version, box));
       if (drawn) commentable(frame, pic);
+      marks(frame, version);
       const place = element("span", "place");
       const said = element("figcaption", "", caption);
       if (drawn && before(pic)) {
-        place.append(was(pic, size));
-        said.dataset.was = `Baseline, v${pic.baseline.seq}`;
+        place.append(was(other, pic.version, size));
+        said.dataset.was = called;
       }
       place.append(frame);
       made.append(said, place);
       return made;
     };
-    if (two) shown.append(figure(pic.baseline, `Baseline, v${pic.baseline.seq}`, false));
+    if (two) shown.append(figure(other, called, false));
     const named = `This version, v${pic.version.seq}${pic.variant ? `, ${pic.variant}` : ""}`;
     shown.append(figure(pic.version, named, true));
-    const taken = size.width + (two ? fitted(pic.baseline, box).width + GAP : 0);
+    const taken = size.width + (two ? fitted(other, box).width + GAP : 0);
     const least = side.clientWidth;
     const spare = room.width - taken - GAP;
     const beside = !narrow.matches && spare >= least;
@@ -595,9 +737,9 @@
     else if (close) side.querySelector(".path").before(close);
     return shown;
   };
-  // The baseline laid under this version, seen while held: at the scale
-  // this version is drawn at, `size`, whatever the baseline's own size.
-  const was = ({ baseline, version }, size) => {
+  // `baseline` laid under `version`, seen while held: at the scale that is
+  // drawn at, `size`, whatever the baseline's own size.
+  const was = (baseline, version, size) => {
     const by = (size.width * (version.scale || 1)) / version.width / (baseline.scale || 1);
     const same = baseline.width === version.width && baseline.height === version.height && baseline.scale === version.scale;
     const made = sized(baseline, same ? size : { width: Math.round(baseline.width * by), height: Math.round(baseline.height * by) });
@@ -620,7 +762,7 @@
   // outlined, its comments' marks numbered.
   const commentable = (frame, pic) => {
     Object.assign(frame.dataset, { image: pic.image, version: pic.version.seq, width: pic.version.width, height: pic.version.height });
-    if (pic.outline) frame.append(outline(pic));
+    if (pic.outline && against(pic) === pic.baseline) frame.append(outline(pic));
     follows.push(column.commented(frame, project.project, described(pic)));
   };
   const GAP = 24;
@@ -670,6 +812,9 @@
     settle(at && here().pic?.image);
     mark();
     follows = [];
+    tells = [];
+    const pic = at && here().pic;
+    if (chosen && (!pic || chosen.of !== picKey(pic))) chosen = null;
     const again = last === address(at);
     last = address(at);
     if (at === null) {
@@ -682,6 +827,9 @@
     lay();
     if (down !== null) scroller().scrollTop = down * scroller().scrollHeight;
     for (const follow of follows) follow();
+    for (const list of work.querySelectorAll(".about .many")) reveal(list);
+    tell();
+    if (pic && pic.outcome !== "clash") behind(pic);
     watch();
     cards[at.c].link.scrollIntoView({ block: "nearest" });
   };
@@ -811,7 +959,10 @@
       for (const follow of follows) follow();
     },
     sent: ({ sent, images, texts }) => {
-      for (const one of images) judged.add(draftKey(one));
+      for (const one of images) {
+        judged.add(draftKey(one));
+        for (const key of pasts.keys()) if (key.startsWith(`${one.image}:`)) pasts.delete(key);
+      }
       for (const one of texts) judged.add(textKey(one.text));
       for (const { review } of sent) list.querySelector(`.awaited[data-review="${review}"]`)?.remove();
       draw();

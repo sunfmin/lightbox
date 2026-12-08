@@ -113,13 +113,9 @@ pub fn aligned(look: Option<&Look>, remarks: &[Remark], changed: bool) -> Alignm
         }
     }
     let looks = look.map_or(0, |look| look.count);
-    let since = match (look, done) {
-        (None, _) => 0,
-        (Some(look), None) => look.count,
-        // One not counted, so soon after another, was a look all the same.
-        (Some(look), Some((at, counted))) => {
-            (look.count.saturating_sub(counted)).max(u32::from(look.looked_at > at))
-        }
+    let since = match done {
+        Some((at, counted)) => since(look, at, counted),
+        None => looks,
     };
     let changed = changed && look.is_some();
     Alignment {
@@ -138,6 +134,14 @@ pub fn aligned(look: Option<&Look>, remarks: &[Remark], changed: bool) -> Alignm
         comments,
         lapsed: !open && changed && since >= ALIGNED,
     }
+}
+
+/// How many looks there were since `at`, when `counted` were counted. One not
+/// counted, so soon after another, was a look all the same.
+pub fn since(look: Option<&Look>, at: i64, counted: u32) -> u32 {
+    let Some(look) = look else { return 0 };
+    let more = look.count.saturating_sub(counted);
+    more.max(u32::from(look.looked_at > at))
 }
 
 /// The version `version` is compared with, by its number: the one last

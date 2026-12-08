@@ -634,6 +634,34 @@ pub struct Comment {
     pub note: Option<String>,
 }
 
+/// What lies behind a picture the desk shows, read once it is opened: its
+/// versions up to the one shown, and what was said of any of them, each the
+/// latest first.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Past {
+    pub image: i64,
+    pub versions: Vec<Version>,
+    pub said: Vec<Remarked>,
+}
+
+/// What the person said of one version of a picture: a comment at its place,
+/// or a `needs_change` with none, its text its review's summary.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Remarked {
+    pub review: i64,
+    /// When that was submitted, in seconds since the epoch.
+    pub submitted_at: i64,
+    /// The version it is on, by its number.
+    pub version: i64,
+    pub geometry: Option<Geometry>,
+    pub text: String,
+    pub state: State,
+    /// What the agent said when it marked it done.
+    pub note: Option<String>,
+    /// Whether it was done and the picture not looked at since (ADR 0026).
+    pub fresh: bool,
+}
+
 /// A review as the pages list it: its summary, and where it went.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReviewRow {

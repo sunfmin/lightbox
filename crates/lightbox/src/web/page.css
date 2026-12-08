@@ -67,6 +67,8 @@
   --desk-side: 248px;
   --desk-step: 88px;
   --desk-crop: 64px;
+  --version: 40px;
+  --many: 280px;
   --close-up: 360px;
   --projects: 440px;
   --projects-height: 72vh;
@@ -487,6 +489,20 @@ body.desking main { padding: 0; }
 .desk .choices { list-style: none; margin: 0 0 var(--space-2); padding: 0; }
 .desk .choices button { border: 0; padding: var(--space-1) var(--space-2); margin-left: calc(-1 * var(--space-2)); text-align: left; overflow-wrap: anywhere; }
 .desk .choices [aria-current] { background: var(--sheet); font-weight: var(--weight-section); }
+.desk .choices.many { position: relative; max-height: var(--many); overflow-y: auto; padding-left: var(--space-2); margin-left: calc(-1 * var(--space-2)); }
+.desk .versions button { display: flex; gap: var(--space-2); align-items: center; width: 100%; }
+.desk .versions button:disabled { opacity: 1; cursor: default; color: inherit; }
+.desk .versions .small { flex: none; width: var(--version); height: calc(var(--version) * 0.75); overflow: hidden; outline: var(--hairline) solid var(--rule); }
+.desk .versions .small img { display: block; max-width: none; max-height: none; }
+.desk .versions .ago, .desk .versions .is { font-size: var(--size-small); font-weight: normal; color: var(--quiet); }
+.desk .versions .is { display: block; }
+.desk .remarks { list-style: none; margin: 0; padding: 0; }
+.desk .remark { margin: 0 0 var(--space-3); overflow-wrap: anywhere; }
+.desk .remark p { margin: 0; font-size: var(--size-small); }
+.desk .remark .number { display: inline-block; font-size: var(--size-small); line-height: var(--space-4); color: var(--on-hue); background: var(--pencil); border-radius: var(--radius-mark); padding: 0 var(--space-1); margin-right: var(--space-1); }
+.desk .remark summary, .desk .older > summary { font-size: var(--size-small); }
+.desk .older { margin-bottom: var(--space-2); }
+.desk .list #reviews li { padding: 0 var(--space-4); font-size: var(--size-small); }
 .desk .about > button.by { font-size: var(--size-small); margin: 0 var(--space-1) var(--space-1) 0; }
 /* The change enlarged, before over now: beside the pictures, else here. */
 .desk .close { display: grid; gap: var(--space-4); flex: none; max-width: 100%; }

@@ -16,8 +16,8 @@ use crate::difference::{Area, Difference};
 use crate::display::{Display, beyond};
 use crate::language::Languages;
 use crate::view::{
-    Awaited, Card, Compared, Gathers, Passes, Picture, Project, ScreenState, Shown, Tally,
-    TextShown, Variant, Version,
+    Awaited, Card, Compared, Gathers, Passes, Picture, Project, ReviewRow, ScreenState, Shown,
+    Tally, TextShown, Variant, Version,
 };
 use crate::{Change, Clash};
 
@@ -119,6 +119,10 @@ pub struct Desked {
     pub project: i64,
     /// The reviews agents wait on, the first first.
     pub awaited: Vec<Awaited>,
+    /// The reviews that were not delivered, the first first: the project's,
+    /// and those that name none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub undelivered: Vec<ReviewRow>,
     /// Each flow, in the flow file's order; then each screen in no flow, by
     /// name; then each directory of pictures no manifest named, by name
     /// ([`crate::card`]).

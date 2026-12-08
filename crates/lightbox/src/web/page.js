@@ -239,8 +239,10 @@ const deliver = async (button) => {
   if (!taken) return;
   const shown = button.closest("article.receipt");
   await Promise.all([relist(), shown && receipt(review).then((now) => shown.replaceWith(now))]);
-  for (const still of document.querySelectorAll(`button.deliver[data-review="${review}"] + output`))
-    still.textContent = "Still not delivered.";
+  const still = document.querySelectorAll(`button.deliver[data-review="${review}"] + output`);
+  for (const one of still) one.textContent = "Still not delivered.";
+  // Gone from a list of those not delivered: its receipt says where it went.
+  if (!shown && !document.querySelector(`#reviews a[href="/reviews/${review}"]`)) await showReceipts([review]);
 };
 document.addEventListener("click", (event) => {
   const button = event.target.closest("button.deliver");

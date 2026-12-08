@@ -156,6 +156,21 @@ fn answered(process: &Process, method: &str, url: &str) -> Answered {
         let under = if api { "/api" } else { "" };
         return text(302, &format!("{under}{}", inbox_page(project)));
     }
+    // What the desk reads of a picture once it is opened.
+    if api
+        && let ["", "images", image, "versions", seq, "past"] =
+            path.split('/').collect::<Vec<_>>()[..]
+        && let (Ok(image), Ok(seq)) = (image.parse(), seq.parse())
+    {
+        return match browse::past(process, image, seq) {
+            Ok(Some(past)) => {
+                let json = serde_json::to_vec(&past).unwrap_or_default();
+                (200, "application/json", json)
+            }
+            Ok(None) => text(404, "nothing is at this path"),
+            Err(refusal) => refused(refusal),
+        };
+    }
     match read(process, path, query) {
         Ok(Some(view)) if api => (
             200,
@@ -692,17 +707,17 @@ fn batch(out: &mut String, view: &BatchPage, names: &Names) -> String {
             );
         }
     }
-    submitted(out, &view.reviews);
+    submitted(out, "Reviews submitted", &view.reviews);
     title
 }
 
-/// The reviews submitted, each with where it went: the issue it was
+/// The reviews submitted, under `heading`, each with where it went: the issue it was
 /// delivered as, or why it was not, and its receipt to open. The section
 /// is there with none too: the script reads it anew once one is submitted.
-fn submitted(out: &mut String, reviews: &[ReviewRow]) {
+fn submitted(out: &mut String, heading: &str, reviews: &[ReviewRow]) {
     out.push_str("<section id=reviews>");
     if !reviews.is_empty() {
-        out.push_str("<h2>Reviews submitted</h2><ol class=reviews>");
+        let _ = write!(out, "<h2>{heading}</h2><ol class=reviews>");
     }
     for review in reviews {
         let went = match &review.delivery {
@@ -1025,7 +1040,7 @@ fn comparison(out: &mut String, view: &Comparison, names: &Names) -> String {
         }
         out.push_str("</ol>");
     }
-    submitted(out, &view.reviews);
+    submitted(out, "Reviews submitted", &view.reviews);
     format!("{} v{}", view.title, version.seq)
 }
 

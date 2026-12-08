@@ -20,7 +20,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::browse::deleted::gone;
 use crate::browse::{
-    Found, Of, declared, listed, open, project, show, shown_flows, used, versions_of,
+    Found, Of, declared, listed, open, project, show, shown_flows, undelivered, used, versions_of,
 };
 use crate::landed::settle;
 use crate::language::{chosen, offered};
@@ -228,6 +228,10 @@ fn desked(
     Ok(Desked {
         project: id,
         awaited: gathered.awaited.remove(&id).unwrap_or_default(),
+        undelivered: match project(connection, id)? {
+            Some(project) => undelivered(connection, &project)?,
+            None => Vec::new(),
+        },
         cards: cards
             .iter()
             .map(|card| laid(card, display, &stands))

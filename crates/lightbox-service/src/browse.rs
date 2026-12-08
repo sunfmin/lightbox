@@ -9,13 +9,16 @@ pub mod deleted;
 
 use agent_cli_runtime::Refusal;
 use agent_cli_runtime::db::Store;
+use lightbox_core::alignment::since;
 use lightbox_core::card::title;
+use lightbox_core::changed::Look;
 use lightbox_core::desk::short;
 use lightbox_core::language::folds;
 use lightbox_core::view::{
     self, BatchPage, BatchRow, Batches, Clashed, Comment, Compared, Comparison, Directory,
-    FlowShown, History, Latest, Picture, Project, ProjectFlows, ProjectRow, Projects, ReviewRow,
-    Screen, ScreenState, Shown, StepShown, Tally, Variant, Version, commons, directory, in_flows,
+    FlowShown, History, Latest, Past, Picture, Project, ProjectFlows, ProjectRow, Projects,
+    Remarked, ReviewRow, Screen, ScreenState, Shown, StepShown, Tally, Variant, Version, commons,
+    directory, in_flows,
 };
 use lightbox_core::{
     BINARY, Change, Delivery, Flow, STEPS, State, Step, Verdict, baseline, together,
@@ -25,7 +28,9 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use crate::landed::settle;
 use crate::language::offered;
 use crate::review::geometry_at;
-use crate::{Process, blobs, difference, failed, io, rendered_in, text, variant_set};
+use crate::{
+    Process, blobs, changed, delivery, difference, failed, io, rendered_in, text, variant_set,
+};
 
 /// The store, opened and migrated.
 pub(crate) fn open(process: &Process) -> Result<Store, Refusal> {
@@ -584,6 +589,75 @@ pub fn comparison(process: &Process, id: i64, seq: i64) -> Result<Option<Compari
     };
     difference::fill(process, |each| each(&mut page.compared))?;
     Ok(Some(page))
+}
+
+/// What lies behind version `seq` of image `id`, shown on the desk; none when
+/// it has no such version.
+pub fn past(process: &Process, id: i64, seq: i64) -> Result<Option<Past>, Refusal> {
+    let mut store = open(process)?;
+    let connection = store.connection();
+    let mut versions = versions(connection, id)?;
+    versions.retain(|version| version.seq <= seq);
+    if versions.last().is_none_or(|last| last.seq != seq) {
+        return Ok(None);
+    }
+    versions.reverse();
+    let look = changed::read::<Look>(connection, id)?;
+    // A needs change with no comment beside it speaks by its review's summary.
+    let mut statement = connection
+        .prepare(
+            "SELECT r.id, r.submitted_at, v.seq, c.text, c.state, c.note,
+                    coalesce(c.done_at, 0), coalesce(c.done_looks, 0),
+                    c.x, c.y, c.width, c.height, c.id AS said
+             FROM comments c JOIN versions v ON v.id = c.version JOIN reviews r ON r.id = c.review
+             WHERE v.image = ?1
+             UNION ALL
+             SELECT r.id, r.submitted_at, v.seq, r.summary, r.summary_state, r.summary_note,
+                    coalesce(vd.done_at, 0), coalesce(vd.done_looks, 0),
+                    NULL, NULL, NULL, NULL, 0
+             FROM verdicts vd JOIN versions v ON v.id = vd.version JOIN reviews r ON r.id = vd.review
+             WHERE v.image = ?1 AND vd.verdict = 'needs_change' AND NOT EXISTS (
+                 SELECT 1 FROM comments c WHERE c.review = vd.review AND c.version = vd.version)
+             ORDER BY 1 DESC, said DESC",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map([id], |row| {
+            let state = state_at(row, 4)?;
+            let placed = row.get::<_, Option<i64>>(8)?.is_some();
+            Ok(Remarked {
+                review: row.get(0)?,
+                submitted_at: row.get(1)?,
+                version: row.get(2)?,
+                geometry: placed.then(|| geometry_at(row, 8)).transpose()?,
+                text: row.get(3)?,
+                note: row.get(5)?,
+                fresh: state == State::Done && since(look.as_ref(), row.get(6)?, row.get(7)?) == 0,
+                state,
+            })
+        })
+        .map_err(failed)?;
+    Ok(Some(Past {
+        image: id,
+        versions,
+        said: rows.collect::<Result<_, _>>().map_err(failed)?,
+    }))
+}
+
+/// The reviews not delivered of project `project`, and those that name none,
+/// the first first.
+pub(crate) fn undelivered(
+    connection: &Connection,
+    project: &Project,
+) -> Result<Vec<ReviewRow>, Refusal> {
+    let mut all = Vec::new();
+    for review in reviews(connection, "r.delivery = 'undelivered'", [])? {
+        let of = delivery::read(connection, review.id)?.and_then(|read| read.project);
+        if of.is_none_or(|of| of == project.project) {
+            all.push(review);
+        }
+    }
+    Ok(all)
 }
 
 /// What image `id`, at `path`, is called ([`title`]): by the screen and

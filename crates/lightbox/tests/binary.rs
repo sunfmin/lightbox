@@ -5919,3 +5919,105 @@ fn a_picture_s_alignment_follows_its_looks_its_comments_and_what_landed() {
         "{changes:?}"
     );
 }
+
+#[test]
+fn the_desk_reads_a_picture_s_past_once_opened_and_lists_the_reviews_not_delivered() {
+    let scratch = Scratch::new("past");
+    let name = unique("past");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    let bin = tracker(&scratch, &serde_json::json!([]));
+    let mut serve = binary(&scratch, &["serve", "--port", "0"]);
+    let path = format!("{}:/usr/bin:/bin", bin.display());
+    serve.env_remove(SERVER).env("PATH", &path);
+    let served = Served::spawn(serve).expect("it serves");
+    let on_server = |args: &[&str]| {
+        let args = [args, &["--server", &served.url]].concat();
+        let (answer, code) = run(binary(&scratch, &args));
+        assert_eq!(code, 0, "{args:?}: {answer}");
+        answer
+    };
+    let mut batch = serde_json::Value::Null;
+    for round in 1..=3 {
+        let file = write(&dir, "a.png", &png(4, 3, &format!("{name}{round}")));
+        batch = on_server(&["add", file.to_str().unwrap()])["batch"].clone();
+    }
+    let open = || served.json("/")["open"].clone();
+    let shown = open()["cards"][0]["steps"][0]["states"][0]["pictures"][0].clone();
+    let image = shown["image"].as_i64().unwrap();
+    let past = |seq: i64| served.json(&format!("/images/{image}/versions/{seq}/past"));
+    let seqs = |past: &serde_json::Value| -> Vec<i64> {
+        let versions = past["versions"].as_array().unwrap().iter();
+        versions.map(|one| one["seq"].as_i64().unwrap()).collect()
+    };
+    assert_eq!(seqs(&past(3)), [3, 2, 1]);
+    assert_eq!(past(3)["said"], serde_json::json!([]));
+    // None newer than the one shown.
+    assert_eq!(seqs(&past(2)), [2, 1]);
+    for nothing in ["versions/9/past", "versions/x/past"] {
+        let path = format!("/api/images/{image}/{nothing}");
+        assert_eq!(served.call("GET", &path, "").0, 404, "{path}");
+    }
+
+    let submit = |batch: &serde_json::Value, summary: &str, images: serde_json::Value| {
+        let review = serde_json::json!({"batch": batch, "summary": summary, "images": images});
+        let request = serde_json::json!({"command": "submit", "review": review});
+        let (status, _, answer) = served.call("POST", "/api/submit", &request.to_string());
+        let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
+        assert_eq!(status, 200, "{answer}");
+        answer
+    };
+    let point = serde_json::json!({"shape": "point", "x": 1, "y": 2});
+    let none = serde_json::Value::Null;
+    let first = submit(
+        &none,
+        "",
+        serde_json::json!([{"image": image, "version": 1, "verdict": null,
+            "comments": [{"geometry": point, "text": "Larger"}]}]),
+    );
+    let second = submit(
+        &none,
+        "Redraw it",
+        serde_json::json!([{"image": image, "version": 2, "verdict": "needs_change", "comments": []}]),
+    );
+    // A summary alone, of the batch; nothing of it is said of the picture.
+    let third = submit(&batch, "Where is the rest?", serde_json::json!([]));
+    on_server(&[
+        "done",
+        &first["comments"][0].to_string(),
+        "--note",
+        "Done so",
+    ]);
+    let said = |past: serde_json::Value| -> Vec<serde_json::Value> {
+        let said = past["said"].as_array().unwrap().iter();
+        said.map(|one| {
+            serde_json::json!([
+                one["version"],
+                one["geometry"],
+                one["text"],
+                one["state"],
+                one["note"],
+                one["fresh"]
+            ])
+        })
+        .collect()
+    };
+    assert_eq!(
+        said(past(3)),
+        [
+            serde_json::json!([2, null, "Redraw it", "unread", null, false]),
+            serde_json::json!([1, point, "Larger", "done", "Done so", true]),
+        ]
+    );
+    // Looked at since, its note is no news.
+    on_server(&["look", &image.to_string(), "--version", "3"]);
+    assert_eq!(said(past(3))[1][5], false);
+
+    // No checkout takes them: each is told, with why.
+    let undelivered = open()["undelivered"].as_array().unwrap().clone();
+    let ids: Vec<&serde_json::Value> = undelivered.iter().map(|one| &one["id"]).collect();
+    assert_eq!(ids, [&first["review"], &second["review"], &third["review"]]);
+    let html = served.page("/?project=1");
+    assert_eq!(html.matches("class=deliver ").count(), 3, "{html}");
+    assert!(html.contains("has the origin"), "{html}");
+}
