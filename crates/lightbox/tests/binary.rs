@@ -4838,6 +4838,8 @@ fn the_desk_shows_the_width_and_appearance_chosen_wide_and_light_until_one_is() 
     for pressed in [
         "name=width value=narrow aria-pressed=true>Narrow<",
         "name=width value=wide aria-pressed=false>Wide<",
+        "name=appearance value=light aria-pressed=true>Light<",
+        "name=appearance value=dark aria-pressed=false>Dark<",
     ] {
         assert!(html.contains(pressed), "{html}");
     }

@@ -27,6 +27,6 @@ limit = 2700
 # What finds debt, not regressions: each fit files its tasks as issues here,
 # and agent-cli the tool's drift from the rules.
 [idle]
-tasks = "slimfit --version && truefit --version && docfit --version && agent-cli --version && slimfit next --all --sample 5 && truefit next --all && docfit next --all && agent-cli next --all"
+tasks = "slimfit --version && truefit --version && docfit --version && agent-cli --version && slimfit next --all && truefit next --all && docfit next --all && agent-cli next --all"
 every = 86400
 limit = 3600
