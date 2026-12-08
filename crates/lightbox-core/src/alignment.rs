@@ -1,11 +1,14 @@
 //! How far a picture agrees with the person (ADR 0026), worked out from how
 //! often they looked at it and what they said of it; and what a look is.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::changed::Look;
+use crate::deleted::under;
 use crate::difference::Difference;
-use crate::view::{Compared, Version};
+use crate::view::{Compared, Remarked, Version};
 
 /// How long, in seconds, a picture is open large in a window in front before
 /// it was looked at.
@@ -21,6 +24,7 @@ pub const ALIGNED: u32 = 3;
 
 /// How far a picture agrees with the person.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Level {
     /// Not looked at; or, with [`Mark::Acted`], not since.
@@ -230,4 +234,64 @@ pub struct Looked {
     pub image: i64,
     pub looks: u32,
     pub version: i64,
+}
+
+/// What `alignment` asks (ADR 0027): the pictures of a project, narrowed to
+/// what each of the others names, if any.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+pub struct Asked {
+    /// The project, as `add` answers it.
+    pub project: String,
+    /// Pictures, or directories of them, from the repo's root; none for all.
+    #[serde(default)]
+    pub paths: Vec<String>,
+    #[serde(default)]
+    pub screen: Option<String>,
+    #[serde(default)]
+    pub state: Option<String>,
+}
+
+impl Asked {
+    /// Whether it asks for the picture at `path`, which shows the screen and
+    /// state `shows`, none when no manifest named it.
+    pub fn holds(&self, path: &str, shows: Option<&(String, String)>) -> bool {
+        let named = |asked: &Option<String>, shown: Option<&String>| {
+            asked.is_none() || asked.as_ref() == shown
+        };
+        let given = |given: &String| under(path, given.trim_end_matches('/'));
+        (self.paths.is_empty() || self.paths.iter().any(given))
+            && named(&self.screen, shows.map(|(screen, _)| screen))
+            && named(&self.state, shows.map(|(_, state)| state))
+    }
+}
+
+/// `alignment`'s answer: the project, and each picture asked for, by screen,
+/// state and variant.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct Pictures {
+    pub project: String,
+    pub pictures: Vec<Standing>,
+}
+
+/// How one picture stands with the person.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+pub struct Standing {
+    pub path: String,
+    /// What it shows, none when no manifest named it.
+    pub screen: Option<String>,
+    pub state: Option<String>,
+    pub variant: BTreeMap<String, String>,
+    /// The version it stands at, by its number: the latest landed.
+    pub version: i64,
+    pub alignment: Level,
+    /// How many looks at it are counted.
+    pub looks: u32,
+    /// Whether it differs visibly from the version last looked at.
+    pub changed: bool,
+    /// What was said of it, the latest first.
+    pub comments: Vec<Remarked>,
 }

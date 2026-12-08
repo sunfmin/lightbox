@@ -1287,7 +1287,6 @@ fn serve_shows_batches_by_directory_changed_only_each_history_and_its_baseline()
 
 /// Writes a manifest at `dir/lightbox.json` naming each of `images`,
 /// `(path, screen, state, language)`.
-#[cfg(feature = "serve")]
 fn manifest(dir: &Path, images: &[(String, &str, &str, &str)]) {
     let images: serde_json::Map<String, serde_json::Value> = images
         .iter()
@@ -5784,4 +5783,215 @@ fn the_desk_reads_a_picture_s_past_once_opened_and_lists_the_reviews_not_deliver
     let html = served.page("/?project=1");
     assert_eq!(html.matches("class=deliver ").count(), 3, "{html}");
     assert!(html.contains("has the origin"), "{html}");
+}
+
+/// A PNG 4 by 3, every pixel of the grey `shade`.
+fn grey(shade: u8) -> Vec<u8> {
+    let picture = image::RgbImage::from_pixel(4, 3, image::Rgb([shade; 3]));
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    let written = picture.write_to(&mut bytes, image::ImageFormat::Png);
+    written.expect("the picture");
+    bytes.into_inner()
+}
+
+/// The id of the image at `path` of the project `origin` names, in `export`.
+fn image_id(export: &serde_json::Value, origin: &str, path: &str) -> i64 {
+    let project = origin.trim_start_matches("https://");
+    let mut projects = rows(export, "projects").iter();
+    let project = &projects.find(|row| row["origin"] == project).unwrap()["id"];
+    let mut images = rows(export, "images").iter();
+    let image = images.find(|row| row["project"] == *project && row["path"] == path);
+    image.unwrap()["id"].as_i64().unwrap()
+}
+
+/// `count` looks at version 1 of `image`, each counted.
+fn look(scratch: &Scratch, image: i64, count: i64) {
+    for at in 1..=count {
+        let (image, at) = (image.to_string(), (at * 10_000).to_string());
+        let args = ["look", &image, "--version", "1", "--at", &at];
+        let (answer, code) = run(binary(scratch, &args));
+        assert_eq!(code, 0, "{answer}");
+    }
+}
+
+#[test]
+fn alignment_answers_each_picture_s_level_and_what_was_said_and_marks_nothing_read() {
+    let scratch = Scratch::new("alignment");
+    let origin = format!(
+        "https://example.test/lightbox-tests/{}",
+        unique("alignment")
+    );
+    let dir = repo(&scratch, "repo", Some(&origin));
+    let shots = dir.join("shots");
+    let states = ["agreed", "moved", "never", "said", "seen"];
+    let named = |state: &&'static str| (format!("{state}.png"), "people", *state, "en");
+    manifest(&shots, &states.iter().map(named).collect::<Vec<_>>());
+    for state in states {
+        write(&shots, &format!("{state}.png"), &grey(100));
+    }
+    write(&dir, "loose/icon.png", &grey(100));
+    let (added, code) = add(&scratch, &[&dir], &[]);
+    assert_eq!(code, 0, "{added}");
+    let exported = export(&scratch);
+    let image = |state: &str| image_id(&exported, &origin, &format!("shots/{state}.png"));
+    for (state, looks) in [("agreed", 3), ("moved", 3), ("seen", 2), ("said", 3)] {
+        look(&scratch, image(state), looks);
+    }
+    write(&shots, "moved.png", &grey(200));
+    add(&scratch, &[&dir], &[]);
+    let point = serde_json::json!({"shape": "point", "x": 1, "y": 2});
+    let review = serde_json::json!({
+        "kind": "lightbox.review", "version": 1, "batch": null, "summary": "",
+        "images": [{"image": image("said"), "version": 1, "verdict": null,
+                    "comments": [{"geometry": point, "text": "Larger"}]}],
+    });
+    let (submitted, code) = submit(binary(&scratch, &["submit", "-"]), &review);
+    assert_eq!(code, 0, "{submitted}");
+
+    // Run below the worktree's root, as anywhere in it.
+    let alignment = |args: &[&str]| {
+        let mut command = binary(&scratch, &[&["alignment"], args].concat());
+        let (answer, code) = run({
+            command.current_dir(&shots);
+            command
+        });
+        assert_eq!(code, 0, "{args:?}: {answer}");
+        answer
+    };
+    let whole = alignment(&[]);
+    assert_eq!(whole["project"], origin.trim_start_matches("https://"));
+    let stands = |answer: &serde_json::Value| -> Vec<serde_json::Value> {
+        let pictures = answer["pictures"].as_array().unwrap().iter();
+        pictures
+            .map(|one| {
+                serde_json::json!([
+                    one["path"],
+                    one["state"],
+                    one["alignment"],
+                    one["looks"],
+                    one["changed"]
+                ])
+            })
+            .collect()
+    };
+    assert_eq!(
+        stands(&whole),
+        [
+            serde_json::json!(["loose/icon.png", null, "never", 0, false]),
+            serde_json::json!(["shots/agreed.png", "agreed", "aligned", 3, false]),
+            serde_json::json!(["shots/moved.png", "moved", "looked", 3, true]),
+            serde_json::json!(["shots/never.png", "never", "never", 0, false]),
+            serde_json::json!(["shots/said.png", "said", "commented", 3, false]),
+            serde_json::json!(["shots/seen.png", "seen", "looked", 2, false]),
+        ]
+    );
+    let variant = serde_json::json!({"language": "en", "appearance": "light"});
+    assert_eq!(whole["pictures"][1]["screen"], "people");
+    assert_eq!(whole["pictures"][1]["variant"], variant);
+    assert_eq!(whole["pictures"][1]["comments"], serde_json::json!([]));
+
+    // Narrowed, by each and by all.
+    let paths = |args: &[&str]| -> Vec<String> {
+        let answer = alignment(args);
+        let pictures = answer["pictures"].as_array().unwrap().iter();
+        pictures
+            .map(|one| one["path"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(paths(&["--screen", "people"]).len(), 5);
+    assert_eq!(paths(&["--state", "seen"]), ["shots/seen.png"]);
+    assert_eq!(
+        paths(&["loose/", "shots/seen.png"]),
+        ["loose/icon.png", "shots/seen.png"]
+    );
+    assert!(paths(&["--screen", "people", "loose"]).is_empty());
+
+    // What was said is unread still, until `feedback` prints it; then its
+    // state and note are answered.
+    let said = || alignment(&["--state", "said"])["pictures"][0].clone();
+    let comment = |one: serde_json::Value| {
+        let one = &one["comments"][0];
+        ["id", "version", "geometry", "text", "state", "note"].map(|field| one[field].clone())
+    };
+    let id = submitted["comments"][0].clone();
+    let is = |state: &str, note: Option<&str>| {
+        let (state, note) = (state.into(), note.into());
+        [
+            id.clone(),
+            1.into(),
+            point.clone(),
+            "Larger".into(),
+            state,
+            note,
+        ]
+    };
+    assert_eq!(comment(said()), is("unread", None));
+    let (feedback, _) = run(binary(
+        &scratch,
+        &["feedback", &submitted["review"].to_string()],
+    ));
+    assert_eq!(feedback["feedback"][0]["id"], id, "{feedback}");
+    assert_eq!(comment(said()), is("read", None));
+    run(binary(
+        &scratch,
+        &["done", &id.to_string(), "--note", "Made it larger"],
+    ));
+    assert_eq!(comment(said()), is("done", Some("Made it larger")));
+    assert_eq!(said()["alignment"], "never", "not looked at since");
+
+    // In no repo, refused as `add` is.
+    let mut outside = binary(&scratch, &["alignment"]);
+    outside.current_dir(&scratch.0);
+    let (refused, code) = run(outside);
+    assert_eq!(
+        (&refused["faults"][0]["code"], code),
+        (&"not_in_repo".into(), 1)
+    );
+}
+
+#[test]
+fn add_names_an_aligned_picture_it_changed_visibly_and_no_other() {
+    let scratch = Scratch::new("add-aligned");
+    let origin = format!(
+        "https://example.test/lightbox-tests/{}",
+        unique("add-aligned")
+    );
+    let dir = repo(&scratch, "repo", Some(&origin));
+    let files = [
+        "agreed.png",
+        "faint.png",
+        "kept.png",
+        "never.png",
+        "seen.png",
+    ];
+    let draw = |shades: [u8; 5]| {
+        for (file, shade) in files.iter().zip(shades) {
+            write(&dir, file, &grey(shade));
+        }
+    };
+    let added = |flags: &[&str]| {
+        let (answer, code) = add(&scratch, &[&dir], flags);
+        assert_eq!(code, 0, "{answer}");
+        answer
+    };
+    draw([100; 5]);
+    assert_eq!(added(&[]).get("aligned"), None);
+    let exported = export(&scratch);
+    for (file, looks) in files.iter().zip([3, 3, 3, 0, 2]) {
+        look(&scratch, image_id(&exported, &origin, file), looks);
+    }
+    // 24 of 255 off is what no eye finds.
+    draw([200, 124, 100, 200, 200]);
+    let named = serde_json::json!(["agreed.png"]);
+    let dry = added(&["--dry-run"]);
+    assert_eq!(dry["aligned"], named, "{dry}");
+    let wrote = added(&[]);
+    assert_eq!(wrote["aligned"], named, "{wrote}");
+    assert_eq!(wrote["images"], dry["images"]);
+    // Changed already, it is aligned no more; and back as the person last
+    // saw it, nothing they agreed with is changed.
+    draw([50, 124, 100, 200, 200]);
+    assert_eq!(added(&[]).get("aligned"), None);
+    draw([100, 124, 100, 200, 200]);
+    assert_eq!(added(&[]).get("aligned"), None);
 }

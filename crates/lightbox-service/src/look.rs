@@ -5,12 +5,14 @@ use std::collections::BTreeMap;
 
 use agent_cli_runtime::Refusal;
 use agent_cli_runtime::changes::Log;
-use lightbox_core::alignment::{Done, Looked, Remark, looked};
+use lightbox_core::alignment::{Done, Looked, Remark, looked, since};
 use lightbox_core::changed::Look;
-use lightbox_core::{Answer, Fault};
+use lightbox_core::view::Remarked;
+use lightbox_core::{Answer, Fault, State};
 use rusqlite::{Connection, OptionalExtension, params};
 
-use crate::browse::open;
+use crate::browse::{open, state_at};
+use crate::review::geometry_at;
 use crate::{Process, changed, failed, now, write};
 
 /// `look`: the person's look at version `seq` of `image`, at `at`, else now,
@@ -86,7 +88,7 @@ pub(crate) fn looks(connection: &Connection) -> Result<BTreeMap<i64, (Look, i64)
 
 /// `said`, what was said of each image: each comment, and each `needs_change`
 /// with no comment beside it, which speaks by its review's summary (`id` 0).
-pub(crate) const SAID: &str = "WITH said (image, seq, review, id, text, state, note,
+const SAID: &str = "WITH said (image, seq, review, id, text, state, note,
         done_at, done_looks, x, y, width, height) AS (
     SELECT v.image, v.seq, c.review, c.id, c.text, c.state, c.note,
         coalesce(c.done_at, 0), coalesce(c.done_looks, 0), c.x, c.y, c.width, c.height
@@ -97,6 +99,41 @@ pub(crate) const SAID: &str = "WITH said (image, seq, review, id, text, state, n
     FROM verdicts vd JOIN versions v ON v.id = vd.version JOIN reviews r ON r.id = vd.review
     WHERE vd.verdict = 'needs_change' AND NOT EXISTS (
         SELECT 1 FROM comments c WHERE c.review = vd.review AND c.version = vd.version))";
+
+/// What was said ([`SAID`]) of `image`, looked at as `look` says, the latest
+/// first. Reading it marks nothing read.
+pub(crate) fn said(
+    connection: &Connection,
+    image: i64,
+    look: Option<&Look>,
+) -> Result<Vec<Remarked>, Refusal> {
+    let mut statement = connection
+        .prepare_cached(&format!(
+            "{SAID} SELECT review, r.submitted_at, seq, text, state, note, done_at, done_looks,
+                 x, y, width, height, nullif(said.id, 0)
+             FROM said JOIN reviews r ON r.id = review
+             WHERE image = ?1 ORDER BY review DESC, said.id DESC"
+        ))
+        .map_err(failed)?;
+    let rows = statement
+        .query_map([image], |row| {
+            let state = state_at(row, 4)?;
+            let placed = row.get::<_, Option<i64>>(8)?.is_some();
+            Ok(Remarked {
+                id: row.get(12)?,
+                review: row.get(0)?,
+                submitted_at: row.get(1)?,
+                version: row.get(2)?,
+                geometry: placed.then(|| geometry_at(row, 8)).transpose()?,
+                text: row.get(3)?,
+                note: row.get(5)?,
+                fresh: state == State::Done && since(look, row.get(6)?, row.get(7)?) == 0,
+                state,
+            })
+        })
+        .map_err(failed)?;
+    rows.collect::<Result<_, _>>().map_err(failed)
+}
 
 /// What was said ([`SAID`]) of each image something was said of. The change
 /// of one done has landed once `landed`, the latest batch that drew each

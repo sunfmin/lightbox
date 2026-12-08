@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use agent_cli_runtime::Refusal;
 use lightbox_core::alignment::{Alignment, against, aligned, differs, looked};
 use lightbox_core::card::{Home, home};
+use lightbox_core::changed::Look;
 use lightbox_core::deleted::kept;
 use lightbox_core::desk::{
     Clashing, Desk, Desked, Laid, News, Switched, clashing, laid, said, switched,
@@ -259,14 +260,18 @@ fn cards(
 
 /// An image as the inbox weighs it: at the latest version a batch it
 /// counts saw (ADR 0011, ADR 0015).
-struct Counted {
+pub(crate) struct Counted {
     project: i64,
-    image: i64,
-    path: String,
+    pub image: i64,
+    pub path: String,
     /// Its screen and state, as the latest manifest that named it said;
     /// none when none did.
-    shows: Option<(String, String)>,
-    variant: Variants,
+    pub shows: Option<(String, String)>,
+    pub variant: Variants,
+    /// The latest batch it counts that drew it.
+    batch: i64,
+    /// The looks at it, with the number of the version last looked at.
+    pub look: Option<(Look, i64)>,
     /// Why it waits, and since when; none when it does not, or when it is
     /// in no language the person chose (ADR 0012).
     waits: Option<(Pending, i64)>,
@@ -277,9 +282,9 @@ struct Counted {
     /// for its state, which has none.
     chosen: bool,
     /// Its latest version beside its baseline ([`against`]).
-    compared: Compared,
+    pub compared: Compared,
     /// Its alignment (ADR 0026), and what it is once looked at now.
-    alignment: Alignment,
+    pub alignment: Alignment,
     looked: Alignment,
 }
 
@@ -288,20 +293,65 @@ impl Counted {
     fn counts(&self) -> bool {
         self.chosen && !self.clash
     }
+
+    /// Whether the version last looked at is another than the latest.
+    fn moved(&self) -> bool {
+        let seq = self.look.as_ref().map(|(_, seq)| *seq);
+        seq.is_some() && seq == self.compared.baseline.as_ref().map(|before| before.seq)
+    }
+
+    /// Whether it differs visibly from the version last looked at.
+    pub fn changed(&self) -> bool {
+        self.moved() && differs(&self.compared)
+    }
 }
 
-/// Each image of every project the inbox counts, of a
-/// project in `landing` only at a version a landed batch saw; one deleted
-/// (ADR 0016), or not in the width and the appearance chosen (ADR 0025),
-/// left out.
+/// Each image of every project the inbox counts ([`drawn`]), one not in the
+/// width and the appearance chosen (ADR 0025) left out.
 fn counted_images(
     process: &Process,
     connection: &Connection,
     landing: &BTreeSet<i64>,
 ) -> Result<Vec<Counted>, Refusal> {
+    let mut all = in_chosen(connection, drawn(connection, landing, None)?)?;
+    difference::fill(process, |each| {
+        let moved = all.iter_mut().filter(|one| one.moved());
+        moved.for_each(|one| each(&mut one.compared));
+    })?;
+    weigh(connection, &mut all)?;
+    Ok(all)
+}
+
+/// The images of `project` that `asked` keeps, by path and by screen and
+/// state, whatever the person chose to see: each with its alignment, what
+/// changed since they looked measured by now.
+pub(crate) fn standing(
+    process: &Process,
+    connection: &Connection,
+    project: i64,
+    landing: &BTreeSet<i64>,
+    asked: impl Fn(&str, Option<&(String, String)>) -> bool,
+) -> Result<Vec<Counted>, Refusal> {
+    let mut all = drawn(connection, landing, Some(project))?;
+    all.retain(|one| asked(&one.path, one.shows.as_ref()));
+    for one in all.iter_mut().filter(|one| one.moved()) {
+        difference::measure_now(process, &mut one.compared, None)?;
+    }
+    weigh(connection, &mut all)?;
+    Ok(all)
+}
+
+/// Each image of `project`, else of every project, of one in `landing` only
+/// at a version a landed batch saw, not weighed yet ([`weigh`]); one deleted
+/// (ADR 0016) left out.
+fn drawn(
+    connection: &Connection,
+    landing: &BTreeSet<i64>,
+    project: Option<i64>,
+) -> Result<Vec<Counted>, Refusal> {
     let counted = counted(connection, landing)?;
     let mut by_image: BTreeMap<Of, Vec<Version>> = BTreeMap::new();
-    for (of, version) in versions_of(connection, None, None)? {
+    for (of, version) in versions_of(connection, None, project)? {
         by_image.entry(of).or_default().push(version);
     }
     let owners: BTreeSet<i64> = by_image.keys().map(|(_, owner, _)| *owner).collect();
@@ -309,12 +359,12 @@ fn counted_images(
         let gone = gone(connection, owner, landing)?;
         by_image.retain(|(image, _, _), _| !gone.images.contains_key(image));
     }
-    let mut named = named(connection, None)?;
+    let mut named = named(connection, project)?;
     let clashed = clashed(connection)?;
-    let looks = looks(connection)?;
+    let mut looks = looks(connection)?;
     let mut all = Vec::new();
     for ((image, owner, path), mut versions) in by_image {
-        let Some(&(seen, _)) = counted.get(&image) else {
+        let Some(&(seen, batch)) = counted.get(&image) else {
             continue;
         };
         versions.retain(|version| version.seq <= seen);
@@ -325,7 +375,8 @@ fn counted_images(
         let (shows, variant) = named.remove(&image).unwrap_or_default();
         let clash = waits.is_some() && clashed.contains(&(image, latest.seq));
         // A clash is measured against what its batch found at its path.
-        let last = looks.get(&image).filter(|_| !clash).map(|(_, seq)| *seq);
+        let look = looks.remove(&image);
+        let last = look.as_ref().filter(|_| !clash).map(|(_, seq)| *seq);
         let before = against(&latest, last);
         all.push(Counted {
             project: owner,
@@ -342,29 +393,28 @@ fn counted_images(
             path,
             shows,
             variant,
+            batch,
+            look,
             waits,
         });
     }
-    let mut all = in_chosen(connection, all)?;
-    // Whether the version last looked at is another than the latest.
-    let moved = |one: &Counted| {
-        let seq = looks.get(&one.image).map(|(_, seq)| *seq);
-        seq.is_some() && seq == one.compared.baseline.as_ref().map(|before| before.seq)
-    };
-    difference::fill(process, |each| {
-        let looked = all.iter_mut().filter(|one| moved(one));
-        looked.for_each(|one| each(&mut one.compared));
-    })?;
-    let remarks = remarks(connection, |image| Some(counted.get(&image)?.1))?;
+    Ok(all)
+}
+
+/// Works out the alignment of each of `all`, as far as what changed since
+/// the person looked is measured.
+fn weigh(connection: &Connection, all: &mut [Counted]) -> Result<(), Refusal> {
+    let landed: BTreeMap<i64, i64> = all.iter().map(|one| (one.image, one.batch)).collect();
+    let remarks = remarks(connection, |image| landed.get(&image).copied())?;
     let now = now();
-    for one in &mut all {
-        let look = looks.get(&one.image).map(|(look, _)| look);
+    for one in all {
+        let look = one.look.as_ref().map(|(look, _)| look);
         let said = remarks.get(&one.image).map(Vec::as_slice).unwrap_or(&[]);
-        one.alignment = aligned(look, said, moved(one) && differs(&one.compared));
+        one.alignment = aligned(look, said, one.changed());
         let version = look.map_or(0, |look| look.version);
         one.looked = aligned(Some(&looked(look, one.image, version, now)), said, false);
     }
-    Ok(all)
+    Ok(())
 }
 
 /// `counted`, a clash, as the desk shows it: its latest version beside its

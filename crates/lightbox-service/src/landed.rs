@@ -25,42 +25,19 @@ use crate::failed;
 /// answers those of them that wait for their batches to land. When factorium cannot list its checkouts,
 /// none waits.
 pub fn settle(connection: &mut Connection, project: Option<i64>) -> Result<BTreeSet<i64>, Refusal> {
-    let projects: Vec<(i64, String)> = {
-        let mut statement = connection
-            .prepare("SELECT id, origin FROM projects WHERE ?1 IS NULL OR id = ?1 ORDER BY id")
-            .map_err(failed)?;
-        let rows = statement
-            .query_map([project], |row| Ok((row.get(0)?, row.get(1)?)))
-            .map_err(failed)?;
-        rows.collect::<Result<_, _>>().map_err(failed)?
-    };
-    let Ok(checkouts) = checkouts() else {
-        return Ok(BTreeSet::new());
-    };
     let mut waiting = BTreeSet::new();
     let mut landed = Vec::new();
-    for (project, origin) in projects {
-        let Some(checkout) = checkout_of(&origin, &checkouts) else {
-            continue;
-        };
-        let Some(proving) = &checkout.proving else {
-            continue;
-        };
-        let proving = format!("refs/remotes/origin/{proving}");
-        let path = checkout.path.as_str();
-        let tip = format!("{proving}^{{commit}}");
-        if run(
-            "git",
-            &["-C", path, "rev-parse", "--verify", "--quiet", &tip],
-            None,
-        )
-        .is_err()
-        {
-            continue;
-        }
+    for (project, path, proving) in proved(connection, project)? {
         waiting.insert(project);
         for (commit, batches) in unlanded(connection, project)? {
-            let args = ["-C", path, "merge-base", "--is-ancestor", &commit, &proving];
+            let args = [
+                "-C",
+                &path,
+                "merge-base",
+                "--is-ancestor",
+                &commit,
+                &proving,
+            ];
             if run("git", &args, None).is_ok() {
                 landed.extend(batches);
             }
@@ -82,6 +59,57 @@ pub fn settle(connection: &mut Connection, project: Option<i64>) -> Result<BTree
         transaction.commit().map_err(failed)?;
     }
     Ok(waiting)
+}
+
+/// Whether `project` waits for its batches to land, as [`settle`] answers it,
+/// and marks none.
+pub fn landing(connection: &Connection, project: i64) -> Result<BTreeSet<i64>, Refusal> {
+    let proved = proved(connection, Some(project))?.into_iter();
+    Ok(proved.map(|(project, _, _)| project).collect())
+}
+
+/// `project`, else every project, where it has a checkout with a proving
+/// branch: its id, the checkout's path, and that branch as origin's was last
+/// fetched there. None when factorium cannot list its checkouts.
+fn proved(
+    connection: &Connection,
+    project: Option<i64>,
+) -> Result<Vec<(i64, String, String)>, Refusal> {
+    let projects: Vec<(i64, String)> = {
+        let mut statement = connection
+            .prepare("SELECT id, origin FROM projects WHERE ?1 IS NULL OR id = ?1 ORDER BY id")
+            .map_err(failed)?;
+        let rows = statement
+            .query_map([project], |row| Ok((row.get(0)?, row.get(1)?)))
+            .map_err(failed)?;
+        rows.collect::<Result<_, _>>().map_err(failed)?
+    };
+    let Ok(checkouts) = checkouts() else {
+        return Ok(Vec::new());
+    };
+    let mut proved = Vec::new();
+    for (project, origin) in projects {
+        let Some(checkout) = checkout_of(&origin, &checkouts) else {
+            continue;
+        };
+        let Some(proving) = &checkout.proving else {
+            continue;
+        };
+        let proving = format!("refs/remotes/origin/{proving}");
+        let path = checkout.path.as_str();
+        let tip = format!("{proving}^{{commit}}");
+        if run(
+            "git",
+            &["-C", path, "rev-parse", "--verify", "--quiet", &tip],
+            None,
+        )
+        .is_err()
+        {
+            continue;
+        }
+        proved.push((project, path.to_owned(), proving));
+    }
+    Ok(proved)
 }
 
 /// The batches of `project` not landed yet, clean and at a commit, by

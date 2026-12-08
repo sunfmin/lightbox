@@ -10,10 +10,10 @@ use lightbox_core::deleted::{
 };
 use lightbox_core::language::folds;
 use lightbox_core::view::{Project, directory};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 use serde::de::DeserializeOwned;
 
-use super::{latest, open, project, shown_flows, used, versions_of};
+use super::{latest, open, project, project_id, shown_flows, used, versions_of};
 use crate::inbox::named;
 use crate::landed::settle;
 use crate::language::chosen;
@@ -114,14 +114,7 @@ fn parsed<T: DeserializeOwned>(batch: i64, json: &str) -> Result<T, Refusal> {
 /// `deleted`: what is deleted of the project named `name`, as `add`
 /// answered it; none when the store holds no such project.
 pub fn of(process: &Process, name: &str) -> Result<Option<Deleted>, Refusal> {
-    let id: Option<i64> = open(process)?
-        .connection()
-        .query_row("SELECT id FROM projects WHERE origin = ?1", [name], |row| {
-            row.get(0)
-        })
-        .optional()
-        .map_err(failed)?;
-    match id {
+    match project_id(open(process)?.connection(), name)? {
         Some(id) => page(process, id),
         None => Ok(None),
     }

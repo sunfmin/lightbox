@@ -1,17 +1,23 @@
 ---
 name: lightbox
-description: Use when a task renders screenshots for a person to review, or acts on their review: `lightbox add` records them, every version of each, by repo and path, and the person's feedback comes back later as a factorium issue; `lightbox review` waits until the person reviews them and prints what they said; `lightbox add-text` adds an expectation for them to accept or ignore; `lightbox feedback` and `lightbox done` read and close what the person said.
+description: Use when a task changes a screen or renders screenshots for a person to review, or acts on their review: `lightbox add` records them, every version of each, by repo and path, and the person's feedback comes back later as a factorium issue; `lightbox review` waits until the person reviews them and prints what they said; `lightbox alignment` says which screens they agree with, before you change one; `lightbox add-text` adds an expectation for them to accept or ignore; `lightbox feedback` and `lightbox done` read and close what the person said.
 ---
 
 # lightbox
 
 Run `lightbox --help` first: it is the manual, and its only copy. Run `lightbox <command> --help` before a command's first run, and `lightbox doctor` first on a new host. lightbox never takes a screenshot: your render test does, and lightbox takes the image files it wrote.
 
+## Before you change a screen
+
+Run `lightbox alignment --screen <name>` (or give paths) from inside the repo's worktree: how often the person looked at each picture, whether they agree with it, and what they said of it. An `aligned` one is not changed unless your task asks for it; `lightbox alignment --help` says what each level means to you.
+
 ## After you render screenshots
 
 Run `lightbox add <out dir>` from inside the repo's worktree, and go on with your task: it does not wait. Commit your change first: the person's desk shows only pictures whose commit landed on the project's proving branch, and a batch from a worktree with changes not committed never does (`lightbox inbox --help`). They look at it in their browser when they choose, with no verdict to give: comments they send become one factorium issue a batch on this repo's checkout, whose body says to run `lightbox feedback <review>`. That issue, not your task, is where the feedback is acted on.
 
 Give the directory one suite writes, whole: a picture it no longer holds is listed as deleted once the batch lands (`lightbox deleted --help`), so a run that drew only part of the suite adds `--partial`.
+
+When the answer has `aligned`, your change visibly altered pictures the person agreed with: if your task did not ask for it, undo it or say so in your issue. It never holds back your landing.
 
 ## When you must wait for the person
 
