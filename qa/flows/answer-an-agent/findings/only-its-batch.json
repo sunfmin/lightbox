@@ -1,0 +1,21 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "only-its-batch",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "Submitting an agent's review leaves what is written of the rest of the project",
+  "seen": "It does",
+  "repro": [
+    "comment on a picture of batch 6",
+    "open batch 7 and submit its review with a summary"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

@@ -137,3 +137,12 @@ test('[finding:batch-keeps-no-place] a batch looked through leaves the project w
   await asks(page).getByRole('link', { name: 'Whole project' }).click();
   await expect(page).toHaveURL(left);
 });
+
+test('[finding:awaited-line-leaves] once the review an agent waits on is sent, the desk no longer says one waits', async ({ page }) => {
+  await desk(page, 'compass');
+  await comment(page, 'Say which harbour');
+  await panel(page).getByRole('button', { name: /^Send/ }).click();
+  await receipt(page).waitFor();
+  await expect(receipt(page)).toContainText('Taken by the agent that was waiting for this review');
+  await expect(page.locator('.list .awaited')).toHaveCount(0);
+});

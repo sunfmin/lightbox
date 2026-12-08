@@ -1,0 +1,22 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "no-verdict-unasked",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "A batch no agent waits on takes comments and no verdict",
+  "seen": "It does",
+  "repro": [
+    "open /?batch=2",
+    "look beside the picture",
+    "comment on it"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

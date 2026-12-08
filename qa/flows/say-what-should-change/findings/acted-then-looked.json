@@ -1,0 +1,22 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "acted-then-looked",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "A comment acted on leads the list, and once its picture is looked at again it no longer does",
+  "seen": "It does",
+  "repro": [
+    "open the pilot project",
+    "look at Share a chart for two seconds",
+    "load the page again"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

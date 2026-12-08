@@ -3,380 +3,176 @@
   "version": 1,
   "flows": [
     {
-      "name": "Judge what waits",
-      "description": "A person opens lightbox and answers what is asked of them: the review an agent waits on, and the text agents expect",
+      "name": "Look through a project",
+      "description": "A person switches to a project and sees how its app looks now",
       "steps": [
         {
-          "name": "Open lightbox",
-          "description": "The project an agent waits on, the review it waits for at the top of the list",
+          "name": "Open the switcher",
+          "description": "Every project, what is new in each",
+          "screen": "desk",
+          "state": "switcher"
+        },
+        {
+          "name": "Open a project",
+          "description": "Its flows by what asks for a look, the changed before the looked at",
           "screen": "desk",
           "state": "every-group"
         },
         {
-          "name": "Judge the batch an agent waits on",
-          "description": "Each picture with Pass and Needs change, the only place they are",
-          "screen": "batch",
-          "state": "awaited"
+          "name": "Walk to a changed step",
+          "description": "The step's picture large, what was said of it and its versions beside it",
+          "screen": "desk",
+          "state": "versions"
         },
         {
-          "name": "Read the text to agree on",
-          "description": "What agents expect of a project, one under the other, each to accept or ignore",
+          "name": "Look at a step's other state",
+          "description": "The same screen when it is empty",
           "screen": "desk",
-          "state": "texts"
+          "state": "other-states"
         },
         {
-          "name": "Accept one, ignore another",
-          "description": "Each judged a record in the review column, an ignore with its reason",
+          "name": "Set the baseline beside it",
+          "description": "What it was next to what it is",
           "screen": "desk",
-          "state": "texts-judged"
+          "state": "side-by-side"
+        },
+        {
+          "name": "Hold to see before",
+          "description": "What it was in the same place, while H is held",
+          "screen": "desk",
+          "state": "held"
+        },
+        {
+          "name": "Look at a picture",
+          "description": "Two seconds open, it counts as looked at",
+          "screen": "desk",
+          "state": "looked-at"
+        },
+        {
+          "name": "A picture changed since you looked",
+          "description": "Compared with the version last looked at, the change enlarged",
+          "screen": "desk",
+          "state": "changed"
+        },
+        {
+          "name": "Switch to dark",
+          "description": "Every picture as a phone draws it in the dark",
+          "screen": "desk",
+          "state": "narrow-dark"
+        },
+        {
+          "name": "Unfold the aligned",
+          "description": "The flows looked at often enough, folded until asked for",
+          "screen": "desk",
+          "state": "unfolded"
+        },
+        {
+          "name": "Look at what was deleted",
+          "description": "A picture no test draws any more, and when it went",
+          "screen": "desk",
+          "state": "deleted"
         },
         {
           "name": "Look at a clash",
-          "description": "Two pictures at one path, side by side, saying what to fix",
+          "description": "Two pictures at one path, for an agent to fix",
           "screen": "desk",
           "state": "clashes"
         }
       ]
     },
     {
-      "name": "Review a batch",
-      "description": "A person opens every project, picks a batch, comments on its pictures and submits the review",
-      "steps": [
-        {
-          "name": "Open the projects",
-          "description": "Every project with pictures, the latest first",
-          "screen": "projects",
-          "state": "listed"
-        },
-        {
-          "name": "Pick a project",
-          "description": "The project's batches, newest first",
-          "screen": "batches",
-          "state": "several"
-        },
-        {
-          "name": "Open a batch",
-          "description": "Its flows, clashes and changed pictures",
-          "screen": "batch",
-          "state": "changed"
-        },
-        {
-          "name": "Open an image's history",
-          "description": "Every version of one picture",
-          "screen": "history",
-          "state": "three-versions"
-        },
-        {
-          "name": "Compare",
-          "description": "A version beside its baseline, overlaid, with its comments",
-          "screen": "comparison",
-          "state": "commented"
-        },
-        {
-          "name": "Comment",
-          "description": "A box drawn on the version, its comment saved as a record in the review beside",
-          "screen": "comparison",
-          "state": "saved"
-        },
-        {
-          "name": "Draft",
-          "description": "Points and regions marked on the version and a summary, what is not sent counted",
-          "screen": "comparison",
-          "state": "drafting"
-        },
-        {
-          "name": "Submit",
-          "description": "The receipt over the page: the issue filed, and everything the agent will read",
-          "screen": "receipt",
-          "state": "one"
-        },
-        {
-          "name": "Submit two batches",
-          "description": "One receipt per review, each its own issue",
-          "screen": "receipt",
-          "state": "several"
-        },
-        {
-          "name": "See what came of it",
-          "description": "The receipt opened again from the batch, each comment's state and the agent's note",
-          "screen": "receipt",
-          "state": "answered"
-        }
-      ]
-    },
-    {
-      "name": "Come back to a draft",
-      "description": "A person who left a review unsent finds it again and submits it",
-      "steps": [
-        {
-          "name": "Open lightbox",
-          "description": "Each project's comments not sent yet, gathered in the review column",
-          "screen": "desk",
-          "state": "unsent"
-        },
-        {
-          "name": "Go back to its picture",
-          "description": "The comment chosen in the column, its picture open with its mark",
-          "screen": "desk",
-          "state": "commented"
-        },
-        {
-          "name": "Fold the review",
-          "description": "The review folded to an edge that still shows the count",
-          "screen": "comparison",
-          "state": "folded"
-        },
-        {
-          "name": "Open the sheet",
-          "description": "On a phone, the bar at the foot opened as a sheet",
-          "screen": "comparison",
-          "state": "sheet"
-        }
-      ]
-    },
-    {
-      "name": "Follow a flow",
-      "description": "A person walks an app's flow through its latest pictures",
-      "steps": [
-        {
-          "name": "Pick a project",
-          "description": "The project's batches and its flows",
-          "screen": "batches",
-          "state": "several"
-        },
-        {
-          "name": "Follow its flows",
-          "description": "Each flow's steps, the latest picture of each",
-          "screen": "flows",
-          "state": "proving"
-        },
-        {
-          "name": "Open a step",
-          "description": "The step's picture beside its baseline, the agent's notes on it",
-          "screen": "comparison",
-          "state": "next-round"
-        }
-      ]
-    },
-    {
-      "name": "Look back at what went",
-      "description": "A person sees which pictures and flows an app's tests no longer draw",
-      "steps": [
-        {
-          "name": "Pick a project",
-          "description": "The project's batches, and how much of it is deleted",
-          "screen": "batches",
-          "state": "with-deleted"
-        },
-        {
-          "name": "Open Deleted",
-          "description": "The flows, then the screens, each with its last picture and what dropped it",
-          "screen": "deleted",
-          "state": "listed"
-        }
-      ]
-    },
-    {
-      "name": "Deliver again",
-      "description": "A review that reached no issue is sent again",
-      "steps": [
-        {
-          "name": "Pick a project",
-          "description": "A project with one batch",
-          "screen": "batches",
-          "state": "one"
-        },
-        {
-          "name": "Deliver again",
-          "description": "The undelivered review, why, and its button",
-          "screen": "batch",
-          "state": "undelivered"
-        },
-        {
-          "name": "Open its receipt",
-          "description": "Why no agent has it, the button, and what it says",
-          "screen": "receipt",
-          "state": "undelivered"
-        }
-      ]
-    },
-    {
-      "name": "Choose what is shown",
-      "description": "A person chooses at the top of the desk to see the narrow pictures, then the dark ones",
-      "steps": [
-        {
-          "name": "See it wide and light",
-          "description": "The log's pictures wide and light, as before any choice",
-          "screen": "desk",
-          "state": "web"
-        },
-        {
-          "name": "Switch to narrow",
-          "description": "The same step, its narrow picture",
-          "screen": "desk",
-          "state": "narrow"
-        },
-        {
-          "name": "Switch to dark",
-          "description": "The same step, narrow and dark, with no list of the combinations",
-          "screen": "desk",
-          "state": "narrow-dark"
-        },
-        {
-          "name": "A state only in dark",
-          "description": "Shown with light chosen too, and marked",
-          "screen": "desk",
-          "state": "only-in-dark"
-        }
-      ]
-    },
-    {
-      "name": "Comment on the desk",
-      "description": "A person comments on pictures of several projects on the desk and sends it all at once",
+      "name": "Say what should change and see it done",
+      "description": "A person comments on pictures, sends it all, and looks at what was done",
       "steps": [
         {
           "name": "Comment on a picture",
-          "description": "A box drawn on this version, its comment gathered in the review column that appears with it",
+          "description": "The comment on its place, and in the review beside the desk",
           "screen": "desk",
           "state": "commented"
         },
         {
           "name": "Comment on another project",
-          "description": "Every project's comments in the one column, by project, kept on reload",
+          "description": "The review holds every project's, until it is sent",
           "screen": "desk",
           "state": "unsent"
         },
         {
           "name": "Send it all",
-          "description": "One send, the receipt of each review over the desk",
+          "description": "An issue for each batch, everything its agent will read",
           "screen": "receipt",
           "state": "desk"
-        }
-      ]
-    },
-    {
-      "name": "Compare versions",
-      "description": "A person compares a picture with any of its versions and reads what they said of it",
-      "steps": [
-        {
-          "name": "Compare with the first version",
-          "description": "The version chosen beside the picture, in place of the one last looked at",
-          "screen": "desk",
-          "state": "versions"
         },
         {
-          "name": "Read what you said of it",
-          "description": "Each comment with its state and the agent's note, its place marked on its own version",
+          "name": "Find it acted on",
+          "description": "The picture leads the list, the agent's note beside it",
           "screen": "desk",
           "state": "acted-on"
         },
         {
-          "name": "A review not delivered",
-          "description": "Why no agent has it, and the button that delivers it again",
+          "name": "Look again",
+          "description": "Looked at since, it asks for nothing",
           "screen": "desk",
-          "state": "undelivered"
+          "state": "looked-again"
         }
       ]
     },
     {
-      "name": "Look at pictures",
-      "description": "A person looks at pictures, and lightbox counts it without being told",
-      "steps": [
-        {
-          "name": "Look at a picture",
-          "description": "A picture open large for two seconds, its level beside it",
-          "screen": "desk",
-          "state": "looked-at"
-        },
-        {
-          "name": "A picture changed since you looked",
-          "description": "Compared with the version they last looked at for as long as it is open",
-          "screen": "desk",
-          "state": "changed"
-        }
-      ]
-    },
-    {
-      "name": "Read the list",
-      "description": "A person opens a project and sees what to look at first, by how far each flow agrees with them",
-      "steps": [
-        {
-          "name": "Open a project",
-          "description": "What is asked of them, then every flow by its group: comments acted on, changed, never looked at, looked at",
-          "screen": "desk",
-          "state": "every-group"
-        },
-        {
-          "name": "Unfold the aligned",
-          "description": "The flows that agree with them, folded until asked for",
-          "screen": "desk",
-          "state": "unfolded"
-        },
-        {
-          "name": "Open a changed flow",
-          "description": "The flow open on the step that changed since they looked, the change outlined",
-          "screen": "desk",
-          "state": "changed"
-        }
-      ]
-    },
-    {
-      "name": "Switch projects",
-      "description": "A person turns from one project to another by keys, and back to where they were",
-      "steps": [
-        {
-          "name": "Open the switcher",
-          "description": "Every project, each with what is new in it, those with something new first",
-          "screen": "desk",
-          "state": "switcher"
-        },
-        {
-          "name": "Turn back to where you were",
-          "description": "The project as it was left, at the same step",
-          "screen": "desk",
-          "state": "versions"
-        }
-      ]
-    },
-    {
-      "name": "Work the desk",
-      "description": "A person walks a project card by card, by keys alone",
+      "name": "Answer an agent that waits",
+      "description": "A person answers the review an agent waits on",
       "steps": [
         {
           "name": "Open lightbox",
-          "description": "The project's cards in a list, beside the first card's flow and picture",
+          "description": "The project an agent waits on, its review at the top",
           "screen": "desk",
           "state": "every-group"
         },
         {
-          "name": "Walk to a changed step",
-          "description": "This version as large as fits, its versions and comments beside it",
+          "name": "Open what an agent waits on",
+          "description": "Only the pictures it asks about",
           "screen": "desk",
-          "state": "versions"
+          "state": "batch-awaited"
         },
         {
-          "name": "Set the baseline beside it",
-          "description": "The baseline and this version side by side, until B is pressed again",
+          "name": "Judge each picture it asks about",
+          "description": "A verdict or a comment on each",
           "screen": "desk",
-          "state": "side-by-side"
+          "state": "batch-judged"
         },
         {
-          "name": "Look at a step's other state",
-          "description": "A state off the flow's main line, chosen under its step",
+          "name": "Submit the review it waits on",
+          "description": "The agent has it at once",
+          "screen": "receipt",
+          "state": "awaited"
+        }
+      ]
+    },
+    {
+      "name": "Agree on a text",
+      "description": "A person accepts or ignores what an agent says the app should do",
+      "steps": [
+        {
+          "name": "Read the text to agree on",
+          "description": "Each item, who wrote it and the picture it is about",
           "screen": "desk",
-          "state": "other-states"
+          "state": "texts"
         },
         {
-          "name": "Hold to see before",
-          "description": "The baseline in this version's place while H is held, a small change enlarged beside it",
+          "name": "Accept one, ignore another",
+          "description": "An ignore says why",
           "screen": "desk",
-          "state": "held"
+          "state": "texts-judged"
         },
         {
-          "name": "Open the next card",
-          "description": "The next card of the list, open on the step that put it there",
+          "name": "Send what you decided",
+          "description": "One review of them all",
+          "screen": "receipt",
+          "state": "texts"
+        },
+        {
+          "name": "Read what was judged",
+          "description": "Each item decided before, its verdict and its reason",
           "screen": "desk",
-          "state": "never-looked-at"
+          "state": "judged"
         }
       ]
     }

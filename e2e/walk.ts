@@ -40,6 +40,22 @@ export const person = async (page: Page) => {
   return looks;
 };
 
+/** The card open on the desk, by its name. */
+export const named = (page: Page) => page.locator('.work .head h1');
+
+/** The step open on it, by its name. */
+export const step = (page: Page) => page.locator('.work .about h2');
+
+/** The card's row in the list. */
+export const listed = (page: Page, name: string) => page.locator('a.listed', { hasText: name });
+
+/** The picture `selector` finds loaded: the one open large, which from here is looked at. */
+export const loaded = (page: Page, selector = '.work .annotate img') =>
+  page.waitForFunction((selector) => {
+    const image = document.querySelector<HTMLImageElement>(selector);
+    return image?.complete && image.naturalWidth > 0;
+  }, selector);
+
 /** The page as it is, attached as `step`, `[step:<name>]`: its pictures in view loaded. */
 export const picture = async (page: Page, step: string) => {
   await page.waitForLoadState('networkidle');
