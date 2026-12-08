@@ -216,6 +216,7 @@ fn doctor_answers_its_findings_and_the_store_and_exits_0() {
         "batches",
         "comments",
         "images",
+            "looks",
         "projects",
         "reviews",
         "settings",
@@ -5694,4 +5695,72 @@ fn a_card_looked_through_passes_the_versions_shown_files_no_issue_and_is_undone_
     answered(&["languages", "--every"]);
     let clash = entry().expect("the clash waits");
     assert_eq!((&clash["cards"], &clash["clashes"]), (&0.into(), &1.into()));
+}
+
+#[cfg(feature = "serve")]
+#[test]
+fn a_look_is_counted_once_in_half_an_hour_for_its_image_alone_and_is_a_change_of_the_store() {
+    let scratch = Scratch::new("looks");
+    let name = unique("looks");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    let local = |args: &[&str]| {
+        let mut command = binary(&scratch, args);
+        command.env_remove(SERVER);
+        run(command)
+    };
+    let shots = dir.join("shots");
+    for (file, round) in [("a.png", "1"), ("b.png", "1"), ("a.png", "2")] {
+        write(&shots, file, &png(4, 3, &format!("{name}{file}{round}")));
+        let (added, code) = local(&["add", shots.to_str().unwrap()]);
+        assert_eq!(code, 0, "{added}");
+    }
+    let (exported, _) = local(&["db", "export"]);
+    let images = exported["tables"]["images"].as_array().unwrap();
+    let a = images.iter().find(|one| one["path"] == "shots/a.png");
+    let a = a.unwrap()["id"].to_string();
+    let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
+    // As the desk's script posts it, at its own time.
+    let look = |version: i64, at: i64| {
+        let image: i64 = a.parse().unwrap();
+        let body =
+            serde_json::json!({"command": "look", "image": image, "version": version, "at": at});
+        let (status, _, answer) = served.call("POST", "/api/look", &body.to_string());
+        let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
+        (status, answer)
+    };
+    let (status, first) = look(1, 1_000_000);
+    assert_eq!((status, &first["looks"]), (200, &1.into()), "{first}");
+    let (_, second) = look(2, 1_000_600);
+    assert_eq!(second["looks"], 1, "ten minutes later: {second}");
+    let (exported, _) = local(&["db", "export"]);
+    let rows = exported["tables"]["looks"].as_array().unwrap();
+    assert_eq!(rows.len(), 1, "a's alone: {rows:?}");
+    assert_eq!(rows[0]["count"], 1, "{rows:?}");
+    let versions = exported["tables"]["versions"].as_array().unwrap();
+    let of = |row: &&serde_json::Value| row["id"] == rows[0]["version"];
+    assert_eq!(versions.iter().find(of).unwrap()["seq"], 2, "{rows:?}");
+    let cursor = exported["cursor"].as_str().unwrap();
+
+    // By the command too, 31 minutes after the one counted; a time still to
+    // come is now.
+    let (third, code) = local(&["look", &a, "--version", "2", "--at", "1001860"]);
+    assert_eq!((code, &third["looks"]), (0, &2.into()), "{third}");
+    let (now, _) = local(&["look", &a, "--version", "2", "--at", "99999999999"]);
+    assert_eq!(now["looks"], 3, "{now}");
+    let (again, _) = local(&["look", &a, "--version", "2"]);
+    assert_eq!(again["looks"], 3, "{again}");
+    let (changes, _) = local(&["changes", "--since", cursor]);
+    let changes = changes["changes"].as_array().unwrap();
+    assert_eq!(changes[0]["kind"], "look", "{changes:?}");
+    assert_eq!(
+        (&changes[0]["from"]["count"], &changes[0]["to"]["count"]),
+        (&1.into(), &2.into()),
+        "{changes:?}"
+    );
+
+    // A version the store does not hold.
+    let (refused, code) = local(&["look", &a, "--version", "9"]);
+    assert_eq!(code, 1, "{refused}");
+    assert_eq!(refused["faults"][0]["code"], "not_found", "{refused}");
 }

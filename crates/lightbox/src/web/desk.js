@@ -586,6 +586,37 @@
   const status = element("div", "said");
   status.setAttribute("role", "status");
 
+  // A look (ADR 0026): the picture open, loaded, in a window in front and
+  // visible for as long as Rust says, without a break. Sent once until a
+  // break, at this page's time; whether it counts is the server's to say. A
+  // browser driven by automation sends none, and one not sent is let go.
+  const LOOK = 1000 * Number(work.dataset.look);
+  let watched = null;
+  const unwatch = () => {
+    clearTimeout(watched?.timer);
+    watched = null;
+  };
+  const look = (pic) => {
+    const request = { command: "look", image: pic.image, version: pic.version.seq, at: Math.floor(Date.now() / 1000) };
+    const headers = { "Content-Type": "application/json" };
+    fetch("/api/look", { method: "POST", headers, body: JSON.stringify(request), keepalive: true }).catch(() => {});
+  };
+  const watch = () => {
+    const pic = at && here().pic;
+    if (!pic || navigator.webdriver || document.visibilityState !== "visible" || !document.hasFocus()) {
+      unwatch();
+      return;
+    }
+    // Drawn again, the same picture is looked at still.
+    if (watched?.key === picKey(pic)) return;
+    unwatch();
+    const image = work.querySelector(".annotate img");
+    if (image.complete && image.naturalWidth) watched = { key: picKey(pic), timer: setTimeout(() => look(pic), LOOK) };
+    else image.addEventListener("load", watch, { once: true });
+  };
+  for (const turns of ["focus", "blur"]) addEventListener(turns, watch);
+  document.addEventListener("visibilitychange", watch);
+
   // The card open, drawn in the work's place; the picture drawn last, drawn
   // again, stays scrolled where it was.
   let last = null;
@@ -596,6 +627,7 @@
     last = address(at);
     if (at === null) {
       work.replaceChildren(switches);
+      watch();
       return;
     }
     const from = again && scroller();
@@ -603,6 +635,7 @@
     lay();
     if (down !== null) scroller().scrollTop = down * scroller().scrollHeight;
     for (const follow of follows) follow();
+    watch();
     cards[at.c].link.scrollIntoView({ block: "nearest" });
   };
   // What scrolls the picture: its stage, or on a phone the page.

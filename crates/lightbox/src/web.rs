@@ -95,10 +95,11 @@ fn post(process: &Process, body: &mut dyn std::io::Read) -> Answered {
             | Deliver { .. }
             | Undo { .. }
             | Request::Languages { .. }
-            | Request::Display { .. }),
+            | Request::Display { .. }
+            | Request::Look { .. }),
         ) => lightbox_service::answer(process, request),
         Ok(_) => lightbox_core::Answer::usage(String::from(
-            "only `submit`, `deliver`, `undo`, `languages` and `display` are answered here",
+            "only `submit`, `deliver`, `undo`, `languages`, `display` and `look` are answered here",
         )),
         Err(error) => {
             lightbox_core::Answer::usage(format!("the body is not a page's Request: {error}"))

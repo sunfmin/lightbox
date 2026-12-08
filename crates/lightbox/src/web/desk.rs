@@ -5,6 +5,7 @@
 
 use std::fmt::Write;
 
+use lightbox_core::alignment::LOOK;
 use lightbox_core::card::words;
 use lightbox_core::desk::{Desk, Desked, Laid, News, Switched};
 use lightbox_core::display::{Appearance, Display, Width};
@@ -37,7 +38,7 @@ pub(super) fn page(out: &mut String, view: &Desk) -> String {
     }
     let _ = write!(
         out,
-        "<footer>{HOME}</footer></nav><section class=work aria-label=\"The card\"><div class=switches>"
+        "<footer>{HOME}</footer></nav><section class=work aria-label=\"The card\" data-look={LOOK}><div class=switches>"
     );
     switches(out, view.display);
     picker(out, &view.languages);

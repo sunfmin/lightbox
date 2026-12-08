@@ -4,7 +4,9 @@
 
 use agent_cli_runtime::Refusal;
 use agent_cli_runtime::changes::Edit;
-use lightbox_core::changed::{Batch, Comment, Review, Settings, Text, TextJudgement, Version};
+use lightbox_core::changed::{
+    Batch, Comment, Look, Review, Settings, Text, TextJudgement, Version,
+};
 use rusqlite::{Connection, OptionalExtension};
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -58,6 +60,13 @@ impl Row for Comment {
             'version', version, 'x', x, 'y', y, 'width', width, 'height', height,
             'text', text, 'state', state, 'note', note)
          FROM comments WHERE id = ?1";
+}
+
+impl Row for Look {
+    const KIND: &'static str = Look::KIND;
+    const QUERY: &'static str = "SELECT json_object('image', image, 'count', count,
+            'version', version, 'counted_at', counted_at, 'looked_at', looked_at)
+         FROM looks WHERE image = ?1";
 }
 
 impl Row for Settings {

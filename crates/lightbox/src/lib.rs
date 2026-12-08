@@ -314,6 +314,23 @@ enum Command {
         #[arg(verbatim_doc_comment)]
         review: i64,
     },
+    /// Records that the person looked at a version of an image: a write. The desk calls it; an agent never does, its look is none.
+    ///
+    /// The desk sends it once a picture was open large for {const:LOOK} seconds without a break, its window in front and visible; a browser driven by automation (`navigator.webdriver`) sends none. It counts for that image alone: another width, appearance or language is an image of its own. A look within {const:SAME_LOOK} minutes of the one last counted for the image is not counted, but the version becomes the one last looked at all the same.
+    ///
+    /// It answers `{"image": <id>, "looks": <n>, "version": <n>}`: how many looks at the image are counted, and the version last looked at. It refuses a version the store does not hold (`not_found`). It writes the store of the machine `handle` runs on.
+    #[command(next_help_heading = "Run by the browse pages", verbatim_doc_comment)]
+    Look {
+        /// The image, its `image` in what the desk's view answers.
+        #[arg(verbatim_doc_comment)]
+        image: i64,
+        /// The version's number in the image's history.
+        #[arg(long, value_name = "N", verbatim_doc_comment)]
+        version: i64,
+        /// When, in seconds since the epoch, and no later than now; now when not given.
+        #[arg(long, value_name = "EPOCH", verbatim_doc_comment)]
+        at: Option<i64>,
+    },
     /// Serves the browse pages and every command over HTTP, on loopback only, until it is killed.
     ///
     /// It listens on 127.0.0.1 at `--port`, else at the port base `DEV_PORT_BASE` names plus 95, and refuses with neither (`no_port`); `--listen` names the whole address instead, and one that is not loopback is refused (`not_loopback`). It prints `{"serving": "http://<address>"}` once it listens.
@@ -412,7 +429,9 @@ fn help() -> Help {
         .constant("TIMED_OUT", Refusal::TimedOut.exit_code().get())
         .constant("ANCESTORS", lightbox_core::ANCESTORS)
         .constant("IMAGES", lightbox_core::IMAGES)
-        .constant("RECENT", lightbox_core::RECENT);
+        .constant("RECENT", lightbox_core::RECENT)
+        .constant("LOOK", lightbox_core::alignment::LOOK)
+        .constant("SAME_LOOK", lightbox_core::alignment::SAME_LOOK / 60);
     // What `serve` and `install`, in this build only with `serve`, say.
     #[cfg(feature = "serve")]
     let help = help
@@ -639,6 +658,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
             choose: (every || !languages.is_empty()).then_some(languages),
         },
         Command::Display { width, appearance } => Request::Display { width, appearance },
+        Command::Look { image, version, at } => Request::Look { image, version, at },
         Command::Submit { review } => {
             match agent_cli_runtime::input::read::<lightbox_core::Review>(&review) {
                 Ok(review) => Request::Submit { review },

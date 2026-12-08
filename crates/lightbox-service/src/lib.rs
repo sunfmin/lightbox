@@ -19,6 +19,7 @@ mod difference;
 pub mod inbox;
 mod landed;
 mod language;
+mod look;
 pub mod receipt;
 mod review;
 mod settings;
@@ -100,6 +101,9 @@ pub fn handle(
         }
         Request::Display { width, appearance } => {
             settings::display(process, width, appearance).map_or_else(Answer::from, Answer::Display)
+        }
+        Request::Look { image, version, at } => {
+            look::look(process, image, version, at).unwrap_or_else(Answer::from)
         }
         Request::Changes(command) => match Changes::new(BINARY, process.db.as_deref(), STEPS) {
             Ok(changes) => changes.answer(command, events),

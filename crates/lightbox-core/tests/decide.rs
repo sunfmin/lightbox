@@ -182,6 +182,7 @@ fn a_browser_s_get_is_a_page_and_anything_else_a_command() {
     assert!(is_page(b"POST /api/languages HTTP/1.1"));
     assert!(is_page(b"POST /api/display HTTP/1.1"));
     assert!(is_page(b"POST /api/undo HTTP/1.1"));
+    assert!(is_page(b"POST /api/look HTTP/1.1"));
     assert!(!is_page(b"POST /languages HTTP/1.1"));
     assert!(
         !is_page(b"POST /api/submitted HTTP/1.1"),
@@ -1293,4 +1294,25 @@ fn a_state_s_pictures_follow_its_chosen_order_and_a_tie_in_change_tells_the_card
             area: Some(small)
         })
     );
+}
+
+#[test]
+fn a_look_within_half_an_hour_of_the_one_last_counted_is_not_counted_but_moves_the_version() {
+    use lightbox_core::alignment::looked;
+    const MINUTE: i64 = 60;
+    let first = looked(None, 7, 1, 1000);
+    assert_eq!((first.image, first.version, first.count), (7, 1, 1));
+    assert_eq!((first.counted_at, first.looked_at), (1000, 1000));
+    // Ten minutes later, at a new version: that one is the last looked at.
+    let ten = looked(Some(&first), 7, 2, 1000 + 10 * MINUTE);
+    assert_eq!((ten.version, ten.count, ten.counted_at), (2, 1, 1000));
+    assert_eq!(ten.looked_at, 1000 + 10 * MINUTE);
+    // Half an hour runs from the one counted, not from the one that was not.
+    let half = looked(Some(&ten), 7, 2, 1000 + 30 * MINUTE);
+    assert_eq!(half.count, 1);
+    let next = looked(Some(&half), 7, 2, 1000 + 31 * MINUTE);
+    assert_eq!((next.count, next.counted_at), (2, 1000 + 31 * MINUTE));
+    // A clock set back counts none, and loses no time.
+    let back = looked(Some(&next), 7, 2, 0);
+    assert_eq!((back.count, back.looked_at), (2, next.looked_at));
 }

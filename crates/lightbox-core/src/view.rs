@@ -19,13 +19,14 @@ pub fn port(base: Option<&str>) -> Option<u16> {
 
 /// The paths the browse pages `POST` a command's `Request` to: a review
 /// submitted, delivered again or undone, the languages, or the width and the
-/// appearance, chosen.
-pub const POSTS: [&str; 5] = [
+/// appearance, chosen; a picture looked at.
+pub const POSTS: [&str; 6] = [
     "/api/submit",
     "/api/deliver",
     "/api/languages",
     "/api/display",
     "/api/undo",
+    "/api/look",
 ];
 
 /// Whether a request whose first bytes are `head` is a browser's, for the

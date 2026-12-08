@@ -18,6 +18,7 @@ use agent_cli_runtime::{Outcome, Refused};
 use serde::{Deserialize, Serialize};
 
 pub mod agent;
+pub mod alignment;
 pub mod card;
 pub mod changed;
 pub mod deleted;
@@ -353,6 +354,16 @@ pub const STEPS: &[&str] = &[
          CHECK (width IN ('wide', 'narrow'));
      ALTER TABLE settings ADD COLUMN appearance TEXT NOT NULL DEFAULT 'light'
          CHECK (appearance IN ('light', 'dark'));",
+    // The person's looks at each image (ADR 0026): how many are counted, the
+    // version last looked at, when the last was counted, and when that
+    // version was looked at.
+    "CREATE TABLE looks (
+         image INTEGER PRIMARY KEY REFERENCES images (id),
+         count INTEGER NOT NULL CHECK (count > 0),
+         version INTEGER NOT NULL REFERENCES versions (id),
+         counted_at INTEGER NOT NULL,
+         looked_at INTEGER NOT NULL
+     );",
 ];
 
 /// The store's tables, as `doctor` counts them.
@@ -368,6 +379,7 @@ pub const TABLES: &[&str] = &[
     "settings",
     "texts",
     "text_verdicts",
+    "looks",
 ];
 
 /// A command, as data: what the binary parsed, and the body of its HTTP call.
@@ -424,6 +436,15 @@ pub enum Request {
         width: Option<display::Width>,
         #[serde(default)]
         appearance: Option<display::Appearance>,
+    },
+    /// `lightbox look <image> --version <n>`: the person looked at a version
+    /// (ADR 0026), at `at` in seconds since the epoch, now without one, a
+    /// write.
+    Look {
+        image: i64,
+        version: i64,
+        #[serde(default)]
+        at: Option<i64>,
     },
     /// `lightbox changes`: what the store's writes changed after a cursor;
     /// a stream with `--follow`, its events the changes.
@@ -538,6 +559,8 @@ pub enum Answer {
     Languages(Languages),
     /// `display`'s answer.
     Display(Display),
+    /// `look`'s answer.
+    Looked(alignment::Looked),
     /// `install`'s answer: the agent's label and plist, whether it is
     /// installed now, and where `serve` answers once it runs.
     Installed {
