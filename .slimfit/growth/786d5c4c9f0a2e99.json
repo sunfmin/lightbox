@@ -1,0 +1,10 @@
+{
+  "tree": "6246f847af369fd7e5da722c59b7d948769c3707+49dfa72a6cc05a90",
+  "lines": 311,
+  "serves": "lightbox#124",
+  "considered": "The desk's own reading of alignment (inbox.rs), what was said of a picture (browse::past), the difference cache and the landing check: each is split and shared, none copied; deleted's project lookup is shared too",
+  "reviewer": "codex:01a2546f-2cc2-76a2-8b3f-a465b103f263:default",
+  "author": "claude-code:1003ceb6-f645-50e0-bd4c-e29d1334dab6:opus",
+  "cut": "In crates/lightbox-service/src/alignment.rs, drop Redrawn and keep the input image plus the baseline and last-looked versions for each candidate, then compare their hashes and dimensions directly after the transaction releases its lock. In crates/lightbox-service/src/difference.rs, share the decode, measure and cache-write sequence between synchronous and background comparisons, keeping the claim in the background path. In crates/lightbox-service/src/inbox.rs, pass the existing counted batch map through to weigh and delete Counted.batch and the map rebuilt from it.",
+  "answer": "Redrawn is no struct any more, only the image beside its two versions, which stay Compared so the cache and the rule of what differs are the desk's own; decoding, measuring and keeping a pair is one function, the claim only in the background path; Counted.batch stays, since handing the map on adds a return value and an argument at both callers to save one field"
+}

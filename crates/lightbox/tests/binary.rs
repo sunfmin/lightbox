@@ -603,7 +603,7 @@ fn every_write_appends_its_change_a_dry_run_none_and_changes_since_the_export_s_
     }
 
     // The store's own writes, and other tests' on a shared server, are not
-    // this test's: only its batch, versions, review, verdict and comment.
+    // this test's: only its batch, versions, review, verdict, comment and looks.
     let verdict = format!("{id}:{version}");
     let (batch_id, version_id) = (batch.to_string(), version.to_string());
     let changes: Vec<serde_json::Value> = changes_since(&scratch, cursor)
@@ -614,6 +614,7 @@ fn every_write_appends_its_change_a_dry_run_none_and_changes_since_the_export_s_
             "review" => of(change, "batch") == batch,
             "verdict" => change["id"] == verdict.as_str(),
             "comment" => of(change, "review") == id,
+            "look" => of(change, "image") == &image,
             kind => panic!("a kind lightbox has none of: {kind}"),
         })
         .collect();

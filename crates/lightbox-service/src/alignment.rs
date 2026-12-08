@@ -96,18 +96,14 @@ pub(crate) fn agreed(
 
 /// An aligned picture a batch drew anew: beside the version it was measured
 /// against, and beside the one the person last looked at.
-pub(crate) struct Redrawn<'a> {
-    path: &'a str,
-    bytes: &'a [u8],
-    beside: Vec<Compared>,
-}
+type Redrawn<'a> = (&'a Read<'a>, Vec<Compared>);
 
 /// Those of `read` that are `agreed` and that the batch changed, as `seen`
 /// says.
 pub(crate) fn redrawn<'a>(
     connection: &Connection,
     agreed: &Agreed,
-    read: &'a [Read<'_>],
+    read: &'a [Read<'a>],
     seen: &[Seen],
 ) -> Result<Vec<Redrawn<'a>>, Refusal> {
     let mut all = Vec::new();
@@ -133,11 +129,7 @@ pub(crate) fn redrawn<'a>(
             baseline: Some(before),
             difference: None,
         });
-        all.push(Redrawn {
-            path: &image.path,
-            bytes: image.bytes,
-            beside: beside.collect(),
-        });
+        all.push((image, beside.collect()));
     }
     Ok(all)
 }
@@ -150,12 +142,12 @@ pub(crate) fn visibly(
     redrawn: Vec<Redrawn<'_>>,
 ) -> Result<Vec<String>, Refusal> {
     let mut paths = Vec::new();
-    for mut one in redrawn {
-        for compared in &mut one.beside {
-            difference::measure_now(process, compared, Some(one.bytes))?;
+    for (image, mut beside) in redrawn {
+        for compared in &mut beside {
+            difference::measure_now(process, compared, Some(image.bytes))?;
         }
-        if one.beside.iter().all(differs) {
-            paths.push(one.path.to_owned());
+        if beside.iter().all(differs) {
+            paths.push(image.path.clone());
         }
     }
     Ok(paths)

@@ -53,15 +53,8 @@ pub(crate) fn measure_now(
 ) -> Result<(), Refusal> {
     let kept = beside(process, "differences")?;
     if let Some(pair) = known(&kept, compared) {
-        let blobs = blobs(process)?;
-        let after = match drawn {
-            Some(bytes) => decoded(bytes),
-            None => pixels(&blobs.join(&pair.1)),
-        };
-        let before = pixels(&blobs.join(&pair.0));
-        compared.difference = between(before, after);
         // Not kept (a full disk), it is measured again.
-        let _ = keep(&kept, &pair, compared.difference);
+        (compared.difference, _) = keep(&blobs(process)?, &kept, &pair, drawn);
     }
     Ok(())
 }
@@ -84,19 +77,20 @@ fn known(kept: &Path, compared: &mut Compared) -> Option<(String, String)> {
     }
 }
 
-/// How `after` differs from `before`; none when one could not be decoded.
-fn between(before: Option<Pixels>, after: Option<Pixels>) -> Option<Difference> {
-    Some(measure(&before?, &after?))
-}
-
-/// Keeps the `difference` of `pair` in `kept`.
+/// Measures `pair` from its blobs in `blobs`, the second from `drawn` when
+/// given, and keeps it in `kept`: its difference, none when one of the two
+/// could not be decoded, and whether it was kept.
 fn keep(
+    blobs: &Path,
     kept: &Path,
     pair: &(String, String),
-    difference: Option<Difference>,
-) -> Result<(), Refusal> {
+    drawn: Option<&[u8]>,
+) -> (Option<Difference>, Result<(), Refusal>) {
+    let before = pixels(&blobs.join(&pair.0));
+    let after = drawn.map_or_else(|| pixels(&blobs.join(&pair.1)), decoded);
+    let difference = before.zip(after).map(|(a, b)| measure(&a, &b));
     let json = serde_json::to_vec(&difference).unwrap_or_default();
-    stored(kept, &name(pair), &json)
+    (difference, stored(kept, &name(pair), &json))
 }
 
 /// The file `pair` is kept in, in `kept`.
@@ -122,9 +116,7 @@ fn measured(blobs: &Path, kept: &Path, pair: &(String, String)) -> Result<(), Re
     let Some(claim) = claimed(kept.join(format!(".{name}.claim"))) else {
         return Ok(());
     };
-    let (before, after) = pair;
-    let difference = between(pixels(&blobs.join(before)), pixels(&blobs.join(after)));
-    let stored = keep(kept, pair, difference);
+    let (_, stored) = keep(blobs, kept, pair, None);
     let _ = std::fs::remove_file(claim);
     stored
 }
