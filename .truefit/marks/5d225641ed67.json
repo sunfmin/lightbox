@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "`serve` answers a version's picture scaled down to one of a few fixed widths (`lightbox_core::thumbnail::WIDTHS`), its ratio kept, never enlarged; any other width is refused.",
+  "source": "docs/adr/0019-thumbnails-are-scaled-down-by-serve.md:7",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

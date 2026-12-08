@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Only `add` sees git (ADR 0003): the client sends its HEAD's ancestors, `git rev-list --max-count=500 HEAD`, and the store decides which batch counts.",
+  "source": "docs/adr/0006-a-batch-is-measured-against-its-own-ancestry.md:15",
+  "why": "how the parts are made or who does which, not a behaviour promised to anyone"
+}

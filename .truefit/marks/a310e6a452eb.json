@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "默认的话只显示最新的。",
+  "source": "docs/adr/0023-the-desk-shows-this-version-alone.md:13",
+  "why": "the owner's words, quoted as the reason; the decision they led to is marked where it stands"
+}

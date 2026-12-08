@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "`lightbox inbox` counts by alignment, text items and awaited reviews only: no picture waits for a verdict.",
+  "source": "docs/adr/0028-the-desk-is-the-only-page.md:15",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

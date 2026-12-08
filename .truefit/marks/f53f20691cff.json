@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "The browser keeps the choice, across cards and reloads; one that never chose has it off.",
+  "source": "docs/adr/0023-the-desk-shows-this-version-alone.md:8",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "`lightbox serve` watches the file at the path it was started by: every few seconds it compares that file's size, write time and inode with the ones it started with.",
+  "source": "docs/adr/0008-an-upgrade-restarts-serve.md:7",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

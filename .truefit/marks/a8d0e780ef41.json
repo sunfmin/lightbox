@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "Every width, appearance and language, whatever the desk shows: an agent changes them all.",
+  "source": "docs/adr/0027-an-agent-reads-alignment.md:7",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "The desk is the only inbox: a project has no inbox page of its own.",
+  "source": "docs/adr/0022-what-is-no-card-is-on-the-desk.md:7",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

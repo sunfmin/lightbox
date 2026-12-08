@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "A picture with no visible change still waits, and is passed with its card: only a press passes a picture (ADR 0018), and a threshold must not judge in the owner's place.",
+  "source": "docs/adr/0020-a-change-says-how-much-and-where.md:10",
+  "why": "superseded: ADR 0026 ends the press that passes a card; what still holds is said and marked there"
+}

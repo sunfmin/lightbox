@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Two pictures are immutable, so what they differ by is derived once and never goes stale.",
+  "source": "docs/adr/0020-a-change-says-how-much-and-where.md:16",
+  "why": "why the decision was made, the evidence for it or how to undo it, not a behaviour a run could break"
+}

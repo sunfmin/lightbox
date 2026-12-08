@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "\"Changed\" meant only that the bytes differ.",
+  "source": "docs/adr/0020-a-change-says-how-much-and-where.md:14",
+  "why": "why the decision was made, the evidence for it or how to undo it, not a behaviour a run could break"
+}

@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The column: the owner chose the desk with comments on it, 2026-12-07 (「选 A」, 「按照你的推荐」). An empty panel took a quarter of the window; one column for all, as the desk shows every project, and the same one on the other pages, or they read as another tool.",
+  "source": "docs/adr/0014-the-review-is-a-panel-beside-the-pictures.md:23",
+  "why": "why the decision was made, the evidence for it or how to undo it, not a behaviour a run could break"
+}

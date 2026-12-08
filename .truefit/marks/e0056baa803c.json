@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The batch, flow and image pages still show every picture.",
+  "source": "docs/adr/0015-only-landed-pictures-wait.md:14",
+  "why": "of a page or a list ADR 0028 took away; the desk's own rules are marked in the ADRs of the desk"
+}

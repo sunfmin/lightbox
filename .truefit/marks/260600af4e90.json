@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "A fixed set bounds the cache, and one derived from a picture's content never goes stale.",
+  "source": "docs/adr/0019-thumbnails-are-scaled-down-by-serve.md:19",
+  "why": "why the decision was made, the evidence for it or how to undo it, not a behaviour a run could break"
+}

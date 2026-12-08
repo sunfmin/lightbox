@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The languages (ADR 0012) are chosen over the list, from every project's.",
+  "source": "docs/adr/0022-what-is-no-card-is-on-the-desk.md:13",
+  "why": "amended by ADR 0026: the languages are chosen over the flow, from the open project's"
+}

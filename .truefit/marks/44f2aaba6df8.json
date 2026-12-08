@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "Only the languages chosen wait (ADR 0011): an image in a language not chosen does not, and `lightbox inbox` and the desk leave it out.",
+  "source": "docs/adr/0012-the-pages-show-the-languages-the-person-chose.md:11",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

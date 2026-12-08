@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "`add` reads the manifest in each image's directory and in each above it up to the repo's root; an image two manifests name is refused (`bad_manifest`), never chosen between.",
+  "source": "docs/adr/0007-a-manifest-says-what-each-picture-shows.md:9",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

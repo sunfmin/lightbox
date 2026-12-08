@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "A review that only passes, with no summary, files no issue, whichever page it came from: it has nothing to act on, neither delivered nor undelivered.",
+  "source": "docs/adr/0018-a-card-looked-through-is-passed.md:12",
+  "why": "superseded: ADR 0026 ends the press that passes a card; what still holds is said and marked there"
+}

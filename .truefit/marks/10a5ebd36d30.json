@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Every step is shown, unchanged or not.",
+  "source": "docs/adr/0009-the-app-repo-declares-its-flows.md:10",
+  "why": "of a page or a list ADR 0028 took away; the desk's own rules are marked in the ADRs of the desk"
+}

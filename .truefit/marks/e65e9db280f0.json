@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "With n the looks since the last comment or needs change was done: commented, while one is not done and landed; never looked at, n is 0; looked at, 1 or 2; aligned, 3 or more, until it differs visibly (ADR 0020) from the version last looked at.",
+  "source": "docs/adr/0026-the-desk-shows-alignment.md:9",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "`lightbox add --help` is the manifest's only description.",
+  "source": "docs/adr/0007-a-manifest-says-what-each-picture-shows.md:13",
+  "why": "where a thing is written down or kept, or what another tool or a renderer does, not lightbox's behaviour"
+}

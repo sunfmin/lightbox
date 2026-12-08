@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "\"Also drawn in\" names neither dimension, and is there only for other variants.",
+  "source": "docs/adr/0025-the-desk-shows-one-width-and-appearance.md:12",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

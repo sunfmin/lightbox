@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "A batch deletes only what its code had seen: the batch that last drew the picture is one its own comes after by ADR 0006's ancestry, recorded as it is added.",
+  "source": "docs/adr/0016-what-the-tests-no-longer-draw-is-deleted.md:10",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "A file `add` cannot read is refused (`bad_flows`), never sent in part.",
+  "source": "docs/adr/0009-the-app-repo-declares-its-flows.md:9",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

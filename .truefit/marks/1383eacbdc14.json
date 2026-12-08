@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "They choose the pictures, never the colours of lightbox's own page.",
+  "source": "docs/adr/0025-the-desk-shows-one-width-and-appearance.md:8",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

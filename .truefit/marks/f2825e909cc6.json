@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "A connection is handed whole, so one that mixes a page's `GET` and a command's `POST` reaches only the server of its first request.",
+  "source": "docs/adr/0004-serve-relays-pages-and-commands.md:14",
+  "why": "how the parts are made or who does which, not a behaviour promised to anyone"
+}

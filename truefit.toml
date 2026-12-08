@@ -5,8 +5,11 @@
 [promises]
 sources = ["docs/adr/*.md"]
 # nextest prints `<binary> <test>`; truefit matches a name after `::`. The
-# build with `serve` lists its tests too, which only it has.
-tests = "cargo nextest list --workspace --features lightbox/serve --message-format oneline | sed 's/ /::/'"
+# build with `serve` lists its tests too, which only it has. The browser's
+# tests, e2e/, are listed by the finding each names: `trot-cli check` holds
+# each script to its passed trial, and `trot-cli replay` runs them, outside
+# the gate.
+tests = "cargo nextest list --workspace --features lightbox/serve --message-format oneline | sed 's/ /::/' && sed -nE 's/^test\\(.\\[finding:([a-z0-9-]+)\\].*/e2e::\\1/p' e2e/*.spec.ts"
 
 [[promise]]
 name = "same-content-stored-once"
@@ -22,9 +25,9 @@ check = ["test two_worktrees_of_one_origin_share_an_image_s_history, an_origin_s
 
 [[promise]]
 name = "new-version-only-when-content-differs"
-says = "Versions: a new version only when the content hash differs from the image's latest version; otherwise the batch just records that it saw it."
+says = "Versions: a new version only when the content hash differs from the version the batch's code descends from (ADR 0006); else the batch records that it saw it."
 source = "docs/adr/0001-lightbox-design.md:12"
-check = ["test a_new_version_only_when_the_content_differs_from_the_latest, re_adding_unchanged_files_makes_no_version_and_a_changed_one_makes_version_2"]
+check = ["test a_new_version_only_when_the_content_differs_from_the_one_measured_against, a_batch_is_measured_against_the_version_its_commit_descends_from_not_a_sibling_s, re_adding_unchanged_files_makes_no_version_and_a_changed_one_makes_version_2"]
 
 [[promise]]
 name = "ui-on-loopback-only"
@@ -62,13 +65,358 @@ source = "docs/adr/0004-serve-relays-pages-and-commands.md:11"
 check = ["test serve_answers_the_desk_as_a_page_and_as_json_what_it_names_and_no_other_page"]
 
 [[promise]]
+name = "a-page-submits-through-the-command-s-handle"
+says = "it submits a review to `/api/submit`, which the pages answer with `submit`'s `Request` and `Answer` through the same `handle`"
+source = "docs/adr/0004-serve-relays-pages-and-commands.md:14"
+check = ["test a_browser_s_get_is_a_page_and_anything_else_a_command, a_text_item_waits_in_the_inbox_and_its_accept_and_ignore_go_back_as_feedback"]
+
+[[promise]]
+name = "review-ends-at-its-timeout"
+says = "The binary asks every half second until then or its `--timeout`, past which it exits with `timed_out`'s own code."
+source = "docs/adr/0005-review-waits-for-an-awaited-review.md:10"
+check = ["test review_times_out_with_its_own_code_and_the_review_is_read_later_never_delivered, a_review_that_times_out_names_itself_and_exits_with_its_own_code"]
+
+[[promise]]
+name = "an-awaited-review-is-never-an-issue"
+says = "Delivery routes every review of an `awaited` batch to the waiting agent, never to an issue."
+source = "docs/adr/0005-review-waits-for-an-awaited-review.md:11"
+check = ["test review_times_out_with_its_own_code_and_the_review_is_read_later_never_delivered"]
+
+[[promise]]
+name = "a-sibling-s-pictures-never-count"
+says = "A sibling branch's or worktree's pictures never count."
+source = "docs/adr/0006-a-batch-is-measured-against-its-own-ancestry.md:13"
+check = ["test a_batch_is_measured_against_the_version_its_commit_descends_from_not_a_sibling_s"]
+
+[[promise]]
+name = "an-image-two-manifests-name-is-refused"
+says = "an image two manifests name is refused (`bad_manifest`), never chosen between."
+source = "docs/adr/0007-a-manifest-says-what-each-picture-shows.md:9"
+check = ["test a_manifest_add_cannot_read_is_refused_naming_it"]
+
+[[promise]]
+name = "a-picture-is-drawn-at-its-screen-s-size"
+says = "a picture is drawn at the size it has on its screen"
+source = "docs/adr/0007-a-manifest-says-what-each-picture-shows.md:12"
+check = ["test a_picture_keeps_the_scale_its_manifest_renders_it_at_and_one_below_1_is_refused, full-width"]
+
+[[promise]]
+name = "serve-watches-its-binary"
+says = "`lightbox serve` watches the file at the path it was started by: every few seconds it compares that file's size, write time and inode with the ones it started with."
+source = "docs/adr/0008-an-upgrade-restarts-serve.md:7"
+check = ["test serve_ends_once_its_binary_is_replaced_and_started_again_answers_from_the_new_one"]
+
+[[promise]]
+name = "a-flow-file-is-never-sent-in-part"
+says = "A file `add` cannot read is refused (`bad_flows`), never sent in part."
+source = "docs/adr/0009-the-app-repo-declares-its-flows.md:9"
+check = ["test a_flow_file_add_cannot_read_is_refused_naming_it"]
+
+[[promise]]
+name = "two-renderers-of-one-path-clash-at-every-add"
+says = "a path two renderers write is a clash at every add, until each set has a path of its own."
+source = "docs/adr/0010-an-image-is-one-variant-set.md:10"
+check = ["test two_variant_sets_at_one_path_are_a_clash_not_a_change_shown_apart_and_named_by_doctor"]
+
+[[promise]]
+name = "only-a-picture-named-then-and-now-clashes"
+says = "Only a picture a manifest named, then and now, can be one; the same content is unchanged, whatever its manifest says."
+source = "docs/adr/0010-an-image-is-one-variant-set.md:10"
+check = ["test a_new_version_of_another_variant_set_is_a_clash_and_only_one_named_by_two_manifests"]
+
+[[promise]]
+name = "the-first-page-is-the-only-inbox"
+says = "`serve`'s first page is the inbox, from the one query `lightbox inbox` answers, and the only one: what waits in every project is judged there (ADR 0021, ADR 0022)."
+source = "docs/adr/0011-lightbox-is-the-owner-s-acceptance-desk.md:16"
+check = ["test serve_answers_the_desk_as_a_page_and_as_json_what_it_names_and_no_other_page, the_desk_opens_one_project_and_its_switcher_lists_every_one_an_awaited_review_first"]
+
+[[promise]]
+name = "a-language-not-chosen-folds"
+says = "the pictures in the others fold behind a button, closed until pressed."
+source = "docs/adr/0012-the-pages-show-the-languages-the-person-chose.md:7"
+check = ["test the_desk_shows_each_chosen_language_side_by_side_and_folds_the_others_until_all_are_chosen"]
+
+[[promise]]
+name = "no-language-chosen-shows-every-one"
+says = "With none chosen every language is shown, as before."
+source = "docs/adr/0012-the-pages-show-the-languages-the-person-chose.md:7"
+check = ["test the_desk_shows_each_chosen_language_side_by_side_and_folds_the_others_until_all_are_chosen"]
+
+[[promise]]
+name = "a-chosen-language-holds-its-narrower-ones"
+says = "a chosen one holds its narrower ones, `zh` both `zh-Hans` and `zh-Hant`. A picture that names none always shows."
+source = "docs/adr/0012-the-pages-show-the-languages-the-person-chose.md:9"
+check = ["test a_chosen_language_holds_its_narrower_ones_and_a_picture_in_none_chosen_folds"]
+
+[[promise]]
+name = "a-state-in-no-chosen-language-still-shows"
+says = "A state in none of them still shows one: a state never goes missing from its page."
+source = "docs/adr/0012-the-pages-show-the-languages-the-person-chose.md:10"
+check = ["test the_desk_shows_each_chosen_language_side_by_side_and_folds_the_others_until_all_are_chosen"]
+
+[[promise]]
+name = "only-the-chosen-languages-wait"
+says = "Only the languages chosen wait (ADR 0011): an image in a language not chosen does not, and `lightbox inbox` and the desk leave it out."
+source = "docs/adr/0012-the-pages-show-the-languages-the-person-chose.md:11"
+check = ["test the_desk_shows_each_chosen_language_side_by_side_and_folds_the_others_until_all_are_chosen"]
+
+[[promise]]
+name = "a-clash-never-folds-by-language"
+says = "Clashes never fold (ADR 0010), nor do pictures no manifest names."
+source = "docs/adr/0012-the-pages-show-the-languages-the-person-chose.md:12"
+kept = "no test chooses a language with a clash in another; pictures no manifest names are held by the test of only-the-chosen-languages-wait"
+kept_until = "2027-03-09"
+
+[[promise]]
+name = "a-text-item-is-judged-once"
+says = "It is judged once: it waits until a submitted review judges it, then never again."
+source = "docs/adr/0013-a-text-item-waits-beside-the-pictures.md:11"
+check = ["test a_text_item_waits_in_the_inbox_and_its_accept_and_ignore_go_back_as_feedback"]
+
+[[promise]]
+name = "the-review-column-holds-every-draft-not-sent"
+says = "It is there only while something is not sent, and holds every project's draft, by project."
+source = "docs/adr/0014-the-review-is-a-panel-beside-the-pictures.md:7"
+check = ["test comments-gathered, draft-found-again, draft-sent-once"]
+
+[[promise]]
+name = "what-is-not-sent-is-a-record-and-counted"
+says = "Each comment, verdict and text item judged is a record in it the moment it is saved (crop, words, name, a way back, what is done with it); what is not sent is counted at its head and on its one button, both always in view (docs/design.md, Layout)."
+source = "docs/adr/0014-the-review-is-a-panel-beside-the-pictures.md:7"
+check = ["test comments-gathered, draft-found-again, fold-keeps-the-count"]
+
+[[promise]]
+name = "one-button-sends-every-draft-and-a-failed-one-stays"
+says = "The button sends every draft, a comment with no verdict as needs change; what fails stays, with why."
+source = "docs/adr/0014-the-review-is-a-panel-beside-the-pictures.md:8"
+check = ["test comments-gathered, failed-send-stays"]
+
+[[promise]]
+name = "a-batch-with-uncommitted-changes-never-lands"
+says = "A batch rendered from a worktree with changes not committed never lands, whatever its commit."
+source = "docs/adr/0015-only-landed-pictures-wait.md:11"
+check = ["test the_inbox_holds_only_landed_pictures_of_a_project_with_a_proving_branch"]
+
+[[promise]]
+name = "the-files-given-are-no-uncommitted-change"
+says = "the files it is given do not count."
+source = "docs/adr/0015-only-landed-pictures-wait.md:11"
+check = ["test the_inbox_holds_only_landed_pictures_of_a_project_with_a_proving_branch"]
+
+[[promise]]
+name = "with-no-landing-to-wait-for-every-batch-counts"
+says = "A project with no checkout on the host, or no proving branch, has no landing to wait for: every batch counts."
+source = "docs/adr/0015-only-landed-pictures-wait.md:12"
+check = ["test the_inbox_holds_only_landed_pictures_of_a_project_with_a_proving_branch"]
+
+[[promise]]
+name = "a-directory-s-run-speaks-for-all-under-it"
+says = "`add` given a directory gives a whole run of it: the batch records the directory and speaks for every picture known under it."
+source = "docs/adr/0016-what-the-tests-no-longer-draw-is-deleted.md:9"
+check = ["test a_landed_run_of_a_directory_deletes_what_it_lacks_until_one_draws_it_again, a_path_is_under_a_directory_by_whole_parts_and_every_path_under_the_root"]
+
+[[promise]]
+name = "a-batch-deletes-only-what-its-code-had-seen"
+says = "A batch deletes only what its code had seen: the batch that last drew the picture is one its own comes after by ADR 0006's ancestry, recorded as it is added."
+source = "docs/adr/0016-what-the-tests-no-longer-draw-is-deleted.md:10"
+check = ["test a_landed_run_of_a_directory_deletes_what_it_lacks_until_one_draws_it_again"]
+
+[[promise]]
+name = "a-deleted-picture-drawn-again-is-back"
+says = "Deleted is read from the batches each time, never kept: drawn again by a landed batch, a picture is back with its history and verdicts."
+source = "docs/adr/0016-what-the-tests-no-longer-draw-is-deleted.md:12"
+check = ["test a_landed_run_of_a_directory_deletes_what_it_lacks_until_one_draws_it_again"]
+
+[[promise]]
+name = "a-batch-stored-before-speaks-only-for-a-whole-run"
+says = "One speaks for the deepest directory that holds its pictures, never the root, when its submitter drew the very same pictures again later and no later batch drew one known there that it lacks."
+source = "docs/adr/0016-what-the-tests-no-longer-draw-is-deleted.md:13"
+check = ["test a_batch_stored_before_speaks_for_its_directory_only_when_its_run_was_whole_for_certain"]
+
+[[promise]]
+name = "each-state-is-on-one-card"
+says = "Each state is on exactly one card, and counted there only."
+source = "docs/adr/0017-the-inbox-is-one-card-per-flow.md:10"
+check = ["test the_desk_is_one_card_per_flow_each_state_on_one_and_the_inbox_counts_the_pictures, a_state_lies_on_the_first_flow_with_it_as_a_step_else_under_its_screen_s_first_step_else_on_its_screen_s_card"]
+
+[[promise]]
 name = "a-picture-scaled-down-keeps-its-ratio-and-is-never-enlarged"
-says = "`serve` answers a version's picture scaled down to one of a few fixed widths (`lightbox_core::thumbnail::WIDTHS`), its ratio kept, never enlarged; any other width is refused. The whole bytes stay at `/blobs/<sha256>`."
+says = "`serve` answers a version's picture scaled down to one of a few fixed widths (`lightbox_core::thumbnail::WIDTHS`), its ratio kept, never enlarged; any other width is refused."
 source = "docs/adr/0019-thumbnails-are-scaled-down-by-serve.md:7"
 check = ["test a_picture_is_served_at_a_width_asked_for_its_ratio_kept_and_never_enlarged, a_picture_scaled_down_keeps_its_ratio_and_is_never_enlarged"]
+
+[[promise]]
+name = "a-small-picture-is-the-least-width-sharp-at-2x"
+says = "A card, a strip and a crop show the least width that is sharp on a 2x screen in the widest box the page gives it; where only the whole picture is, the whole."
+source = "docs/adr/0019-thumbnails-are-scaled-down-by-serve.md:8"
+kept = "on a 1x screen the desk's strip asks for a width sharp at 1x, and no test reads the width asked for"
+kept_until_issue = "lightbox#140"
+
+[[promise]]
+name = "the-picture-open-is-whole"
+says = "The picture open, and its baseline, are always the whole picture: what is judged is what was rendered."
+source = "docs/adr/0019-thumbnails-are-scaled-down-by-serve.md:8"
+kept = "not so today: the desk draws the open picture and its baseline from a thumbnail where one is sharp enough"
+kept_until_issue = "lightbox#140"
 
 [[promise]]
 name = "thumbnails-are-a-cache"
 says = "What is scaled down is a cache, `thumbnails/` beside the store: drawn when first asked for, in no table, deleted at any time and drawn again."
 source = "docs/adr/0019-thumbnails-are-scaled-down-by-serve.md:9"
 check = ["test a_picture_is_served_at_a_width_asked_for_its_ratio_kept_and_never_enlarged"]
+
+[[promise]]
+name = "a-card-is-told-by-its-largest-change"
+says = "each a small crop of what tells it apart, around its largest visible change (ADR 0020), else its cover"
+source = "docs/adr/0021-the-inbox-is-a-desk.md:9"
+check = ["test a_card_on_the_desk_is_its_steps_states_and_pictures_told_apart_by_its_largest_change, the_desk_opens_one_project_and_its_switcher_lists_every_one_an_awaited_review_first"]
+
+[[promise]]
+name = "no-key-acts-while-typing"
+says = "Never while typing."
+source = "docs/adr/0021-the-inbox-is-a-desk.md:13"
+kept = "no browser test types a key's letter into a comment"
+kept_until = "2027-03-09"
+
+[[promise]]
+name = "the-page-never-scrolls-sideways"
+says = "the page never scrolls sideways."
+source = "docs/adr/0021-the-inbox-is-a-desk.md:16"
+kept = "no browser test measures the page's width on a phone"
+kept_until = "2027-03-09"
+
+[[promise]]
+name = "only-the-pictures-in-view-are-drawn"
+says = "draws only the pictures in view."
+source = "docs/adr/0021-the-inbox-is-a-desk.md:17"
+kept = "no browser test counts the pictures asked for"
+kept_until = "2027-03-09"
+
+[[promise]]
+name = "a-project-has-no-inbox-page-of-its-own"
+says = "The desk is the only inbox: a project has no inbox page of its own."
+source = "docs/adr/0022-what-is-no-card-is-on-the-desk.md:7"
+check = ["test serve_answers_the_desk_as_a_page_and_as_json_what_it_names_and_no_other_page"]
+
+[[promise]]
+name = "a-project-with-no-card-is-listed"
+says = "A project with only such things is listed."
+source = "docs/adr/0022-what-is-no-card-is-on-the-desk.md:9"
+check = ["test two_variant_sets_at_one_path_are_a_clash_not_a_change_shown_apart_and_named_by_doctor"]
+
+[[promise]]
+name = "side-by-side-is-kept-by-the-browser"
+says = "The browser keeps the choice, across cards and reloads; one that never chose has it off."
+source = "docs/adr/0023-the-desk-shows-this-version-alone.md:8"
+check = ["test side-by-side-kept"]
+
+[[promise]]
+name = "both-pictures-of-a-clash-are-shown"
+says = "A clash is two pictures at one path, neither the other's before (ADR 0010): both are always shown, and its card has no such button."
+source = "docs/adr/0023-the-desk-shows-this-version-alone.md:9"
+check = ["test clash-says-fix"]
+
+[[promise]]
+name = "a-picture-is-never-scaled-to-the-window-s-height"
+says = "The desk scales a picture down to the width it has, never to the window's height, and never draws it larger than its points."
+source = "docs/adr/0024-a-tall-picture-scrolls.md:7"
+check = ["test full-width"]
+
+[[promise]]
+name = "two-side-by-side-are-scaled-by-width-too"
+says = "It holds for every picture, two side by side too."
+source = "docs/adr/0024-a-tall-picture-scrolls.md:7"
+kept = "no browser test measures two tall pictures side by side"
+kept_until = "2027-03-09"
+
+[[promise]]
+name = "one-width-and-appearance-for-every-project"
+says = "One value of each, for every project, kept in the store's row of `settings` and written by `lightbox display`. Before any choice, wide and light, whatever the system's appearance."
+source = "docs/adr/0025-the-desk-shows-one-width-and-appearance.md:7"
+check = ["test the_desk_shows_the_width_and_appearance_chosen_wide_and_light_until_one_is, switch-remembered"]
+
+[[promise]]
+name = "the-appearance-chosen-never-colours-the-page"
+says = "They choose the pictures, never the colours of lightbox's own page."
+source = "docs/adr/0025-the-desk-shows-one-width-and-appearance.md:8"
+kept = "no browser test reads the page's own colours with dark chosen"
+kept_until = "2027-03-09"
+
+[[promise]]
+name = "a-state-not-drawn-as-chosen-shows-the-nearest"
+says = "A state with no picture in what is chosen shows those nearest to it, the width kept before the appearance, marked \"Only in dark\": a state never goes missing."
+source = "docs/adr/0025-the-desk-shows-one-width-and-appearance.md:10"
+check = ["test a_state_shows_the_width_and_appearance_chosen_else_the_nearest_it_has, only-in-dark"]
+
+[[promise]]
+name = "also-drawn-in-names-neither-width-nor-appearance"
+says = "\"Also drawn in\" names neither dimension, and is there only for other variants."
+source = "docs/adr/0025-the-desk-shows-one-width-and-appearance.md:12"
+check = ["test the_desk_shows_the_width_and_appearance_chosen_wide_and_light_until_one_is, switch-keeps-place"]
+
+[[promise]]
+name = "the-switcher-says-what-is-new-in-every-project"
+says = "Its name opens a switcher of all, each with what is new: awaited reviews, text items, comments acted on, changes; not what was never looked at."
+source = "docs/adr/0026-the-desk-shows-alignment.md:7"
+check = ["test switcher-lists-all, projects_are_called_by_their_repo_s_name_and_switched_by_what_their_list_begins_with"]
+
+[[promise]]
+name = "a-look-is-counted-once-in-half-an-hour"
+says = "**A look**: a picture open large on the desk, its window in front, for 2 seconds (`LOOK`). Within 30 minutes (`SAME_LOOK`) of the last counted it is not counted, but its version is the one last looked at."
+source = "docs/adr/0026-the-desk-shows-alignment.md:8"
+check = ["test a_look_within_half_an_hour_of_the_one_last_counted_is_not_counted_but_moves_the_version, a_look_is_counted_once_in_half_an_hour_for_its_image_alone_and_is_a_change_of_the_store, look-none, look-counted, look-at-new-version"]
+
+[[promise]]
+name = "alignment-is-worked-out-never-set"
+says = "**Alignment** (对齐度) is worked out, never set."
+source = "docs/adr/0026-the-desk-shows-alignment.md:9"
+check = ["test a_picture_s_alignment_follows_its_looks_its_comments_and_what_landed"]
+
+[[promise]]
+name = "aligned-from-the-third-look-until-it-changes"
+says = "With n the looks since the last comment or needs change was done: commented, while one is not done and landed; never looked at, n is 0; looked at, 1 or 2; aligned, 3 or more, until it differs visibly (ADR 0020) from the version last looked at."
+source = "docs/adr/0026-the-desk-shows-alignment.md:9"
+check = ["test a_picture_is_aligned_from_its_third_look_until_it_changes_visibly, a_comment_holds_a_picture_until_its_change_lands_and_its_looks_count_from_there"]
+
+[[promise]]
+name = "the-list-has-every-card-by-group"
+says = "**The list**: awaited and undelivered reviews, text items, then every card by group: acted on, changed, never looked at, looked at, aligned; then the deleted and the clashes."
+source = "docs/adr/0026-the-desk-shows-alignment.md:11"
+check = ["test a_card_lies_in_the_first_group_one_of_its_pictures_puts_it_in_and_is_told_by_that_picture, list-by-group"]
+
+[[promise]]
+name = "nothing-is-passed"
+says = "**Nothing is passed**: verdicts are only for a batch an agent waits on (ADR 0005) and text items."
+source = "docs/adr/0026-the-desk-shows-alignment.md:12"
+check = ["test no-pass, no-verdict-unasked"]
+
+[[promise]]
+name = "a-review-that-only-passes-files-no-issue"
+says = "A review that only passes files no issue."
+source = "docs/adr/0026-the-desk-shows-alignment.md:12"
+check = ["test a_review_that_only_passes_files_no_issue_and_has_nothing_to_deliver_again"]
+
+[[promise]]
+name = "alignment-answers-every-variant"
+says = "Every width, appearance and language, whatever the desk shows"
+source = "docs/adr/0027-an-agent-reads-alignment.md:7"
+kept = "no test asks `lightbox alignment` of a picture the desk does not show"
+kept_until = "2027-03-09"
+
+[[promise]]
+name = "only-feedback-marks-a-comment-read"
+says = "Only `lightbox feedback` does, so a comment still reaches the agent whose task it is."
+source = "docs/adr/0027-an-agent-reads-alignment.md:8"
+check = ["test alignment_answers_each_picture_s_level_and_what_was_said_and_marks_nothing_read"]
+
+[[promise]]
+name = "a-dry-run-names-the-aligned-as-the-write-does"
+says = "a dry run reads as the write does."
+source = "docs/adr/0027-an-agent-reads-alignment.md:12"
+check = ["test add_names_an_aligned_picture_it_changed_visibly_and_no_other"]
+
+[[promise]]
+name = "inbox-counts-no-picture-for-a-verdict"
+says = "`lightbox inbox` counts by alignment, text items and awaited reviews only: no picture waits for a verdict."
+source = "docs/adr/0028-the-desk-is-the-only-page.md:15"
+check = ["test inbox_lists_each_project_with_pictures_to_look_at_folded_across_batches_and_the_reviews_awaited"]

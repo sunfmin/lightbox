@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "Never while typing.",
+  "source": "docs/adr/0021-the-inbox-is-a-desk.md:13",
+  "why": "a promise lightbox makes of its own behaviour, which a run could break"
+}

@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "「布局只选 A。",
+  "source": "docs/adr/0026-the-desk-shows-alignment.md:20",
+  "why": "the owner's words, quoted as the reason; the decision they led to is marked where it stands"
+}
