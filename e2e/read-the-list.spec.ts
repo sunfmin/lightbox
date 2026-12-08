@@ -13,7 +13,7 @@ const aligned = (page: Page) => page.locator('.list details.group', { hasText: '
 /** The list from its top: each thing on it by its name, a group's with its count, folded or not. */
 const order = (page: Page) =>
   page.locator('.list').evaluate((list) => {
-    const said = [...list.querySelectorAll('p.awaited b, .group h2, .group > summary, a.listed .name, .also a')];
+    const said = [...list.querySelectorAll('p.awaited b, .group h2, .group > summary, a.listed .name')];
     return said.map((one) => one.textContent!.trim().replace(/\s+/g, ' '));
   });
 
@@ -32,7 +32,7 @@ const LIST = [
   'Fold a chart',
   'Aligned 1',
   'Plot a course',
-  'Deleted',
+  'Deleted 1 flow, 1 picture',
   'Clashes 1',
   'Two pictures at one path',
 ];

@@ -9,10 +9,9 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::Clash;
 use crate::alignment::{Alignment, Group, Level, Mark, SAID, differs};
 use crate::card::{file, words};
-use crate::deleted::Count;
+use crate::deleted::{Count, Deleted, DeletedPicture, Gone};
 use crate::difference::{Area, Difference};
 use crate::display::{Display, beyond};
 use crate::language::Languages;
@@ -20,6 +19,7 @@ use crate::view::{
     Awaited, Compared, Gathers, Picture, Project, ReviewRow, ScreenState, Shown, TextShown,
     Variant, Version,
 };
+use crate::{Change, Clash};
 
 /// `serve`'s first page: every project for the switcher, and the one open,
 /// its cards laid out.
@@ -128,11 +128,127 @@ pub struct Desked {
     /// The text items waiting (ADR 0013), the one waiting longest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub texts: Vec<TextShown>,
+    /// How many text items were judged.
+    #[serde(default, skip_serializing_if = "none")]
+    pub judged: u32,
     /// The pictures that are a clash (ADR 0010), the first first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub clashes: Vec<Clashing>,
-    /// How much its Deleted page lists.
+    /// How much of it is deleted ([`went`]).
     pub deleted: Count,
+}
+
+/// Whether `count` is none, left out of a view.
+fn none(count: &u32) -> bool {
+    *count == 0
+}
+
+/// What is deleted (ADR 0016), as the desk lays it: a flow with the steps
+/// that went, or one picture as its only step. It stands nowhere: no
+/// alignment, no group.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Went {
+    /// What its address names it by.
+    pub key: String,
+    pub name: String,
+    pub description: String,
+    pub steps: Vec<Placed>,
+    #[serde(flatten)]
+    pub gone: Gone,
+}
+
+/// What is `deleted` of a project, in its order: each flow, then each
+/// picture.
+pub fn went(deleted: &Deleted) -> Vec<Went> {
+    let mut all = Vec::new();
+    for entry in &deleted.flows {
+        let mut steps = Vec::new();
+        for (at, step) in entry.flow.steps.iter().enumerate() {
+            let mut pictures = Vec::new();
+            if let Picture::Latest { latest } = &step.picture {
+                for one in std::iter::once(&latest.variant).chain(&latest.beside) {
+                    pictures.push(pic(&one.shown, &values(&one.variant), &Stands::new()));
+                }
+            }
+            let state = Drawn {
+                state: words(&step.step.state),
+                only: None,
+                pictures,
+                folded: Vec::new(),
+            };
+            steps.push(Placed {
+                number: Some(at.saturating_add(1)),
+                name: step.step.name.clone(),
+                description: step.step.description.clone(),
+                gap: state.pictures.is_empty(),
+                states: vec![state],
+            });
+        }
+        all.push(Went {
+            key: format!("gone:{}:{}", entry.gone.dropped.batch, entry.flow.name),
+            name: entry.flow.name.clone(),
+            description: String::from(if entry.whole {
+                "The flow is deleted"
+            } else {
+                "Only these steps are deleted: the flow stays"
+            }),
+            steps,
+            gone: entry.gone.clone(),
+        });
+    }
+    for screen in &deleted.screens {
+        for state in &screen.states {
+            for picture in &state.pictures {
+                let (on, name) = (words(&screen.screen), words(&state.state));
+                all.push(picture_went(picture, name, on));
+            }
+        }
+    }
+    for directory in &deleted.directories {
+        for picture in &directory.pictures {
+            let name = file(&picture.path).to_owned();
+            all.push(picture_went(picture, name, directory.directory.clone()));
+        }
+    }
+    all
+}
+
+/// `picture`, deleted, called `name`, found on `place`, its screen or its
+/// directory.
+fn picture_went(picture: &DeletedPicture, name: String, place: String) -> Went {
+    let variant = values(&picture.variant);
+    let shown = Shown {
+        image: picture.image,
+        path: picture.path.clone(),
+        outcome: Change::Unchanged,
+        compared: Compared {
+            version: picture.version.clone(),
+            baseline: None,
+            difference: None,
+        },
+    };
+    Went {
+        key: format!("gone:{}", picture.image),
+        name: name.clone(),
+        description: match (place.is_empty(), variant.is_empty()) {
+            (false, false) => format!("{place}, {variant}"),
+            (true, _) => variant.clone(),
+            (_, true) => place,
+        },
+        steps: vec![Placed {
+            number: None,
+            name: name.clone(),
+            description: String::new(),
+            gap: false,
+            states: vec![Drawn {
+                state: name,
+                only: None,
+                pictures: vec![pic(&shown, &variant, &Stands::new())],
+                folded: Vec::new(),
+            }],
+        }],
+        gone: picture.gone.clone(),
+    }
 }
 
 /// A clash: the picture, beside the one at its path it is measured against,

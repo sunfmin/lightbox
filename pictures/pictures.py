@@ -370,6 +370,11 @@ esac
                      "--image", "render/en-light/tides-list.png", "--version", "2")
         self.expects(harbor, "An alert can be turned off where it was turned on", "Flow *Set an alert*: no step turns it off.")
         self.expects(almanac, "A year's moons fit one page", "Twelve months, four phases each.")
+        # One the person judged before: ignored, with why.
+        judged = self.expects(harbor, "A tide is told by a bell", "Flow *Check today's tide*: no sound at high water.")
+        self.run(["submit", "-"], stdin=json.dumps({
+            "kind": "lightbox.review", "version": 1, "batch": None, "summary": "", "images": [],
+            "texts": [{"text": judged, "verdict": "ignore", "note": "A harbour is loud enough"}]}))
         eighth = self.pilot(pilot)
         self.expects(pilot, "A chart says when it was surveyed", "Flow *Read a chart*: no step says the year.")
         self.fix_times(awaited=[seventh["batch"], eighth])
@@ -455,8 +460,10 @@ esac
             ("desk", "narrow-dark", desk(lantern_id, log, 1), None, None),
             ("desk", "only-in-dark", desk(lantern_id, log, 3, 2), None, None),
             ("desk", "with-deleted", f"/?project={beacon_id}", None, None),
-            ("deleted", "listed", f"/projects/{beacon_id}/deleted", None, None),
-            ("deleted", "none", f"/projects/{ledger_id}/deleted", None, None),
+            ("desk", "deleted", f"/?project={beacon_id}", None, "deleted"),
+            ("desk", "judged", desk(harbor_id, "texts"), None, "judged"),
+            # Nothing deleted, and no text item.
+            ("desk", "neither", desk(compass_id, shots_card), None, None),
             ("projects", "listed", "/projects", None, None),
             ("batches", "several", f"/projects/{harbor_id}", None, None),
             ("batches", "one", f"/projects/{ledger_id}", None, None),
@@ -493,9 +500,9 @@ esac
             ("receipt", "page", f"/reviews/{submitted['review']}", None, None),
         ]
 
-    def expects(self, repo: Path, title: str, body: str, *about: str) -> None:
-        """A text item of the project `repo` is, `about` one of its versions."""
-        self.run(["add-text", "--title", title, "--body", body, "--submitter", "trot-cli", *about], cwd=repo)
+    def expects(self, repo: Path, title: str, body: str, *about: str) -> int:
+        """A text item of the project `repo` is, `about` one of its versions: its id."""
+        return self.run(["add-text", "--title", title, "--body", body, "--submitter", "trot-cli", *about], cwd=repo)["text"]
 
     def beacon(self, repo: Path) -> None:
         """The beacon project: a run of every screen, then one whose tests and
@@ -667,8 +674,8 @@ esac
         items from twelve hours on; and the batches `awaited` awaited."""
         store = sqlite3.connect(self.env["LIGHTBOX_DB"])
         store.execute(f"UPDATE batches SET created_at = {EPOCH} + 3600 * id")
-        store.execute("UPDATE reviews SET submitted_at = 1200 + (SELECT created_at FROM batches b WHERE b.id = batch)"
-                      " WHERE submitted_at IS NOT NULL")
+        store.execute("UPDATE reviews SET submitted_at = 1200 + coalesce((SELECT created_at FROM batches b WHERE b.id = batch),"
+                      f" {EPOCH} + 3600 * 16) WHERE submitted_at IS NOT NULL")
         for of in ("comments", "verdicts"):
             store.execute(f"UPDATE {of} SET done_at = 1200 + (SELECT submitted_at FROM reviews r WHERE r.id = review)"
                           " WHERE done_at IS NOT NULL")
@@ -794,6 +801,21 @@ def receipt(page) -> None:
     page.wait_for_selector("dialog.receipts[open]")
 
 
+def unfold(page, fold: str, row: str) -> None:
+    """The list's `fold` unfolded, what it holds read; on a phone, where a
+    card has the window, from the list."""
+    if page.locator(".work .back").is_visible():
+        page.locator(".work .back").click()
+    page.locator(f".list details.{fold} > summary").click()
+    page.wait_for_selector(f".list details.{fold} {row}")
+
+
+def deleted(page) -> None:
+    """What is deleted unfolded, and the first picture of it opened."""
+    unfold(page, "gone", "a.listed")
+    page.locator(".list details.gone a[href*='gone%3A']", has_text="listing-2.png").click()
+
+
 # What a person does on a page before it is pictured: a box being drawn on
 # the commented picture, its comment being written, then saved, the review
 # column folded on a wide window, or opened as a sheet on a narrow one (each
@@ -814,6 +836,8 @@ ACTIONS = {
     "receipt": receipt,
     "others": lambda page: page.locator(".grid details.others > summary").first.click(),
     "unfold": lambda page: page.locator(".desk details.group > summary").first.click(),
+    "deleted": deleted,
+    "judged": lambda page: unfold(page, "judged", "li"),
     "switch": lambda page: page.keyboard.press("g"),
     "side-by-side": lambda page: page.keyboard.press("b"),
     "hold": lambda page: page.keyboard.down("h"),

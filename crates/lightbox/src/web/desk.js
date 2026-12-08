@@ -49,13 +49,14 @@
     .map((card) => ({ card, link: links.get(`${project.project} ${card.key}`) }))
     .filter(({ link }) => link);
   for (const { card, link } of cards) card.name ??= link.querySelector(".name").textContent;
-  const apart = ({ kind }) => kind === "texts" || kind === "clashes";
+  const apart = ({ kind }) => ["texts", "clashes", "gone"].includes(kind);
   // The text items judged and sent from this page; and how many are left.
   const judged = new Set();
   const unjudged = () => (project.texts ?? []).filter(({ id }) => !judged.has(id)).length;
   const picKey = ({ image, version }) => draftKey({ image, version: version.seq });
   // What `card` holds in its project's draft, in words; empty for nothing.
   const notes = ({ card }) => {
+    if (card.kind === "gone") return "";
     const { images, texts } = column.draftOf(project.project);
     const keys = card.steps.flatMap((step) => step.states.flatMap(pictures)).map(picKey);
     const drafted = { images: keys.map((key) => images[key]).filter(Boolean), texts: (card.texts ?? []).map(({ id }) => texts[id]).filter(Boolean) };
@@ -104,6 +105,74 @@
     const state = cards[c].card.steps[s]?.states[x];
     return { c, s, x, v: number("variant", state ? pictures(state).length : 0) };
   };
+  // What the list holds folded and its page does not: what is deleted (ADR
+  // 0016), as cards before the clashes, and the text items judged. Each is
+  // read once, when it is first unfolded; not read, it says so, and is read
+  // when next unfolded.
+  const lists = {
+    gone: (rows, { cards: all }) => {
+      const made = all.map((card) => {
+        const link = element("a", "listed");
+        link.href = `/?${new URLSearchParams({ project: project.project, card: card.key })}`;
+        const [pic] = card.steps.flatMap((step) => step.states.flatMap(pictures));
+        const told = element("span", pic ? "told whole" : "told none");
+        if (pic) told.append(crop(pic.version, top(pic.version)));
+        const words = element("span", "words");
+        words.append(element("b", "name", card.name), element("span", "counts", card.description));
+        link.append(told, words);
+        const row = element("li");
+        row.append(link);
+        rows.append(row);
+        return { card: { ...card, kind: "gone" }, link };
+      });
+      const clashes = cards.findIndex(({ card }) => card.kind === "clashes");
+      const c = clashes < 0 ? cards.length : clashes;
+      cards.splice(c, 0, ...made);
+      if (at?.c >= c) at.c += made.length;
+    },
+    judged: (rows, { texts: all }) => {
+      for (const { title, verdict, note } of all) {
+        const row = element("li");
+        row.append(element("b", "name", title), element("span", `badge ${verdict}`, verdictSaid[verdict]));
+        if (note) row.append(element("p", "note", note));
+        rows.append(row);
+      }
+    },
+  };
+  // The top of a picture, as wide as its crop shows it whole.
+  const top = ({ width }) => ({ shape: "region", x: 0, y: 0, width: (width * 5) / 8, height: (width * 15) / 32 });
+  const unfolded = new Map();
+  const unfold = (fold) => {
+    const name = Object.keys(lists).find((one) => fold.classList.contains(one));
+    const rows = fold.querySelector("ol");
+    const reading = async () => {
+      try {
+        const answer = await fetch(fold.dataset.opens);
+        if (!answer.ok) throw new Error(answer.status);
+        const all = await answer.json();
+        rows.replaceChildren();
+        lists[name](rows, all);
+        mark();
+      } catch (error) {
+        unfolded.delete(name);
+        rows.replaceChildren(element("li", "reason", `Not read: ${error.message}`));
+      }
+    };
+    if (!unfolded.has(name)) unfolded.set(name, reading());
+    return unfolded.get(name);
+  };
+  for (const fold of list.querySelectorAll("details[data-opens]")) fold.addEventListener("toggle", () => fold.open && unfold(fold));
+  // Once the card the address names, or the place left in the project, can be
+  // found: one deleted is read first.
+  const ready = async () => {
+    const fold = list.querySelector("details.gone");
+    const card = (address) => new URL(address, location).searchParams.get("card");
+    const wanted = card(location.href) ?? card((project && places.of(project.project)) ?? "/");
+    if (!fold || !wanted?.startsWith("gone:")) return;
+    await unfold(fold);
+    fold.open = true;
+  };
+
   // Where the address leads: the place it names, else the first card, the
   // text items only without one; on a phone, the list.
   const start = () => {
@@ -355,10 +424,10 @@
       const first = one.states[0]?.pictures[0];
       const frame = element("span", "frame");
       // Clashes may be hundreds: only those in view are read.
-      if (first) frame.append(img(first.version, { width: 4 * STRIP, height: STRIP }, card.kind === "clashes" ? "lazy" : "eager"));
+      if (first) frame.append(img(first.version, { width: 4 * STRIP, height: STRIP }, apart(card) ? "lazy" : "eager"));
       else frame.append(element("span", "gap", "Not drawn"));
       const caption = element("span", "cap");
-      if (card.kind !== "clashes") caption.append(dot(main(one)));
+      if (!apart(card)) caption.append(dot(main(one)));
       if (one.number) caption.append(element("b", "", `${one.number} `));
       caption.append(one.name);
       steps.append(choice([frame, caption], s === at.s && "step", () => go({ c: at.c, s, x: 0, v: 0 })));
@@ -413,11 +482,30 @@
     return made;
   };
 
+  // A thing deleted: whether a test draws its picture still, where it went
+  // with a flow alone, and the batches that last had it and dropped it.
+  const went = ({ steps, last, dropped }, pic) => {
+    const made = element("div", "went");
+    const flow = steps[0].number;
+    const gone = cards.some(({ card }) => card.key === `gone:${pic?.image}`);
+    const said = !pic ? "No test ever drew it" : gone ? "No test draws it any more" : "Drawn still, elsewhere";
+    made.append(element("b", "", said));
+    for (const [what, { batch, commit, at: when }] of [[flow ? "Last declared" : "Last drawn", last], ["Dropped", dropped]]) {
+      const line = element("p", "quiet");
+      line.append(`${what} `, since(when), ` by batch #${batch}`);
+      if (commit) line.append(" at ", element("code", "", commit.slice(0, 7)));
+      made.append(line);
+    }
+    times(made);
+    return made;
+  };
+
   // The project's text items, each read and judged here: accepted, or
   // ignored with a note, as a record in the column.
   const texts = () => {
     const { card } = here();
     const section = element("section", "texts");
+    if (!card.texts.length) section.append(element("p", "quiet", "Nothing waits: what was judged is under its row in the list."));
     for (const text of card.texts) {
       const draft = () => column.draftOf(project.project);
       const now = () => draft().texts[text.id];
@@ -552,7 +640,7 @@
   const about = () => {
     const { card, step: one, state: shown, pic } = here();
     const side = element("div", "about");
-    side.append(element("h2", "", shown && at.x ? shown.state : one.name), level(pic));
+    side.append(element("h2", "", shown && at.x ? shown.state : one.name), card.kind === "gone" ? went(card, pic) : level(pic));
     if (shown?.only) side.append(element("p", "badge other", `Only in ${shown.only}`));
     if (before(pic)) side.append(holder());
     if (one.description) side.append(element("p", "", one.description));
@@ -600,7 +688,7 @@
         });
       }
       side.append(element("p", "path", pic.path));
-      side.append(element("p", "quiet hint", "Drag across this version to comment on a region, or click it for a point."));
+      if (card.kind !== "gone") side.append(element("p", "quiet hint", "Drag across this version to comment on a region, or click it for a point."));
     }
     return side;
   };
@@ -653,10 +741,11 @@
   // a change, the version chosen in its place always, as beside a clash. The close-up lies beside them in the
   // room they leave, else in `side`: it takes none of theirs.
   const picture = (room, side) => {
-    const { step: one, pic } = here();
+    const { card, step: one, pic } = here();
+    const gone = card.kind === "gone";
     const shown = element("div", "view");
     if (!pic) {
-      shown.append(element("p", "gap", `No test draws “${one.name}” yet.`));
+      shown.append(element("p", "gap", gone ? `No test ever drew “${one.name}”.` : `No test draws “${one.name}” yet.`));
       return shown;
     }
     const other = against(pic);
@@ -667,9 +756,10 @@
     const size = fitted(pic.version, box);
     const figure = (version, caption, drawn) => {
       const made = element("figure");
-      const frame = element("span", drawn ? "fit annotate" : "fit");
+      const taken = drawn && !gone;
+      const frame = element("span", taken ? "fit annotate" : "fit");
       frame.append(img(version, box));
-      if (drawn) commentable(frame, pic);
+      if (taken) commentable(frame, pic);
       marks(frame, version);
       const place = element("span", "place");
       const said = element("figcaption", "", caption);
@@ -682,7 +772,7 @@
       return made;
     };
     if (two) shown.append(figure(other, called, false));
-    const named = `This version, v${pic.version.seq}${pic.variant ? `, ${pic.variant}` : ""}`;
+    const named = `${gone ? "Its last version" : "This version"}, v${pic.version.seq}${pic.variant ? `, ${pic.variant}` : ""}`;
     shown.append(figure(pic.version, named, true));
     const taken = size.width + (two ? fitted(other, box).width + GAP : 0);
     const least = side.clientWidth;
@@ -743,7 +833,7 @@
   };
   const watch = () => {
     const pic = at && here().pic;
-    if (!pic || navigator.webdriver || document.visibilityState !== "visible" || !document.hasFocus()) {
+    if (!pic || here().card.kind === "gone" || navigator.webdriver || document.visibilityState !== "visible" || !document.hasFocus()) {
       unwatch();
       return;
     }
@@ -970,7 +1060,8 @@
     event.preventDefault();
     act();
   });
-  addEventListener("popstate", () => {
+  addEventListener("popstate", async () => {
+    await ready();
     at = start();
     draw();
   });
@@ -984,7 +1075,9 @@
     });
   });
 
-  enter();
-  column.gather();
-  draw();
+  ready().then(() => {
+    enter();
+    column.gather();
+    draw();
+  });
 })();

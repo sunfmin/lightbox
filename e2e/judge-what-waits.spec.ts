@@ -59,7 +59,8 @@ test('[finding:texts-judged] text items are read and judged on the desk, sent as
   await page.keyboard.press('Escape');
   await expect(row).toHaveClass(/judged/);
   await page.reload();
-  await expect(row).toHaveCount(0);
+  await expect(row.locator('.many')).toHaveText('0');
+  await expect(page.locator('.list details.judged summary')).toHaveText(/Judged\s*3/);
 });
 
 test('[finding:clash-says-fix] the clashes are one folded row, last, and open as pairs that say what to fix, with no verdict', async ({ page }) => {

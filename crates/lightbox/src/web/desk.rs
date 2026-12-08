@@ -7,11 +7,12 @@ use std::fmt::Write;
 
 use lightbox_core::alignment::{Group, LOOK};
 use lightbox_core::card::words;
+use lightbox_core::deleted::Count;
 use lightbox_core::desk::{Desk, Desked, Laid, News, Switched};
 use lightbox_core::display::{Appearance, Display, Width};
-use lightbox_core::view::{Project, inbox_page};
+use lightbox_core::view::inbox_page;
 
-use super::{HOME, deleted, escape, picker, plural, submitted, time};
+use super::{HOME, escape, picker, plural, submitted, time};
 
 /// The page at an address that names no project: it leads to where the
 /// person was in the project last open in their browser, else to the
@@ -30,7 +31,7 @@ pub(super) fn page(out: &mut String, view: &Desk) -> String {
     });
     if let Some((shown, desked)) = open {
         switcher(out, shown, &view.projects);
-        project(out, &shown.project, desked);
+        project(out, desked);
     } else {
         out.push_str(
             "<p>No pictures yet: <code>lightbox add &lt;dir&gt;</code>, run in a repo, records a render's.</p>",
@@ -138,10 +139,12 @@ fn switches(out: &mut String, shown: Display) {
 }
 
 /// The open project's list, from its top: the reviews agents wait on, each
-/// leading to its batch; those not delivered; the row of its text items; its
-/// cards by group, each under its name with its dot and count, those aligned
-/// folded; what is deleted; and the clashes, one row, folded.
-fn project(out: &mut String, project: &Project, desked: &Desked) {
+/// leading to its batch; those not delivered; the row of its text items,
+/// those judged folded under it; its cards by group, each under its name with
+/// its dot and count, those aligned folded; what is deleted, folded; and the
+/// clashes, one row, folded. What was judged and what is deleted the script
+/// reads once unfolded.
+fn project(out: &mut String, desked: &Desked) {
     let id = desked.project;
     for awaited in &desked.awaited {
         let _ = write!(
@@ -154,12 +157,18 @@ fn project(out: &mut String, project: &Project, desked: &Desked) {
         );
     }
     submitted(out, "Reviews not delivered", &desked.undelivered);
-    row(
-        out,
-        id,
-        desked.texts.len(),
-        ("texts", "Text to agree on", "What agents expect"),
-    );
+    if !desked.texts.is_empty() || desked.judged > 0 {
+        let said = ("texts", "Text to agree on", "What agents expect");
+        row(out, id, desked.texts.len(), said);
+    }
+    if desked.judged > 0 {
+        let _ = write!(
+            out,
+            "<details class=judged data-opens=/api/projects/{id}/judged>\
+             <summary>Judged <span class=quiet>{}</span></summary><ol></ol></details>",
+            desked.judged
+        );
+    }
     for group in Group::ALL {
         let cards = || desked.cards.iter().filter(|card| card.group == group);
         let count = cards().count();
@@ -188,7 +197,14 @@ fn project(out: &mut String, project: &Project, desked: &Desked) {
         out.push_str("</ol>");
         out.push_str(close);
     }
-    out.push_str(&deleted::link(project, desked.deleted, "<p class=also>"));
+    if desked.deleted != Count::default() {
+        let _ = write!(
+            out,
+            "<details class=\"group gone\" data-opens=/api/projects/{id}/deleted>\
+             <summary>Deleted <span class=quiet>{}</span></summary><ol></ol></details>",
+            counted(desked.deleted)
+        );
+    }
     let clashes = desked.clashes.len();
     if clashes > 0 {
         let _ = write!(
@@ -201,12 +217,20 @@ fn project(out: &mut String, project: &Project, desked: &Desked) {
     }
 }
 
+/// How much is deleted, in words, what it has none of left out: "1 flow, 12
+/// pictures".
+fn counted(Count { flows, pictures }: Count) -> String {
+    let said: Vec<String> = [(flows, "flow"), (pictures, "picture")]
+        .into_iter()
+        .filter(|(count, _)| *count > 0)
+        .map(|(count, one)| plural(count, one))
+        .collect();
+    said.join(", ")
+}
+
 /// The row of `count` things of project `id` that are no card, opened at
-/// `key`, called `name`, and `what` they are; nothing for none.
+/// `key`, called `name`, and `what` they are.
 fn row(out: &mut String, id: i64, count: usize, (key, name, what): (&str, &str, &str)) {
-    if count == 0 {
-        return;
-    }
     let _ = write!(
         out,
         "<ol><li><a class=listed href=\"/?project={id}&amp;card={key}\"><span class=\"told many\">{count}</span>\

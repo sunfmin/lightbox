@@ -214,6 +214,7 @@ fn desked(
         },
         cards: cards(connection, id, &counted, landing)?,
         texts: text::shown(connection, id, true)?,
+        judged: text::judged(connection, id)?,
         clashes,
         deleted: gone(connection, id, landing)?.count(),
     })

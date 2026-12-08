@@ -6,8 +6,7 @@ use std::fmt::Write;
 
 use agent_cli_runtime::{Refusal, Refused};
 use lightbox_core::card::{file, within, words};
-use lightbox_core::deleted::Deleted;
-use lightbox_core::desk::Desk;
+use lightbox_core::desk::{Desk, went};
 use lightbox_core::language::DIMENSION;
 use lightbox_core::thumbnail::{Width, widths};
 use lightbox_core::view::{
@@ -18,7 +17,6 @@ use lightbox_core::view::{
 use lightbox_core::{Change, Delivery, Geometry, Languages, Verdict};
 use lightbox_service::{Process, browse, inbox, thumbnail};
 
-mod deleted;
 mod desk;
 mod http;
 mod receipt;
@@ -44,7 +42,6 @@ enum View {
     Projects(Projects),
     Batches(Batches),
     Flows(ProjectFlows),
-    Deleted(Deleted),
     Batch(BatchPage),
     History(History),
     Comparison(Comparison),
@@ -155,20 +152,12 @@ fn answered(process: &Process, method: &str, url: &str) -> Answered {
         let under = if api { "/api" } else { "" };
         return text(302, &format!("{under}{}", inbox_page(project)));
     }
-    // What the desk reads of a picture once it is opened.
-    if api
-        && let ["", "images", image, "versions", seq, "past"] =
-            path.split('/').collect::<Vec<_>>()[..]
-        && let (Ok(image), Ok(seq)) = (image.parse(), seq.parse())
-    {
-        return match browse::past(process, image, seq) {
-            Ok(Some(past)) => {
-                let json = serde_json::to_vec(&past).unwrap_or_default();
-                (200, "application/json", json)
-            }
-            Ok(None) => text(404, "nothing is at this path"),
-            Err(refusal) => refused(refusal),
-        };
+    if api {
+        match opened(process, path) {
+            Ok(Some(json)) => return (200, "application/json", json.to_string().into_bytes()),
+            Ok(None) => {}
+            Err(refusal) => return refused(refusal),
+        }
     }
     match read(process, path, query) {
         Ok(Some(view)) if api => (
@@ -186,6 +175,34 @@ fn answered(process: &Process, method: &str, url: &str) -> Answered {
         Ok(None) => text(404, "nothing is at this path"),
         Err(refusal) => refused(refusal),
     }
+}
+
+/// What the desk reads once a thing on it is opened, JSON alone: what lies
+/// behind a picture, what is deleted of a project, its text items judged;
+/// none for any other path.
+fn opened(process: &Process, path: &str) -> Result<Option<serde_json::Value>, Refusal> {
+    let parts: Vec<&str> = path.split('/').skip(1).collect();
+    Ok(match parts.as_slice() {
+        ["images", image, "versions", seq, "past"] => match (image.parse(), seq.parse()) {
+            (Ok(image), Ok(seq)) => {
+                browse::past(process, image, seq)?.map(|past| serde_json::json!(past))
+            }
+            _ => None,
+        },
+        ["projects", project, "deleted"] => match project.parse() {
+            Ok(project) => browse::deleted::page(process, project)?
+                .map(|deleted| serde_json::json!({ "cards": went(&deleted) })),
+            Err(_) => None,
+        },
+        ["projects", project, "judged"] => match project.parse() {
+            Ok(project) => {
+                let texts = lightbox_service::text::read(process, project)?;
+                Some(serde_json::json!({ "texts": texts }))
+            }
+            Err(_) => None,
+        },
+        _ => None,
+    })
 }
 
 /// A version's picture, as its bytes say what it is; none, no version's.
@@ -224,10 +241,6 @@ fn read(process: &Process, path: &str, query: &str) -> Result<Option<View>, Refu
         },
         ["projects", project, "flows"] => match id(project) {
             Some(project) => browse::flows(process, project, &branch)?.map(View::Flows),
-            None => None,
-        },
-        ["projects", project, "deleted"] => match id(project) {
-            Some(project) => browse::deleted::page(process, project)?.map(View::Deleted),
             None => None,
         },
         ["batches", batch] => match id(batch) {
@@ -272,7 +285,6 @@ fn html(view: &View, names: &Names) -> String {
         View::Projects(view) => projects(&mut body, view, names),
         View::Batches(view) => batches(&mut body, view, names),
         View::Flows(view) => project_flows(&mut body, view, names),
-        View::Deleted(view) => deleted::page(&mut body, view, names),
         View::Batch(view) => batch(&mut body, view, names),
         View::History(view) => history(&mut body, view, names),
         View::Comparison(view) => comparison(&mut body, view, names),
@@ -377,12 +389,11 @@ fn batches(out: &mut String, view: &Batches, names: &Names) -> String {
     let _ = write!(
         out,
         "<h1>{name}</h1><p class=origin>{origin}</p>\
-         <p><a href=\"{inbox}\">On the desk</a> · <a href=/projects/{id}/flows>Its flows</a>{deleted}</p>",
+         <p><a href=\"{inbox}\">On the desk</a> · <a href=/projects/{id}/flows>Its flows</a></p>",
         name = escape(title),
         origin = escape(&view.project.project),
         id = view.project.id,
         inbox = inbox_page(view.project.id),
-        deleted = deleted::link(&view.project, view.deleted, " · "),
     );
     out.push_str(
         "<div class=rows><table><tr><th>Batch<th>Submitted<th>Branch<th>By<th>What it did</tr>",

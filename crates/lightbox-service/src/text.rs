@@ -83,6 +83,26 @@ pub fn add(process: &Process, text: Text) -> Result<Answer, Refusal> {
     Ok(Answer::TextAdded(TextAdded { text: id, project }))
 }
 
+/// Project `id`'s text items a review judged, the latest added first.
+pub fn read(process: &Process, id: i64) -> Result<Vec<TextShown>, Refusal> {
+    let mut texts = shown(open(process)?.connection(), id, false)?;
+    texts.retain(|text| text.verdict.is_some());
+    texts.reverse();
+    Ok(texts)
+}
+
+/// How many of project `id`'s text items a review judged.
+pub(crate) fn judged(connection: &Connection, id: i64) -> Result<u32, Refusal> {
+    connection
+        .query_row(
+            "SELECT count(*) FROM texts t JOIN text_verdicts tv ON tv.text = t.id
+             WHERE t.project = ?1",
+            [id],
+            |row| row.get(0),
+        )
+        .map_err(failed)
+}
+
 /// Project `id`'s text items, the first first: only those no review
 /// judged yet with `waiting`, else every one.
 pub(crate) fn shown(

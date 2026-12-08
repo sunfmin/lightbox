@@ -4210,28 +4210,27 @@ fn a_landed_run_of_a_directory_deletes_what_it_lacks_until_one_draws_it_again() 
     assert_eq!(waiting(), all[..2]);
     let count = serde_json::json!({"flows": 0, "pictures": 1});
     assert_eq!(desked(&served, &id)["deleted"], count);
-    assert_eq!(served.json(&format!("/projects/{id}"))["deleted"], count);
-    for page in [format!("/projects/{id}"), format!("/?project={id}")] {
-        assert!(
-            served.page(&page).contains(&format!(
-                "/projects/{id}/deleted>Deleted</a> <span class=quiet>1 picture"
-            )),
-            "{page}"
-        );
-    }
+    let listed = format!(
+        "data-opens=/api/projects/{id}/deleted><summary>Deleted <span class=quiet>1 picture<"
+    );
+    assert!(served.page(&format!("/?project={id}")).contains(&listed));
     let flows = served.json(&format!("/projects/{id}/flows?branch=main"));
     assert_eq!(flows["flows"][0]["steps"][1]["picture"], "gap", "{flows}");
-    assert_eq!(served.json(&format!("/projects/{id}/deleted")), answer);
-    let html = served.page(&format!("/projects/{id}/deleted"));
-    assert!(
-        html.contains("Last drawn") && !html.contains("class=verdict"),
-        "{html}"
-    );
-    // Captioned by its state and its variant.
-    assert!(
-        html.contains("<figcaption><b>Done</b><br>light, en<br>"),
-        "{html}"
-    );
+    // On the desk, called by its state, then its screen and variant.
+    let laid = || served.json(&format!("/projects/{id}/deleted"))["cards"].clone();
+    let called = |cards: &serde_json::Value| -> Vec<(String, String)> {
+        let said = |card: &serde_json::Value, of: &str| card[of].as_str().unwrap().to_owned();
+        (cards.as_array().unwrap().iter())
+            .map(|card| (said(card, "name"), said(card, "description")))
+            .collect()
+    };
+    let cards = laid();
+    let done = (String::from("Done"), String::from("Home, light, en"));
+    assert_eq!(called(&cards), [done]);
+    assert_eq!(cards[0]["key"], format!("gone:{b_image}"));
+    assert_eq!(cards[0]["dropped"], picture["dropped"]);
+    let shown = &cards[0]["steps"][0]["states"][0]["pictures"][0];
+    assert_eq!(shown["version"], picture["version"], "{cards}");
 
     // Drawn again by a landed run, changed, it is back with its verdict: its
     // baseline is the version passed.
@@ -4301,25 +4300,30 @@ fn a_landed_run_of_a_directory_deletes_what_it_lacks_until_one_draws_it_again() 
         (String::from("Sign in"), false, 1),
     );
     assert_eq!(listed(&deleted()), [leave.clone(), signed.clone()]);
-    let html = served.page(&format!("/projects/{id}/deleted"));
-    for name in ["Leave", "Sign in"] {
-        assert!(html.contains(&format!("<h2>{name}</h2>")), "{name}: {html}");
-    }
+    let pair = |name: &str, said: &str| (name.to_owned(), said.to_owned());
+    let mut flows = called(&laid());
+    flows.sort();
+    let stays = "Only these steps are deleted: the flow stays";
+    assert_eq!(
+        flows,
+        [pair("Leave", "The flow is deleted"), pair("Sign in", stays)]
+    );
     declare(serde_json::json!([]));
     land();
     add_here(&[]);
     let whole = (String::from("Sign in"), true, 1);
     assert_eq!(listed(&deleted()), [leave, signed, whole]);
 
-    // A picture no manifest names is captioned by its file's name.
+    // A picture no manifest names is called by its file's name.
     std::fs::rename(&other, other.with_file_name("d.png")).unwrap();
     git(&scratch, &dir, &["add", "."]);
     commit(&scratch, &dir, "c is d");
     land();
     let (answer, code) = on_server(&["add", other.parent().unwrap().to_str().unwrap()]);
     assert_eq!(code, 0, "{answer}");
-    let html = served.page(&format!("/projects/{id}/deleted"));
-    assert!(html.contains("<figcaption><b>c.png</b><br>"), "{html}");
+    let last = called(&laid()).pop();
+    assert_eq!(last, Some(pair("c.png", "shots-mac")));
+    assert_eq!(served.call("GET", "/api/projects/0/deleted", "").0, 404);
     assert_eq!(
         on_server(&["deleted", "example.test/none"]).0["faults"][0]["code"],
         "not_found"
