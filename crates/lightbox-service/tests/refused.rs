@@ -1,8 +1,8 @@
-//! What `add` answers when its store refuses a write, and that it then
-//! records nothing.
+//! What a command answers when the store refuses it, or it names what
+//! cannot be taken or is not there, and that it then records nothing.
 
 use agent_cli_runtime::File;
-use lightbox_core::{Answer, Batch, Image, Request};
+use lightbox_core::{Answer, Batch, Image, Request, Review, Text, TextJudged, TextVerdict};
 use lightbox_service::{Process, answer};
 use std::path::{Path, PathBuf};
 
@@ -24,31 +24,16 @@ impl Scratch {
         }
     }
 
+    /// `request`, answered on this store.
+    fn answer(&self, request: Request) -> Answer {
+        answer(&self.process(), request)
+    }
+
     /// `add` of one new picture.
     fn add(&self) -> Answer {
-        let batch = Batch {
-            worktree: "/w".into(),
-            origin: "https://example.test/app.git".into(),
-            branch: None,
-            commit: None,
-            ancestors: Vec::new(),
-            dirty: false,
-            directories: Vec::new(),
-            submitter: "t".into(),
-            images: vec![Image {
-                path: "a.gif".into(),
-                file: File {
-                    part: "image".into(),
-                    name: "a.gif".into(),
-                    content_type: "image/gif".into(),
-                    bytes: b"GIF89a\x04\0\x04\0".to_vec(),
-                },
-                shot: None,
-            }],
-            flows: None,
-        };
+        let batch = batch(&[("a.gif", GIF)]);
         let dry_run = false;
-        answer(&self.process(), Request::Add { batch, dry_run })
+        self.answer(Request::Add { batch, dry_run })
     }
 
     /// The rows of the tables `add` writes.
@@ -65,6 +50,50 @@ impl Drop for Scratch {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
+}
+
+/// A GIF of 4 by 4, as far as its header says.
+const GIF: &[u8] = b"GIF89a\x04\0\x04\0";
+
+/// A batch of the pictures `images`, each its path and its bytes.
+fn batch(images: &[(&str, &[u8])]) -> Batch {
+    let image = |&(path, bytes): &(&str, &[u8])| Image {
+        path: path.into(),
+        file: File {
+            part: "image".into(),
+            name: path.into(),
+            content_type: "image/gif".into(),
+            bytes: bytes.to_vec(),
+        },
+        shot: None,
+    };
+    Batch {
+        worktree: "/w".into(),
+        origin: "https://example.test/app.git".into(),
+        branch: None,
+        commit: None,
+        ancestors: Vec::new(),
+        dirty: false,
+        directories: Vec::new(),
+        submitter: "t".into(),
+        images: images.iter().map(image).collect(),
+        flows: None,
+    }
+}
+
+/// Each fault `answer` refuses with: its code and its message.
+fn faults(answer: &Answer) -> Vec<(String, String)> {
+    let printed = serde_json::to_value(answer).unwrap();
+    let faults = printed["faults"].as_array().expect("its faults").iter();
+    let text = |value: &serde_json::Value| value.as_str().unwrap().to_owned();
+    faults
+        .map(|fault| (text(&fault["code"]), text(&fault["message"])))
+        .collect()
+}
+
+/// A fault as [`faults`] reads it.
+fn fault(code: &str, message: &str) -> (String, String) {
+    (code.into(), message.into())
 }
 
 /// The error `answer` refuses with, as it is printed.
@@ -99,4 +128,106 @@ fn a_row_sqlite_refuses_is_told_in_its_words_and_records_nothing() {
         .unwrap();
     assert_eq!(error(&scratch.add()), "the store: no room for the row");
     assert_eq!(scratch.rows(), 0);
+}
+
+#[test]
+fn pictures_of_no_size_are_refused_each_named_and_none_beside_them_is_recorded() {
+    let scratch = Scratch::new("bad");
+    let batch = batch(&[("a.gif", GIF), ("b.gif", b"GIF89a"), ("c.png", b"<svg/>")]);
+    let bad = |path: &str| {
+        let message = format!("{path} is not a png, jpeg, webp or gif lightbox can read");
+        fault("bad_image", &message)
+    };
+    let dry_run = false;
+    // `review` adds its batch first: it waits for nobody on a refusal.
+    for request in [
+        Request::Add {
+            batch: batch.clone(),
+            dry_run,
+        },
+        Request::Review { batch },
+    ] {
+        assert_eq!(
+            faults(&scratch.answer(request)),
+            [bad("b.gif"), bad("c.png")]
+        );
+    }
+    scratch.answer(Request::DbExport);
+    assert_eq!(scratch.rows(), 0);
+}
+
+#[test]
+fn an_origin_that_names_no_project_is_refused_for_pictures_and_for_a_text_item() {
+    let scratch = Scratch::new("origin");
+    let batch = Batch {
+        origin: " ".into(),
+        ..batch(&[("a.gif", GIF)])
+    };
+    let text = Text {
+        worktree: batch.worktree.clone(),
+        origin: batch.origin.clone(),
+        branch: None,
+        commit: None,
+        submitter: "t".into(),
+        title: "The total is in yen".into(),
+        body: String::new(),
+        image: None,
+    };
+    let dry_run = false;
+    let message = "/w is in the repo /w, which has no remote origin";
+    for request in [Request::Add { batch, dry_run }, Request::AddText { text }] {
+        let refused = scratch.answer(request);
+        assert_eq!(faults(&refused), [fault("no_origin", message)]);
+    }
+}
+
+#[test]
+fn a_review_of_a_batch_and_a_text_not_there_names_both_and_one_not_there_is_not_awaited() {
+    let scratch = Scratch::new("absent");
+    let judged = TextJudged {
+        text: 8,
+        verdict: TextVerdict::Accept,
+        note: String::new(),
+    };
+    let review = Review {
+        batch: Some(7),
+        summary: "fine".into(),
+        images: Vec::new(),
+        texts: vec![judged],
+    };
+    let absent = |what: &str| fault("not_found", &format!("{what} is not in the store"));
+    let refused = scratch.answer(Request::Submit { review });
+    assert_eq!(faults(&refused), [absent("batch 7"), absent("text 8")]);
+    // Nothing was kept: the first review is not there either.
+    let refused = scratch.answer(Request::Awaited { review: 1 });
+    assert_eq!(faults(&refused), [absent("review 1")]);
+}
+
+#[test]
+fn a_store_that_is_no_database_is_told_by_each_command_and_is_doctor_s_first_finding() {
+    let scratch = Scratch::new("garbled");
+    std::fs::write(scratch.0.join("lightbox.db"), "no database, ".repeat(99)).unwrap();
+    let told = error(&scratch.answer(Request::DbExport));
+    let told = told.as_str().expect("its error");
+    assert!(told.contains("not a database"), "{told}");
+    let project = String::from("example.test/app");
+    for request in [Request::Deliver { review: 1 }, Request::Deleted { project }] {
+        assert_eq!(error(&scratch.answer(request)), told);
+    }
+    let doctor = serde_json::to_value(scratch.answer(Request::Doctor)).unwrap();
+    assert_eq!(doctor["findings"][0]["finding"], told, "{doctor}");
+    assert!(doctor["store"].is_null(), "{doctor}");
+}
+
+#[test]
+fn doctor_counts_no_blob_still_being_written() {
+    let scratch = Scratch::new("partial");
+    assert!(matches!(scratch.add(), Answer::Added(_)));
+    std::fs::write(scratch.0.join("blobs/.half"), "half of it").unwrap();
+    let doctor = serde_json::to_value(scratch.answer(Request::Doctor)).unwrap();
+    let store = &doctor["store"];
+    assert_eq!(
+        (&store["blobs"], &store["blob_bytes"]),
+        (&1.into(), &10.into())
+    );
 }

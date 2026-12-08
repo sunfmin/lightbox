@@ -29,6 +29,8 @@ fn an_origin_s_project_drops_scheme_user_port_and_dot_git() {
         project("file:///srv/git/todo"),
         Some(String::from("/srv/git/todo"))
     );
+    let host = Some(String::from("git.example.test"));
+    assert_eq!(project("ssh://git@Git.example.test:22"), host, "no path");
     assert_eq!(project("  "), None);
 }
 
@@ -110,6 +112,9 @@ fn each_format_s_header_gives_its_width_and_height() {
     // Markers that stand alone, without a length, before the frame header.
     let jpeg = b"\xff\xd8\xff\x01\xff\xd0\xff\xc0\x00\x11\x08\x00\xc8\x01\x2c\x03";
     assert_eq!(dimensions(jpeg), Some((300, 200)));
+    // A fill byte before a marker.
+    let jpeg = b"\xff\xd8\xff\xff\xc0\x00\x11\x08\x00\xc8\x01\x2c\x03";
+    assert_eq!(dimensions(jpeg), Some((300, 200)));
     let riff = |chunk: &[u8], body: &[u8]| {
         let mut bytes = b"RIFF\0\0\0\0WEBP".to_vec();
         bytes.extend(chunk);
@@ -132,6 +137,14 @@ fn each_format_s_header_gives_its_width_and_height() {
 fn a_header_cut_short_or_of_another_format_has_no_size() {
     assert_eq!(dimensions(b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR\0\0"), None);
     assert_eq!(dimensions(b"\xff\xd8\xff\xe0\x00\x10"), None);
+    // A frame header where a marker's 0xff is not; a WebP that begins with
+    // a chunk of no size.
+    let unmarked = b"\xff\xd8\x00\xc0\x00\x11\x08\x00\xc8\x01\x2c\x03";
+    assert_eq!(dimensions(unmarked), None);
+    assert_eq!(
+        dimensions(b"RIFF\0\0\0\0WEBPEXIF\0\0\0\0\0\0\0\0\x2b\x01\x00\xc7\x00\x00"),
+        None
+    );
     assert_eq!(dimensions(b"<svg/>"), None);
     assert_eq!(dimensions(b""), None);
 }
@@ -203,7 +216,9 @@ fn an_answer_exits_0_a_refusal_by_its_first_fault_and_the_runtime_s_1() {
     let first_images = vec![Fault::no_images(), usage];
     assert_eq!(Answer::refused(first_images).exit_code().get(), 1);
     // A refusal naming no fault still exits as one.
-    assert_eq!(Answer::refused(Vec::new()).exit_code().get(), 1);
+    let unnamed = Answer::refused(Vec::new());
+    assert_eq!(unnamed.exit_code().get(), 1);
+    assert_eq!(agent_cli_runtime::Outcome::http_status(&unnamed), 500);
     // The runtime's refusal exits with the runtime's code, 1.
     let runtime = Answer::from(agent_cli_runtime::Refusal::BadListen {
         listen: String::from("nowhere"),
@@ -406,14 +421,18 @@ fn a_manifest_of_another_kind_or_with_a_blank_screen_is_faulted_once_each() {
 #[test]
 fn a_flow_file_of_another_kind_a_twice_named_flow_or_a_blank_step_is_faulted_once_each() {
     let flows: lightbox_core::FlowFile = serde_json::from_str(
-        r#"{"kind": "lightbox.flows", "version": 1, "flows": [
+        r#"{"kind": "x", "version": 2, "flows": [
             {"name": "a", "description": "d", "steps": [{"name": "s", "description": "d", "screen": "x", "state": "y"}]},
             {"name": "a", "description": "two\nlines", "steps": [{"name": "s", "description": "d", "screen": " ", "state": "y"}]}]}"#,
     )
     .unwrap();
     let faults = flows.faults("f");
     let codes: Vec<Refusal> = faults.iter().map(|fault| fault.code).collect();
-    assert_eq!(codes, [Refusal::BadFlows; 3], "{faults:?}");
+    assert_eq!(codes, [Refusal::BadFlows; 4], "{faults:?}");
+    assert_eq!(
+        faults[0].message,
+        "f is of the kind `x`, version 2: lightbox reads `lightbox.flows`, version 1"
+    );
     let fine: lightbox_core::FlowFile = serde_json::from_str(
         r#"{"kind": "lightbox.flows", "version": 1, "flows": [{"name": "a", "description": "d", "steps": [{"name": "s", "description": "d", "screen": "x", "state": "y"}]}]}"#,
     )
@@ -551,6 +570,7 @@ fn a_chosen_language_holds_its_narrower_ones_and_a_picture_in_none_chosen_folds(
     assert!(!folds(&rendered("ar"), &[]), "none chosen: every language");
     let unnamed = std::collections::BTreeMap::new();
     assert!(!folds(&unnamed, &chosen), "a picture that names none");
+    assert!(!speaks(&unnamed, "zh"), "nor is it in any one");
 
     assert_eq!(choice(texts(&["zh", "en", "ZH"])), Ok(chosen.clone()));
     for wrong in ["", "zh-", "zh Hans", "<b>"] {
@@ -776,6 +796,95 @@ fn a_path_is_under_a_directory_by_whole_parts_and_every_path_under_the_root() {
     assert!(under("a.png", ""));
     assert!(!under("out-mac/a.png", "out"));
     assert!(!under("out/a.png", "out/mac"));
+}
+
+#[test]
+fn the_steps_a_later_flow_file_lacks_are_deleted_together_and_kept_from_a_flow_that_stays() {
+    use lightbox_core::deleted::{Moment, Run, flows, kept};
+    use lightbox_core::{Flow, Step};
+    let flow = |name: &str, states: &[&str]| Flow {
+        name: name.into(),
+        description: "d".into(),
+        steps: (states.iter())
+            .map(|&state| Step {
+                name: state.into(),
+                description: "d".into(),
+                screen: "shop".into(),
+                state: state.into(),
+            })
+            .collect(),
+    };
+    let run = |batch: i64, descends: &[i64], flows: &[Flow]| Run {
+        moment: Moment {
+            batch,
+            commit: None,
+            at: batch * 10,
+        },
+        directories: Vec::new(),
+        descends: descends.to_vec(),
+        flows: Some(flows.to_vec()),
+    };
+    let first = [
+        flow("buy", &["cart", "gift", "pay"]),
+        flow("old", &["cart"]),
+    ];
+    let first_run = run(1, &[], &first);
+
+    // The second run's code comes after the first's: one entry holds both
+    // steps of `buy` it lacks, another the whole of `old`.
+    let deleted = flows(&[first_run.clone(), run(2, &[1], &[flow("buy", &["cart"])])]);
+    let mut told: Vec<(Flow, bool, i64)> = (deleted.iter())
+        .map(|entry| (entry.flow.clone(), entry.whole, entry.gone.dropped.batch))
+        .collect();
+    told.sort_by_key(|(_, whole, _)| *whole);
+    assert_eq!(
+        told,
+        [
+            (flow("buy", &["gift", "pay"]), false, 2),
+            (flow("old", &["cart"]), true, 2)
+        ]
+    );
+    assert_eq!(kept(first.to_vec(), &deleted), [flow("buy", &["cart"])]);
+    // Declared with none but deleted steps, a flow goes too.
+    assert_eq!(kept(vec![flow("buy", &["pay"])], &deleted), []);
+
+    // A sibling's flow file, whose code does not come after the first's,
+    // deletes nothing of it.
+    let sibling = run(2, &[], &[flow("buy", &["cart"])]);
+    assert_eq!(flows(&[first_run, sibling]), []);
+}
+
+#[test]
+fn an_installed_agent_not_loaded_and_a_serve_that_names_no_release_are_each_found() {
+    let mut agent = lightbox_core::agent::AgentReport {
+        plist: "/agents/lightbox.plist".into(),
+        installed: true,
+        loaded: false,
+        url: Some("http://127.0.0.1:8095".into()),
+        answers: true,
+        version: None,
+        factorium: Some("/bin/factorium".into()),
+    };
+    let findings = agent.findings();
+    assert_eq!(findings.len(), 2, "{findings:?}");
+    assert_eq!(
+        findings[0].finding,
+        "the LaunchAgent /agents/lightbox.plist is installed but not loaded"
+    );
+    assert_eq!(findings[0].fix, "lightbox install");
+    let outdated = "`serve` at http://127.0.0.1:8095 runs a release that names none, ";
+    assert!(findings[1].finding.starts_with(outdated), "{findings:?}");
+    agent.installed = false;
+    assert_eq!(agent.findings(), [], "the person's choice");
+}
+
+#[test]
+fn a_word_the_store_never_writes_reads_as_none() {
+    use lightbox_core::{State, TextVerdict, Verdict};
+    assert_eq!(Change::parse("New"), None);
+    assert_eq!(Verdict::parse("passed"), None);
+    assert_eq!(State::parse(""), None);
+    assert_eq!(TextVerdict::parse("pass"), None);
 }
 
 #[test]

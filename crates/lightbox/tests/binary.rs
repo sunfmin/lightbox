@@ -760,6 +760,54 @@ fn files_outside_a_repo_or_in_a_repo_without_origin_are_refused_each_named() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn a_path_not_there_not_an_image_or_not_readable_is_refused_naming_it() {
+    use std::os::unix::fs::PermissionsExt;
+    let scratch = Scratch::new("paths");
+    let name = unique("paths");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    let shut = |path: &Path, mode: u32| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    let gone = dir.join("gone.png");
+    let notes = write(&dir, "notes.txt", b"words");
+    let closed = dir.join("closed");
+    write(&closed, "a.png", &png(1, 1, &name));
+    shut(&closed, 0o000);
+    let (answer, code) = add(&scratch, &[&gone, &notes, &closed], &[]);
+    // Opened again, so the scratch directory can be removed.
+    shut(&closed, 0o755);
+    assert_eq!(code, 1, "{answer}");
+    let faults = answer["faults"].as_array().expect("its faults").iter();
+    let messages: Vec<&str> = (faults.clone())
+        .map(|fault| fault["message"].as_str().unwrap())
+        .collect();
+    let not_there = |path: &Path| format!("{} is not there", path.display());
+    let no_image = "is not an image (png, jpg, jpeg, webp, gif)";
+    assert_eq!(
+        messages,
+        [
+            not_there(&gone),
+            format!("{} {no_image}", notes.display()),
+            not_there(&closed)
+        ]
+    );
+    for fault in faults {
+        let fix = "give `lightbox add` image files, or directories that hold them";
+        assert_eq!(fault["fix"], fix, "{fault}");
+    }
+
+    let secret = write(&dir, "secret.png", &png(1, 1, &name));
+    shut(&secret, 0o000);
+    let (answer, code) = add(&scratch, &[&secret], &[]);
+    assert_eq!(code, 1, "{answer}");
+    let error = answer["error"].as_str().expect("its error");
+    assert!(error.contains(secret.to_str().unwrap()), "{answer}");
+    assert!(error.contains("Permission denied"), "{answer}");
+}
+
 /// Only a build with `serve` or `remote` has the HTTP API: `gate.sh` runs it
 /// from both.
 #[cfg(any(feature = "serve", feature = "remote"))]
@@ -1202,6 +1250,35 @@ fn serve_answers_the_desk_as_a_page_and_as_json_what_it_names_and_no_other_page(
     assert_eq!(bytes, changed);
     let (status, _, _) = served.call("GET", &format!("/blobs/{}", "0".repeat(64)), "");
     assert_eq!(status, 404);
+    // What the page loads, each as what it is; a page is only read, and a
+    // page's post runs only the commands a page has.
+    for (path, media) in [
+        ("/page.css", "text/css; charset=utf-8"),
+        ("/page.js", "text/javascript; charset=utf-8"),
+        ("/desk.js", "text/javascript; charset=utf-8"),
+        ("/places.js", "text/javascript; charset=utf-8"),
+    ] {
+        let (status, content_type, body) = served.call("GET", path, "");
+        assert_eq!((status, content_type.as_str()), (200, media), "{path}");
+        assert!(!body.is_empty(), "{path}");
+        let (status, _, body) = served.call("HEAD", path, "");
+        assert_eq!((status, body.len()), (200, 0), "HEAD {path}");
+    }
+    for (body, why) in [
+        (r#"{"command":"doctor"}"#, "only `submit`, `deliver`"),
+        ("{", "the body is not a page's Request"),
+    ] {
+        let (status, _, answer) = served.call("POST", "/api/submit", body);
+        let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
+        assert_eq!(
+            (status, &answer["faults"][0]["code"]),
+            (400, &"usage".into())
+        );
+        assert!(
+            answer["error"].as_str().unwrap().starts_with(why),
+            "{answer}"
+        );
+    }
     // The commands are served on the same port.
     let (status, _, body) = served.call("POST", "/doctor", r#"{"command":"doctor"}"#);
     let doctor: serde_json::Value = serde_json::from_slice(&body).unwrap();
