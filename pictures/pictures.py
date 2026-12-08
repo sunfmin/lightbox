@@ -700,7 +700,8 @@ esac
 def picture(browser, fixture: Fixture, still: Fixture, pages: list, out: Path) -> None:
     """Each page pictured at each width and appearance, with its manifest:
     `pages` on the store of `fixture`, then the desk of `still`, where all is
-    aligned and nothing new, and of a store with nothing in it; one that scrolls sideways ends the run, named."""
+    aligned and nothing new, and of a store with nothing in it; one that scrolls sideways,
+    or whose key buttons are taller than its strip of steps, ends the run, named."""
     images = {}
     empty = dict(fixture.env, LIGHTBOX_DB=str(fixture.scratch / "empty" / "lightbox.db"))
     with Served(fixture, fixture.env) as served, Served(fixture, empty) as bare, Served(still, still.env) as quiet:
@@ -870,6 +871,12 @@ def loaded(page) -> None:
 TALL = "Math.max(document.documentElement.scrollHeight, ...[...document.querySelectorAll('.desk .list')].map((list) => list.scrollHeight))"
 
 
+# How tall the desk's strip of steps is, and the key buttons beside it, which
+# are never to make its band taller; hidden, as on a phone, they are 0.
+BAND = """(() => { const [steps, keys] = [".desk .steps > .run", ".desk .steps > .by"].map((one) => document.querySelector(one));
+    return steps && { steps: steps.offsetHeight, keys: keys.offsetHeight }; })()"""
+
+
 # The height of a reader's window, and the least a page is pictured at.
 WINDOW = 900
 
@@ -937,6 +944,9 @@ def shoot(browser, url: str, width: int, appearance: str, draft, action, path: P
     across = page.evaluate("document.documentElement.scrollWidth")
     if across > width:
         sys.exit(f"pictures: {path.parent.name}/{path.name} scrolls sideways: {across} px in a {width} px window")
+    band = page.evaluate(BAND)
+    if band and band["keys"] > band["steps"]:
+        sys.exit(f"pictures: {path.parent.name}/{path.name} has key buttons {band['keys']} px tall beside steps of {band['steps']} px")
     path.parent.mkdir(parents=True, exist_ok=True)
     page.screenshot(path=str(path), animations="disabled", caret="hide")
     context.close()
