@@ -242,9 +242,15 @@
         },
         {
           "name": "Walk to a changed step",
-          "description": "The baseline and this version side by side, the change outlined",
+          "description": "This version as large as fits, the change outlined",
           "screen": "desk",
           "state": "changed"
+        },
+        {
+          "name": "Set the baseline beside it",
+          "description": "The baseline and this version side by side, until B is pressed again",
+          "screen": "desk",
+          "state": "side-by-side"
         },
         {
           "name": "Look at a step's other state",

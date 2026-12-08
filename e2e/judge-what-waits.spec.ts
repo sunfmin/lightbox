@@ -62,6 +62,7 @@ test('[finding:clash-judged] a clash opens as a pair that says what to fix, and 
   const row = project(page, 'harbor').locator('a.listed', { hasText: 'Clashes' });
   await row.click();
   await expect(named(page)).toHaveText('Clashes');
+  await expect(page.getByRole('button', { name: 'Side by side' })).toHaveCount(0);
   await expect(page.locator('.work .view figcaption')).toHaveText([/^Baseline/, /^This version/]);
   await expect(page.locator('.work .head')).toContainText('Give each variant set a path of its own');
   await expect(page.locator('.work .about')).toContainText(/Rendered .*, measured against /);

@@ -1,0 +1,22 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "side-by-side-kept",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "A change shows this version only; B or its button sets the baseline beside it, and the browser keeps the choice, on and off",
+  "seen": "It does",
+  "repro": [
+    "open / and choose the card shots, its picture warnings",
+    "press B, then reload",
+    "press \"Side by side\", then reload"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

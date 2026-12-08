@@ -76,9 +76,10 @@
     const { images } = column.draftOf(project.project);
     return card.passes.some((pass) => held(images[draftKey(pass)]));
   };
-  // Whether a changed picture's baseline is shown beside it (B).
-  const BASELINE = "lightbox-desk-baseline";
-  let baseline = kept.get(BASELINE) ?? true;
+  // Whether a changed picture's baseline is shown beside it (B): a mode,
+  // off until chosen, kept in this browser (ADR 0023).
+  const SIDE_BY_SIDE = "lightbox-desk-side-by-side";
+  let sideBySide = kept.get(SIDE_BY_SIDE) ?? false;
   // Where the person is: card, step, state under the step, variant of the
   // state; null on a phone's list.
   let at = null;
@@ -170,8 +171,9 @@
     if (c !== null) go({ c, s: 0, x: 0, v: 0 });
   };
   const toggle = () => {
-    baseline = !baseline;
-    kept.set(BASELINE, baseline);
+    if (apart(here().card)) return;
+    sideBySide = !sideBySide;
+    kept.set(SIDE_BY_SIDE, sideBySide);
     draw();
   };
 
@@ -268,7 +270,11 @@
     if (card.description) words.append(element("p", "", card.description));
     const acts = element("div", "acts");
     acts.append(keyed("Previous card", "K", () => turn(-1)), keyed("Next card", "J", () => turn(1)));
-    if (card.kind !== "texts") acts.append(keyed(baseline ? "Hide the baseline" : "Show the baseline", "B", toggle, "baseline"));
+    if (!apart(card)) {
+      const mode = keyed("Side by side", "B", toggle);
+      mode.setAttribute("aria-pressed", String(sideBySide));
+      acts.append(mode);
+    }
     const done = passed.get(at.c);
     if (apart(card)) {
       // Each is judged on its own.
@@ -510,11 +516,10 @@
   };
   const CLOSE = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--close-up"));
 
-  // The picture: the baseline and this version side by side, as large as
-  // fit, the change outlined, a clash's two pictures too; new, unchanged to
-  // the eye, or the baseline hidden, this version alone. The close-up lies
-  // beside them in the room they leave, else in `side`: it takes none of
-  // theirs.
+  // The picture: this version as large as fits, the change outlined; side
+  // by side, the baseline beside it where the eye sees a change, and always
+  // beside a clash. The close-up lies beside them in the room they leave,
+  // else in `side`: it takes none of theirs.
   const picture = (room, side) => {
     const { step: one, pic } = here();
     const shown = element("div", "view");
@@ -522,7 +527,7 @@
       shown.append(element("p", "gap", `No test draws “${one.name}” yet.`));
       return shown;
     }
-    const two = baseline && pic.baseline && ["changed", "clash"].includes(pic.outcome) && !unseen(pic);
+    const two = pic.baseline && (pic.outcome === "clash" || (sideBySide && before(pic) && !unseen(pic)));
     const columns = two ? 2 : 1;
     const box = { width: (room.width - (columns - 1) * GAP) / columns, height: room.height - CAPTION };
     const size = fitted(pic.version, box);
@@ -542,7 +547,7 @@
       return made;
     };
     if (two) shown.append(figure(pic.baseline, `Baseline, v${pic.baseline.seq}`, false));
-    const named = `${two ? "This version" : "This version alone"}, v${pic.version.seq}${pic.variant ? `, ${pic.variant}` : ""}`;
+    const named = `This version, v${pic.version.seq}${pic.variant ? `, ${pic.variant}` : ""}`;
     shown.append(figure(pic.version, named, true));
     const taken = size.width + (two ? fitted(pic.baseline, box).width + GAP : 0);
     const least = side.clientWidth;

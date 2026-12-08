@@ -420,7 +420,7 @@ body.desking main { padding: 0; }
 .desk .acts button.pass:hover { background: var(--pass); border-color: var(--pass); }
 .desk .back { display: none; }
 .desk kbd { font: inherit; font-size: var(--size-small); color: var(--quiet); border: var(--hairline) solid var(--rule); border-radius: var(--radius); padding: 0 var(--space-1); margin-left: var(--space-2); }
-.desk button.pass kbd, .desk .said kbd, .desk .holding button.hold kbd { color: inherit; border-color: currentColor; }
+.desk button.pass kbd, .desk button[aria-pressed=true] kbd, .desk .said kbd, .desk .holding button.hold kbd { color: inherit; border-color: currentColor; }
 .desk .steps { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-5) var(--space-3); border-bottom: var(--hairline) solid var(--rule); }
 .desk .steps > .by { flex: none; display: flex; flex-direction: column; gap: var(--space-2); }
 .desk .run { display: flex; gap: var(--space-3); overflow-x: auto; list-style: none; margin: 0; padding: var(--space-1); flex: 0 1 auto; }
