@@ -22,9 +22,9 @@ check = ["test two_worktrees_of_one_origin_share_an_image_s_history, an_origin_s
 
 [[promise]]
 name = "new-version-only-when-content-differs"
-says = "Versions: a new version only when the content hash differs from the image's latest version; otherwise the batch just records that it saw it."
+says = "Versions: a new version only when the content hash differs from the version the batch's code descends from (ADR 0006); else the batch records that it saw it."
 source = "docs/adr/0001-lightbox-design.md:12"
-check = ["test a_new_version_only_when_the_content_differs_from_the_latest, re_adding_unchanged_files_makes_no_version_and_a_changed_one_makes_version_2"]
+check = ["test a_new_version_only_when_the_content_differs_from_the_one_measured_against, a_batch_is_measured_against_the_version_its_commit_descends_from_not_a_sibling_s, re_adding_unchanged_files_makes_no_version_and_a_changed_one_makes_version_2"]
 
 [[promise]]
 name = "ui-on-loopback-only"
