@@ -13,7 +13,8 @@ use crate::difference::{Area, Difference};
 use crate::display::{Display, beyond};
 use crate::language::Languages;
 use crate::view::{
-    Card, Compared, Gathers, Inbox, Passes, Picture, ScreenState, Shown, Tally, TextShown, Version,
+    Card, Compared, Gathers, Inbox, Passes, Picture, ScreenState, Shown, Tally, TextShown, Variant,
+    Version,
 };
 use crate::{Change, Clash};
 
@@ -257,10 +258,11 @@ fn drawn(state: &ScreenState, display: Display) -> Drawn {
             order.push(at);
         }
     }
+    let told = |one: &Variant| pic(&one.shown, &beyond(&one.variant).join(", "));
     let mut pictures = Vec::new();
     for at in order {
         if let Some(variant) = state.variants.get(at) {
-            pictures.push(pic(&variant.shown, &beyond(&variant.variant).join(", ")));
+            pictures.push(told(variant));
         }
     }
     let mut folded = Vec::new();
@@ -268,7 +270,7 @@ fn drawn(state: &ScreenState, display: Display) -> Drawn {
         if let Some(variant) = state.variants.get(*at)
             && *at != state.representative
         {
-            folded.push(pic(&variant.shown, &beyond(&variant.variant).join(", ")));
+            folded.push(told(variant));
         }
     }
     Drawn {

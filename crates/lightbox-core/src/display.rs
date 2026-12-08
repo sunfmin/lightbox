@@ -31,11 +31,7 @@ impl Width {
 
     /// The one `name` names; none for another value.
     pub fn named(name: &str) -> Option<Width> {
-        match name {
-            "wide" => Some(Width::Wide),
-            "narrow" => Some(Width::Narrow),
-            _ => None,
-        }
+        Width::ALL.into_iter().find(|one| one.name() == name)
     }
 }
 
@@ -64,11 +60,7 @@ impl Appearance {
 
     /// The one `name` names; none for another value.
     pub fn named(name: &str) -> Option<Appearance> {
-        match name {
-            "light" => Some(Appearance::Light),
-            "dark" => Some(Appearance::Dark),
-            _ => None,
-        }
+        Appearance::ALL.into_iter().find(|one| one.name() == name)
     }
 }
 
@@ -95,14 +87,11 @@ impl Astray {
     /// It in words, as a state drawn only there is marked: "dark",
     /// "narrow, dark"; none for nothing.
     pub fn said(self) -> Option<String> {
-        match (self.width, self.appearance) {
-            (None, None) => None,
-            (Some(width), None) => Some(width.name().to_owned()),
-            (None, Some(appearance)) => Some(appearance.name().to_owned()),
-            (Some(width), Some(appearance)) => {
-                Some(format!("{}, {}", width.name(), appearance.name()))
-            }
-        }
+        let width = self.width.map(Width::name);
+        let names: Vec<&str> = (width.into_iter())
+            .chain(self.appearance.map(Appearance::name))
+            .collect();
+        (!names.is_empty()).then(|| names.join(", "))
     }
 }
 
