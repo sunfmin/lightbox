@@ -1,55 +1,55 @@
 {
   "kind": "trot-cli.replay",
   "version": 1,
-  "commit": "505e5f0fad1b3ed40f6c6169a4b81fc6facc620e",
+  "commit": "94df3a9748467938e43f70f73901b456248b5398",
   "verdict": "green",
   "findings": [
     {
       "id": "awaited-first",
       "result": "passed",
-      "commit": "505e5f0fad1b3ed40f6c6169a4b81fc6facc620e",
+      "commit": "94df3a9748467938e43f70f73901b456248b5398",
       "red": null
     },
     {
       "id": "awaited-judged",
       "result": "passed",
-      "commit": "505e5f0fad1b3ed40f6c6169a4b81fc6facc620e",
+      "commit": "94df3a9748467938e43f70f73901b456248b5398",
       "red": null
     },
     {
       "id": "awaited-line-leaves",
       "result": "passed",
-      "commit": "505e5f0fad1b3ed40f6c6169a4b81fc6facc620e",
+      "commit": "94df3a9748467938e43f70f73901b456248b5398",
       "red": null
     },
     {
       "id": "batch-alone",
       "result": "passed",
-      "commit": "505e5f0fad1b3ed40f6c6169a4b81fc6facc620e",
+      "commit": "94df3a9748467938e43f70f73901b456248b5398",
       "red": null
     },
     {
       "id": "batch-keeps-no-place",
       "result": "passed",
-      "commit": "505e5f0fad1b3ed40f6c6169a4b81fc6facc620e",
+      "commit": "94df3a9748467938e43f70f73901b456248b5398",
       "red": null
     },
     {
       "id": "no-verdict-unasked",
       "result": "passed",
-      "commit": "505e5f0fad1b3ed40f6c6169a4b81fc6facc620e",
+      "commit": "94df3a9748467938e43f70f73901b456248b5398",
       "red": null
     },
     {
       "id": "only-its-batch",
       "result": "passed",
-      "commit": "505e5f0fad1b3ed40f6c6169a4b81fc6facc620e",
+      "commit": "94df3a9748467938e43f70f73901b456248b5398",
       "red": null
     },
     {
       "id": "review-ends",
       "result": "passed",
-      "commit": "505e5f0fad1b3ed40f6c6169a4b81fc6facc620e",
+      "commit": "94df3a9748467938e43f70f73901b456248b5398",
       "red": null
     }
   ],
