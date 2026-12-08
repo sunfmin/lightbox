@@ -4811,10 +4811,14 @@ fn the_desk_shows_the_width_and_appearance_chosen_wide_and_light_until_one_is() 
     ];
     assert_eq!(shown("/"), narrow);
     assert_eq!(waiting(), 2, "the tablet's was passed");
+    let listed = served.json("/")["desk"].clone();
+    assert_eq!(served.json(&open)["desk"], listed, "its project laid once");
     let html = served.page("/");
     for pressed in [
         "name=width value=narrow aria-pressed=true>Narrow<",
         "name=width value=wide aria-pressed=false>Wide<",
+        "name=appearance value=light aria-pressed=true>Light<",
+        "name=appearance value=dark aria-pressed=false>Dark<",
     ] {
         assert!(html.contains(pressed), "{html}");
     }
@@ -5427,6 +5431,21 @@ fn the_inbox_is_one_card_per_flow_with_a_picture_waiting_each_state_on_one_told_
     // b: one card per screen, by name.
     let page = desked(&served, &b_entry["id"]);
     assert_eq!(keys(&page), ["screen:detail", "screen:list"], "{page}");
+
+    // One of them passed, it is laid only where its address names it.
+    let images: Vec<serde_json::Value> = (page["cards"][1]["passes"].as_array().unwrap().iter())
+        .map(|pass| serde_json::json!({"image": pass["image"], "version": pass["version"], "verdict": "pass", "comments": []}))
+        .collect();
+    let review = serde_json::json!({"batch": null, "summary": "", "images": images});
+    let request = serde_json::json!({"command": "submit", "review": review});
+    let (status, _, _) = served.call("POST", "/api/submit", &request.to_string());
+    assert_eq!(status, 200);
+    let b_id = &b_entry["id"];
+    assert_eq!(keys(&desked(&served, b_id)), ["screen:detail"]);
+    let opened = served.json(&format!("/?project={b_id}&card=screen%3Alist"));
+    let mut desk = opened["desk"].as_array().unwrap().iter();
+    let page = desk.find(|desked| desked["project"] == *b_id).unwrap();
+    assert_eq!(keys(page), ["screen:detail", "screen:list"], "{page}");
 }
 
 #[cfg(feature = "serve")]
