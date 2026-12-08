@@ -5,6 +5,7 @@
 
 use std::fmt::Write;
 
+use lightbox_core::Languages;
 use lightbox_core::alignment::{Group, LOOK};
 use lightbox_core::card::words;
 use lightbox_core::deleted::Count;
@@ -12,7 +13,7 @@ use lightbox_core::desk::{Batched, Desk, Desked, Laid, News, Switched};
 use lightbox_core::display::{Appearance, Display, Width};
 use lightbox_core::view::{ReviewRow, batch_page, inbox_page};
 
-use super::{badge, deliver_again, escape, picker, plural, time};
+use super::{badge, deliver_again, escape, time};
 
 /// The page at an address that names no project: it leads to where the
 /// person was in the project last open in their browser, else to the
@@ -145,6 +146,36 @@ fn switches(out: &mut String, shown: Display) {
         out.push_str("</span>");
     }
     out.push_str("<output></output></div>");
+}
+
+/// The languages the page shows, closed until pressed: those to choose
+/// from, for the script to post; nothing when there is none.
+fn picker(out: &mut String, languages: &Languages) {
+    if languages.is_empty() {
+        return;
+    }
+    let shown = match languages.chosen.as_slice() {
+        [] => String::from("all"),
+        chosen => escape(&chosen.join(", ")),
+    };
+    let _ = write!(
+        out,
+        "<details class=languages><summary>Languages: {shown}</summary><form>\
+         <p class=quiet>In every project. None ticked shows all.</p><p>"
+    );
+    for language in &languages.offered {
+        let checked = if languages.chosen.contains(language) {
+            " checked"
+        } else {
+            ""
+        };
+        let _ = write!(
+            out,
+            "<label><input type=checkbox name=language value=\"{language}\"{checked}> {language}</label> ",
+            language = escape(language),
+        );
+    }
+    out.push_str("</p><p><button>Show these</button> <output></output></p></form></details>");
 }
 
 /// The reviews not delivered, each with why, the button that delivers it
@@ -347,6 +378,14 @@ fn whose(batch: &Batched) -> String {
         id = batch.id,
         when = time(batch.created_at),
     )
+}
+
+/// `count` of `one`, its plural an added s: "1 variant", "3 variants".
+fn plural(count: usize, one: &str) -> String {
+    match count {
+        1 => format!("1 {one}"),
+        _ => format!("{count} {one}s"),
+    }
 }
 
 /// How much is deleted, in words, what it has none of left out: "1 flow, 12

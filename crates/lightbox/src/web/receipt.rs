@@ -5,10 +5,10 @@
 use std::fmt::Write;
 
 use lightbox_core::view::{Receipt, ReceiptImage, batch_page};
-use lightbox_core::{Delivery, Geometry, State};
+use lightbox_core::{Delivery, Geometry, State, Verdict};
 pub use lightbox_service::receipt::receipt;
 
-use super::{badge, deliver_again, escape, time, verdict};
+use super::{badge, deliver_again, escape, time};
 
 /// The dialog the script shows receipts in.
 pub const DIALOG: &str = "<dialog class=receipts aria-labelledby=receipts-title>\
@@ -122,6 +122,16 @@ fn pictured(out: &mut String, image: &ReceiptImage) {
         out.push_str("</ol>");
     }
     out.push_str("</section>");
+}
+
+/// A verdict a review gave, as a badge, "Passed" as the desk says it;
+/// nothing for none.
+fn verdict(verdict: Option<Verdict>) -> String {
+    match verdict {
+        Some(Verdict::Pass) => String::from("<span class=\"badge pass\">Passed</span> "),
+        Some(verdict) => format!("{} ", badge(verdict.as_str())),
+        None => String::new(),
+    }
 }
 
 /// Where the script draws the crop of `image`'s picture around `geometry`,
