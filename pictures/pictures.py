@@ -41,8 +41,6 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
-
 # Every time in the fixture store: 2026-11-02 09:00 UTC, then a minute on per
 # row, so the pages read the same each run.
 EPOCH = 1793610000
@@ -74,6 +72,10 @@ WEB = {"wide": {"width": 1440, "height": 900}, "narrow": {"width": 390, "height"
 
 
 def main() -> None:
+    # Here, not above: a script that starts from a fixture already drawn
+    # (serve.py) takes no second to load a browser's driver.
+    from playwright.sync_api import sync_playwright
+
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--binary", default="target/debug/lightbox")
     parser.add_argument("--out", default="pictures/out")
@@ -169,6 +171,27 @@ def uncommitted(out: Path) -> list[str]:
     return done.stdout.splitlines() if done.returncode == 0 else []
 
 
+def environment(scratch: Path) -> dict:
+    """What `lightbox` and git run with on the fixture at `scratch`, wherever
+    it was copied to: nothing of whoever runs them."""
+    return {
+        "HOME": str(scratch / "home"),
+        "PATH": f"{scratch / 'bin'}:/usr/bin:/bin",
+        "LIGHTBOX_DB": str(scratch / "store" / "lightbox.db"),
+        "GIT_CONFIG_GLOBAL": "/dev/null",
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_CEILING_DIRECTORIES": str(scratch),
+        "GIT_AUTHOR_NAME": "fixture",
+        "GIT_AUTHOR_EMAIL": "fixture@example.test",
+        "GIT_COMMITTER_NAME": "fixture",
+        "GIT_COMMITTER_EMAIL": "fixture@example.test",
+        # Fixed, so each commit is the same each run.
+        "GIT_AUTHOR_DATE": f"{EPOCH} +0000",
+        "GIT_COMMITTER_DATE": f"{EPOCH} +0000",
+        "TZ": "UTC",
+    }
+
+
 class Fixture:
     """A store of invented projects, built with the binary under test."""
 
@@ -179,22 +202,7 @@ class Fixture:
         self.bin = scratch / "bin"
         self.bin.mkdir()
         (scratch / "home").mkdir()
-        self.env = {
-            "HOME": str(scratch / "home"),
-            "PATH": f"{self.bin}:/usr/bin:/bin",
-            "LIGHTBOX_DB": str(scratch / "store" / "lightbox.db"),
-            "GIT_CONFIG_GLOBAL": "/dev/null",
-            "GIT_CONFIG_NOSYSTEM": "1",
-            "GIT_CEILING_DIRECTORIES": str(scratch),
-            "GIT_AUTHOR_NAME": "fixture",
-            "GIT_AUTHOR_EMAIL": "fixture@example.test",
-            "GIT_COMMITTER_NAME": "fixture",
-            "GIT_COMMITTER_EMAIL": "fixture@example.test",
-            # Fixed, so each commit is the same each run.
-            "GIT_AUTHOR_DATE": f"{EPOCH} +0000",
-            "GIT_COMMITTER_DATE": f"{EPOCH} +0000",
-            "TZ": "UTC",
-        }
+        self.env = environment(scratch)
 
     def run(self, args: list, cwd: Path | None = None, stdin: str | None = None) -> dict:
         done = subprocess.run(
@@ -229,18 +237,20 @@ class Fixture:
     def tracker(self, checkouts: list) -> None:
         """A stand-in `factorium` that lists `checkouts` and files each issue,
         numbered from 41, its title and body kept in `scratch/filed`; it
-        fails while `scratch/fail` is there."""
+        fails while `scratch/fail` is there. It finds them from where it is
+        itself, so a copy of the fixture files into the copy."""
         self.filed = self.scratch / "filed"
         self.filed.mkdir()
         (self.scratch / "checkouts.json").write_text(json.dumps(checkouts))
-        script = f"""#!/bin/sh
+        script = """#!/bin/sh
+at=$(dirname "$0")/..
 case "$1 $2" in
-    "checkout list") cat {self.scratch}/checkouts.json ;;
+    "checkout list") cat "$at/checkouts.json" ;;
     "issue add")
-        if test -f {self.scratch}/fail; then echo "the daemon is not running" >&2; exit 3; fi
-        n=$(($(ls {self.filed} | wc -l) + 41))
-        {{ echo "$4"; cat; }} > {self.filed}/$n
-        echo '{{"number": '$n'}}' ;;
+        if test -f "$at/fail"; then echo "the daemon is not running" >&2; exit 3; fi
+        n=$(($(ls "$at/filed" | wc -l) + 41))
+        { echo "$4"; cat; } > "$at/filed/$n"
+        echo '{"number": '$n'}' ;;
     *) exit 2 ;;
 esac
 """

@@ -1,25 +1,25 @@
 {
   "kind": "trot-cli.replay",
   "version": 1,
-  "commit": "6138e0030b53151cafad170563fd06137356a31e",
+  "commit": "933e757391cdd64b64721671624d4bd9902ea676",
   "verdict": "green",
   "findings": [
     {
       "id": "compare-any",
       "result": "passed",
-      "commit": "6138e0030b53151cafad170563fd06137356a31e",
+      "commit": "933e757391cdd64b64721671624d4bd9902ea676",
       "red": null
     },
     {
       "id": "deliver-from-the-desk",
       "result": "passed",
-      "commit": "6138e0030b53151cafad170563fd06137356a31e",
+      "commit": "933e757391cdd64b64721671624d4bd9902ea676",
       "red": null
     },
     {
       "id": "read-what-was-said",
       "result": "passed",
-      "commit": "6138e0030b53151cafad170563fd06137356a31e",
+      "commit": "933e757391cdd64b64721671624d4bd9902ea676",
       "red": null
     }
   ],

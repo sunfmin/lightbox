@@ -1,31 +1,31 @@
 {
   "kind": "trot-cli.replay",
   "version": 1,
-  "commit": "6138e0030b53151cafad170563fd06137356a31e",
+  "commit": "933e757391cdd64b64721671624d4bd9902ea676",
   "verdict": "green",
   "findings": [
     {
       "id": "draft-found-again",
       "result": "passed",
-      "commit": "6138e0030b53151cafad170563fd06137356a31e",
+      "commit": "933e757391cdd64b64721671624d4bd9902ea676",
       "red": null
     },
     {
       "id": "draft-sent-once",
       "result": "passed",
-      "commit": "6138e0030b53151cafad170563fd06137356a31e",
+      "commit": "933e757391cdd64b64721671624d4bd9902ea676",
       "red": null
     },
     {
       "id": "fold-keeps-the-count",
       "result": "passed",
-      "commit": "6138e0030b53151cafad170563fd06137356a31e",
+      "commit": "933e757391cdd64b64721671624d4bd9902ea676",
       "red": null
     },
     {
       "id": "sheet-opens",
       "result": "passed",
-      "commit": "6138e0030b53151cafad170563fd06137356a31e",
+      "commit": "933e757391cdd64b64721671624d4bd9902ea676",
       "red": null
     }
   ],
