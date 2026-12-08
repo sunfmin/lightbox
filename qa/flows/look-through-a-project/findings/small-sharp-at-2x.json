@@ -1,0 +1,28 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "small-sharp-at-2x",
+  "type": "defect",
+  "severity": "P3",
+  "should_hold": "Whatever the screen, a small picture in the strip is the least width offered that is sharp on a 2x one",
+  "seen": "On a 1x screen the strip asks for a width sharp at 1x only",
+  "repro": [
+    "add a picture 1600 by 400 pixels",
+    "open its batch on a 1x screen",
+    "read the address of its picture in the strip"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-09",
+      "issue": null,
+      "reason": null
+    },
+    {
+      "status": "fixed",
+      "at": "2026-12-09",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

@@ -249,15 +249,13 @@ check = ["test a_picture_is_served_at_a_width_asked_for_its_ratio_kept_and_never
 name = "a-small-picture-is-the-least-width-sharp-at-2x"
 says = "A card, a strip and a crop show the least width that is sharp on a 2x screen in the widest box the page gives it; where only the whole picture is, the whole."
 source = "docs/adr/0019-thumbnails-are-scaled-down-by-serve.md:8"
-kept = "on a 1x screen the desk's strip asks for a width sharp at 1x, and no test reads the width asked for"
-kept_until_issue = "lightbox#140"
+check = ["test small-sharp-at-2x"]
 
 [[promise]]
 name = "the-picture-open-is-whole"
 says = "The picture open, and its baseline, are always the whole picture: what is judged is what was rendered."
 source = "docs/adr/0019-thumbnails-are-scaled-down-by-serve.md:8"
-kept = "not so today: the desk draws the open picture and its baseline from a thumbnail where one is sharp enough"
-kept_until_issue = "lightbox#140"
+check = ["test open-is-whole"]
 
 [[promise]]
 name = "thumbnails-are-a-cache"

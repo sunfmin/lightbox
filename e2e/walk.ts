@@ -2,6 +2,10 @@
 // so a page reads the same each run, a step's picture, and the review beside
 // a page.
 import { test, type Page } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 
 // A day past the fixture store's first batch, as pictures/pictures.py has it.
 export const NOW = (1793610000 + 86400) * 1000;
@@ -74,4 +78,19 @@ export const comment = async (page: Page, text: string) => {
   await page.getByPlaceholder('A comment on this point').fill(text);
   await page.getByRole('button', { name: 'Save' }).click();
   await panel(page).locator('.record', { hasText: text }).waitFor();
+};
+
+/** The `lightbox` the server was built with. */
+export const LIGHTBOX = resolve(__dirname, '../target/debug/lightbox');
+
+/** A git repo of a project `name` of its own, on `branch`, for a command to run in: whoever makes it removes it. */
+export const repository = (name: string, branch: string) => {
+  const cwd = mkdtempSync(join(tmpdir(), `lightbox-${name}-`));
+  // No Orca on its path: it opens no tab of the person's.
+  const env = { PATH: '/usr/bin:/bin', HOME: cwd };
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=a', '-c', 'user.email=a@example.test', ...args], { cwd, env });
+  git('init', '-q', '-b', branch);
+  git('remote', 'add', 'origin', `https://example.test/fixtures/${name}`);
+  git('commit', '-q', '--allow-empty', '-m', 'first');
+  return { cwd, env };
 };

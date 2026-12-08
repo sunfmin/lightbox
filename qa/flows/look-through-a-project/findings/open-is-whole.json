@@ -1,0 +1,28 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "open-is-whole",
+  "type": "defect",
+  "severity": "P2",
+  "should_hold": "The picture open, the baseline beside it and the one held in its place are each the whole picture, as it was rendered",
+  "seen": "Where a thumbnail is sharp enough, each is the thumbnail",
+  "repro": [
+    "open harbor, the card Check today's tide, its step 2",
+    "press B, then hold H",
+    "read the address of each picture open"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-09",
+      "issue": null,
+      "reason": null
+    },
+    {
+      "status": "fixed",
+      "at": "2026-12-09",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}
