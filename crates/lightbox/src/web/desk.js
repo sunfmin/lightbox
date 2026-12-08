@@ -516,10 +516,10 @@
   };
   const CLOSE = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--close-up"));
 
-  // The picture: this version as large as fits, the change outlined; side
-  // by side, the baseline beside it where the eye sees a change, and always
-  // beside a clash. The close-up lies beside them in the room they leave,
-  // else in `side`: it takes none of theirs.
+  // The picture: this version as wide as fits, however tall (ADR 0024), the
+  // change outlined; side by side, the baseline beside it where the eye sees
+  // a change, and always beside a clash. The close-up lies beside them in the
+  // room they leave, else in `side`: it takes none of theirs.
   const picture = (room, side) => {
     const { step: one, pic } = here();
     const shown = element("div", "view");
@@ -529,7 +529,7 @@
     }
     const two = pic.baseline && (pic.outcome === "clash" || (sideBySide && before(pic) && !unseen(pic)));
     const columns = two ? 2 : 1;
-    const box = { width: (room.width - (columns - 1) * GAP) / columns, height: room.height - CAPTION };
+    const box = { width: (room.width - (columns - 1) * GAP) / columns, height: Infinity };
     const size = fitted(pic.version, box);
     const figure = (version, caption, drawn) => {
       const made = element("figure");
@@ -594,18 +594,27 @@
   const status = element("div", "said");
   status.setAttribute("role", "status");
 
-  // The card open, drawn in the work's place.
+  // The card open, drawn in the work's place; the picture drawn last, drawn
+  // again, stays scrolled where it was.
+  let last = null;
   const draw = () => {
     mark();
     follows = [];
+    const again = last === address(at);
+    last = address(at);
     if (at === null) {
       work.replaceChildren();
       return;
     }
+    const from = again && scroller();
+    const down = from ? from.scrollTop / from.scrollHeight : null;
     lay();
+    if (down !== null) scroller().scrollTop = down * scroller().scrollHeight;
     for (const follow of follows) follow();
     cards[at.c].link.scrollIntoView({ block: "nearest" });
   };
+  // What scrolls the picture: its stage, or on a phone the page.
+  const scroller = () => (narrow.matches ? document.scrollingElement : work.querySelector(".stage, .texts"));
   const lay = () => {
     if (reading()) {
       work.replaceChildren(status, head(), texts());
@@ -615,10 +624,10 @@
     work.replaceChildren(status, head(), strip(), stage);
     const side = about();
     stage.append(side);
-    const room = stage.getBoundingClientRect();
-    const across = narrow.matches ? room.width : room.width - side.getBoundingClientRect().width - GAP;
-    const tall = narrow.matches ? innerHeight * 0.8 : Math.max(room.height, 240);
-    stage.append(picture({ width: Math.max(across - 2 * GAP, 120), height: Math.max(tall - 2 * GAP, 160) }, side));
+    // Less the room kept for its scrollbar.
+    const { clientWidth: wide, clientHeight: tall } = stage;
+    const across = narrow.matches ? wide : wide - side.getBoundingClientRect().width - GAP;
+    stage.append(picture({ width: Math.max(across - 2 * GAP, 120), height: Math.max(tall - 2 * GAP, 192) }, side));
     work.querySelector(".run [aria-current]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   };
 

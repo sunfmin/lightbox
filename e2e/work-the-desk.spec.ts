@@ -125,10 +125,33 @@ test('[finding:close-up] a small change is enlarged, before over now; a new pict
   await shot(page, 'warnings');
   await expect(close.locator('figcaption')).toHaveText(['Close up, before', 'Close up, now']);
   // The picture's width in the close-up, against its width on the stage.
-  const enlarged = await close.locator('img').first().evaluate((img) => img.getBoundingClientRect().width);
-  expect(enlarged).toBeGreaterThan(2 * (await lies(page))[0].width);
+  const enlarged = async () => {
+    const width = await close.locator('img').first().evaluate((img) => img.getBoundingClientRect().width);
+    return width / (await lies(page))[0].width;
+  };
+  // Alone, the picture is nearly as wide as its own pixels, which the close-up never passes.
+  expect(await enlarged()).toBeGreaterThan(1.25);
+  await page.keyboard.press('b');
+  expect(await enlarged()).toBeGreaterThan(2);
+  await page.keyboard.press('b');
   await shot(page, 'welcome');
   await expect(close).toHaveCount(0);
   await shot(page, 'home');
   await expect(close).toHaveCount(0);
+});
+
+test('[finding:full-width] a picture taller than the window keeps its full width, and its area scrolls to its end', async ({ page }) => {
+  await open(page, '/');
+  await listed(page, "Check today's tide").click();
+  const seen = page.locator('.work .annotate img');
+  // A phone's screen, 402 points wide and 874 tall.
+  expect((await seen.boundingBox())?.width).toBe(402);
+  const stage = page.locator('.work .stage');
+  await stage.hover();
+  await page.mouse.wheel(0, 5000);
+  const end = async () => {
+    const [picture, area] = [await seen.boundingBox(), await stage.boundingBox()];
+    return picture!.y + picture!.height - (area!.y + area!.height);
+  };
+  await expect.poll(end).toBeLessThanOrEqual(0);
 });

@@ -1,0 +1,21 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "scroll-kept",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "A comment saved low on a tall picture leaves it scrolled where it was, though the review column comes beside it",
+  "seen": "It does",
+  "repro": [
+    "open / and choose the card Check today's tide",
+    "scroll to its picture's end and comment on a point there"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

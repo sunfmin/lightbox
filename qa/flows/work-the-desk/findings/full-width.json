@@ -1,0 +1,27 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "full-width",
+  "type": "defect",
+  "severity": "P2",
+  "should_hold": "A picture taller than the window is shown as wide as its room or its own points allow, its height not limited, and the area it lies in scrolls to its end",
+  "seen": "It is scaled down until its height fits the window: a page of 390 by 2409 is a sliver nobody can read",
+  "repro": [
+    "open / and choose the card Check today's tide",
+    "look at its first picture, 402 by 874 points, in a window 900 high"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    },
+    {
+      "status": "fixed",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

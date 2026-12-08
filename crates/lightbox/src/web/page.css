@@ -377,7 +377,7 @@ article.receipt + article.receipt { margin-top: var(--space-5); padding-top: var
 /* The desk (ADR 0021): one window, nothing navigates away. The list at the
    left, a project's cards under its name, each a crop of what tells it
    apart; beside it the card: its head, its steps as a strip, and the stage,
-   what the step is beside its picture, as large as fits. */
+   what the step is beside its picture, as wide as fits; it scrolls. */
 body.desking main { padding: 0; }
 .desk { display: grid; grid-template-columns: var(--desk-list) minmax(0, 1fr); height: calc(100vh - var(--foot)); }
 .desk .list { margin: 0; overflow-y: auto; padding: var(--space-4) 0 var(--space-7); border-right: var(--hairline) solid var(--rule); background: var(--sheet); color: var(--ink); font-size: var(--size-body); }
@@ -435,7 +435,7 @@ body.desking main { padding: 0; }
 .desk .run .dot.unseen { background: var(--quiet); }
 .desk .run .cap { display: block; max-width: calc(var(--desk-step) * 1.5); font-size: var(--size-small); margin-top: var(--space-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .desk .run [aria-current] .cap { font-weight: var(--weight-section); }
-.desk .stage { flex: 1; display: grid; grid-template-columns: var(--desk-side) minmax(0, 1fr); gap: var(--space-5); padding: var(--space-5); min-height: 0; overflow: auto; }
+.desk .stage { flex: 1; display: grid; grid-template-columns: var(--desk-side) minmax(0, 1fr); gap: var(--space-5); padding: var(--space-5); min-height: 0; overflow: auto; scrollbar-gutter: stable; }
 .desk .about h2 { margin: 0 0 var(--space-1); }
 .desk .about h3 { font-size: var(--size-small); color: var(--quiet); margin: var(--space-4) 0 var(--space-1); }
 .desk .choices { list-style: none; margin: 0 0 var(--space-2); padding: 0; }
@@ -484,6 +484,6 @@ body.desking main { padding: 0; }
   .desk .head, .desk .stage, .desk .texts { padding-left: var(--space-4); padding-right: var(--space-4); }
   .desk .steps { padding: 0 var(--space-4) var(--space-3); }
   .desk .steps > .by { display: none; }
-  .desk .stage { display: flex; flex-direction: column-reverse; }
+  .desk .stage { display: flex; flex-direction: column-reverse; scrollbar-gutter: auto; }
   .desk .view { justify-content: flex-start; }
 }

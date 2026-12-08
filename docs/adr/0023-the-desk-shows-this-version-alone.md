@@ -1,10 +1,10 @@
 # 0023. The desk shows this version alone
 
-Status: accepted, 2026-12-08. Amends ADR 0021 (the picture, and its key B).
+Status: accepted, 2026-12-08; amended the same day by ADR 0024 (a picture's height). Amends ADR 0021 (the picture, and its key B).
 
 ## Decision
 
-- The desk shows a changed picture's latest version alone, as large as fits, its change outlined. Its baseline is seen in its place while H is held.
+- The desk shows a changed picture's latest version alone, as wide as fits, its change outlined. Its baseline is seen in its place while H is held.
 - "Side by side" (B) is a mode: pressed, the baseline lies beside each changed picture until it is pressed again. The browser keeps the choice, across cards and reloads; one that never chose has it off.
 - A clash is two pictures at one path, neither the other's before (ADR 0010): both are always shown, and its card has no such button.
 

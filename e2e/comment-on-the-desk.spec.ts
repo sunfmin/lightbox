@@ -33,6 +33,20 @@ const both = async (page: Page) => {
   await note(page, LANTERN);
 };
 
+test('[finding:scroll-kept] the first comment, low on a tall picture, leaves it scrolled where it was', async ({ page }) => {
+  // Before the tests that send: a picture no wider than the room the column leaves.
+  await open(page, '/');
+  await listed(page, "Check today's tide").click();
+  await page.locator('.work .annotate img').click({ position: { x: 120, y: 840 } });
+  await page.getByPlaceholder('A comment on this point').fill(HARBOR);
+  const down = () => page.locator('.work .stage').evaluate((stage) => stage.scrollTop);
+  const before = await down();
+  expect(before).toBeGreaterThan(50);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await column(page).locator('.record', { hasText: HARBOR }).waitFor();
+  expect(Math.abs((await down()) - before)).toBeLessThan(2);
+});
+
 test('[finding:comments-gathered] comments on two projects are kept, a card passes the rest, and one send files a needs-change review of each batch', async ({ page }) => {
   await open(page, '/');
   await named(page).waitFor();
