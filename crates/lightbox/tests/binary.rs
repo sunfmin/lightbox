@@ -1214,7 +1214,7 @@ fn serve_shows_batches_by_directory_changed_only_each_history_and_its_baseline()
     let html = served.page(&format!("/batches/{}", second["batch"]));
     assert!(html.contains("shots/a.png") && !html.contains("shots/b.png"));
     assert!(html.contains("2 unchanged"), "{html}");
-    assert!(served.page("/").contains(&project));
+    assert!(served.page("/?project=first").contains(&project));
     let every = served.page("/projects");
     let (_, short) = project.rsplit_once('/').unwrap();
     assert!(
@@ -1528,8 +1528,7 @@ fn two_variant_sets_at_one_path_are_a_clash_not_a_change_shown_apart_and_named_b
     // The desk lists its project for the clash alone, one row, opening on
     // the pair, both sets named.
     let home = served.json("/");
-    let desked = &home["desk"][0];
-    assert_eq!(desked["cards"], serde_json::json!([]), "{desked}");
+    let desked = &home["open"];
     let clash = &desked["clashes"][0];
     assert_eq!(
         (&clash["path"], &clash["outcome"], &clash["variant"]),
@@ -1541,14 +1540,17 @@ fn two_variant_sets_at_one_path_are_a_clash_not_a_change_shown_apart_and_named_b
         (&clash["version"]["seq"], &clash["baseline"]["seq"]),
         (&3.into(), &2.into())
     );
-    assert_eq!(clash["since"], home["inbox"][0]["since"], "{home}");
-    let html = served.page("/");
+    assert_eq!(
+        clash["since"],
+        inbox_of(&served)["inbox"][0]["since"],
+        "{home}"
+    );
+    let html = served.page("/?project=first");
     let row = format!(
         "<a class=listed href=\"/?project={}&amp;card=clashes\"><span class=\"told many\">1</span>",
         desked["project"]
     );
     assert!(html.contains(&row), "{row}: {html}");
-    assert!(html.contains(">0 cards left<"), "{html}");
 
     // doctor names the path whose recent versions alternate variant sets.
     let mut command = binary(&scratch, &["doctor"]);
@@ -1837,8 +1839,8 @@ fn a_changed_picture_says_how_much_changed_and_outlines_where_a_new_one_says_not
     // The desk says the same of each, its card told by the change an eye
     // finds.
     let desk = served.json("/");
-    let card = &desk["desk"][0]["cards"][0];
-    let pictures = waiting_images(&desk["desk"][0]);
+    let card = &desk["open"]["cards"][0];
+    let pictures = waiting_images(&desk["open"]);
     let of = |path: &str| {
         let picture = pictures.iter().find(|one| one["path"] == path).unwrap();
         (picture["said"].clone(), picture["outline"].clone())
@@ -3931,7 +3933,7 @@ fn the_inbox_holds_only_landed_pictures_of_a_project_with_a_proving_branch() {
         assert!(answer["batch"].is_i64(), "{answer} of {}", repo.display());
         answer
     };
-    let inbox = |of: &str| inboxed(&served.json("/"), of);
+    let inbox = |of: &str| inboxed(&inbox_of(&served), of);
     let waiting = |of: &str| -> Vec<(String, i64)> {
         let Some(entry) = inbox(of).pop() else {
             return Vec::new();
@@ -4025,7 +4027,7 @@ fn the_inbox_holds_only_landed_pictures_of_a_project_with_a_proving_branch() {
     let (child, awaited) = reviewing(command, &shots);
     let output = child.wait_with_output().unwrap();
     assert_eq!(output.status.code(), Some(3), "{output:?}");
-    let entries = served.json("/")["inbox"].as_array().unwrap().clone();
+    let entries = inbox_of(&served)["inbox"].as_array().unwrap().clone();
     let project = origin.trim_start_matches("https://");
     assert_eq!(entries[0]["project"], project, "{entries:?}");
     assert_eq!(
@@ -4085,7 +4087,7 @@ fn a_landed_run_of_a_directory_deletes_what_it_lacks_until_one_draws_it_again() 
             .collect()
     };
     let waiting = || -> Vec<String> {
-        let Some(entry) = inboxed(&served.json("/"), &origin).pop() else {
+        let Some(entry) = inboxed(&inbox_of(&served), &origin).pop() else {
             return Vec::new();
         };
         let page = desked(&served, &entry["id"]);
@@ -4187,7 +4189,7 @@ fn a_landed_run_of_a_directory_deletes_what_it_lacks_until_one_draws_it_again() 
     let count = serde_json::json!({"flows": 0, "pictures": 1});
     assert_eq!(desked(&served, &id)["deleted"], count);
     assert_eq!(served.json(&format!("/projects/{id}"))["deleted"], count);
-    for page in [format!("/projects/{id}"), String::from("/")] {
+    for page in [format!("/projects/{id}"), format!("/?project={id}")] {
         assert!(
             served.page(&page).contains(&format!(
                 "/projects/{id}/deleted>Deleted</a> <span class=quiet>1 picture"
@@ -4304,7 +4306,7 @@ fn a_landed_run_of_a_directory_deletes_what_it_lacks_until_one_draws_it_again() 
 
 #[cfg(feature = "serve")]
 #[test]
-fn serve_s_first_page_is_the_inbox_awaited_first_then_waiting_longest_each_judged_off_it() {
+fn the_desk_opens_one_project_and_its_switcher_lists_every_one_an_awaited_review_first() {
     let scratch = Scratch::new("inbox-page");
     let name = unique("inbox-page");
     let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
@@ -4338,9 +4340,16 @@ fn serve_s_first_page_is_the_inbox_awaited_first_then_waiting_longest_each_judge
         assert_eq!(status, 200, "{}", String::from_utf8_lossy(&answer));
     };
 
-    // Nothing yet: the first page says so, and leads to every project.
-    let html = served.page("/");
-    assert!(html.contains("Nothing waits for you"), "{html}");
+    // At no project's address only the browser knows which one was open:
+    // its page leads there, or to the switcher's first.
+    let enter = served.page("/");
+    assert!(
+        enter.contains("places.last() ?? \"/?project=first\""),
+        "{enter}"
+    );
+    // Nothing yet: the desk says so, and leads to every project.
+    let html = served.page("/?project=first");
+    assert!(html.contains("No pictures yet"), "{html}");
     assert!(html.contains("href=/projects>"), "{html}");
     // It is still the desk: a draft not sent is gathered there, and sent
     // from there, its receipt over it.
@@ -4354,7 +4363,7 @@ fn serve_s_first_page_is_the_inbox_awaited_first_then_waiting_longest_each_judge
     // version and c's, c's under a `review` past its timeout.
     let a1 = write(&a, "shots/a.png", &png(4, 3, &format!("{name}a1")));
     let first = add_here(&[&a1]);
-    let a_image = waiting_images(&served.json("/")["desk"][0])[0]["image"].clone();
+    let a_image = waiting_images(&served.json("/")["open"])[0]["image"].clone();
     let pass =
         serde_json::json!([{"image": a_image, "version": 1, "verdict": "pass", "comments": []}]);
     submit_page(&first["batch"], pass);
@@ -4371,45 +4380,41 @@ fn serve_s_first_page_is_the_inbox_awaited_first_then_waiting_longest_each_judge
     let (child, waiting) = reviewing(command, &c);
     assert_eq!(child.wait_with_output().unwrap().status.code(), Some(3));
 
-    // The first page, the desk, is `lightbox inbox`'s answer: the
-    // project an agent waits on first, then the one waiting longest; each
-    // with its cards laid out, in the same order.
+    // Asked for no project, or one it does not know, the desk opens the
+    // switcher's first: the one an agent waits on, then by name.
     let (inbox, code) = run(on_server(&["inbox"]));
     assert_eq!(code, 0, "{inbox}");
     let home = served.json("/");
-    assert_eq!(
-        home["inbox"], inbox["inbox"],
-        "the page and the command answer alike"
-    );
-    let laid: Vec<(i64, usize)> = (home["desk"].as_array().unwrap().iter())
-        .map(|desked| {
-            let cards = desked["cards"].as_array().unwrap().len();
-            (desked["project"].as_i64().unwrap(), cards)
-        })
-        .collect();
-    let counted: Vec<(i64, usize)> = (home["inbox"].as_array().unwrap().iter())
-        .map(|row| {
-            (
-                row["id"].as_i64().unwrap(),
-                row["cards"].as_u64().unwrap() as usize,
-            )
-        })
-        .collect();
-    assert_eq!(laid, counted, "{home}");
-    let order: Vec<String> = home["inbox"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(project_of)
-        .collect();
-    assert_eq!(order, ["c", "b", "a"], "{home}");
-    let html = served.page("/");
-    let at = |repo: &str| {
-        html.find(&format!("{name}-{repo}"))
-            .unwrap_or_else(|| panic!("{repo}: {html}"))
+    assert_eq!(home, served.json("/?project=999999"));
+    let switcher = |home: &serde_json::Value| -> Vec<String> {
+        let projects = home["projects"].as_array().unwrap();
+        projects.iter().map(project_of).collect()
     };
-    assert!(at("c") < at("b") && at("b") < at("a"), "{html}");
+    assert_eq!(switcher(&home), ["c", "a", "b"], "{home}");
+    let id = |at: usize| home["projects"][at]["id"].clone();
+    let (c_id, a_id, b_id) = (id(0), id(1), id(2));
+    assert_eq!(home["open"]["project"], c_id, "{home}");
+    let awaited = &home["open"]["awaited"];
+    assert_eq!(awaited[0]["review"], waiting["waiting"], "{home}");
+    // Each opened carries its own cards only, as many as `lightbox inbox`
+    // counts, which answers of every project.
+    let rows = inbox["inbox"].as_array().unwrap();
+    let order: Vec<String> = rows.iter().map(project_of).collect();
+    assert_eq!(order, ["c", "b", "a"], "{inbox}");
+    for row in rows {
+        let laid = desked(&served, &row["id"]);
+        let cards = laid["cards"].as_array().unwrap().len();
+        assert_eq!(row["cards"], cards, "{laid}");
+    }
+    // Opened on c, no other has news; on a, c's is marked.
+    let elsewhere = "class=elsewhere";
+    let html = served.page(&format!("/?project={c_id}"));
     assert!(html.contains("An agent waits"), "{html}");
+    assert!(!html.contains(elsewhere), "{html}");
+    assert!(
+        html.contains("<span class=quiet>Nothing new</span>"),
+        "{html}"
+    );
     // No project here has a text item or a clash: neither has a row.
     assert!(
         !html.contains("card=texts") && !html.contains("card=clashes"),
@@ -4425,9 +4430,10 @@ fn serve_s_first_page_is_the_inbox_awaited_first_then_waiting_longest_each_judge
     );
     // a's next version, one card, listed with its place on the desk; the
     // view written once into the page for its script.
-    let a_id = &home["inbox"][2]["id"];
-    let a_card = home["desk"][2]["cards"][0]["key"].as_str().unwrap();
-    assert_eq!(a_card, "directory:shots", "{home}");
+    let a_laid = desked(&served, &a_id);
+    assert_eq!(a_laid["cards"][0]["key"], "directory:shots", "{a_laid}");
+    let html = served.page(&format!("/?project={a_id}"));
+    assert!(html.contains(elsewhere), "{html}");
     assert!(
         html.contains(&format!(
             "<a class=listed href=\"/?project={a_id}&amp;card=directory%3Ashots\">"
@@ -4444,7 +4450,7 @@ fn serve_s_first_page_is_the_inbox_awaited_first_then_waiting_longest_each_judge
 
     // The address each project's inbox had before the desk leads to the
     // desk at that project, its view's to the desk's.
-    let b_row = &home["inbox"][1];
+    let b_row = &rows[1];
     for under in ["", "/api"] {
         let kept = format!("{under}/projects/{}/inbox", b_row["id"]);
         let (head, _) = served.raw("GET", &kept, "", "");
@@ -4454,28 +4460,30 @@ fn serve_s_first_page_is_the_inbox_awaited_first_then_waiting_longest_each_judge
         served.page(&page);
     }
     assert_eq!(served.call("GET", "/projects/x/inbox", "").0, 404);
-    let image = waiting_images(&home["desk"][1])[0].clone();
+    let image = waiting_images(&desked(&served, &b_id))[0].clone();
     // a's: its new version beside the one passed.
-    let a_shown = waiting_images(&home["desk"][2]);
+    let a_shown = waiting_images(&a_laid);
     assert_eq!(a_shown[0]["baseline"]["seq"], 1, "{a_shown:?}");
 
-    // Judged, b's picture waits no more, and b leaves the inbox.
+    // Judged, b's picture waits no more, and b leaves the inbox; the
+    // switcher has it still.
     let judged = serde_json::json!([{"image": image["image"], "version": 1,
         "verdict": "needs_change", "comments": [
             {"geometry": {"shape": "point", "x": 1, "y": 1}, "text": "too dim"}]}]);
     submit_page(&image["version"]["batch"], judged);
-    let order: Vec<String> = served.json("/")["inbox"]
+    let order: Vec<String> = inbox_of(&served)["inbox"]
         .as_array()
         .unwrap()
         .iter()
         .map(project_of)
         .collect();
     assert_eq!(order, ["c", "a"]);
+    assert_eq!(switcher(&served.json("/")), ["c", "a", "b"]);
 
     // a's and c's judged, c's in the review its agent waits on: nothing
-    // waits, and the first page says so.
-    for shown in served.json("/")["desk"].as_array().unwrap() {
-        for image in waiting_images(shown) {
+    // waits, and each project opens still.
+    for project in [&a_id, &c_id] {
+        for image in waiting_images(&desked(&served, project)) {
             let seq = &image["version"]["seq"];
             let pass = serde_json::json!([{"image": image["image"], "version": seq, "verdict": "pass", "comments": []}]);
             submit_page(&image["version"]["batch"], pass);
@@ -4483,11 +4491,12 @@ fn serve_s_first_page_is_the_inbox_awaited_first_then_waiting_longest_each_judge
     }
     let c_batch = &waiting["batch"];
     assert!(
-        served.json("/")["inbox"].as_array().unwrap().is_empty(),
+        inbox_of(&served)["inbox"].as_array().unwrap().is_empty(),
         "the awaited review of {c_batch} is the one submitted"
     );
-    let html = served.page("/");
-    assert!(html.contains("Nothing waits for you"), "{html}");
+    let home = served.json("/");
+    assert_eq!(switcher(&home), ["a", "b", "c"], "by name: {home}");
+    assert_eq!(home["open"]["project"], a_id, "{home}");
 }
 
 #[cfg(feature = "serve")]
@@ -4529,7 +4538,7 @@ fn the_pages_show_each_chosen_language_side_by_side_and_fold_the_others_until_al
     let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
     let batch = format!("/batches/{}", added["batch"]);
     let project = served.json(&batch)["project"]["id"].clone();
-    let desk = String::from("/");
+    let desk = format!("/?project={project}");
     let flows = format!("/projects/{project}/flows?branch=main");
 
     // None chosen: every language, nothing folded.
@@ -4617,7 +4626,7 @@ fn the_pages_show_each_chosen_language_side_by_side_and_fold_the_others_until_al
             .collect();
         paths.sort_unstable();
         assert_eq!(
-            served.json("/")["inbox"][0]["pending"]["new"],
+            inbox_of(&served)["inbox"][0]["pending"]["new"],
             count,
             "{page}"
         );
@@ -4639,7 +4648,7 @@ fn the_pages_show_each_chosen_language_side_by_side_and_fold_the_others_until_al
     assert_eq!(home["languages"], answer, "every project's, chosen there");
     let html = served.page(&desk);
     assert!(html.contains("Languages: zh, en"), "{html}");
-    let step = &home["desk"][0]["cards"][0]["steps"][0]["states"][0];
+    let step = &home["open"]["cards"][0]["steps"][0]["states"][0];
     let folded: Vec<&str> = (step["folded"].as_array().unwrap().iter())
         .map(|picture| picture["variant"].as_str().unwrap())
         .collect();
@@ -4728,12 +4737,11 @@ fn the_desk_shows_the_width_and_appearance_chosen_wide_and_light_until_one_is() 
     let (added, code) = local(&["add", out.to_str().unwrap()]);
     assert_eq!(code, 0, "{added}");
     let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
-    let project = served.json("/")["inbox"][0]["id"].clone();
-    let open = format!("/?project={project}&card=flow%3AUse%20it");
+    let project = served.json("/")["open"]["project"].clone();
     // Each step's pictures on the desk at `address`, and its mark.
     let shown = |address: &str| -> Vec<(Vec<String>, Option<String>)> {
         let view = served.json(address);
-        let steps = view["desk"][0]["cards"][0]["steps"].clone();
+        let steps = view["open"]["cards"][0]["steps"].clone();
         (steps.as_array().unwrap().iter())
             .map(|step| {
                 let state = &step["states"][0];
@@ -4766,15 +4774,15 @@ fn the_desk_shows_the_width_and_appearance_chosen_wide_and_light_until_one_is() 
     assert_eq!(shown("/"), wide);
     assert_eq!(waiting(), 4);
     // What is left to tell its pictures apart names neither.
-    let start = served.json("/")["desk"][0]["cards"][0]["steps"][0]["states"][0].clone();
+    let start = served.json("/")["open"]["cards"][0]["steps"][0]["states"][0].clone();
     let told = |at: usize| start["pictures"][at]["variant"].clone();
     assert_eq!((told(0), told(1)), ("".into(), "large".into()), "{start}");
-    let tablet = served.json("/")["desk"][0]["cards"][0]["steps"][2]["states"][0].clone();
+    let tablet = served.json("/")["open"]["cards"][0]["steps"][2]["states"][0].clone();
     assert_eq!(tablet["pictures"][0]["variant"], "desk");
 
     // Passed so, its other pictures wait once they are chosen; the card it
-    // was passed on is still laid where its address names it.
-    let passes = served.json("/")["desk"][0]["cards"][0]["passes"].clone();
+    // was passed on is still laid.
+    let passes = served.json("/")["open"]["cards"][0]["passes"].clone();
     let images: Vec<serde_json::Value> = (passes.as_array().unwrap().iter())
         .map(|pass| serde_json::json!({"image": pass["image"], "version": pass["version"], "verdict": "pass", "comments": []}))
         .collect();
@@ -4784,11 +4792,7 @@ fn the_desk_shows_the_width_and_appearance_chosen_wide_and_light_until_one_is() 
     let (status, _, _) = served.call("POST", "/api/submit", &request.to_string());
     assert_eq!(status, 200);
     assert_eq!(local(&["inbox"]).0["inbox"], serde_json::json!([]));
-    assert_eq!(served.json("/")["desk"], serde_json::json!([]));
-    assert_eq!(shown(&open), wide, "its address still opens it");
-    assert!(served.page(&open).contains("0 cards left"));
-    let gone = format!("/?project={project}&card=flow%3AGone");
-    assert_eq!(served.json(&gone)["desk"], serde_json::json!([]));
+    assert_eq!(shown("/"), wide, "nothing new, it is listed still");
 
     // Chosen on the desk, as its script posts it, one at a time: one change
     // of the store, and what the command reads.
@@ -4811,7 +4815,7 @@ fn the_desk_shows_the_width_and_appearance_chosen_wide_and_light_until_one_is() 
     ];
     assert_eq!(shown("/"), narrow);
     assert_eq!(waiting(), 2, "the tablet's was passed");
-    let html = served.page("/");
+    let html = served.page(&format!("/?project={project}"));
     for pressed in [
         "name=width value=narrow aria-pressed=true>Narrow<",
         "name=width value=wide aria-pressed=false>Wide<",
@@ -4932,7 +4936,11 @@ fn a_text_item_waits_in_the_inbox_and_its_accept_and_ignore_go_back_as_feedback(
     assert_eq!(texts[0]["image"]["path"], "shots/export.png", "{shown}");
     assert_eq!(texts[0]["image"]["seq"], 1, "{shown}");
     assert_eq!(texts[0]["submitter"], "trot-cli", "{shown}");
-    let html = served.page("/");
+    let html = served.page(&format!("/?project={}", inboxed["id"]));
+    assert!(
+        html.contains("<span class=news>2 text items</span>"),
+        "{html}"
+    );
     let row = format!(
         "<a class=listed href=\"/?project={}&amp;card=texts\"><span class=\"told many\">2</span>",
         inboxed["id"]
@@ -5190,12 +5198,20 @@ fn a_review_s_receipt_shows_what_was_stored_and_filed_and_marks_nothing_read() {
     assert_eq!(served.call("GET", "/reviews/x", "").0, 404);
 }
 
-/// Project `id` as the desk lays it; with nothing waiting there, no cards.
+/// Project `id` as the desk lays it, open.
 #[cfg(feature = "serve")]
 fn desked(served: &Served, id: &serde_json::Value) -> serde_json::Value {
-    let desk = served.json("/")["desk"].as_array().unwrap().clone();
-    let mine = desk.into_iter().find(|desked| desked["project"] == *id);
-    mine.unwrap_or_else(|| serde_json::json!({"cards": []}))
+    let open = served.json(&format!("/?project={id}"))["open"].clone();
+    assert_eq!(open["project"], *id, "{open}");
+    open
+}
+
+/// What `lightbox inbox` answers of the store `served` serves.
+#[cfg(feature = "serve")]
+fn inbox_of(served: &Served) -> serde_json::Value {
+    let (status, _, answer) = served.call("POST", "/inbox", r#"{"command": "inbox"}"#);
+    assert_eq!(status, 200);
+    serde_json::from_slice(&answer).expect("inbox's shape")
 }
 
 /// What waits in a project as the desk lays it (`desked`), each picture
@@ -5319,11 +5335,6 @@ fn the_inbox_is_one_card_per_flow_with_a_picture_waiting_each_state_on_one_told_
     let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
     let (inbox, code) = local(&["inbox"]);
     assert_eq!(code, 0, "{inbox}");
-    assert_eq!(
-        served.json("/")["inbox"],
-        inbox["inbox"],
-        "the page and the command answer alike"
-    );
     let entry = |repo: &str| {
         let origin = format!("https://example.test/lightbox-tests/{name}-{repo}");
         inboxed(&inbox, &origin)
@@ -5336,12 +5347,13 @@ fn the_inbox_is_one_card_per_flow_with_a_picture_waiting_each_state_on_one_told_
         (4.into(), 2.into()),
         "{inbox}"
     );
-    let html = served.page("/");
-    assert_eq!(html.matches("<a class=listed ").count(), 6, "{html}");
-    assert!(html.contains(">6 cards left<"), "{html}");
+    for (entry, listed) in [(&a_entry, 5), (&b_entry, 2)] {
+        let html = served.page(&format!("/?project={}", entry["id"]));
+        assert_eq!(html.matches("<a class=listed ").count(), listed, "{html}");
+    }
 
     // a: Search, then Settle, in the file's order; Idle, nothing waiting,
-    // has none; then the screen in no flow; then the folder.
+    // is listed too; then the screen in no flow; then the folder.
     let page = desked(&served, &a_entry["id"]);
     let cards = page["cards"].as_array().unwrap();
     let keys = |page: &serde_json::Value| -> Vec<String> {
@@ -5354,6 +5366,7 @@ fn the_inbox_is_one_card_per_flow_with_a_picture_waiting_each_state_on_one_told_
         [
             "flow:Search photos",
             "flow:Settle",
+            "flow:Idle",
             "screen:help",
             "directory:out/icons"
         ],
@@ -5405,6 +5418,7 @@ fn the_inbox_is_one_card_per_flow_with_a_picture_waiting_each_state_on_one_told_
             ("Settings", vec![("Default", "new")]),
             ("Alert on", vec![("On", "new")]),
         ],
+        vec![("About", vec![("Main", "unchanged")])],
         vec![("Faq", vec![("Faq", "changed")])],
         vec![("icon.png", vec![("icon.png", "changed")])],
     ];
@@ -5493,20 +5507,17 @@ fn a_card_looked_through_passes_the_versions_shown_files_no_issue_and_is_undone_
     let served = Served::spawn(local(&["serve", "--port", "0"])).expect("it serves");
     let entry = || {
         let inbox = answered(&["inbox"]);
-        assert_eq!(
-            served.json("/")["inbox"],
-            inbox["inbox"],
-            "the page and the command agree"
-        );
         inbox["inbox"].as_array().unwrap().first().cloned()
     };
     let project = entry().unwrap()["id"].clone();
-    // The desk's cards, as many as `lightbox inbox` counts.
+    // The desk's cards with a picture waiting, as many as `lightbox inbox`
+    // counts.
     let cards = || {
-        let cards = desked(&served, &project)["cards"]
+        let mut cards = desked(&served, &project)["cards"]
             .as_array()
             .unwrap()
             .clone();
+        cards.retain(|card| card["passes"] != serde_json::json!([]));
         let counted = entry().map_or(0, |entry| entry["cards"].as_u64().unwrap());
         assert_eq!(cards.len() as u64, counted, "{cards:?}");
         cards

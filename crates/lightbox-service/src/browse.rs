@@ -717,12 +717,15 @@ pub(crate) fn bytes(file: &Path) -> Result<Vec<u8>, Refusal> {
     std::fs::read(file).map_err(|error| io(file, &error))
 }
 
-/// Every project's short name ([`short`]), by its id: one name wherever it
-/// is shown.
+/// Every project's short name, by its id: one name wherever it is shown.
 pub fn names(process: &Process) -> Result<BTreeMap<i64, String>, Refusal> {
-    let mut store = open(process)?;
-    let mut statement = store
-        .connection()
+    let projects = listed(open(process)?.connection())?.into_iter();
+    Ok(projects.map(|(project, name)| (project.id, name)).collect())
+}
+
+/// Every project of the store, each with its short name ([`short`]).
+pub(crate) fn listed(connection: &Connection) -> Result<Vec<(Project, String)>, Refusal> {
+    let mut statement = connection
         .prepare("SELECT id, origin FROM projects")
         .map_err(failed)?;
     let rows = statement.query_map([], project_at).map_err(failed)?;
@@ -730,8 +733,8 @@ pub fn names(process: &Process) -> Result<BTreeMap<i64, String>, Refusal> {
     let origins: Vec<&str> = (projects.iter())
         .map(|project| project.project.as_str())
         .collect();
-    let ids = projects.iter().map(|project| project.id);
-    Ok(ids.zip(short(&origins)).collect())
+    let names = short(&origins);
+    Ok(projects.into_iter().zip(names).collect())
 }
 
 /// Project `id`, none when there is none.

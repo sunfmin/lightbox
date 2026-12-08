@@ -33,6 +33,9 @@ const SCRIPT: &str = include_str!("web/page.js");
 /// The desk's script (ADR 0021), after the page's, whose helpers it uses.
 const DESK: &str = include_str!("web/desk.js");
 
+/// Where the person is in each project, as their browser keeps it.
+const PLACES: &str = include_str!("web/places.js");
+
 /// What one path shows: as JSON, the view itself.
 #[derive(serde::Serialize)]
 #[serde(untagged)]
@@ -115,6 +118,11 @@ fn answered(process: &Process, method: &str, url: &str) -> Answered {
         "/page.css" => return (200, "text/css; charset=utf-8", STYLE.into()),
         "/page.js" => return (200, "text/javascript; charset=utf-8", SCRIPT.into()),
         "/desk.js" => return (200, "text/javascript; charset=utf-8", DESK.into()),
+        "/places.js" => return (200, "text/javascript; charset=utf-8", PLACES.into()),
+        // Only the browser knows the project last open in it.
+        "/" if !query.contains("project=") => {
+            return (200, "text/html; charset=utf-8", desk::ENTER.into());
+        }
         "/api/version" => {
             let version = serde_json::json!({ "version": lightbox_core::VERSION });
             return (200, "application/json", version.to_string().into_bytes());
@@ -191,14 +199,9 @@ fn read(process: &Process, path: &str, query: &str) -> Result<Option<View>, Refu
         pairs.find_map(|(asked, value)| (asked == name).then(|| unescaped(value)))
     };
     let branch = asked("branch").unwrap_or_else(|| LINEAGE.to_owned());
-    let opened = || {
-        Some(inbox::Opened {
-            project: id(&asked("project")?)?,
-            card: asked("card")?,
-        })
-    };
+    let opened = asked("project").and_then(|project| id(&project));
     Ok(match parts.as_slice() {
-        [""] => Some(View::Desk(inbox::desk(process, opened().as_ref())?)),
+        [""] => Some(View::Desk(inbox::desk(process, opened)?)),
         ["projects"] => Some(View::Projects(browse::projects(process)?)),
         ["projects", project] => match id(project) {
             Some(project) => browse::batches(process, project)?.map(View::Batches),
@@ -264,7 +267,7 @@ fn html(view: &View, names: &Names) -> String {
         View::Desk(_) => (
             " class=desking",
             receipt::DIALOG,
-            "<script src=/desk.js></script>",
+            "<script src=/places.js></script><script src=/desk.js></script>",
         ),
         View::Batch(_) | View::Comparison(_) => ("", receipt::DIALOG, ""),
         _ => ("", "", ""),

@@ -1,0 +1,71 @@
+import { expect, test, type Page } from '@playwright/test';
+import { desk, open, picture, reader } from './walk';
+
+test.use(reader);
+// A fresh store scales each picture down the first time a page asks for it.
+test.setTimeout(90_000);
+
+const named = (page: Page) => page.locator('.work .head h1');
+const step = (page: Page) => page.locator('.work .about h2');
+const which = (page: Page) => page.locator('.switcher .which');
+const projects = (page: Page) => page.locator('#projects li:visible');
+/** Opens the project `name` by keys alone. */
+const turn = async (page: Page, name: string) => {
+  await page.keyboard.press('g');
+  await page.keyboard.type(name);
+  await page.keyboard.press('Enter');
+  await which(page).getByText(name, { exact: true }).waitFor();
+  await named(page).waitFor();
+};
+
+test('[finding:switch-by-keys] by keys alone a project is found and opened, and turned back to it is at the step left, on reload and at / too', async ({ page }) => {
+  await open(page, '/');
+  await named(page).waitFor();
+  await turn(page, 'harbor');
+  await page.keyboard.press('ArrowRight');
+  await expect(step(page)).toHaveText('Signed in');
+  const left = page.url();
+  await turn(page, 'lantern');
+  await expect(page.locator('a.listed')).toHaveText([/Read the log/]);
+  await turn(page, 'harbor');
+  await picture(page, '[step:Turn back to where you were]');
+  await expect(page).toHaveURL(left);
+  await page.reload();
+  await expect(step(page)).toHaveText('Signed in');
+  await page.goto('/');
+  await expect(page).toHaveURL(left);
+});
+
+test('[finding:switcher-lists-all] the switcher has every project, the awaited first, each with its news in words; it finds by name, and Escape closes it', async ({ page }) => {
+  await desk(page, 'harbor');
+  await expect(which(page).getByRole('img', { name: 'Another project has something new' })).toBeVisible();
+  await page.keyboard.press('g');
+  await picture(page, '[step:Open the switcher]');
+  await expect(projects(page)).toHaveCount(6);
+  await expect(projects(page).first()).toContainText(/compass.*An agent waits/);
+  await expect(page.locator('#projects [aria-current]')).toContainText('harbor');
+  await page.keyboard.type('bea');
+  await expect(projects(page)).toHaveText([/beacon/]);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#projects')).toBeHidden();
+  await expect(which(page)).toContainText('harbor');
+});
+
+test('[finding:two-windows] two windows of one browser hold two projects, each on reload', async ({ page, context }) => {
+  await desk(page, 'harbor');
+  const other = await context.newPage();
+  await desk(other, 'lantern');
+  await page.reload();
+  await other.reload();
+  await expect(which(page)).toContainText('harbor');
+  await expect(which(other)).toContainText('lantern');
+});
+
+test('[finding:nothing-new-opens] a project with nothing new is in the switcher, says so, and opens on its cards', async ({ page }) => {
+  await desk(page, 'compass');
+  await page.keyboard.press('g');
+  await expect(projects(page).filter({ hasText: 'ledger' })).toContainText('Nothing new');
+  await page.keyboard.press('Escape');
+  await turn(page, 'ledger');
+  await expect(page.locator('a.listed')).toHaveText([/screens/]);
+});

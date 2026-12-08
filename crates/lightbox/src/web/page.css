@@ -68,6 +68,8 @@
   --desk-step: 88px;
   --desk-crop: 64px;
   --close-up: 360px;
+  --projects: 440px;
+  --projects-height: 72vh;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -380,17 +382,38 @@ article.receipt + article.receipt { margin-top: var(--space-5); padding-top: var
    what the step is beside its picture, as wide as fits; it scrolls. */
 body.desking main { padding: 0; }
 .desk { display: grid; grid-template-columns: var(--desk-list) minmax(0, 1fr); height: calc(100vh - var(--foot)); }
-.desk .list { margin: 0; overflow-y: auto; padding: var(--space-4) 0 var(--space-7); border-right: var(--hairline) solid var(--rule); background: var(--sheet); color: var(--ink); font-size: var(--size-body); }
-.desk .list header, .desk .list h2, .desk .list .also, .desk .list p.awaited, .desk .list > .languages, .desk .list > .display, .desk .list > p { padding: 0 var(--space-4); }
-.desk .list header p:first-child { font-size: var(--size-small); color: var(--quiet); }
-.desk .list header b { color: var(--ink); }
-.desk .list h1 { font-size: var(--size-section); margin: var(--space-2) 0 0; }
-.desk .left { color: var(--quiet); }
+.desk .list { margin: 0; overflow-y: auto; padding: 0 0 var(--space-5); scroll-padding: var(--space-7) 0 0; border-right: var(--hairline) solid var(--rule); background: var(--sheet); color: var(--ink); font-size: var(--size-body); }
+.desk .list h2, .desk .list .also, .desk .list p.awaited, .desk .list footer, .desk .list > p { padding: 0 var(--space-4); }
+.desk .list footer { margin-top: var(--space-5); font-size: var(--size-small); color: var(--quiet); }
+/* The switcher: the project's name over the list, in place while the list
+   scrolls; open, every project over the desk, what is new at the right. */
+.switcher { position: sticky; top: 0; z-index: 1; padding: var(--space-2); background: var(--sheet); border-bottom: var(--hairline) solid var(--rule); margin-bottom: var(--space-2); }
+.switcher .which { display: flex; align-items: center; gap: var(--space-2); width: 100%; text-align: left; font-size: var(--size-section); background: var(--table); }
+.switcher .which b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.switcher .elsewhere { flex: none; width: var(--dot); height: var(--dot); border-radius: 50%; background: var(--pencil); }
+.switcher .which kbd { margin: 0; }
+#projects { position: absolute; top: 100%; left: var(--space-2); width: var(--projects); max-width: calc(100vw - 2 * var(--space-2)); max-height: var(--projects-height); overflow-y: auto; padding: var(--space-2); background: var(--sheet); border: var(--hairline) solid var(--quiet); border-radius: var(--radius); }
+#projects[hidden] { display: none; }
+#projects ul { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
+#projects a { display: flex; align-items: baseline; gap: var(--space-2); padding: var(--space-2); text-decoration: none; }
+#projects a:hover, #projects .at a { background: var(--table); }
+#projects .at a { outline: var(--hairline) solid var(--quiet); }
+#projects b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#projects .tick { flex: none; width: var(--space-4); color: var(--pass); font-weight: var(--weight-title); }
+#projects .news, #projects .quiet { font-size: var(--size-small); }
+#projects .news { color: var(--pencil); }
+.desk .list:has(#projects:not([hidden])) { overflow: visible; z-index: 1; }
+#projects input, .desk .texts input { width: 100%; font: inherit; color: var(--ink); background: var(--table); border: var(--hairline) solid var(--rule); border-radius: var(--radius); padding: var(--space-2) var(--space-3); }
+/* What is shown of every picture, at the right over the flow. */
+.desk .switches { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.desk .work > .switches { justify-content: flex-end; padding: var(--space-4) var(--space-5); }
+.desk .switches .languages { position: relative; }
+.desk .switches .languages > summary { margin: 0; }
+.desk .switches .languages form { position: absolute; z-index: 1; right: 0; width: var(--composer); padding: var(--space-3); background: var(--sheet); border: var(--hairline) solid var(--quiet); border-radius: var(--radius); }
 .desk .list h2 { font-size: var(--size-body); margin: var(--space-5) 0 var(--space-1); }
 .desk .also, .desk p.awaited { font-size: var(--size-small); color: var(--quiet); margin: 0 0 var(--space-1); }
-.desk .none:empty { display: none; }
 /* The width and the appearance shown: each two buttons joined, one pressed. */
-.desk .display { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-2) 0; }
+.desk .display { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .desk .display [role=group] { display: flex; }
 .desk .display output:empty { display: none; }
 .desk .display button { border-radius: var(--radius) 0 0 var(--radius); }
@@ -428,7 +451,7 @@ body.desking main { padding: 0; }
 .desk kbd { font: inherit; font-size: var(--size-small); color: var(--quiet); border: var(--hairline) solid var(--rule); border-radius: var(--radius); padding: 0 var(--space-1); margin-left: var(--space-2); }
 .desk button.pass kbd, .desk button[aria-pressed=true] kbd, .desk .said kbd, .desk .holding button.hold kbd { color: inherit; border-color: currentColor; }
 .desk .steps { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-5) var(--space-3); border-bottom: var(--hairline) solid var(--rule); }
-.desk .steps > .by { flex: none; display: flex; flex-direction: column; gap: var(--space-2); }
+.desk .steps > .by { flex: none; display: grid; grid-template: auto auto / auto-flow auto; gap: var(--space-2); margin-left: auto; }
 .desk .run { display: flex; gap: var(--space-3); overflow-x: auto; list-style: none; margin: 0; padding: var(--space-1); flex: 0 1 auto; }
 .desk .run button { display: block; border: 0; padding: 0; text-align: left; }
 .desk .run .frame { position: relative; display: block; }
@@ -477,13 +500,13 @@ body.desking main { padding: 0; }
 .desk .view .gap { color: var(--quiet); }
 /* The text items, read and judged one under the other. */
 .desk .texts { flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--space-5) var(--space-7); border-top: var(--hairline) solid var(--rule); }
-.desk .texts input { width: 100%; font: inherit; color: var(--ink); background: var(--sheet); border: var(--hairline) solid var(--rule); border-radius: var(--radius); padding: var(--space-2) var(--space-3); }
 .desk .text-body { margin: var(--space-2) 0 var(--space-3); overflow-wrap: anywhere; }
 /* On a phone's width: the list, then a card on a screen of its own; the
    page never scrolls sideways, only the strip of steps does. */
 @media (max-width: 719px) {
   .desk { display: block; height: auto; }
-  .desk .list { border-right: 0; }
+  .desk .list { border-right: 0; overflow: visible; }
+  .desk .switches .languages form { right: auto; left: 0; }
   .desk.flowing .list, .desk:not(.flowing) .work { display: none; }
   .desk .work { display: block; height: auto; overflow: visible; }
   .desk .back { display: block; width: 100%; font-size: var(--size-small); }

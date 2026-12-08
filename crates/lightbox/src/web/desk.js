@@ -11,7 +11,9 @@
   const view = JSON.parse(laid.textContent);
   const work = desk.querySelector(".work");
   const list = desk.querySelector(".list");
-  const left = list.querySelector(".left");
+  // What is shown of every project's pictures: the same buttons in each
+  // card's head.
+  const switches = work.querySelector(".switches");
 
   // A project's clashes (ADR 0010) as a card, each a step of one picture;
   // its text items (ADR 0013) as one of no step. Neither is passed in one
@@ -38,17 +40,17 @@
     steps: [],
     texts,
   });
-  // Every card, in the list's order, with its project and its link there.
+  // Every card of the project open, in the list's order, with its link there.
   const named = (search) => {
     const query = new URLSearchParams(search);
     return `${query.get("project")} ${query.get("card")}`;
   };
   const links = new Map([...list.querySelectorAll("a.listed")].map((link) => [named(new URL(link.href).search), link]));
-  const cards = view.desk.flatMap((project) =>
-    [...project.cards, textsOf(project), clashesOf(project)]
-      .map((card) => ({ project, card, link: links.get(`${project.project} ${card.key}`) }))
-      .filter(({ link }) => link),
-  );
+  const names = new Map(view.projects.map(({ id, name }) => [id, name]));
+  const project = view.open && { ...view.open, name: names.get(view.open.project) };
+  const cards = (project ? [...project.cards, textsOf(project), clashesOf(project)] : [])
+    .map((card) => ({ card, link: links.get(`${project.project} ${card.key}`) }))
+    .filter(({ link }) => link);
   for (const { card, link } of cards) card.name ??= link.querySelector(".name").textContent;
   const apart = ({ kind }) => kind === "texts" || kind === "clashes";
   // The cards passed on this page: what each press passed, and its review.
@@ -66,7 +68,7 @@
   const waits = ({ tally }) => tally.new + tally.changed > 0;
   const settled = (c) => passed.has(c) || (apart(cards[c].card) ? !unjudged(cards[c]) : !waits(cards[c].card));
   // What `card` holds in its project's draft, in words; empty for nothing.
-  const notes = ({ project, card }) => {
+  const notes = ({ card }) => {
     const { images, texts } = column.draftOf(project.project);
     const keys = card.kind === "clashes" ? card.steps.map((step) => picKey(step.states[0].pictures[0])) : card.passes.map(draftKey);
     const drafted = { images: keys.map((key) => images[key]).filter(Boolean), texts: (card.texts ?? []).map(({ id }) => texts[id]).filter(Boolean) };
@@ -74,7 +76,7 @@
     return words({ comments, verdicts: card.kind === "clashes" ? verdicts : 0, texts: agreed });
   };
   // Whether a press of `card` would leave a picture in the review.
-  const holds = ({ project, card }) => {
+  const holds = ({ card }) => {
     const { images } = column.draftOf(project.project);
     return card.passes.some((pass) => held(images[draftKey(pass)]));
   };
@@ -89,24 +91,24 @@
 
   const pictures = (state) => [...state.pictures, ...(state.folded ?? [])];
   const here = () => {
-    const { project, card } = cards[at.c];
+    const { card } = cards[at.c];
     const step = card.steps[at.s];
     const state = step?.states[at.x];
-    return { project, card, step, state, pic: state && pictures(state)[at.v] };
+    return { card, step, state, pic: state && pictures(state)[at.v] };
   };
 
   // The address of `place`, and the place an address names; none when it
   // names no card on the page.
   const address = (place) => {
-    if (!place) return "/";
-    const { project, card } = cards[place.c];
+    if (!place) return project ? `/?project=${project.project}` : "/";
+    const { card } = cards[place.c];
     const query = new URLSearchParams({ project: project.project, card: card.key });
     for (const [name, value] of [["step", place.s], ["state", place.x], ["variant", place.v]]) if (value) query.set(name, value + 1);
     return `/?${query}`;
   };
   const read = () => {
     const query = new URLSearchParams(location.search);
-    const c = cards.findIndex(({ project, card }) => String(project.project) === query.get("project") && card.key === query.get("card"));
+    const c = cards.findIndex(({ card }) => String(project.project) === query.get("project") && card.key === query.get("card"));
     if (c < 0) return null;
     const number = (name, count) => Math.min(Math.max((Number(query.get(name)) || 1) - 1, 0), Math.max(count - 1, 0));
     const s = number("step", cards[c].card.steps.length);
@@ -114,32 +116,16 @@
     const state = cards[c].card.steps[s]?.states[x];
     return { c, s, x, v: number("variant", state ? pictures(state).length : 0) };
   };
-  // Where the address leads: the place it names; with a project alone, or a
-  // card of it no longer here, the project's first; with neither, on a wide
-  // window, the first of all. None on a phone, which shows the list, and at
-  // a project with no card.
-  const asked = () => new URLSearchParams(location.search).get("project");
-  const start = () => {
-    const place = read();
-    if (place || narrow.matches) return place;
-    const c = cards.findIndex(({ project }) => [null, String(project.project)].includes(asked()));
-    return c < 0 ? null : { c, s: 0, x: 0, v: 0 };
-  };
-  // The list at the project the address names, when it names no card; one
-  // nothing waits in is said so.
-  const none = element("p", "none");
-  list.querySelector("header").append(none);
-  const aside = () => {
-    none.replaceChildren();
-    if (!asked() || read()) return;
-    const section = list.querySelector(`section[data-project="${CSS.escape(asked())}"]`);
-    if (section) {
-      section.scrollIntoView({ block: "start" });
-      return;
-    }
-    const page = element("a", "", "Its page");
-    page.href = `/projects/${encodeURIComponent(asked())}`;
-    none.append("Nothing waits in the project you opened. ", page);
+  // Where the address leads: the place it names, else the first card; on a
+  // phone, the list.
+  const start = () => read() ?? (narrow.matches || !cards.length ? null : { c: 0, s: 0, x: 0, v: 0 });
+  // Where the page opens: an address of no card of the project open is where
+  // the person left that project in this browser.
+  const enter = () => {
+    const was = project && !read() && places.of(project.project);
+    if (was) history.replaceState(null, "", was);
+    at = start();
+    history.replaceState(null, "", address(at));
   };
 
   // Goes to `place`, kept in the history; a phone shows another card from
@@ -148,7 +134,6 @@
     const another = place?.c !== at?.c;
     at = place;
     history.pushState(null, "", address(place));
-    none.replaceChildren();
     draw();
     if (another && narrow.matches) scrollTo(0, 0);
   };
@@ -179,11 +164,8 @@
     draw();
   };
 
-  // What the list says: how many cards are left, and text items and
-  // clashes, each card settled dimmed and ticked, the one open marked.
+  // What the list says: how many text items and clashes are left, each card settled dimmed and ticked, the one open marked.
   const mark = () => {
-    const count = cards.filter(({ card }, c) => !apart(card) && !settled(c)).length;
-    if (left) left.textContent = `${counted(count, "card")} left`;
     cards.forEach((one, c) => {
       const { link } = one;
       link.classList.toggle("passed", settled(c));
@@ -197,6 +179,7 @@
       else link.removeAttribute("aria-current");
     });
     desk.classList.toggle("flowing", at !== null);
+    if (project) places.keep(project.project, address(at));
     // Where every other page leads back to.
     try {
       sessionStorage.setItem(CAME, JSON.stringify(at && { address: address(at), name: cards[at.c].card.name }));
@@ -259,24 +242,18 @@
   // The card's head: whose, its name and description, and what is done
   // with it.
   const head = () => {
-    const { project, card } = here();
+    const { card } = here();
     const header = element("header", "head");
-    const back = element("a", "back", "All that waits");
-    back.href = "/";
+    const back = element("a", "back", `All of ${project.name}`);
+    back.href = address(null);
     back.addEventListener("click", (event) => {
       event.preventDefault();
       go(null);
     });
     const words = element("div", "words");
-    words.append(element("p", "quiet", project.name), element("h1", "", card.name));
+    words.append(element("h1", "", card.name));
     if (card.description) words.append(element("p", "", card.description));
     const acts = element("div", "acts");
-    acts.append(keyed("Previous card", "K", () => turn(-1)), keyed("Next card", "J", () => turn(1)));
-    if (!apart(card)) {
-      const mode = keyed("Side by side", "B", toggle);
-      mode.setAttribute("aria-pressed", String(sideBySide));
-      acts.append(mode);
-    }
     const done = passed.get(at.c);
     if (apart(card)) {
       // Each is judged on its own.
@@ -293,6 +270,12 @@
       const name = holds(cards[at.c]) ? "Pass the rest" : `Pass ${noun}`;
       acts.append(keyed(name, "P", () => pass(at.c), "pass"));
     }
+    if (!apart(card)) {
+      const mode = keyed("Side by side", "B", toggle);
+      mode.setAttribute("aria-pressed", String(sideBySide));
+      acts.append(mode);
+    }
+    acts.append(switches);
     header.append(back, words, acts);
     return header;
   };
@@ -321,7 +304,12 @@
     });
     const nav = element("div", "steps");
     const by = element("div", "by");
-    by.append(keyed("Previous step", "←", () => step(-1)), keyed("Next step", "→", () => step(1)));
+    by.append(
+      keyed("Previous step", "←", () => step(-1)),
+      keyed("Next step", "→", () => step(1)),
+      keyed("Previous card", "K", () => turn(-1)),
+      keyed("Next card", "J", () => turn(1)),
+    );
     nav.append(steps, by);
     return nav;
   };
@@ -356,7 +344,7 @@
   };
 
   // A clash's verdict, and where it came from.
-  const clash = (project, pic) => {
+  const clash = (pic) => {
     const made = element("div", "clash");
     const draft = () => column.draftOf(project.project);
     const now = () => draft().images[picKey(pic)]?.verdict ?? null;
@@ -377,7 +365,7 @@
   // The project's text items, each read and judged here: accepted, or
   // ignored with a note, as a record in the column.
   const texts = () => {
-    const { project, card } = here();
+    const { card } = here();
     const section = element("section", "texts");
     for (const text of card.texts) {
       const draft = () => column.draftOf(project.project);
@@ -423,13 +411,13 @@
   // Beside the picture: the step's name, what changed, its description,
   // its other states and the variants it is also drawn in.
   const about = () => {
-    const { project, card, step: one, state: shown, pic } = here();
+    const { card, step: one, state: shown, pic } = here();
     const side = element("div", "about");
     side.append(element("h2", "", shown && at.x ? shown.state : one.name), outcome(pic, one));
     if (shown?.only) side.append(element("p", "badge other", `Only in ${shown.only}`));
     if (before(pic)) side.append(holder());
     if (one.description) side.append(element("p", "", one.description));
-    if (card.kind === "clashes") side.append(clash(project, pic));
+    if (card.kind === "clashes") side.append(clash(pic));
     if (one.states.length > 1) {
       side.append(element("h3", "", "Its states"));
       const states = element("ul", "choices");
@@ -587,7 +575,6 @@
   // This version, commented on in its project's draft: its change
   // outlined, its comments' marks numbered.
   const commentable = (frame, pic) => {
-    const { project } = here();
     Object.assign(frame.dataset, { image: pic.image, version: pic.version.seq, width: pic.version.width, height: pic.version.height });
     if (pic.outline) frame.append(outline(pic));
     follows.push(column.commented(frame, project.project, described(pic)));
@@ -608,7 +595,7 @@
     const again = last === address(at);
     last = address(at);
     if (at === null) {
-      work.replaceChildren();
+      work.replaceChildren(switches);
       return;
     }
     const from = again && scroller();
@@ -639,7 +626,7 @@
   // A card passed (ADR 0018), then on to the next card waiting.
   const pass = async (c) => {
     if (settled(c) || apart(cards[c].card)) return;
-    const { project, card } = cards[c];
+    const { card } = cards[c];
     const draft = column.draftOf(project.project);
     const said = element("p");
     status.replaceChildren(said);
@@ -670,7 +657,7 @@
     if (!done || done.review === null) return;
     const said = element("p");
     status.replaceChildren(said);
-    const draft = column.draftOf(cards[c].project.project);
+    const draft = column.draftOf(project.project);
     if (!(await undoPass(draft, done, said))) return;
     keep(draft);
     column.gather();
@@ -707,7 +694,7 @@
   };
   // Text item `one` of `draft`, read again; nothing for one not here.
   const reread = (draft, one) => {
-    const c = cards.findIndex(({ project, card }) => project.project === draft.project && card.texts?.some(({ id }) => id === one.text));
+    const c = cards.findIndex(({ card }) => project.project === draft.project && card.texts?.some(({ id }) => id === one.text));
     if (c < 0) return;
     go({ c, s: 0, x: 0, v: 0 });
     const item = document.getElementById(`text-${one.text}`);
@@ -715,10 +702,9 @@
     item.querySelector("button")?.focus({ preventScroll: true });
   };
   // The project's newest batch waiting here: what a summary alone is of.
-  const newest = (project) => {
-    const batches = view.desk
-      .filter((one) => one.project === project)
-      .flatMap((one) => one.cards.flatMap((card) => card.steps.flatMap((step) => step.states.flatMap((state) => pictures(state)))))
+  const newest = (id) => {
+    const batches = (id === project?.project ? project.cards : [])
+      .flatMap((card) => card.steps.flatMap((step) => step.states.flatMap((state) => pictures(state))))
       .map((pic) => pic.version.batch);
     return batches.length ? Math.max(...batches) : null;
   };
@@ -727,7 +713,7 @@
   // fitted anew where its room is another; once sent, what was judged is
   // settled, and a review an agent waited on is no longer listed.
   const column = reviewing({
-    names: new Map(view.desk.map(({ project, name }) => [project, name])),
+    names,
     title: (one) => {
       const place = find(one);
       return place && flowOf(place);
@@ -754,7 +740,7 @@
 
   // The width or the appearance shown, chosen as `lightbox display`'s Request
   // (ADR 0025): the page is loaded again at the same card, step and state.
-  const display = list.querySelector(".display");
+  const display = switches.querySelector(".display");
   display.addEventListener("click", async (event) => {
     const chosen = event.target.closest("button");
     if (!chosen || chosen.getAttribute("aria-pressed") === "true") return;
@@ -772,6 +758,60 @@
     const c = cards.findIndex((one) => one.link === link);
     if (c >= 0) go({ c, s: 0, x: 0, v: 0 });
   });
+  // The project's name opens the switcher, a field and every project: what
+  // is typed keeps those it is in the name of, arrows and Enter choose,
+  // Escape or a press outside closes. Each is an address.
+  const switcher = list.querySelector(".switcher");
+  const which = switcher?.querySelector(".which");
+  const projects = switcher?.querySelector("#projects");
+  const switching = (open) => {
+    if (!switcher || projects.hidden === !open) return;
+    projects.hidden = !open;
+    which.setAttribute("aria-expanded", String(open));
+    if (!open) {
+      which.focus({ preventScroll: true });
+      return;
+    }
+    field.value = "";
+    sift();
+    field.focus({ preventScroll: true });
+  };
+  const field = projects?.querySelector("input");
+  const rows = [...(projects?.querySelectorAll("li") ?? [])];
+  const offeredRows = () => rows.filter((row) => !row.hidden);
+  const choose = (row) => {
+    for (const one of rows) one.classList.toggle("at", one === row);
+    row?.scrollIntoView({ block: "nearest" });
+  };
+  const sift = () => {
+    const typed = field.value.trim().toLowerCase();
+    for (const row of rows) row.hidden = !row.querySelector("b").textContent.toLowerCase().includes(typed);
+    const [first] = offeredRows();
+    projects.querySelector("p").hidden = Boolean(first);
+    choose(first);
+  };
+  if (switcher) {
+    which.addEventListener("click", () => switching(projects.hidden));
+    field.addEventListener("input", sift);
+    projects.addEventListener("keydown", (event) => {
+      if (event.isComposing) return;
+      const shown = offeredRows();
+      const now = shown.findIndex((row) => row.classList.contains("at"));
+      const keys = {
+        ArrowDown: () => choose(shown[Math.min(now + 1, shown.length - 1)]),
+        ArrowUp: () => choose(shown[Math.max(now - 1, 0)]),
+        Enter: () => shown[now]?.querySelector("a").click(),
+        Escape: () => switching(false),
+      };
+      if (!keys[event.key]) return;
+      event.preventDefault();
+      event.stopPropagation();
+      keys[event.key]();
+    });
+    addEventListener("pointerdown", (event) => {
+      if (!projects.hidden && !switcher.contains(event.target)) switching(false);
+    });
+  }
   // The keys, each named on its button; never while typing.
   addEventListener("keydown", (event) => {
     // macOS says no keyup of a key let go while Command is down.
@@ -788,6 +828,7 @@
       p: () => at && pass(at.c),
       b: () => at && toggle(),
       h: () => at && hold(true),
+      g: () => switching(true),
     };
     const act = keys[event.key.length === 1 ? event.key.toLowerCase() : event.key];
     if (!act) return;
@@ -797,7 +838,6 @@
   addEventListener("popstate", () => {
     at = start();
     draw();
-    aside();
   });
   let resized = 0;
   addEventListener("resize", () => {
@@ -805,8 +845,7 @@
     resized = requestAnimationFrame(() => reading() || draw());
   });
 
-  at = start();
+  enter();
   column.gather();
   draw();
-  aside();
 })();

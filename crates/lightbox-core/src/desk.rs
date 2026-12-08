@@ -13,35 +13,83 @@ use crate::difference::{Area, Difference};
 use crate::display::{Display, beyond};
 use crate::language::Languages;
 use crate::view::{
-    Card, Compared, Gathers, Inbox, Passes, Picture, ScreenState, Shown, Tally, TextShown, Variant,
-    Version,
+    Awaited, Card, Compared, Gathers, Passes, Picture, Project, ScreenState, Shown, Tally,
+    TextShown, Variant, Version,
 };
 use crate::{Change, Clash};
 
-/// `serve`'s first page: `lightbox inbox`'s answer, and each of its
-/// projects, in its order, its cards laid out.
+/// `serve`'s first page: every project for the switcher, and the one open,
+/// its cards laid out.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Desk {
-    #[serde(flatten)]
-    pub inbox: Inbox,
-    /// The languages shown, and those any project's pictures offer; left
-    /// out when none names one.
+    /// Every project of the store, as the switcher lists them ([`switched`]).
+    pub projects: Vec<Switched>,
+    /// The languages shown, and those the open project's pictures offer;
+    /// left out when none names one.
     #[serde(default, skip_serializing_if = "Languages::is_empty")]
     pub languages: Languages,
     /// The width and the appearance shown (ADR 0025).
     pub display: Display,
-    pub desk: Vec<Desked>,
+    /// The project open; left out when the store holds none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open: Option<Desked>,
 }
 
-/// A project on the desk: its id, its short name ([`short`]), its cards,
-/// and what waits beside them.
+/// A project in the switcher: its short name ([`short`]), and what is new
+/// in it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Switched {
+    #[serde(flatten)]
+    pub project: Project,
+    pub name: String,
+    pub news: News,
+}
+
+/// What is new to the person in a project.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct News {
+    /// Reviews an agent waits on (ADR 0005).
+    pub awaited: u32,
+    /// Text items no review judged yet (ADR 0013).
+    pub texts: u32,
+}
+
+impl News {
+    /// Whether there is any.
+    pub fn any(&self) -> bool {
+        *self != News::default()
+    }
+
+    /// Where it puts its project in the switcher: the first first.
+    fn rank(&self) -> u8 {
+        match self {
+            News { awaited: 1.., .. } => 0,
+            News { texts: 1.., .. } => 1,
+            _ => 2,
+        }
+    }
+}
+
+/// `projects` as the switcher lists them: those with something new first, a
+/// review an agent waits on before all; then by name.
+pub fn switched(mut projects: Vec<Switched>) -> Vec<Switched> {
+    projects.sort_by(|a, b| {
+        let rank = a.news.rank().cmp(&b.news.rank());
+        rank.then_with(|| a.name.cmp(&b.name))
+    });
+    projects
+}
+
+/// The project open on the desk: its id, its cards, and what is beside
+/// them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Desked {
     pub project: i64,
-    pub name: String,
-    /// Each flow with a state waiting, in the flow file's order; then each
-    /// screen in no flow, by name; then each directory of pictures no
-    /// manifest named, by name ([`crate::card`]).
+    /// The reviews agents wait on, the first first.
+    pub awaited: Vec<Awaited>,
+    /// Each flow, in the flow file's order; then each screen in no flow, by
+    /// name; then each directory of pictures no manifest named, by name
+    /// ([`crate::card`]).
     pub cards: Vec<Laid>,
     /// The text items waiting (ADR 0013), the one waiting longest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

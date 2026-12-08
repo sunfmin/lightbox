@@ -13,6 +13,15 @@ export const open = async (page: Page, path: string) => {
   await page.goto(path);
 };
 
+// The fixture store's projects, by name: each one's id, in the order they were added.
+const PROJECTS = { harbor: 1, ledger: 2, compass: 3, beacon: 4, lantern: 5, almanac: 6 };
+
+/** The desk at the project `name`. */
+export const desk = async (page: Page, name: keyof typeof PROJECTS) => {
+  await open(page, `/?project=${PROJECTS[name]}`);
+  await page.locator('.work .head h1').waitFor();
+};
+
 /** The page as it is, attached as `step`, `[step:<name>]`: its pictures in view loaded. */
 export const picture = async (page: Page, step: string) => {
   await page.waitForLoadState('networkidle');

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { open, picture, reader } from './walk';
+import { desk, picture, reader } from './walk';
 
 test.use(reader);
 // A fresh store scales each picture down the first time a page asks for it.
@@ -14,8 +14,7 @@ const choose = async (page: Page, name: string) => {
 };
 /** The log's card, at its step `name`. */
 const log = async (page: Page, name: string) => {
-  await open(page, '/');
-  await page.locator('a.listed', { hasText: 'Read the log' }).click();
+  await desk(page, 'lantern');
   await page.locator('.work .run button', { hasText: name }).click();
   await path(page).waitFor();
 };

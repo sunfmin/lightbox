@@ -1,14 +1,13 @@
-//! The inbox (ADR 0011): what waits for the person's verdict in every
-//! project, as `lightbox inbox` counts it, and as the desk lays it, dealt
-//! into cards (ADR 0017). The count and the desk deal what waits by one
-//! function, [`dealt`], so they agree.
+//! The inbox (ADR 0011), what `lightbox inbox` counts of every project, and
+//! the desk, which lays one project dealt into cards (ADR 0017): both worked
+//! out from one read of the store, [`gathered`], so they agree.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use agent_cli_runtime::Refusal;
 use lightbox_core::card::{Home, Weighed, cover, home};
 use lightbox_core::deleted::kept;
-use lightbox_core::desk::{Clashing, Desk, Desked, clashing, key, laid};
+use lightbox_core::desk::{Clashing, Desk, Desked, News, Switched, clashing, laid, switched};
 use lightbox_core::language::{folds, waiting};
 use lightbox_core::view::{
     Awaited, Card, Directory, Gathers, Inbox, Inboxed, Passes, Pending, Pendings, Project, Screen,
@@ -19,32 +18,62 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::browse::deleted::gone;
 use crate::browse::{
-    Found, Of, beside, declared, names, open, project, show, shown_flows, used, versions_of,
+    Found, Of, beside, declared, listed, open, project, show, shown_flows, used, versions_of,
 };
 use crate::landed::settle;
 use crate::language::{chosen, offered};
 use crate::{Process, difference, failed, rendered_in, settings, text, variant_set};
 
+/// What the inbox and the desk are both worked out from, read once: each
+/// project's pictures as the person chose to see them, its text items and
+/// the reviews awaited.
+struct Gathered {
+    /// The projects whose batches count once landed (ADR 0015).
+    landing: BTreeSet<i64>,
+    images: BTreeMap<i64, Vec<Counted>>,
+    /// How many text items wait, and since when.
+    texts: BTreeMap<i64, (u32, i64)>,
+    awaited: BTreeMap<i64, Vec<Awaited>>,
+}
+
+/// Reads [`Gathered`] from the store.
+fn gathered(connection: &mut Connection) -> Result<Gathered, Refusal> {
+    let landing = settle(connection, None)?;
+    let mut images: BTreeMap<i64, Vec<Counted>> = BTreeMap::new();
+    for counted in counted_images(connection, &landing)? {
+        images.entry(counted.project).or_default().push(counted);
+    }
+    let texts = text::waiting(connection)?.into_iter();
+    let mut reviews: BTreeMap<i64, Vec<Awaited>> = BTreeMap::new();
+    for (id, awaited) in awaited(connection)? {
+        reviews.entry(id).or_default().push(awaited);
+    }
+    Ok(Gathered {
+        landing,
+        images,
+        texts: texts
+            .map(|(id, count, first)| (id, (count, first)))
+            .collect(),
+        awaited: reviews,
+    })
+}
+
 /// `inbox`: each project with an image waiting for the person's verdict
 /// or a review an agent waits on, those an agent waits on first, then the
-/// one waiting longest (ADR 0011), each with how many cards the desk shows of it.
+/// one waiting longest (ADR 0011).
 pub fn inbox(process: &Process) -> Result<Inbox, Refusal> {
     let mut store = open(process)?;
-    let landing = settle(store.connection(), None)?;
+    let gathered = gathered(store.connection())?;
     let connection = store.connection();
-    let mut by_project: BTreeMap<i64, Vec<Counted>> = BTreeMap::new();
-    for counted in counted_images(connection, None, &landing)? {
-        by_project.entry(counted.project).or_default().push(counted);
-    }
     let mut waiting: BTreeMap<i64, Waiting> = BTreeMap::new();
-    for (id, images) in &by_project {
+    for (id, images) in &gathered.images {
         let waits: Vec<(Pending, i64)> = images.iter().filter_map(|image| image.waits).collect();
         if waits.is_empty() {
             continue;
         }
-        let flows = declared_flows(connection, *id, &landing)?;
+        let flows = declared_flows(connection, *id, &gathered.landing)?;
         let row = waiting.entry(*id).or_default();
-        let places = dealt(&flows, images);
+        let places = dealt(&flows, images.iter().filter(|image| image.waits.is_some()));
         let clashes = (places.iter())
             .filter(|place| matches!(place, Place::Clash(_)))
             .count();
@@ -55,13 +84,13 @@ pub fn inbox(process: &Process) -> Result<Inbox, Refusal> {
             row.since = Some(row.since.map_or(since, |first| first.min(since)));
         }
     }
-    for (id, count, first) in text::waiting(connection)? {
+    for (id, (count, first)) in gathered.texts {
         let row = waiting.entry(id).or_default();
         row.pending.text = count;
         row.since = Some(row.since.map_or(first, |since| since.min(first)));
     }
-    for (id, awaited) in awaited(connection)? {
-        waiting.entry(id).or_default().awaited.push(awaited);
+    for (id, awaited) in gathered.awaited {
+        waiting.entry(id).or_default().awaited = awaited;
     }
     let mut inbox = Vec::new();
     for (id, row) in waiting {
@@ -102,63 +131,50 @@ fn inboxed(project: Project, waiting: Waiting) -> Inboxed {
     }
 }
 
-/// The card an address on the desk names: its project and its key.
-pub struct Opened {
-    pub project: i64,
-    pub card: String,
-}
-
-/// `serve`'s first page, the desk (ADR 0021): [`inbox`]'s answer, and each
-/// of its projects, in its order, laid out. The card `opened` is there
-/// though nothing on it waits, its project then last, so the person stays on
-/// it when they choose another width or appearance (ADR 0025).
-pub fn desk(process: &Process, opened: Option<&Opened>) -> Result<Desk, Refusal> {
-    let mut inbox = inbox(process)?;
-    let mut names = names(process)?;
-    let mut desk = Vec::new();
-    let mut lay = |id: i64| {
-        let name = names.remove(&id).unwrap_or_default();
-        let card = opened.filter(|opened| opened.project == id);
-        desked(process, id, name, card.map(|opened| opened.card.as_str()))
-    };
-    for row in &inbox.inbox {
-        desk.push(lay(row.project.id)?);
-    }
+/// `serve`'s first page, the desk (ADR 0021, ADR 0026): project `asked`
+/// laid out, the switcher's first when the store holds none such; and every
+/// project for the switcher.
+pub fn desk(process: &Process, asked: Option<i64>) -> Result<Desk, Refusal> {
     let mut store = open(process)?;
+    let mut gathered = gathered(store.connection())?;
     let connection = store.connection();
-    if let Some(&Opened { project: id, .. }) = opened
-        && !desk.iter().any(|desked| desked.project == id)
-        && let Some(project) = project(connection, id)?
-    {
-        let desked = lay(id)?;
-        if !desked.cards.is_empty() {
-            inbox.inbox.push(inboxed(project, Waiting::default()));
-            desk.push(desked);
-        }
-    }
+    let projects = (listed(connection)?.into_iter())
+        .map(|(project, name)| Switched {
+            news: News {
+                awaited: gathered.awaited.get(&project.id).map_or(0, |awaited| {
+                    u32::try_from(awaited.len()).unwrap_or(u32::MAX)
+                }),
+                texts: gathered.texts.get(&project.id).map_or(0, |texts| texts.0),
+            },
+            project,
+            name,
+        })
+        .collect();
+    let projects = switched(projects);
+    let named = |id: &i64| projects.iter().any(|one| one.project.id == *id);
+    let open = (asked.filter(named)).or_else(|| Some(projects.first()?.project.id));
     Ok(Desk {
-        inbox,
-        languages: offered(connection, None)?,
+        languages: offered(connection, open)?,
         display: settings::read(connection)?.display(),
-        desk,
+        open: open
+            .map(|id| desked(process, connection, id, &mut gathered))
+            .transpose()?,
+        projects,
     })
 }
 
-/// Project `id` on the desk, named `name`: what waits for the person's
-/// verdict as cards, and the text items and the clashes apart; the card
-/// `opened` too, by its key, when it has one.
+/// Project `id` on the desk, of what is `gathered`: its cards, and the text
+/// items and the clashes apart.
 fn desked(
     process: &Process,
+    connection: &Connection,
     id: i64,
-    name: String,
-    opened: Option<&str>,
+    gathered: &mut Gathered,
 ) -> Result<Desked, Refusal> {
-    let mut store = open(process)?;
-    let landing = settle(store.connection(), Some(id))?;
-    let connection = store.connection();
+    let landing = &gathered.landing;
+    let counted = gathered.images.remove(&id).unwrap_or_default();
     let chosen = chosen(connection)?;
-    let counted = counted_images(connection, Some(id), &landing)?;
-    let flows = declared_flows(connection, id, &landing)?;
+    let flows = declared_flows(connection, id, landing)?;
     let dealer = Dealer {
         flows: &flows,
         states: states(&counted),
@@ -167,10 +183,7 @@ fn desked(
     };
     let mut cards = Vec::new();
     let mut clashes = Vec::new();
-    let mut places = dealt(&flows, &counted);
-    places.extend(opened.and_then(|card| addressed(&flows, &counted, card)));
-    let display = settings::read(connection)?.display();
-    for place in places {
+    for place in dealt(&flows, &counted) {
         let passes = passes(&flows, &counted, &place);
         match place {
             Place::Flow(at) => cards.extend(dealer.flow(at, passes)?),
@@ -185,13 +198,14 @@ fn desked(
     }
     clashes.sort_by(|a, b| a.since.cmp(&b.since).then(a.pic.path.cmp(&b.pic.path)));
     difference::fill(process, |each| difference::cards(&mut cards, each))?;
+    let display = settings::read(connection)?.display();
     Ok(Desked {
         project: id,
-        name,
+        awaited: gathered.awaited.remove(&id).unwrap_or_default(),
         cards: cards.iter().map(|card| laid(card, display)).collect(),
         texts: text::shown(connection, id, true)?,
         clashes,
-        deleted: gone(connection, id, &landing)?.count(),
+        deleted: gone(connection, id, landing)?.count(),
     })
 }
 
@@ -215,18 +229,17 @@ struct Counted {
     clash: bool,
 }
 
-/// Each image of `project`, else of every project, the inbox counts, of a
+/// Each image of every project the inbox counts, of a
 /// project in `landing` only at a version a landed batch saw; one deleted
 /// (ADR 0016), or not in the width and the appearance chosen (ADR 0025),
 /// left out.
 fn counted_images(
     connection: &Connection,
-    project: Option<i64>,
     landing: &BTreeSet<i64>,
 ) -> Result<Vec<Counted>, Refusal> {
-    let counted = counted(connection, project, landing)?;
+    let counted = counted(connection, landing)?;
     let mut by_image: BTreeMap<Of, Vec<Version>> = BTreeMap::new();
-    for (of, version) in versions_of(connection, None, project)? {
+    for (of, version) in versions_of(connection, None, None)? {
         by_image.entry(of).or_default().push(version);
     }
     let owners: BTreeSet<i64> = by_image.keys().map(|(_, owner, _)| *owner).collect();
@@ -234,8 +247,8 @@ fn counted_images(
         let gone = gone(connection, owner, landing)?;
         by_image.retain(|(image, _, _), _| !gone.images.contains_key(image));
     }
-    let mut named = named(connection, project)?;
-    let clashed = clashed(connection, project)?;
+    let mut named = named(connection, None)?;
+    let clashed = clashed(connection)?;
     let mut all = Vec::new();
     for ((image, owner, path), mut versions) in by_image {
         let Some(&seen) = counted.get(&image) else {
@@ -319,25 +332,11 @@ fn place(flows: &[Flow], counted: &Counted) -> Place {
 }
 
 /// The places of a project that declares `flows` where one of `counted`
-/// waits, in the desk's order: its cards, flows in the file's, then
+/// lies, in the desk's order: its cards, flows in the file's, then
 /// screens, then directories, by name; then each clash, apart.
-fn dealt(flows: &[Flow], counted: &[Counted]) -> BTreeSet<Place> {
-    counted
-        .iter()
-        .filter(|counted| counted.waits.is_some())
-        .map(|counted| place(flows, counted))
-        .collect()
-}
-
-/// The flow's or the screen's card `card` is the key of, where one of
-/// `counted` lies, waiting or not. A directory's shows only what waits.
-fn addressed(flows: &[Flow], counted: &[Counted], card: &str) -> Option<Place> {
-    let mut places = counted.iter().map(|counted| place(flows, counted));
-    places.find(|place| match place {
-        Place::Flow(at) => (flows.get(*at)).is_some_and(|flow| key("flow", &flow.name) == card),
-        Place::Screen(screen) => key("screen", screen) == card,
-        Place::Directory(_) | Place::Clash(_) => false,
-    })
+fn dealt<'a>(flows: &[Flow], counted: impl IntoIterator<Item = &'a Counted>) -> BTreeSet<Place> {
+    let counted = counted.into_iter();
+    counted.map(|counted| place(flows, counted)).collect()
 }
 
 /// What the card at `at` passes once looked through, by state: each of
@@ -502,12 +501,12 @@ impl Dealer<'_> {
     }
 }
 
-/// The card of `directory`: each of `counted` in it no manifest named
-/// that waits, by path.
+/// The card of `directory`: each of `counted` in it no manifest named, by
+/// path.
 fn loose(directory_name: &str, counted: &[Counted], passes: Vec<Passes>) -> Card {
     let mut images: Vec<(&Counted, Shown)> = counted
         .iter()
-        .filter(|counted| counted.shows.is_none() && counted.waits.is_some() && !counted.clash)
+        .filter(|counted| counted.shows.is_none() && !counted.clash)
         .filter(|counted| directory(&counted.path) == directory_name)
         .filter_map(|counted| Some((counted, shown(counted)?)))
         .collect();
@@ -604,18 +603,17 @@ fn declared_flows(
     Ok(kept(declared(connection, batch)?, &deleted))
 }
 
-/// The versions of `project`'s images, else of every project's, a batch
-/// found a clash (ADR 0010), each by its image and number.
-fn clashed(connection: &Connection, project: Option<i64>) -> Result<BTreeSet<(i64, i64)>, Refusal> {
+/// The versions a batch found a clash (ADR 0010), each by its image and
+/// number.
+fn clashed(connection: &Connection) -> Result<BTreeSet<(i64, i64)>, Refusal> {
     let mut statement = connection
         .prepare(
             "SELECT bi.image, v.seq FROM batch_images bi JOIN versions v ON v.id = bi.version
-             JOIN images i ON i.id = bi.image
-             WHERE bi.outcome = 'clash' AND (?1 IS NULL OR i.project = ?1)",
+             WHERE bi.outcome = 'clash'",
         )
         .map_err(failed)?;
     let rows = statement
-        .query_map([project], |row| Ok((row.get(0)?, row.get(1)?)))
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
         .map_err(failed)?;
     rows.collect::<Result<_, _>>().map_err(failed)
 }
@@ -659,12 +657,10 @@ pub(crate) type Variants = BTreeMap<String, String>;
 /// none when no manifest named it, and its variant.
 pub(crate) type Shows = (Option<(String, String)>, Variants);
 
-/// Of each image of `project`, else of every project, the latest version a
-/// batch the inbox counts saw (ADR 0011): every batch of a project not in
+/// Of each image, the latest version a batch the inbox counts saw (ADR 0011): every batch of a project not in
 /// `landing`, and of one in it each batch landed.
 fn counted(
     connection: &Connection,
-    project: Option<i64>,
     landing: &BTreeSet<i64>,
 ) -> Result<BTreeMap<i64, i64>, Refusal> {
     let landing = serde_json::Value::from(landing.iter().copied().collect::<Vec<_>>()).to_string();
@@ -673,15 +669,12 @@ fn counted(
             "SELECT bi.image, max(v.seq) FROM batch_images bi
              JOIN versions v ON v.id = bi.version JOIN batches b ON b.id = bi.batch
              JOIN images i ON i.id = bi.image
-             WHERE (?1 IS NULL OR i.project = ?1)
-             AND (b.landed = 1 OR i.project NOT IN (SELECT value FROM json_each(?2)))
+             WHERE b.landed = 1 OR i.project NOT IN (SELECT value FROM json_each(?1))
              GROUP BY bi.image",
         )
         .map_err(failed)?;
     let rows = statement
-        .query_map(params![project, landing], |row| {
-            Ok((row.get(0)?, row.get(1)?))
-        })
+        .query_map([landing], |row| Ok((row.get(0)?, row.get(1)?)))
         .map_err(failed)?;
     rows.collect::<Result<_, _>>().map_err(failed)
 }
