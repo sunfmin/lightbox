@@ -1,0 +1,33 @@
+{
+  "tip": "3f3f1152a7f39f5f253292432592e4514e69c6af",
+  "from": "fdec6fa85cad2e76c35d03b59a758dd6b14c69de",
+  "pool": 145,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox-service/src/browse.rs:249:50: replace == with != in shown",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web/desk.rs:240:23: replace != with == in project",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/inbox.rs:530:5: replace clash -> Result<Option<Clashing>, Refusal> with Ok(None)",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web/desk.rs:186:5: replace project with ()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/inbox.rs:422:5: replace counted_images -> Result<Vec<Counted>, Refusal> with Ok(vec![Default::default()])",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-service/src/inbox.rs:184:5: replace batched -> Result<Option<Desked>, Refusal> with Ok(None)",
+        "outcome": "killed"
+      }
+    ]
+  }
+}

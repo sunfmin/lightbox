@@ -3074,13 +3074,25 @@ fn review_adds_opens_its_batch_on_the_desk_waits_for_the_submit_and_prints_its_f
     let stand_ins = StandIns::new(&scratch, true);
 
     // On this machine's store, `serve` at DEV_PORT_BASE plus 95.
-    let mut command = stand_ins.binary(&scratch, &["review"], Some(port - 95));
+    let mut command = stand_ins.binary(
+        &scratch,
+        &["review", "--submitter", "trot-cli"],
+        Some(port - 95),
+    );
     command.env_remove(SERVER);
     let (child, waiting) = reviewing(command, &dir);
     let batch = &waiting["batch"];
     let page = format!("http://127.0.0.1:{port}/?batch={batch}");
     assert_eq!(waiting["url"], page.as_str(), "{waiting}");
     assert_eq!(stand_ins.take(), [format!("orca tab create --url {page}")]);
+    // The desk says who asks, and from where.
+    let html = served.page(&format!("/?batch={batch}"));
+    let commit = git(&scratch, &dir, &["rev-parse", "HEAD"]);
+    let asks = format!(
+        "trot-cli on main <code>{}</code> wants your review of batch #{batch}, <time ",
+        &commit[..7]
+    );
+    assert!(html.contains(&asks), "{asks}: {html}");
 
     let receipt = format!("/receipts/{}", waiting["waiting"]);
     assert_eq!(served.call("GET", &receipt, "").0, 404, "none yet");
@@ -4554,6 +4566,7 @@ fn a_text_item_waits_in_the_inbox_and_its_accept_and_ignore_go_back_as_feedback(
     );
     let judged = || served.json(&format!("/projects/{}/judged", inboxed["id"]))["texts"].clone();
     assert_eq!(judged(), serde_json::json!([]), "none judged yet");
+    assert!(shown["judged"].is_null(), "none is left out: {shown}");
 
     // Judged on the page: an ignore needs a note.
     let submit_texts = |texts: serde_json::Value| {
@@ -4596,8 +4609,9 @@ fn a_text_item_waits_in_the_inbox_and_its_accept_and_ignore_go_back_as_feedback(
         "{again}"
     );
 
-    // Judged, neither waits; the desk reads each verdict once asked.
+    // Judged, neither waits; the desk counts both, and reads each verdict once asked.
     assert!(entry(&ran(&["inbox"])).is_none_or(|entry| entry["pending"]["text"] == 0));
+    assert_eq!(desked(&served, &inboxed["id"])["judged"], 2);
     let listed = judged();
     let verdicts: Vec<(&serde_json::Value, &serde_json::Value)> = listed
         .as_array()
