@@ -4763,6 +4763,15 @@ fn a_review_s_receipt_shows_what_was_stored_and_filed_and_marks_nothing_read() {
     ] {
         assert!(html.contains(part), "{part}: {html}");
     }
+    // Each picture's verdict, in the desk's words, over its path.
+    for (path, class, said) in [
+        ("shots/a.png", "needs_change", "Needs change"),
+        ("shots/b.png", "pass", "Passed"),
+    ] {
+        let judged =
+            format!("<span class=\"badge {class}\">{said}</span> </h4><p class=path>{path}</p>");
+        assert!(html.contains(&judged), "{judged}: {html}");
+    }
 
     // Read twice, as the page and as JSON, it marked nothing read: only
     // `feedback` does.
