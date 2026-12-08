@@ -335,14 +335,23 @@
     return header;
   };
 
+  // One of a list to choose from: a button holding `parts`, marked `current`
+  // when it is the one chosen.
+  const choice = (parts, current, press) => {
+    const pressed = button("");
+    pressed.append(...parts);
+    if (current) pressed.setAttribute("aria-current", current);
+    pressed.addEventListener("click", press);
+    const item = element("li");
+    item.append(pressed);
+    return item;
+  };
+
   // The flow's steps as a strip of small pictures, numbered and named.
   const strip = () => {
     const { card } = here();
     const steps = element("ol", "run");
     card.steps.forEach((one, s) => {
-      const item = element("li");
-      const pressed = button("");
-      if (s === at.s) pressed.setAttribute("aria-current", "step");
       const first = one.states[0]?.pictures[0];
       const frame = element("span", "frame");
       // Clashes may be hundreds: only those in view are read.
@@ -352,10 +361,7 @@
       if (card.kind !== "clashes") caption.append(dot(main(one)));
       if (one.number) caption.append(element("b", "", `${one.number} `));
       caption.append(one.name);
-      pressed.append(frame, caption);
-      pressed.addEventListener("click", () => go({ c: at.c, s, x: 0, v: 0 }));
-      item.append(pressed);
-      steps.append(item);
+      steps.append(choice([frame, caption], s === at.s && "step", () => go({ c: at.c, s, x: 0, v: 0 })));
     });
     const nav = element("div", "steps");
     const by = element("div", "by");
@@ -516,8 +522,6 @@
     if (all.length < 2) return;
     const list = element("ul", "choices versions many");
     for (const version of all) {
-      const item = element("li");
-      const pressed = button("");
       const small = element("span", "small");
       small.append(sized(version, { width: SMALL, height: Math.round((version.height * SMALL) / version.width) }, "lazy"));
       const words = element("span", "words");
@@ -525,14 +529,11 @@
       const shown = version.seq === pic.version.seq;
       const compared = version.seq === against(pic)?.seq;
       if (shown || compared) words.append(element("span", "is", shown ? "Shown" : "Compared with"));
-      pressed.append(small, words);
-      pressed.disabled = shown;
-      if (compared) pressed.setAttribute("aria-current", "true");
-      pressed.addEventListener("click", () => {
+      const item = choice([small, words], compared, () => {
         chosen = version.seq === pic.baseline?.seq ? null : { of: picKey(pic), version };
         draw();
       });
-      item.append(pressed);
+      item.firstChild.disabled = shown;
       list.append(item);
     }
     section.append(element("h3", "", "Its versions"), list);
@@ -564,15 +565,9 @@
     if (one.states.length > 1) {
       side.append(element("h3", "", "Its states"));
       const states = element("ul", "choices many");
-      one.states.forEach((each, x) => {
-        const pressed = button("");
-        pressed.append(dot(each.pictures[0]), each.state);
-        if (x === at.x) pressed.setAttribute("aria-current", "true");
-        pressed.addEventListener("click", () => go({ ...at, x, v: 0 }));
-        const item = element("li");
-        item.append(pressed);
-        states.append(item);
-      });
+      one.states.forEach((each, x) =>
+        states.append(choice([dot(each.pictures[0]), each.state], x === at.x, () => go({ ...at, x, v: 0 }))),
+      );
       side.append(states, keyed("Previous state", "↑", () => state(-1), "by"), keyed("Next state", "↓", () => state(1), "by"));
     }
     if (shown && pictures(shown).length > 1) {
@@ -581,12 +576,7 @@
       const listed = (pics, from, into) =>
         pics.forEach((each, at_) => {
           const v = from + at_;
-          const pressed = button(each.variant || each.path);
-          if (v === at.v) pressed.setAttribute("aria-current", "true");
-          pressed.addEventListener("click", () => go({ ...at, v }));
-          const item = element("li");
-          item.append(pressed);
-          into.append(item);
+          into.append(choice([each.variant || each.path], v === at.v, () => go({ ...at, v })));
         });
       listed(shown.pictures, 0, variants);
       side.append(variants);

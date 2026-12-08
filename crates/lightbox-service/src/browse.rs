@@ -28,6 +28,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use crate::inbox::awaited;
 use crate::landed::settle;
 use crate::language::offered;
+use crate::look::SAID;
 use crate::review::geometry_at;
 use crate::{
     Process, blobs, changed, delivery, difference, failed, io, rendered_in, text, variant_set,
@@ -613,23 +614,13 @@ pub fn past(process: &Process, id: i64, seq: i64) -> Result<Option<Past>, Refusa
     }
     versions.reverse();
     let look = changed::read::<Look>(connection, id)?;
-    // A needs change with no comment beside it speaks by its review's summary.
     let mut statement = connection
-        .prepare(
-            "SELECT r.id, r.submitted_at, v.seq, c.text, c.state, c.note,
-                    coalesce(c.done_at, 0), coalesce(c.done_looks, 0),
-                    c.x, c.y, c.width, c.height, c.id AS said
-             FROM comments c JOIN versions v ON v.id = c.version JOIN reviews r ON r.id = c.review
-             WHERE v.image = ?1
-             UNION ALL
-             SELECT r.id, r.submitted_at, v.seq, r.summary, r.summary_state, r.summary_note,
-                    coalesce(vd.done_at, 0), coalesce(vd.done_looks, 0),
-                    NULL, NULL, NULL, NULL, 0
-             FROM verdicts vd JOIN versions v ON v.id = vd.version JOIN reviews r ON r.id = vd.review
-             WHERE v.image = ?1 AND vd.verdict = 'needs_change' AND NOT EXISTS (
-                 SELECT 1 FROM comments c WHERE c.review = vd.review AND c.version = vd.version)
-             ORDER BY 1 DESC, said DESC",
-        )
+        .prepare(&format!(
+            "{SAID} SELECT review, r.submitted_at, seq, text, state, note, done_at, done_looks,
+                 x, y, width, height
+             FROM said JOIN reviews r ON r.id = review
+             WHERE image = ?1 ORDER BY review DESC, said.id DESC"
+        ))
         .map_err(failed)?;
     let rows = statement
         .query_map([id], |row| {

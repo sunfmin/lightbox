@@ -84,32 +84,35 @@ pub(crate) fn looks(connection: &Connection) -> Result<BTreeMap<i64, (Look, i64)
     rows.collect::<Result<_, _>>().map_err(failed)
 }
 
-/// What was said of each image something was said of: each comment, and each
-/// `needs_change` with no comment beside it, done with its review's summary.
-/// The change of one done has landed once `landed`, the latest batch that
-/// drew each image and counts (ADR 0015), is no older than the latest that
-/// had drawn it by then.
+/// `said`, what was said of each image: each comment, and each `needs_change`
+/// with no comment beside it, which speaks by its review's summary (`id` 0).
+pub(crate) const SAID: &str = "WITH said (image, seq, review, id, text, state, note,
+        done_at, done_looks, x, y, width, height) AS (
+    SELECT v.image, v.seq, c.review, c.id, c.text, c.state, c.note,
+        coalesce(c.done_at, 0), coalesce(c.done_looks, 0), c.x, c.y, c.width, c.height
+    FROM comments c JOIN versions v ON v.id = c.version
+    UNION ALL
+    SELECT v.image, v.seq, r.id, 0, r.summary, r.summary_state, r.summary_note,
+        coalesce(vd.done_at, 0), coalesce(vd.done_looks, 0), NULL, NULL, NULL, NULL
+    FROM verdicts vd JOIN versions v ON v.id = vd.version JOIN reviews r ON r.id = vd.review
+    WHERE vd.verdict = 'needs_change' AND NOT EXISTS (
+        SELECT 1 FROM comments c WHERE c.review = vd.review AND c.version = vd.version))";
+
+/// What was said ([`SAID`]) of each image something was said of. The change
+/// of one done has landed once `landed`, the latest batch that drew each
+/// image and counts (ADR 0015), is no older than the latest that had drawn it
+/// by then.
 pub(crate) fn remarks(
     connection: &Connection,
     landed: impl Fn(i64) -> Option<i64>,
 ) -> Result<BTreeMap<i64, Vec<Remark>>, Refusal> {
     let mut statement = connection
-        .prepare(
-            "WITH said (image, comment, done, at, looks) AS (
-                 SELECT v.image, 1, c.state = 'done', c.done_at, c.done_looks
-                 FROM comments c JOIN versions v ON v.id = c.version
-                 UNION ALL
-                 SELECT v.image, 0, r.summary_state = 'done', vd.done_at, vd.done_looks
-                 FROM verdicts vd JOIN versions v ON v.id = vd.version
-                 JOIN reviews r ON r.id = vd.review
-                 WHERE vd.verdict = 'needs_change' AND NOT EXISTS (SELECT 1 FROM comments c
-                     WHERE c.review = vd.review AND c.version = vd.version)
-             )
-             SELECT image, comment, done, coalesce(at, 0), coalesce(looks, 0),
+        .prepare(&format!(
+            "{SAID} SELECT image, id > 0, state = 'done', done_at, done_looks,
                  (SELECT max(b.id) FROM batch_images bi JOIN batches b ON b.id = bi.batch
-                  WHERE bi.image = said.image AND b.created_at <= said.at)
-             FROM said",
-        )
+                  WHERE bi.image = said.image AND b.created_at <= said.done_at)
+             FROM said"
+        ))
         .map_err(failed)?;
     let mut rows = statement.query([]).map_err(failed)?;
     let mut remarks: BTreeMap<i64, Vec<Remark>> = BTreeMap::new();

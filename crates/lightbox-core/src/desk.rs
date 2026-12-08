@@ -421,55 +421,50 @@ fn pic(shown: &Shown, variant: &str, stands: &Stands) -> Pic {
 /// step's main picture counts, its own state's first: the first never looked
 /// at; else the first not aligned; else, with every step aligned, the first.
 /// A step no test draws is neither, and holds no card back; a card with no
-/// picture at all is among those looked at.
+/// picture that counts is among those looked at.
 pub fn group(steps: &[Placed]) -> (Group, Option<Telling>) {
-    let mut acted: Option<Telling> = None;
-    let mut changed: Option<(u64, Telling)> = None;
-    // The first main picture of each level that counts, and the first of all.
-    let (mut never, mut open, mut first) = (None, None, None);
+    let mut telling: Option<Telling> = None;
+    let mut held: Option<Group> = None;
+    let mut most = 0;
     for (step, placed) in steps.iter().enumerate() {
         for (state, drawn) in placed.states.iter().enumerate() {
             for (picture, pic) in drawn.pictures.iter().enumerate() {
-                let told = Telling {
-                    step,
-                    state,
-                    picture,
-                    area: pic.outline,
+                let group = puts(pic, !placed.gap && state == 0 && picture == 0);
+                let pixels = pic.seen.unwrap_or(0);
+                let first = match held {
+                    None => group.is_some() || telling.is_none(),
+                    Some(held) => group.is_some_and(|group| {
+                        group < held || (group == held && group == Group::Changed && pixels > most)
+                    }),
                 };
-                if first.is_none() {
-                    first = Some(told);
-                }
-                match pic.alignment.mark {
-                    Some(Mark::Acted) if acted.is_none() => acted = Some(told),
-                    Some(Mark::Changed) => {
-                        let pixels = pic.seen.unwrap_or(0);
-                        if changed.is_none_or(|(most, _)| pixels > most) {
-                            changed = Some((pixels, told));
-                        }
-                    }
-                    _ => {}
-                }
-                if placed.gap || state > 0 || picture > 0 {
-                    continue;
-                }
-                match pic.alignment.level {
-                    Level::Never if never.is_none() => never = Some(told),
-                    Level::Looked | Level::Commented if open.is_none() => open = Some(told),
-                    _ => {}
+                if first {
+                    held = group;
+                    most = pixels;
+                    telling = Some(Telling {
+                        step,
+                        state,
+                        picture,
+                        area: pic.outline,
+                    });
                 }
             }
         }
     }
-    let mut drawn = false;
-    for placed in steps {
-        drawn |= !placed.gap && !placed.states.is_empty();
-    }
-    match (acted, changed, never, open) {
-        (Some(_), ..) => (Group::Acted, acted),
-        (None, Some((_, told)), ..) => (Group::Changed, Some(told)),
-        (None, None, Some(_), _) => (Group::Never, never),
-        (None, None, None, None) if drawn => (Group::Aligned, first),
-        (None, None, None, _) => (Group::Looked, open.or(first)),
+    (held.unwrap_or(Group::Looked), telling)
+}
+
+/// The group `pic` puts its card in, `main` when it is a step's main picture;
+/// none when it does not count.
+fn puts(pic: &Pic, main: bool) -> Option<Group> {
+    let own = match pic.alignment.level {
+        Level::Never => Group::Never,
+        Level::Looked | Level::Commented => Group::Looked,
+        Level::Aligned => Group::Aligned,
+    };
+    match pic.alignment.mark {
+        Some(Mark::Acted) => Some(Group::Acted),
+        Some(Mark::Changed) => Some(Group::Changed),
+        None => main.then_some(own),
     }
 }
 
