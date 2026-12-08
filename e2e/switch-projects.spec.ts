@@ -69,3 +69,11 @@ test('[finding:nothing-new-opens] a project with nothing new is in the switcher,
   await turn(page, 'ledger');
   await expect(page.locator('a.listed')).toHaveText([/screens/]);
 });
+
+test('[finding:opened-small] opened in a window with no size yet, as a tab behind others may be, the desk shows a card once it has one', async ({ page }) => {
+  await page.setViewportSize({ width: 1, height: 1 });
+  await open(page, '/?project=5');
+  await which(page).waitFor({ state: 'attached' });
+  await page.setViewportSize(reader.viewport);
+  await expect(named(page)).toHaveText('Read the log');
+});

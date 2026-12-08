@@ -875,7 +875,11 @@
   let resized = 0;
   addEventListener("resize", () => {
     cancelAnimationFrame(resized);
-    resized = requestAnimationFrame(() => reading() || draw());
+    resized = requestAnimationFrame(() => {
+      // A phone's list, or a window that had no size yet, grown wide.
+      if (at === null && !narrow.matches) enter();
+      if (!reading()) draw();
+    });
   });
 
   enter();
