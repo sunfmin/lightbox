@@ -425,6 +425,9 @@ pub enum Request {
     /// `lightbox inbox`: each project with something waiting for the
     /// person's verdict (ADR 0011).
     Inbox,
+    /// `lightbox alignment [<path>…]`: how a project's pictures stand with
+    /// the person (ADR 0027).
+    Alignment(alignment::Asked),
     /// `lightbox deleted <project>`: what a project's tests no longer draw
     /// (ADR 0016).
     Deleted { project: String },
@@ -555,6 +558,8 @@ pub enum Answer {
     Redelivered(delivery::Redelivered),
     /// `inbox`'s answer.
     Inbox(view::Inbox),
+    /// `alignment`'s answer.
+    Alignment(alignment::Pictures),
     /// `deleted`'s answer.
     Deleted(deleted::Deleted),
     /// `languages`' answer.
@@ -663,6 +668,10 @@ pub struct Added {
     pub batch: i64,
     pub project: String,
     pub images: Vec<Seen>,
+    /// The paths of those that were aligned and that it changed visibly (ADR
+    /// 0027); left out for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aligned: Vec<String>,
 }
 
 /// One image of a batch, as the store took it.

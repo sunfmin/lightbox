@@ -654,7 +654,10 @@ pub struct Past {
 /// What the person said of one version of a picture: a comment at its place,
 /// or a `needs_change` with none, its text its review's summary.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 pub struct Remarked {
+    /// The comment, as `done` takes it; none for a `needs_change`.
+    pub id: Option<i64>,
     pub review: i64,
     /// When that was submitted, in seconds since the epoch.
     pub submitted_at: i64,

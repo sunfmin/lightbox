@@ -114,13 +114,7 @@ pub fn text(
     (title, body): (String, String),
     image: Option<About>,
 ) -> Result<Text, Answer> {
-    let Some(root) = git::root(dir) else {
-        return Err(Answer::refused(vec![Fault::not_in_repo(&shown(dir))]));
-    };
-    let Some(origin) = git::origin(&root) else {
-        let fault = Fault::no_origin(&shown(dir), &shown(&root));
-        return Err(Answer::refused(vec![fault]));
-    };
+    let (root, origin) = repo(dir)?;
     Ok(Text {
         worktree: shown(&root),
         origin,
@@ -131,6 +125,28 @@ pub fn text(
         body,
         image,
     })
+}
+
+/// The project of the worktree `dir` is in, as `add` answers it; or the
+/// refusal saying why it has none.
+pub fn project(dir: &Path) -> Result<String, Answer> {
+    let (root, origin) = repo(dir)?;
+    lightbox_core::project(&origin).ok_or_else(|| {
+        let root = shown(&root);
+        Answer::refused(vec![Fault::no_origin(&root, &root)])
+    })
+}
+
+/// The root and the origin of the worktree `dir` is in; or the refusal.
+fn repo(dir: &Path) -> Result<(PathBuf, String), Answer> {
+    let Some(root) = git::root(dir) else {
+        return Err(Answer::refused(vec![Fault::not_in_repo(&shown(dir))]));
+    };
+    let Some(origin) = git::origin(&root) else {
+        let fault = Fault::no_origin(&shown(dir), &shown(&root));
+        return Err(Answer::refused(vec![fault]));
+    };
+    Ok((root, origin))
 }
 
 /// `file`'s path from `dir`, `/` between its parts.

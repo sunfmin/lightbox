@@ -12,6 +12,7 @@ use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 
 pub mod agent;
+mod alignment;
 pub mod browse;
 mod changed;
 mod delivery;
@@ -90,6 +91,9 @@ pub fn handle(
             Err(refusal) => Answer::from(refusal),
         },
         Request::Inbox => inbox::inbox(process).map_or_else(Answer::from, Answer::Inbox),
+        Request::Alignment(asked) => {
+            alignment::alignment(process, asked).map_or_else(Answer::from, Answer::Alignment)
+        }
         Request::Deleted { project } => match browse::deleted::of(process, &project) {
             Ok(Some(deleted)) => Answer::Deleted(deleted),
             Ok(None) => Answer::refused(vec![Fault::not_found(&format!("project {project}"))]),
@@ -265,7 +269,8 @@ struct Read<'a> {
 /// new version's blob is written, and only then the rows that point at it
 /// are committed, with their changes: the batch, and each version it
 /// made. With `dry_run` the same reads and the same decisions, and no
-/// blob, no row and no change.
+/// blob, no row and no change. How far what it redrew differs is measured
+/// once the store's lock is let go.
 fn add(process: &Process, batch: Batch, dry_run: bool) -> Result<Answer, Refusal> {
     let Some(project) = lightbox_core::project(&batch.origin) else {
         let root = batch.worktree.as_str();
@@ -292,6 +297,7 @@ fn add(process: &Process, batch: Batch, dry_run: bool) -> Result<Answer, Refusal
     }
     let blobs = blobs(process)?;
     let mut store = Store::open(BINARY, process.db.as_deref(), STEPS)?;
+    let agreed = alignment::agreed(process, store.connection(), &project, &read)?;
     let mut transaction = write(&mut store, dry_run)?;
     let id: i64 = transaction
         .query_row("SELECT coalesce(max(id), 0) + 1 FROM batches", [], |row| {
@@ -339,6 +345,7 @@ fn add(process: &Process, batch: Batch, dry_run: bool) -> Result<Answer, Refusal
             clash,
         });
     }
+    let redrawn = alignment::redrawn(&transaction, &agreed, &read, &seen)?;
     if !dry_run {
         let edits = persist(
             &transaction,
@@ -352,10 +359,12 @@ fn add(process: &Process, batch: Batch, dry_run: bool) -> Result<Answer, Refusal
         transaction.append(&edits)?;
         transaction.commit().map_err(failed)?;
     }
+    let aligned = alignment::visibly(process, redrawn)?;
     Ok(Answer::Added(Added {
         batch: id,
         project,
         images: seen,
+        aligned,
     }))
 }
 

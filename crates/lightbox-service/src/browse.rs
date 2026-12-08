@@ -9,7 +9,6 @@ pub mod deleted;
 
 use agent_cli_runtime::Refusal;
 use agent_cli_runtime::db::Store;
-use lightbox_core::alignment::since;
 use lightbox_core::card::title;
 use lightbox_core::changed::Look;
 use lightbox_core::desk::short;
@@ -17,8 +16,8 @@ use lightbox_core::language::folds;
 use lightbox_core::view::{
     self, BatchPage, BatchRow, Batches, Clashed, Comment, Compared, Comparison, Directory,
     FlowShown, History, Latest, Past, Picture, Project, ProjectFlows, ProjectRow, Projects,
-    Remarked, ReviewRow, Screen, ScreenState, Shown, StepShown, Tally, Variant, Version, commons,
-    directory, in_flows,
+    ReviewRow, Screen, ScreenState, Shown, StepShown, Tally, Variant, Version, commons, directory,
+    in_flows,
 };
 use lightbox_core::{
     BINARY, Change, Delivery, Flow, STEPS, State, Step, Verdict, baseline, together,
@@ -28,7 +27,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use crate::inbox::awaited;
 use crate::landed::settle;
 use crate::language::offered;
-use crate::look::SAID;
+use crate::look::said;
 use crate::review::geometry_at;
 use crate::{
     Process, blobs, changed, delivery, difference, failed, io, rendered_in, text, variant_set,
@@ -614,34 +613,10 @@ pub fn past(process: &Process, id: i64, seq: i64) -> Result<Option<Past>, Refusa
     }
     versions.reverse();
     let look = changed::read::<Look>(connection, id)?;
-    let mut statement = connection
-        .prepare(&format!(
-            "{SAID} SELECT review, r.submitted_at, seq, text, state, note, done_at, done_looks,
-                 x, y, width, height
-             FROM said JOIN reviews r ON r.id = review
-             WHERE image = ?1 ORDER BY review DESC, said.id DESC"
-        ))
-        .map_err(failed)?;
-    let rows = statement
-        .query_map([id], |row| {
-            let state = state_at(row, 4)?;
-            let placed = row.get::<_, Option<i64>>(8)?.is_some();
-            Ok(Remarked {
-                review: row.get(0)?,
-                submitted_at: row.get(1)?,
-                version: row.get(2)?,
-                geometry: placed.then(|| geometry_at(row, 8)).transpose()?,
-                text: row.get(3)?,
-                note: row.get(5)?,
-                fresh: state == State::Done && since(look.as_ref(), row.get(6)?, row.get(7)?) == 0,
-                state,
-            })
-        })
-        .map_err(failed)?;
     Ok(Some(Past {
         image: id,
         versions,
-        said: rows.collect::<Result<_, _>>().map_err(failed)?,
+        said: said(connection, id, look.as_ref())?,
     }))
 }
 
@@ -810,6 +785,19 @@ pub(crate) fn listed(connection: &Connection) -> Result<Vec<(Project, String)>, 
         .collect();
     let names = short(&origins);
     Ok(projects.into_iter().zip(names).collect())
+}
+
+/// The project whose origin is `origin`, by its id; none the store does not
+/// hold.
+pub(crate) fn project_id(connection: &Connection, origin: &str) -> Result<Option<i64>, Refusal> {
+    connection
+        .query_row(
+            "SELECT id FROM projects WHERE origin = ?1",
+            [origin],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(failed)
 }
 
 /// Project `id`, none when there is none.

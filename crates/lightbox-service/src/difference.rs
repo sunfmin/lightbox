@@ -28,20 +28,8 @@ pub(crate) fn fill(process: &Process, view: impl FnOnce(Each<'_>)) -> Result<(),
     let kept = beside(process, "differences")?;
     let mut unknown: Vec<(String, String)> = Vec::new();
     view(&mut |compared| {
-        let Some(baseline) = &compared.baseline else {
-            return;
-        };
-        let version = &compared.version;
-        if (baseline.width, baseline.height) != (version.width, version.height) {
-            compared.difference = Some(Difference::Resized);
-            return;
-        }
-        let pair = (baseline.sha256.clone(), version.sha256.clone());
-        match read(&kept, &pair) {
-            Some(difference) => compared.difference = difference,
-            None if !unknown.contains(&pair) => unknown.push(pair),
-            None => {}
-        }
+        let pair = known(&kept, compared);
+        unknown.extend(pair.filter(|pair| !unknown.contains(pair)));
     });
     if !unknown.is_empty() {
         let blobs = blobs(process)?;
@@ -53,6 +41,56 @@ pub(crate) fn fill(process: &Process, view: impl FnOnce(Each<'_>)) -> Result<(),
         });
     }
     Ok(())
+}
+
+/// Fills in `compared` with its difference now, measured here when it is not
+/// kept: for an answer read once, which cannot wait for the next. `drawn` is
+/// its version's bytes, where the store may not hold them yet.
+pub(crate) fn measure_now(
+    process: &Process,
+    compared: &mut Compared,
+    drawn: Option<&[u8]>,
+) -> Result<(), Refusal> {
+    let kept = beside(process, "differences")?;
+    if let Some(pair) = known(&kept, compared) {
+        // Not kept (a full disk), it is measured again.
+        (compared.difference, _) = keep(&blobs(process)?, &kept, &pair, drawn);
+    }
+    Ok(())
+}
+
+/// Fills in `compared` with its difference where that is known: by its
+/// sizes, or as `kept` holds it; else answers the pair to measure.
+fn known(kept: &Path, compared: &mut Compared) -> Option<(String, String)> {
+    let (baseline, version) = (compared.baseline.as_ref()?, &compared.version);
+    if (baseline.width, baseline.height) != (version.width, version.height) {
+        compared.difference = Some(Difference::Resized);
+        return None;
+    }
+    let pair = (baseline.sha256.clone(), version.sha256.clone());
+    match read(kept, &pair) {
+        Some(difference) => {
+            compared.difference = difference;
+            None
+        }
+        None => Some(pair),
+    }
+}
+
+/// Measures `pair` from its blobs in `blobs`, the second from `drawn` when
+/// given, and keeps it in `kept`: its difference, none when one of the two
+/// could not be decoded, and whether it was kept.
+fn keep(
+    blobs: &Path,
+    kept: &Path,
+    pair: &(String, String),
+    drawn: Option<&[u8]>,
+) -> (Option<Difference>, Result<(), Refusal>) {
+    let before = pixels(&blobs.join(&pair.0));
+    let after = drawn.map_or_else(|| pixels(&blobs.join(&pair.1)), decoded);
+    let difference = before.zip(after).map(|(a, b)| measure(&a, &b));
+    let json = serde_json::to_vec(&difference).unwrap_or_default();
+    (difference, stored(kept, &name(pair), &json))
 }
 
 /// The file `pair` is kept in, in `kept`.
@@ -78,13 +116,7 @@ fn measured(blobs: &Path, kept: &Path, pair: &(String, String)) -> Result<(), Re
     let Some(claim) = claimed(kept.join(format!(".{name}.claim"))) else {
         return Ok(());
     };
-    let (before, after) = pair;
-    let difference = match (pixels(&blobs.join(before)), pixels(&blobs.join(after))) {
-        (Some(before), Some(after)) => Some(measure(&before, &after)),
-        _ => None,
-    };
-    let json = serde_json::to_vec(&difference).unwrap_or_default();
-    let stored = stored(kept, &name, &json);
+    let (_, stored) = keep(blobs, kept, pair, None);
     let _ = std::fs::remove_file(claim);
     stored
 }
@@ -113,8 +145,13 @@ fn claimed(claim: PathBuf) -> Option<PathBuf> {
 /// The pixels of the picture in `file`, upright; none when it cannot be
 /// read or decoded.
 fn pixels(file: &Path) -> Option<Pixels> {
-    let bytes = std::fs::read(file).ok()?;
-    let (picture, _) = thumbnail::decoded(&bytes).ok()?;
+    decoded(&std::fs::read(file).ok()?)
+}
+
+/// The pixels of the picture `bytes` hold, upright; none when they cannot be
+/// decoded.
+fn decoded(bytes: &[u8]) -> Option<Pixels> {
+    let (picture, _) = thumbnail::decoded(bytes).ok()?;
     let rgba = picture.into_rgba8();
     Some(Pixels::new(rgba.dimensions(), rgba.into_raw()))
 }
