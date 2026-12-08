@@ -1,0 +1,37 @@
+{
+  "tip": "00346994f157902e5a70ab7c0fa8e3e76e6c9ad9",
+  "from": "6f78f73b1635b80bacda2dcce63677bd107ba447",
+  "pool": 77,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox-core/src/display.rs:124:9: replace Display::shows -> Vec<bool> with vec![]",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/settings.rs:26:5: replace change -> Result<(), Refusal> with Ok(())",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/lib.rs:472:5: replace run -> Printed with Default::default()",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-service/src/inbox.rs:32:5: replace inbox -> Result<Inbox, Refusal> with Ok(Default::default())",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:191:48: replace == with != in read",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-core/src/display.rs:147:5: replace beyond -> Vec<&str> with vec![]",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-core/src/display.rs:26:9: replace Width::name -> &'static str with \"\"",
+        "outcome": "killed"
+      }
+    ]
+  }
+}

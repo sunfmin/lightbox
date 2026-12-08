@@ -1,0 +1,34 @@
+{
+  "tree": "00346994f157902e5a70ab7c0fa8e3e76e6c9ad9+6821bde1624d3da5",
+  "picker": "codex:01a2538a-5516-7a91-837b-596b6b00c9bf:default",
+  "author": "claude-code:ba121929-36e1-59a3-b9ae-ac96fb5a053e:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox-service/src/inbox.rs:338:56: replace == with != in addressed",
+        "why": "The reopen test uses a flow key, leaving a settled screen's exact key and rejection of other screen keys untested.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-service/src/inbox.rs:130:53: replace == with != in desk",
+        "why": "The reopen test covers an empty inbox and could miss appending a duplicate project when the addressed card's project is already listed.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-core/src/view.rs:223:38: replace > with < in Tally::waits",
+        "why": "The new count assertion checks zero cards left and could miss dropping a card with changed pictures and zero new pictures from the initial HTML count.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web/desk.rs:58:66: replace == with != in switches",
+        "why": "The Rust HTTP test checks both width buttons and could miss inverted aria-pressed values on the appearance buttons.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 377
+}
