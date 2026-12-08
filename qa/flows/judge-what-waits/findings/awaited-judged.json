@@ -1,0 +1,22 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "awaited-judged",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "Each picture of the batch an agent waits on takes a verdict, and sent, the review goes to that agent",
+  "seen": "It does",
+  "repro": [
+    "open the batch an agent waits on",
+    "press Pass on a picture",
+    "send the review"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

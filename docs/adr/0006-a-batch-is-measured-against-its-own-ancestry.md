@@ -1,6 +1,6 @@
 # 0006. A batch is measured against the version its own code descends from
 
-Status: accepted, 2026-12-06. Amends ADR 0001's "Versions" and "Baseline", and what ADR 0003's client sends.
+Status: accepted, 2026-12-06; amended 2026-12-08 by ADR 0026 (the desk's baseline is the version last looked at). Amends ADR 0001's "Versions" and "Baseline", and what ADR 0003's client sends.
 
 ## Decision
 

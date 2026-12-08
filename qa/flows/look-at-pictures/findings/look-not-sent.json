@@ -1,0 +1,21 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "look-not-sent",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "A look that cannot be sent disturbs nothing, and a browser driven by automation sends none",
+  "seen": "It does",
+  "repro": [
+    "open a picture while the server refuses looks",
+    "open one in a browser driven by automation"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

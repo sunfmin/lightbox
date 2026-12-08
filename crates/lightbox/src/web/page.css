@@ -397,12 +397,13 @@ body.desking main { padding: 0; }
 #projects { position: absolute; top: 100%; left: var(--space-2); width: var(--projects); max-width: calc(100vw - 2 * var(--space-2)); max-height: var(--projects-height); overflow-y: auto; padding: var(--space-2); background: var(--sheet); border: var(--hairline) solid var(--quiet); border-radius: var(--radius); }
 #projects[hidden] { display: none; }
 #projects ul { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
-#projects a { display: flex; align-items: baseline; gap: var(--space-2); padding: var(--space-2); text-decoration: none; }
+#projects a { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); padding: var(--space-2); text-decoration: none; }
 #projects a:hover, #projects .at a { background: var(--table); }
 #projects .at a { outline: var(--hairline) solid var(--quiet); }
-#projects b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The name whole: news it leaves no room for goes under it. */
+#projects b { flex: 1 0 auto; max-width: calc(100% - var(--space-4) - var(--space-2)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #projects .tick { flex: none; width: var(--space-4); color: var(--pass); font-weight: var(--weight-title); }
-#projects .news, #projects .quiet { font-size: var(--size-small); }
+#projects .news, #projects .quiet { margin-left: auto; font-size: var(--size-small); }
 #projects .news { color: var(--pencil); }
 .desk .list:has(#projects:not([hidden])) { overflow: visible; z-index: 1; }
 #projects input, .desk .texts input { width: 100%; font: inherit; color: var(--ink); background: var(--table); border: var(--hairline) solid var(--rule); border-radius: var(--radius); padding: var(--space-2) var(--space-3); }

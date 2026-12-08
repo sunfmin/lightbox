@@ -1,0 +1,21 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "no-pass",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "Neither the desk nor a batch no agent waits on offers a pass; the batch an agent waits on does",
+  "seen": "It does",
+  "repro": [
+    "open the project pilot and press P",
+    "open batch 12, then batch 13"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

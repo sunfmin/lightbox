@@ -1,0 +1,30 @@
+{
+  "kind": "trot-cli.flow",
+  "version": 1,
+  "name": "compare-versions",
+  "title": "Compare versions",
+  "description": "A person compares a picture with any of its versions and reads what they said of it",
+  "order": null,
+  "engine": "playwright",
+  "script": "e2e/compare-versions.spec.ts",
+  "steps": [
+    {
+      "name": "Compare with the first version",
+      "description": "The version chosen beside the picture, in place of the one last looked at",
+      "screen": "desk",
+      "state": "versions"
+    },
+    {
+      "name": "Read what you said of it",
+      "description": "Each comment with its state and the agent's note, its place marked on its own version",
+      "screen": "desk",
+      "state": "acted-on"
+    },
+    {
+      "name": "A review not delivered",
+      "description": "Why no agent has it, and the button that delivers it again",
+      "screen": "desk",
+      "state": "undelivered"
+    }
+  ]
+}

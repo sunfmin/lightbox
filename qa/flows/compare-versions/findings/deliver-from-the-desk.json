@@ -1,0 +1,21 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "deliver-from-the-desk",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "A review not delivered says why on the desk, and delivered again from there says which issue it is",
+  "seen": "It does",
+  "repro": [
+    "open the project ledger",
+    "press Deliver again"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

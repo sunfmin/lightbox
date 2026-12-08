@@ -4,10 +4,11 @@
   "id": "close-up",
   "type": "baseline",
   "severity": null,
-  "should_hold": "A small change is enlarged, before over now; a new picture and a change of the whole picture have no close-up",
+  "should_hold": "A small change since the person looked is enlarged, before over now; a new picture and a change of the whole picture have no close-up",
   "seen": "It is, and they have none",
   "repro": [
-    "open / and choose the card shots",
+    "look at the first versions of the compass pictures warnings and welcome",
+    "open the project compass",
     "look at its pictures warnings, welcome and home"
   ],
   "history": [

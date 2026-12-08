@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { desk, open, picture, reader } from './walk';
+import { at, desk, open, picture, reader } from './walk';
 
 test.use(reader);
 // A fresh store scales each picture down the first time a page asks for it.
@@ -56,6 +56,15 @@ test('[finding:switcher-lists-all] the switcher has every project, in the order 
   await page.keyboard.press('Escape');
   await expect(page.locator('#projects')).toBeHidden();
   await expect(which(page)).toContainText('harbor');
+});
+
+test('[finding:switcher-names-whole] on a phone, much news leaves a project its name, whole', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, at('harbor'));
+  await which(page).click();
+  const name = projects(page).filter({ hasText: 'An agent waits · 1 text item' }).locator('b');
+  await expect(name).toBeVisible();
+  expect(await name.evaluate((b) => b.scrollWidth - b.clientWidth)).toBe(0);
 });
 
 test('[finding:two-windows] two windows of one browser hold two projects, each on reload', async ({ page, context }) => {

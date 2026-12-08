@@ -17,6 +17,12 @@
       "at": "2026-12-07",
       "issue": null,
       "reason": null
+    },
+    {
+      "status": "withdrawn",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": "Nothing waits for a verdict any more: every card stays listed, by its group"
     }
   ]
 }

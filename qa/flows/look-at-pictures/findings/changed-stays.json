@@ -1,0 +1,22 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "changed-stays",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "A picture changed since the last look is compared with that version for as long as it is open, and once left is no longer marked changed",
+  "seen": "It does",
+  "repro": [
+    "look at a picture and add a changed version",
+    "open it and stay past 2 seconds",
+    "open another, then load the desk again"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

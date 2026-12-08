@@ -9,7 +9,7 @@ Run `lightbox --help` first: it is the manual, and its only copy. Run `lightbox 
 
 ## After you render screenshots
 
-Run `lightbox add <out dir>` from inside the repo's worktree, and go on with your task: it does not wait. Commit your change first: the person's inbox holds only pictures whose commit landed on the project's proving branch, and a batch from a worktree with changes not committed never does (`lightbox inbox --help`). They review it in their browser when they choose, and each review they submit that does more than pass becomes one factorium issue on this repo's checkout, whose body says to run `lightbox feedback <review>`. That issue, not your task, is where the feedback is acted on.
+Run `lightbox add <out dir>` from inside the repo's worktree, and go on with your task: it does not wait. Commit your change first: the person's desk shows only pictures whose commit landed on the project's proving branch, and a batch from a worktree with changes not committed never does (`lightbox inbox --help`). They look at it in their browser when they choose, with no verdict to give: comments they send become one factorium issue a batch on this repo's checkout, whose body says to run `lightbox feedback <review>`. That issue, not your task, is where the feedback is acted on.
 
 Give the directory one suite writes, whole: a picture it no longer holds is listed as deleted once the batch lands (`lightbox deleted --help`), so a run that drew only part of the suite adds `--partial`.
 
@@ -21,7 +21,7 @@ When your task cannot go on without the person's judgement, run `lightbox review
 
 `lightbox feedback [<review>]` prints each unread comment and each review's unread summary once, and marks them read, so act on what it printed rather than run it again. Each comment names the image's path and version, the `file` that holds that version (look at it first; `lightbox feedback --help` says how), where on it in the image's pixels, and what the person said, beside the image's verdict; each summary is what the person said of the whole review, and a review may have a summary and no comment.
 
-Deal with each, then run `lightbox done <id> --note "<what you did>"` for a comment, and `lightbox done --summary <review> --note "<what you did>"` for a summary. The person reads each note beside its comment on the image's next version: render again and `lightbox add` the new screenshots.
+Deal with each, then run `lightbox done <id> --note "<what you did>"` for a comment, and `lightbox done --summary <review> --note "<what you did>"` for a summary. The person reads each note beside its picture, listed as acted on once your change landed: render again and `lightbox add` the new screenshots.
 
 ## The person's commands
 
@@ -29,4 +29,4 @@ Deal with each, then run `lightbox done <id> --note "<what you did>"` for a comm
 
 ## An expectation no picture shows
 
-When your task records an expectation the person has not agreed to yet, such as "the export says how many meals it holds", run `lightbox add-text --title "<one line>" --body "<why, the flow and step>"` from inside the repo's worktree, with `--image <path> --version <n>` as `lightbox add` answered them when a screenshot shows it. It waits in the person's inbox; their verdict comes back as feedback: `accept` (turn it into a baseline of your own, a test or a render) or `ignore` with their note. Close each with `lightbox done --text <text> --note "<what you did>"`.
+When your task records an expectation the person has not agreed to yet, such as "the export says how many meals it holds", run `lightbox add-text --title "<one line>" --body "<why, the flow and step>"` from inside the repo's worktree, with `--image <path> --version <n>` as `lightbox add` answered them when a screenshot shows it. It waits on the person's desk; their verdict comes back as feedback: `accept` (turn it into a baseline of your own, a test or a render) or `ignore` with their note. Close each with `lightbox done --text <text> --note "<what you did>"`.

@@ -4,13 +4,19 @@
   "flows": [
     {
       "name": "Judge what waits",
-      "description": "A person opens lightbox, sees what waits for them in each project, and judges what is no card: the text agents expect, and the clashes",
+      "description": "A person opens lightbox and answers what is asked of them: the review an agent waits on, and the text agents expect",
       "steps": [
         {
           "name": "Open lightbox",
-          "description": "Each project with something waiting, the one an agent waits on first",
+          "description": "The project an agent waits on, the review it waits for at the top of the list",
           "screen": "desk",
-          "state": "waiting"
+          "state": "every-group"
+        },
+        {
+          "name": "Judge the batch an agent waits on",
+          "description": "Each picture with Pass and Needs change, the only place they are",
+          "screen": "batch",
+          "state": "awaited"
         },
         {
           "name": "Read the text to agree on",
@@ -29,18 +35,12 @@
           "description": "Two pictures at one path, side by side, saying what to fix",
           "screen": "desk",
           "state": "clashes"
-        },
-        {
-          "name": "Nothing waits",
-          "description": "Everything judged, and the way to every project",
-          "screen": "desk",
-          "state": "empty"
         }
       ]
     },
     {
       "name": "Review a batch",
-      "description": "A person opens every project, picks a batch, judges its pictures and submits the review",
+      "description": "A person opens every project, picks a batch, comments on its pictures and submits the review",
       "steps": [
         {
           "name": "Open the projects",
@@ -56,7 +56,7 @@
         },
         {
           "name": "Open a batch",
-          "description": "Its flows, clashes and changed pictures, each with its verdict",
+          "description": "Its flows, clashes and changed pictures",
           "screen": "batch",
           "state": "changed"
         },
@@ -80,7 +80,7 @@
         },
         {
           "name": "Draft",
-          "description": "Points and regions marked on the version, a verdict and a summary, what is not sent counted",
+          "description": "Points and regions marked on the version and a summary, what is not sent counted",
           "screen": "comparison",
           "state": "drafting"
         },
@@ -247,12 +247,6 @@
           "state": "unsent"
         },
         {
-          "name": "Pass the rest",
-          "description": "The card passed but for the picture commented on, which stays in the review",
-          "screen": "desk",
-          "state": "passed-rest"
-        },
-        {
           "name": "Send it all",
           "description": "One send, the receipt of each review over the desk",
           "screen": "receipt",
@@ -261,20 +255,104 @@
       ]
     },
     {
+      "name": "Compare versions",
+      "description": "A person compares a picture with any of its versions and reads what they said of it",
+      "steps": [
+        {
+          "name": "Compare with the first version",
+          "description": "The version chosen beside the picture, in place of the one last looked at",
+          "screen": "desk",
+          "state": "versions"
+        },
+        {
+          "name": "Read what you said of it",
+          "description": "Each comment with its state and the agent's note, its place marked on its own version",
+          "screen": "desk",
+          "state": "acted-on"
+        },
+        {
+          "name": "A review not delivered",
+          "description": "Why no agent has it, and the button that delivers it again",
+          "screen": "desk",
+          "state": "undelivered"
+        }
+      ]
+    },
+    {
+      "name": "Look at pictures",
+      "description": "A person looks at pictures, and lightbox counts it without being told",
+      "steps": [
+        {
+          "name": "Look at a picture",
+          "description": "A picture open large for two seconds, its level beside it",
+          "screen": "desk",
+          "state": "looked-at"
+        },
+        {
+          "name": "A picture changed since you looked",
+          "description": "Compared with the version they last looked at for as long as it is open",
+          "screen": "desk",
+          "state": "changed"
+        }
+      ]
+    },
+    {
+      "name": "Read the list",
+      "description": "A person opens a project and sees what to look at first, by how far each flow agrees with them",
+      "steps": [
+        {
+          "name": "Open a project",
+          "description": "What is asked of them, then every flow by its group: comments acted on, changed, never looked at, looked at",
+          "screen": "desk",
+          "state": "every-group"
+        },
+        {
+          "name": "Unfold the aligned",
+          "description": "The flows that agree with them, folded until asked for",
+          "screen": "desk",
+          "state": "unfolded"
+        },
+        {
+          "name": "Open a changed flow",
+          "description": "The flow open on the step that changed since they looked, the change outlined",
+          "screen": "desk",
+          "state": "changed"
+        }
+      ]
+    },
+    {
+      "name": "Switch projects",
+      "description": "A person turns from one project to another by keys, and back to where they were",
+      "steps": [
+        {
+          "name": "Open the switcher",
+          "description": "Every project, each with what is new in it, those with something new first",
+          "screen": "desk",
+          "state": "switcher"
+        },
+        {
+          "name": "Turn back to where you were",
+          "description": "The project as it was left, at the same step",
+          "screen": "desk",
+          "state": "versions"
+        }
+      ]
+    },
+    {
       "name": "Work the desk",
-      "description": "A person opens lightbox and walks what waits card by card, by keys alone",
+      "description": "A person walks a project card by card, by keys alone",
       "steps": [
         {
           "name": "Open lightbox",
-          "description": "Every card waiting in a list, beside the first card's flow and picture",
+          "description": "The project's cards in a list, beside the first card's flow and picture",
           "screen": "desk",
-          "state": "waiting"
+          "state": "every-group"
         },
         {
           "name": "Walk to a changed step",
-          "description": "This version as large as fits, the change outlined",
+          "description": "This version as large as fits, its versions and comments beside it",
           "screen": "desk",
-          "state": "changed"
+          "state": "versions"
         },
         {
           "name": "Set the baseline beside it",
@@ -295,10 +373,10 @@
           "state": "held"
         },
         {
-          "name": "Pass the flow",
-          "description": "The card dimmed and ticked in the list, the next card open, Undo said",
+          "name": "Open the next card",
+          "description": "The next card of the list, open on the step that put it there",
           "screen": "desk",
-          "state": "passed"
+          "state": "never-looked-at"
         }
       ]
     }

@@ -4,13 +4,12 @@
   "id": "comments-gathered",
   "type": "baseline",
   "severity": null,
-  "should_hold": "Comments drawn on pictures of two projects are kept across a reload, a card with comments passes the rest, and one send files a needs-change review of each batch, the column then gone",
+  "should_hold": "Comments drawn on pictures of two projects are kept across a reload, and one send files a needs-change review of each batch, its issue on the receipt, the column then gone",
   "seen": "It is",
   "repro": [
     "comment on the harbor tide flow's changed step",
     "comment on the lantern log",
     "reload",
-    "pass the tide card",
     "send"
   ],
   "history": [

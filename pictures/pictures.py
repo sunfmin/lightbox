@@ -88,8 +88,15 @@ def main() -> None:
         browser = playwright.chromium.launch(args=["--disable-checker-imaging"])
         fixture = Fixture(scratch, binary, browser)
         pages = fixture.build()
+        # Seen before they changed: the change is outlined, and enlarged.
+        fixture.looked(COMPASS, dict.fromkeys(["tides", "warnings", "welcome"], 1), "shots")
+        fixture.looked(LANTERN, dict.fromkeys(["wide-light/front-latest", "wide-light/archive-years",
+                                               "narrow-light/front-latest", "narrow-dark/front-latest"], 1))
+        (scratch / "still").mkdir()
+        still = Fixture(scratch / "still", binary, browser)
+        still.still()
         shutil.rmtree(out, ignore_errors=True)
-        picture(browser, fixture, pages, out)
+        picture(browser, fixture, still, pages, out)
         browser.close()
     keep(out)
     print(json.dumps({"pictures": str(out), "pages": len(pages)}))
@@ -163,7 +170,7 @@ def uncommitted(out: Path) -> list[str]:
 
 
 class Fixture:
-    """A store of two invented projects, built with the binary under test."""
+    """A store of invented projects, built with the binary under test."""
 
     def __init__(self, scratch: Path, binary: Path, browser) -> None:
         self.scratch = scratch
@@ -372,10 +379,10 @@ esac
         beacon_id, almanac_id = projects[BEACON], projects[ALMANAC]
         versions = {(row["image"], row["seq"]): row for row in self.run(["db", "export"])["tables"]["versions"]}
 
-        def judged(image_id, path, title, seq, batch, verdict, comments):
+        def commented(image_id, path, title, seq, batch, comments):
             """A version in the project's draft, as the pages keep it."""
             row = versions[(image_id, seq)]
-            return {f"{image_id}:{seq}": {"image": image_id, "version": seq, "verdict": verdict, "comments": comments,
+            return {f"{image_id}:{seq}": {"image": image_id, "version": seq, "verdict": None, "comments": comments,
                                           "batch": batch, "path": path, "title": title, "sha256": row["sha256"],
                                           "width": row["width"], "height": row["height"]}}
 
@@ -384,29 +391,25 @@ esac
         signed_in_step, tides_step = "Check today's tide, Signed in", "Check today's tide, Tides"
         draft = {"project": harbor_id, "name": "harbor",
                  "summary": "Closer; one more pass on the header.", "texts": {},
-                 "images": judged(signed_in, signed_in_path, signed_in_step, 3, fifth["batch"], "needs_change", [
+                 "images": commented(signed_in, signed_in_path, signed_in_step, 3, fifth["batch"], [
                      {"geometry": {"shape": "point", "x": 600, "y": 160}, "text": "Centre the title"},
                      {"geometry": {"shape": "region", "x": 64, "y": 560, "width": 1076, "height": 360},
                       "text": "This card could be one line"}])}
         many = dict(draft, images={
             **draft["images"],
-            **judged(tides, "render/en-light/tides-list.png", tides_step, 2, second["batch"], "pass", []),
-            **judged(image[(HARBOR, "render/ja-light/tides-list.png")], "render/ja-light/tides-list.png", tides_step, 2,
-                     second["batch"], None, [
-                         {"geometry": {"shape": "region", "x": 40, "y": 300, "width": 1120, "height": 900},
-                          "text": "The rows sit too close in Japanese"},
-                         {"geometry": {"shape": "point", "x": 1100, "y": 90}, "text": "Is this the right symbol?"}]),
+            **commented(image[(HARBOR, "render/ja-light/tides-list.png")], "render/ja-light/tides-list.png", tides_step, 2,
+                        second["batch"], [
+                            {"geometry": {"shape": "region", "x": 40, "y": 300, "width": 1120, "height": 900},
+                             "text": "The rows sit too close in Japanese"},
+                            {"geometry": {"shape": "point", "x": 1100, "y": 90}, "text": "Is this the right symbol?"}]),
         })
-        # The text items judged, one of them with no reason yet; the clash.
+        # The text items judged, one of them with no reason yet.
         texts = [row for row in self.run(["db", "export"])["tables"]["texts"] if row["project"] == harbor_id]
         agreed = dict(draft, summary="", images={}, texts={
             str(row["id"]): {"text": row["id"], "verdict": verdict, "note": "", "title": row["title"]}
             for row, verdict in zip(texts, ("accept", "ignore"))})
-        clash_path = "render/en-dark/settings-default.png"
-        clashing = dict(draft, summary="", images=judged(
-            image[(HARBOR, clash_path)], clash_path, "Clashes, settings-default.png", 2, second["batch"], "needs_change", []))
         assert first["batch"] < second["batch"] < third["batch"]
-        lantern_id = projects[LANTERN]
+        lantern_id, pilot_id = projects[LANTERN], projects[PILOT]
 
         def desk(project: int, card: str, step: int = 1, state: int = 1) -> str:
             """The desk's address of a picture: card `card` of `project`,
@@ -417,9 +420,19 @@ esac
         log = "flow:Read the log"
         shots_card = "directory:shots"
         return [
-            ("desk", "waiting", "/", None, None),
-            ("desk", "unsent", "/", many, None),
-            ("desk", "changed", desk(harbor_id, tide, 2), None, None),
+            # What `/` opens first, the list with a card in each group, and
+            # the switcher over it, another project having something new.
+            ("desk", "every-group", "/", None, None),
+            ("desk", "unfolded", f"/?project={pilot_id}", None, "unfold"),
+            ("desk", "switcher", "/", None, "switch"),
+            # Each level, then both marks; "versions" is a picture commented on.
+            ("desk", "never-looked-at", desk(pilot_id, "flow:Mark a buoy", 2), None, None),
+            ("desk", "looked-at", desk(pilot_id, "flow:Mark a buoy", 1), None, None),
+            ("desk", "aligned", desk(pilot_id, "flow:Plot a course", 1), None, None),
+            ("desk", "acted-on", desk(pilot_id, "flow:Share a chart", 2), None, None),
+            ("desk", "changed", desk(pilot_id, "flow:Measure a depth", 2), None, None),
+            ("desk", "versions", desk(harbor_id, tide, 2), None, None),
+            ("desk", "undelivered", f"/?project={ledger_id}", None, None),
             ("desk", "other-states", desk(harbor_id, tide, 3, 2), None, None),
             ("desk", "new", desk(lantern_id, log, 3), None, None),
             ("desk", "no-visible-change", desk(lantern_id, log, 2), None, None),
@@ -429,21 +442,19 @@ esac
             ("desk", "small-change", desk(compass_id, shots_card, 3), None, None),
             ("desk", "whole-change", desk(compass_id, shots_card, 4), None, None),
             ("desk", "held", desk(compass_id, shots_card, 3), None, "hold"),
-            ("desk", "passed", desk(harbor_id, tide), None, "pass"),
             ("desk", "commented", desk(harbor_id, tide, 2), many, None),
-            ("desk", "passed-rest", desk(harbor_id, tide, 2), many, "pass"),
+            ("desk", "unsent", f"/?project={pilot_id}", many, None),
             ("receipt", "desk", desk(harbor_id, tide, 2), many, "submit"),
             ("desk", "texts", desk(harbor_id, "texts"), None, None),
             ("desk", "texts-judged", desk(harbor_id, "texts"), agreed, None),
             ("desk", "only-texts", f"/?project={almanac_id}", None, None),
             ("desk", "clashes", desk(harbor_id, "clashes"), None, None),
-            ("desk", "clash-judged", desk(harbor_id, "clashes"), clashing, None),
             ("receipt", "texts", desk(harbor_id, "texts"), dict(agreed, texts=dict(list(agreed["texts"].items())[:1])), "submit"),
-            ("desk", "languages", "/", None, "picker"),
+            ("desk", "languages", desk(harbor_id, tide), None, "picker"),
             ("desk", "narrow", desk(lantern_id, log, 1), None, None),
             ("desk", "narrow-dark", desk(lantern_id, log, 1), None, None),
             ("desk", "only-in-dark", desk(lantern_id, log, 3, 2), None, None),
-            ("desk", "at-a-project", f"/?project={beacon_id}", None, None),
+            ("desk", "with-deleted", f"/?project={beacon_id}", None, None),
             ("deleted", "listed", f"/projects/{beacon_id}/deleted", None, None),
             ("deleted", "none", f"/projects/{ledger_id}/deleted", None, None),
             ("projects", "listed", "/projects", None, None),
@@ -457,13 +468,13 @@ esac
             ("batch", "other-languages", f"/batches/{second['batch']}?all=1", None, "others"),
             ("batch", "two-languages", f"/batches/{second['batch']}?all=1", None, "picker"),
             ("flows", "two-languages", f"/projects/{harbor_id}/flows", None, None),
+            ("batch", "awaited", f"/batches/{eighth}", None, None),
             ("batch", "folders", f"/batches/{third['batch']}", None, None),
             ("batch", "undelivered", f"/batches/{fourth['batch']}", None, None),
             ("history", "three-versions", f"/images/{signed_in}", None, None),
             ("comparison", "first", f"/images/{signed_in}/versions/1", None, None),
             ("comparison", "commented", f"/images/{signed_in}/versions/2?batch={second['batch']}", None, None),
             ("comparison", "next-round", f"/images/{signed_in}/versions/3", None, None),
-            ("comparison", "from-a-card", desk(harbor_id, tide, 2), None, "compare"),
             ("comparison", "drawing", f"/images/{signed_in}/versions/3", None, "drawing"),
             ("comparison", "writing", f"/images/{signed_in}/versions/3", None, "writing"),
             ("comparison", "drafting", f"/images/{signed_in}/versions/3", draft, None),
@@ -550,13 +561,14 @@ esac
         self.git(repo, "commit", "-q", "--allow-empty", "-m", "charts")
         return self.run(["add", "--submitter", "chart render test", str(out)], cwd=repo)["batch"]
 
-    def looked(self, origin: str, looks: dict) -> None:
+    def looked(self, origin: str, looks: dict, out: str = "render") -> None:
         """The person's looks at the project `origin`: at the first version
-        of each state in `looks`, as many as it says, an hour apart."""
+        of each picture in `looks`, by its name under `out`, as many as it
+        says, an hour apart."""
         image = self.images()
-        for state, times in looks.items():
+        for name, times in looks.items():
             for n in range(times):
-                self.run(["look", str(image[(origin, f"render/{state}.png")]), "--version", "1",
+                self.run(["look", str(image[(origin, f"{out}/{name}.png")]), "--version", "1",
                           "--at", str(EPOCH + 3600 * (8 + n))])
 
     def pilot(self, repo: Path) -> int:
@@ -677,23 +689,25 @@ esac
         store.close()
 
 
-def picture(browser, fixture: Fixture, pages: list, out: Path) -> None:
-    """Each page pictured at each width and appearance, with its manifest;
-    one that scrolls sideways ends the run, named."""
+def picture(browser, fixture: Fixture, still: Fixture, pages: list, out: Path) -> None:
+    """Each page pictured at each width and appearance, with its manifest:
+    `pages` on the store of `fixture`, then the desk of `still`, where all is
+    aligned and nothing new, and of a store with nothing in it; one that scrolls sideways ends the run, named."""
     images = {}
     empty = dict(fixture.env, LIGHTBOX_DB=str(fixture.scratch / "empty" / "lightbox.db"))
-    with Served(fixture, fixture.env) as served, Served(fixture, empty) as bare:
+    with Served(fixture, fixture.env) as served, Served(fixture, empty) as bare, Served(still, still.env) as quiet:
         measured(served.url)
-        bare_pages = [("desk", "empty", "/", None, None), ("projects", "empty", "/projects", None, None)]
-        for page, state, path, draft, action in [*pages, *bare_pages]:
+        elsewhere = {"empty": bare, "all-aligned": quiet}
+        for page, state, path, draft, action in [*pages, ("desk", "all-aligned", "/", None, "unfold"),
+                                                 ("desk", "empty", "/", None, None), ("projects", "empty", "/projects", None, None)]:
             fixture.run(["languages", *CHOSEN.get(state, ["--every"])])
             shown, shade = SWITCHED.get(state, ("wide", "light"))
             fixture.run(["display", "--width", shown, "--appearance", shade])
-            url = (bare if state == "empty" else served).url + path
+            url = elsewhere.get(state, served).url + path
             for width, pixels in WIDTHS.items():
                 for appearance in APPEARANCES:
                     name = f"{width}-{appearance}/{page}-{state}.png"
-                    if page == "receipt" or action == "pass":
+                    if page == "receipt":
                         # Submitted on a store of its own, so each picture
                         # is of the same review and no other page has it.
                         with fixture.copied() as own:
@@ -710,11 +724,17 @@ def measured(url: str) -> None:
     picture of the desk differs (ADR 0020), which it does apart once a
     page first shows it: at most 30 seconds, then the pages say what is
     known."""
+    def desk(query: str = "") -> dict:
+        return json.loads(urllib.request.urlopen(url + "/api/" + query).read())
+
+    def known(project: dict) -> bool:
+        cards = desk(f"?project={project['id']}")["open"]["cards"]
+        return all("said" in picture for card in cards for step in card["steps"] for state in step["states"]
+                   for picture in state["pictures"] + state.get("folded", []) if picture["alignment"].get("mark") == "changed")
+
+    projects = desk()["projects"]
     for _ in range(60):
-        view = json.loads(urllib.request.urlopen(url + "/api/").read())
-        pictures = [picture for project in view["desk"] for card in project["cards"] for step in card["steps"]
-                    for state in step["states"] for picture in state["pictures"] + state.get("folded", [])]
-        if all("said" in picture for picture in pictures if picture["outcome"] == "changed"):
+        if all([known(project) for project in projects]):
             return
         time.sleep(0.5)
 
@@ -764,13 +784,6 @@ def summarize(page, summary: str) -> None:
     folded.locator("textarea").fill(summary)
 
 
-def compare(page) -> None:
-    """The comparison opened from the desk's card."""
-    page.get_by_role("link", name="Its page, every version and the overlay").click()
-    page.wait_for_selector(".pair")
-    page.wait_for_load_state("networkidle")
-
-
 # The link to each listed review's receipt.
 LISTED = "#reviews a[href^='/reviews/']"
 
@@ -786,9 +799,9 @@ def receipt(page) -> None:
 # column folded on a wide window, or opened as a sheet on a narrow one (each
 # pictured as it is at the other width), the comparison shown at its actual pixels, a
 # state's other languages opened, the languages to choose from opened, the
-# drafts sent, a summary written with nothing else, the comparison opened
-# from the desk, a submitted review's receipt opened, or the desk's baseline set beside this version, or held
-# in its place.
+# drafts sent, a summary written with nothing else, a submitted review's
+# receipt opened; on the desk, the aligned unfolded, the switcher opened, the
+# baseline set beside this version, or held in its place.
 ACTIONS = {
     "drawing": lambda page: drag(page, finish=False),
     "writing": lambda page: drag(page, finish=True),
@@ -798,23 +811,16 @@ ACTIONS = {
     "submit": submit,
     "submit-one": lambda page: submit(page, refused=True),
     "summarize": lambda page: summarize(page, "All of it reads well."),
-    "compare": compare,
     "receipt": receipt,
     "others": lambda page: page.locator(".grid details.others > summary").first.click(),
-    "pass": lambda page: passed(page),
+    "unfold": lambda page: page.locator(".desk details.group > summary").first.click(),
+    "switch": lambda page: page.keyboard.press("g"),
     "side-by-side": lambda page: page.keyboard.press("b"),
     "hold": lambda page: page.keyboard.down("h"),
     "picker": lambda page: page.locator("details.languages > summary").click(),
     # A page before the toggle has none to press: pictured as it is.
     "actual": lambda page: page.locator("button.zoom").click() if page.locator("button.zoom").count() else None,
 }
-
-
-def passed(page) -> None:
-    """The desk's card passed by its key, the next card open, Undo said."""
-    page.keyboard.press("p")
-    page.locator(".desk .said button").wait_for()
-    page.wait_for_load_state("networkidle")
 
 
 def loaded(page) -> None:

@@ -1,0 +1,20 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "list-by-group",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "The list has the awaited review, the reviews not delivered and the text items first, then each card in its group, the aligned folded with their count, the deleted and the clashes last",
+  "seen": "It does",
+  "repro": [
+    "open the project pilot"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

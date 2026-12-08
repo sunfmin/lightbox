@@ -1,6 +1,6 @@
 # 0017. The inbox is one card per flow
 
-Status: accepted, 2026-12-07; amended 2026-12-08 by ADR 0021 (a card opens in the desk, not in place) and ADR 0022 (a project has no inbox page). Amends ADR 0011.
+Status: accepted, 2026-12-07; amended 2026-12-08 by ADR 0021 (a card opens in the desk, not in place), ADR 0022 (a project has no inbox page) and ADR 0026 (every card is listed, by alignment). Amends ADR 0011.
 
 ## Decision
 

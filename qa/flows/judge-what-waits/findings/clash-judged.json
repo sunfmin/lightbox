@@ -18,6 +18,12 @@
       "at": "2026-12-08",
       "issue": null,
       "reason": null
+    },
+    {
+      "status": "withdrawn",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": "A clash takes no verdict any more: it ends when its path is fixed"
     }
   ]
 }

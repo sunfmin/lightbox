@@ -7,8 +7,8 @@
   "should_hold": "Each card and picture has an address: reload keeps the place, Back goes to the one before",
   "seen": "It does",
   "repro": [
-    "open /",
-    "press J, then right",
+    "open the project harbor",
+    "press right",
     "reload, then go back"
   ],
   "history": [

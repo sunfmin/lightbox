@@ -1,0 +1,22 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "look-none",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "A picture left sooner, behind another window, or only small in the list is not looked at",
+  "seen": "It does",
+  "repro": [
+    "open a picture and leave it within 2 seconds",
+    "open one with another window in front",
+    "read the list"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

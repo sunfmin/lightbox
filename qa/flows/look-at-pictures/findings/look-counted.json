@@ -1,0 +1,21 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "look-counted",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "A picture open 2 seconds is looked at once; again 10 minutes later is not counted, 31 minutes later is",
+  "seen": "It does",
+  "repro": [
+    "open a picture and stay 2 seconds",
+    "open it again 10 minutes later, then 31 minutes later"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

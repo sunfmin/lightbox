@@ -21,12 +21,6 @@
       "state": "unsent"
     },
     {
-      "name": "Pass the rest",
-      "description": "The card passed but for the picture commented on, which stays in the review",
-      "screen": "desk",
-      "state": "passed-rest"
-    },
-    {
       "name": "Send it all",
       "description": "One send, the receipt of each review over the desk",
       "screen": "receipt",

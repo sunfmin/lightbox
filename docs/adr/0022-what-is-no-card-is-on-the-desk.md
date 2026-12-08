@@ -1,6 +1,6 @@
 # 0022. What is no card is on the desk too
 
-Status: accepted, 2026-12-08. Amends ADR 0021, and where a project's inbox page stood in ADR 0011, 0012, 0013, 0014 and 0017.
+Status: accepted, 2026-12-08; amended the same day by ADR 0026 (text items before the cards, clashes last and without a verdict, the languages over the flow). Amends ADR 0021, and where a project's inbox page stood in ADR 0011, 0012, 0013, 0014 and 0017.
 
 ## Decision
 

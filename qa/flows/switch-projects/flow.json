@@ -1,0 +1,24 @@
+{
+  "kind": "trot-cli.flow",
+  "version": 1,
+  "name": "switch-projects",
+  "title": "Switch projects",
+  "description": "A person turns from one project to another by keys, and back to where they were",
+  "order": null,
+  "engine": "playwright",
+  "script": "e2e/switch-projects.spec.ts",
+  "steps": [
+    {
+      "name": "Open the switcher",
+      "description": "Every project, each with what is new in it, those with something new first",
+      "screen": "desk",
+      "state": "switcher"
+    },
+    {
+      "name": "Turn back to where you were",
+      "description": "The project as it was left, at the same step",
+      "screen": "desk",
+      "state": "versions"
+    }
+  ]
+}

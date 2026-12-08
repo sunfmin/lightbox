@@ -22,7 +22,7 @@ use crate::{Process, failed};
 /// Delivers review `review`, submitted, unless it is delivered already,
 /// and keeps where it went: as an issue, to the `lightbox review` that
 /// waits for it, nowhere with the reason, or nowhere since it only passes
-/// (ADR 0018), with the review's change
+/// (ADR 0026), with the review's change
 /// when it changed; and whether it did.
 /// None when the store holds no such review.
 pub fn deliver(process: &Process, review: i64) -> Result<Option<Redelivered>, Refusal> {

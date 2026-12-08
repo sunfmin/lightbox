@@ -1,0 +1,22 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "opens-on-its-step",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "A card opens on the step that put it in its group, chosen in the list, by J, or at its address with no step",
+  "seen": "It does",
+  "repro": [
+    "open the project pilot",
+    "choose Measure a depth",
+    "press K, then J"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

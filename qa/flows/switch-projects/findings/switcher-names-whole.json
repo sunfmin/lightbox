@@ -1,0 +1,21 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "switcher-names-whole",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "In a phone's window a project with much news keeps its name whole, the news under it",
+  "seen": "It does",
+  "repro": [
+    "open a project in a window 390 wide",
+    "press its name"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}
