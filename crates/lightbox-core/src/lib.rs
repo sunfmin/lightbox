@@ -364,6 +364,13 @@ pub const STEPS: &[&str] = &[
          counted_at INTEGER NOT NULL,
          looked_at INTEGER NOT NULL
      );",
+    // When a comment was done, and a `needs_change` with no comment beside
+    // it, and how many looks at its image were counted then (ADR 0026); null
+    // for one done before this step, which counts as done before any look.
+    "ALTER TABLE comments ADD COLUMN done_at INTEGER;
+     ALTER TABLE comments ADD COLUMN done_looks INTEGER;
+     ALTER TABLE verdicts ADD COLUMN done_at INTEGER;
+     ALTER TABLE verdicts ADD COLUMN done_looks INTEGER;",
 ];
 
 /// The store's tables, as `doctor` counts them.

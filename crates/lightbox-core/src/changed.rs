@@ -103,6 +103,12 @@ pub struct Judgement {
     /// The version's id.
     pub version: i64,
     pub verdict: Verdict,
+    /// Of a `needs_change` with no comment beside it, as a comment's: its
+    /// review's summary done.
+    #[serde(default)]
+    pub done_at: Option<i64>,
+    #[serde(default)]
+    pub done_looks: Option<u32>,
 }
 
 impl Judgement {
@@ -127,6 +133,12 @@ pub struct Comment {
     pub text: String,
     pub state: State,
     pub note: Option<String>,
+    /// When it was done, in seconds since the epoch, and how many looks at
+    /// its image were counted then (ADR 0026).
+    #[serde(default)]
+    pub done_at: Option<i64>,
+    #[serde(default)]
+    pub done_looks: Option<u32>,
 }
 
 impl Comment {

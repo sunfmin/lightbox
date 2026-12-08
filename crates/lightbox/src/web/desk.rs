@@ -9,9 +9,9 @@ use lightbox_core::alignment::LOOK;
 use lightbox_core::card::words;
 use lightbox_core::desk::{Desk, Desked, Laid, News, Switched};
 use lightbox_core::display::{Appearance, Display, Width};
-use lightbox_core::view::{Project, Tally, inbox_page};
+use lightbox_core::view::{Project, inbox_page};
 
-use super::{HOME, deleted, escape, picker, plural, said, time};
+use super::{HOME, deleted, escape, picker, plural, time};
 
 /// The page at an address that names no project: it leads to where the
 /// person was in the project last open in their browser, else to the
@@ -106,6 +106,11 @@ fn news(news: &News) -> String {
     if news.texts > 0 {
         said.push(plural(news.texts as usize, "text item"));
     }
+    for (count, what) in [(news.acted, "acted on"), (news.changed, "changed")] {
+        if count > 0 {
+            said.push(format!("{count} {what}"));
+        }
+    }
     said.join(" · ")
 }
 
@@ -168,18 +173,17 @@ fn project(out: &mut String, project: &Project, desked: &Desked) {
     out.push_str(&deleted::link(project, desked.deleted, "<p class=also>"));
 }
 
-/// A card in the list: the crop that tells it apart, its name and its
-/// counts, linked to its place on the desk.
+/// A card in the list: the crop that tells it apart and its name, linked to
+/// its place on the desk; the script says how its steps stand.
 fn listed(out: &mut String, project: i64, card: &Laid) {
     let _ = write!(
         out,
         "<li><a class=listed href=\"/?project={project}&amp;card={address}\">\
-         {crop}<span class=words><b class=name>{name}</b><span class=counts>{counts}</span></span>\
+         {crop}<span class=words><b class=name>{name}</b><span class=counts></span><span class=pips></span></span>\
          <span class=tick aria-hidden=true></span></a></li>",
         address = escape(&encoded(&card.key)),
         crop = crop(card),
         name = escape(&card.name),
-        counts = counts(&card.tally),
     );
 }
 
@@ -207,14 +211,6 @@ fn crop(card: &Laid) -> String {
          data-geometry=\"{{&quot;shape&quot;:&quot;region&quot;,&quot;x&quot;:{x},&quot;y&quot;:{y},\
          &quot;width&quot;:{across},&quot;height&quot;:{down}}}\"></span></span>",
         sha = pic.version.sha256,
-    )
-}
-
-/// How many of a card's states wait, in words: "2 changed, 1 new".
-fn counts(tally: &Tally) -> String {
-    said(
-        &[(tally.changed, "changed"), (tally.new, "new")],
-        "none waiting",
     )
 }
 

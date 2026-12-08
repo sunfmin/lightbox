@@ -88,8 +88,10 @@ pub fn submit(process: &Process, review: Review) -> Result<Answer, Refusal> {
                 review: id,
                 version,
                 verdict,
+                done_at: None,
+                done_looks: None,
             };
-            edits.push(self::judged(&judgement, false)?);
+            edits.push(verdict_changed(None, Some(&judgement))?);
         }
         for remark in &judged.comments {
             let (x, y, size) = remark.geometry.parts();
@@ -157,8 +159,10 @@ pub fn undo(process: &Process, review: i64) -> Result<Answer, Refusal> {
                 review,
                 version: row.get(0).map_err(failed)?,
                 verdict: Verdict::Pass,
+                done_at: None,
+                done_looks: None,
             };
-            edits.push(judged(&judgement, true)?);
+            edits.push(verdict_changed(Some(&judgement), None)?);
         }
     }
     transaction.append(&edits)?;
@@ -169,15 +173,11 @@ pub fn undo(process: &Process, review: i64) -> Result<Answer, Refusal> {
     }))
 }
 
-/// The change of `judgement` given, or with `undone` taken back.
-fn judged(judgement: &Judgement, undone: bool) -> Result<Edit, Refusal> {
-    let named = format!("{}:{}", judgement.review, judgement.version);
-    let (from, to) = if undone {
-        (Some(judgement), None)
-    } else {
-        (None, Some(judgement))
-    };
-    Edit::of(Judgement::KIND, named, from, to)
+/// The change of a version's verdict in one review from `from` to `to`, none
+/// for one given, or taken back.
+fn verdict_changed(from: Option<&Judgement>, to: Option<&Judgement>) -> Result<Edit, Refusal> {
+    let named = (from.or(to)).map(|one| format!("{}:{}", one.review, one.version));
+    Edit::of(Judgement::KIND, named.unwrap_or_default(), from, to)
 }
 
 /// The review of `batch`, written in `transaction`: its row a `lightbox
@@ -424,12 +424,21 @@ pub fn done(process: &Process, done: Doable, note: Option<String>) -> Result<Ans
     let mut store = open(process)?;
     let mut transaction = locked(&mut store)?;
     let state = State::Done;
+    let mut edits = Vec::new();
+    if let Doable::Summary(review) = done {
+        edits = verdicts_done(&transaction, review)?;
+    }
     let (marked, answer) = match done {
         Doable::Comment(id) => (
             marked::<Comment>(
                 &transaction,
                 id,
-                "UPDATE comments SET state = 'done', note = ?2 WHERE id = ?1",
+                "UPDATE comments SET state = 'done', note = ?2,
+                     done_at = iif(state = 'done', done_at, unixepoch()),
+                     done_looks = iif(state = 'done', done_looks, (
+                         SELECT coalesce(max(l.count), 0) FROM versions v
+                         JOIN looks l ON l.image = v.image WHERE v.id = comments.version))
+                 WHERE id = ?1",
                 &note,
             )?,
             Answer::Marked(Marked { id, state, note }),
@@ -466,9 +475,47 @@ pub fn done(process: &Process, done: Doable, note: Option<String>) -> Result<Ans
         };
         return Ok(Answer::refused(vec![Fault::not_found(&named)]));
     };
-    transaction.append(edit.as_slice())?;
+    edits.extend(edit);
+    transaction.append(&edits)?;
     transaction.commit().map_err(failed)?;
     Ok(answer)
+}
+
+/// Each `needs_change` of `review` with no comment beside it marked done in
+/// `transaction` with the review's summary, unless that was done before;
+/// their changes.
+fn verdicts_done(transaction: &Transaction<'_>, review: i64) -> Result<Vec<Edit>, Refusal> {
+    let mut statement = transaction
+        .prepare(
+            "UPDATE verdicts SET done_at = unixepoch(), done_looks = (
+                 SELECT coalesce(max(l.count), 0) FROM versions v
+                 JOIN looks l ON l.image = v.image WHERE v.id = verdicts.version)
+             WHERE review = ?1 AND verdict = 'needs_change' AND done_at IS NULL
+             AND NOT EXISTS (SELECT 1 FROM comments c
+                 WHERE c.review = verdicts.review AND c.version = verdicts.version)
+             AND EXISTS (SELECT 1 FROM reviews r WHERE r.id = verdicts.review
+                 AND r.submitted_at IS NOT NULL AND r.summary_state != 'done')
+             RETURNING version, done_at, done_looks",
+        )
+        .map_err(failed)?;
+    let mut rows = statement.query([review]).map_err(failed)?;
+    let mut edits = Vec::new();
+    while let Some(row) = rows.next().map_err(failed)? {
+        let to = Judgement {
+            review,
+            version: row.get(0).map_err(failed)?,
+            verdict: Verdict::NeedsChange,
+            done_at: row.get(1).map_err(failed)?,
+            done_looks: row.get(2).map_err(failed)?,
+        };
+        let from = Judgement {
+            done_at: None,
+            done_looks: None,
+            ..to.clone()
+        };
+        edits.push(verdict_changed(Some(&from), Some(&to))?);
+    }
+    Ok(edits)
 }
 
 /// Thing `id` of kind `T` marked done by `update`, of the parameters `id`

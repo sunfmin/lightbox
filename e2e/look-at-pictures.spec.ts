@@ -105,3 +105,41 @@ test('[finding:look-not-sent] a look that cannot be sent disturbs nothing, and a
   await driven.clock.runFor(MINUTE);
   expect([wrong, sent]).toEqual([[], 0]);
 });
+
+test('[finding:changed-stays] a picture changed since the last look is compared with that version for as long as it is open, and once left is no longer marked', async ({ page, request }) => {
+  const looks = await person(page);
+  const address = `${at('compass')}&card=directory%3Ashots&step=2`;
+  await page.goto(address);
+  const image = Number(await page.locator('.work .annotate').getAttribute('data-image'));
+  for (const day of [5, 4, 3]) await request.post('/api/look', { data: { command: 'look', image, version: 1, at: NOW / 1000 - day * 86400 } });
+  await page.goto(address);
+  await large(page);
+  const level = page.locator('.work .level');
+  const compared = page.locator('.work .place .was');
+  const marked = async () => {
+    await expect(level.locator('b')).toHaveText('Looked at');
+    await expect(level.locator('.rests')).toHaveText('looked at 3 times');
+    await expect(level.locator('.mark-said')).toContainText('Changed since you looked');
+    await expect(page.locator('.work figcaption[data-was]')).toHaveAttribute('data-was', 'Baseline, v1');
+    await expect(compared).toHaveCount(1);
+  };
+  await marked();
+  await page.clock.runFor(2 * SECOND);
+  await expect.poll(() => looks).toEqual([{ image, looks: 4, version: 2 }]);
+  // Drawn again under them, it still is what they opened.
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.clock.runFor(SECOND);
+  await marked();
+  await picture(page, '[step:A picture changed since you looked]');
+  const aligned = async () => {
+    await expect(level.locator('b')).toHaveText('Aligned');
+    await expect(level.locator('.rests')).toHaveText('looked at 4 times');
+    await expect(level.locator('.mark-said')).toHaveCount(0);
+    await expect(page.locator('.run [aria-current] .dot')).toHaveAttribute('title', 'Aligned');
+  };
+  await again(page);
+  await aligned();
+  await expect(page.locator('a.listed[aria-current] .counts')).toContainText('1 aligned');
+  await page.goto(address);
+  await aligned();
+});

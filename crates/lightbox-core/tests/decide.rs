@@ -985,6 +985,13 @@ fn a_picture_of_another_size_says_so_and_its_pixels_are_not_compared() {
     assert_eq!(difference.outline((30, 40)), None);
 }
 
+/// Each image of the desk's tests, changed since the person looked at it.
+fn changed() -> lightbox_core::desk::Stands {
+    use lightbox_core::alignment::aligned;
+    let one = (aligned(Some(&looks(1, 1)), &[], true), Default::default());
+    (1..10).map(|image| (image, one)).collect()
+}
+
 /// A picture of `image` changed from version 1 to 2, `pixels` of it in
 /// `area` differing visibly, in the variant `language`; or new, its first.
 fn desk_shown(
@@ -1110,7 +1117,7 @@ fn a_card_on_the_desk_is_its_steps_states_and_pictures_told_apart_by_its_largest
         cover: 1,
         passes: Vec::new(),
     };
-    let laid = laid(&card, lightbox_core::Display::default());
+    let laid = laid(&card, lightbox_core::Display::default(), &changed());
     assert_eq!(laid.key, "flow:Sign in");
     let names: Vec<(Option<usize>, &str, usize)> = (laid.steps.iter())
         .map(|step| (step.number, step.name.as_str(), step.states.len()))
@@ -1165,6 +1172,7 @@ fn a_card_with_no_change_measured_is_told_by_its_cover_and_projects_by_their_rep
         number: None,
         name: String::new(),
         description: String::new(),
+        gap: false,
         states,
     };
     // A cover with no picture: the first step that has one.
@@ -1180,7 +1188,11 @@ fn a_card_with_no_change_measured_is_told_by_its_cover_and_projects_by_their_rep
         cover: 0,
         passes: Vec::new(),
     };
-    let card = lightbox_core::desk::laid(&card, lightbox_core::Display::default());
+    let card = lightbox_core::desk::laid(
+        &card,
+        lightbox_core::Display::default(),
+        &Default::default(),
+    );
     pictured.pictures = card.steps[0].states[0].pictures.clone();
     assert_eq!(card.name, "(the repo's root)");
     assert_eq!(card.steps[0].name, "7.png");
@@ -1280,7 +1292,7 @@ fn a_state_s_pictures_follow_its_chosen_order_and_a_tie_in_change_tells_the_card
         cover: 0,
         passes: Vec::new(),
     };
-    let laid = laid(&card, lightbox_core::Display::default());
+    let laid = laid(&card, lightbox_core::Display::default(), &changed());
     let order: Vec<&str> = (laid.steps[0].states[0].pictures.iter())
         .map(|pic| pic.variant.as_str())
         .collect();
@@ -1315,4 +1327,141 @@ fn a_look_within_half_an_hour_of_the_one_last_counted_is_not_counted_but_moves_t
     // A clock set back counts none, and loses no time.
     let back = looked(Some(&next), 7, 2, 0);
     assert_eq!((back.count, back.looked_at), (2, next.looked_at));
+}
+
+/// `count` looks at image 1, the last at `at`, at the version of id 1.
+fn looks(count: u32, at: i64) -> lightbox_core::changed::Look {
+    lightbox_core::changed::Look {
+        image: 1,
+        count,
+        version: 1,
+        counted_at: at,
+        looked_at: at,
+    }
+}
+
+#[test]
+fn a_picture_is_aligned_from_its_third_look_until_it_changes_visibly() {
+    use lightbox_core::alignment::{Level, Mark, aligned};
+    let of = |count, changed| {
+        let alignment = aligned(Some(&looks(count, 1000)), &[], changed);
+        (alignment.level, alignment.mark, alignment.looks)
+    };
+    let never = aligned(None, &[], true);
+    assert_eq!(
+        (never.level, never.mark, never.looks),
+        (Level::Never, None, 0)
+    );
+    assert_eq!(of(1, false), (Level::Looked, None, 1));
+    assert_eq!(of(2, false), (Level::Looked, None, 2));
+    assert_eq!(of(3, false), (Level::Aligned, None, 3));
+    // Changed visibly since: looked at again, it is aligned again.
+    assert_eq!(of(5, true), (Level::Looked, Some(Mark::Changed), 5));
+    assert!(aligned(Some(&looks(5, 1000)), &[], true).lapsed);
+    assert!(!aligned(Some(&looks(2, 1000)), &[], true).lapsed);
+    assert_eq!(of(6, false), (Level::Aligned, None, 6));
+}
+
+#[test]
+fn a_comment_holds_a_picture_until_its_change_lands_and_its_looks_count_from_there() {
+    use lightbox_core::alignment::{Done, Level, Mark, Remark, aligned};
+    let done = |landed| Remark {
+        comment: true,
+        done: Some(Done {
+            at: 2000,
+            looks: 5,
+            landed,
+        }),
+    };
+    let open = Remark {
+        comment: true,
+        done: None,
+    };
+    let of = |look: &lightbox_core::changed::Look, remarks: &[Remark], changed| {
+        let alignment = aligned(Some(look), remarks, changed);
+        (alignment.level, alignment.mark, alignment.comments)
+    };
+    let five = looks(5, 1000);
+    assert_eq!(of(&five, &[open], false), (Level::Commented, None, 1));
+    // Done, and its change not landed: commented still, whatever moved.
+    assert_eq!(
+        of(&five, &[done(false)], false),
+        (Level::Commented, None, 1)
+    );
+    assert_eq!(
+        of(&five, &[open], true),
+        (Level::Commented, Some(Mark::Changed), 1)
+    );
+    // Landed: looked at again from 0, changed before the eye or not.
+    for changed in [false, true] {
+        assert_eq!(
+            of(&five, &[done(true)], changed),
+            (Level::Never, Some(Mark::Acted), 1)
+        );
+    }
+    // Looked at once, and from there as any other.
+    assert_eq!(
+        of(&looks(6, 3000), &[done(true)], false),
+        (Level::Looked, None, 1)
+    );
+    assert_eq!(
+        of(&looks(8, 3000), &[done(true)], false),
+        (Level::Aligned, None, 1)
+    );
+    // Looked at within half an hour of the look counted before: not counted,
+    // and looked at all the same.
+    let soon = lightbox_core::changed::Look {
+        looked_at: 2100,
+        ..five
+    };
+    assert_eq!(of(&soon, &[done(true)], false), (Level::Looked, None, 1));
+    // Another not done holds it; a verdict alone is no comment.
+    assert_eq!(
+        of(&five, &[done(true), open], false),
+        (Level::Commented, None, 2)
+    );
+    let verdict = Remark {
+        comment: false,
+        ..open
+    };
+    assert_eq!(of(&five, &[verdict], false), (Level::Commented, None, 0));
+    // Commented on and never looked at, then acted on.
+    let acted = aligned(None, &[done(true)], false);
+    assert_eq!((acted.level, acted.mark), (Level::Never, Some(Mark::Acted)));
+}
+
+#[test]
+fn a_version_is_compared_with_the_one_last_looked_at_and_differs_when_an_eye_sees_it() {
+    use lightbox_core::alignment::{against, differs};
+    use lightbox_core::difference::Difference;
+    use lightbox_core::view::{Compared, Version};
+    let version = |seq: i64| Version {
+        seq,
+        sha256: format!("{seq}"),
+        width: 10,
+        height: 10,
+        scale: 1,
+        batch: seq,
+        created_at: seq,
+        previous: (seq > 1).then_some(seq - 1),
+        verdict: None,
+    };
+    assert_eq!(against(&version(4), Some(1)), Some(1));
+    assert_eq!(against(&version(4), None), Some(3));
+    // The one shown is the one last looked at: the one before it.
+    assert_eq!(against(&version(4), Some(4)), Some(3));
+    assert_eq!(against(&version(1), None), None);
+    let compared = |baseline: Option<Version>, difference| {
+        differs(&Compared {
+            version: version(2),
+            baseline,
+            difference,
+        })
+    };
+    assert!(compared(Some(version(1)), Some(Difference::Resized)));
+    assert!(!compared(Some(version(1)), Some(Difference::Unseen)));
+    // Not measured yet, it counts as changed; the same bytes never do.
+    assert!(compared(Some(version(1)), None));
+    assert!(!compared(Some(version(2)), None));
+    assert!(!compared(None, None));
 }

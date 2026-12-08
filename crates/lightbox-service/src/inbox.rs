@@ -5,24 +5,27 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use agent_cli_runtime::Refusal;
+use lightbox_core::alignment::{Alignment, against, aligned, differs, looked};
 use lightbox_core::card::{Home, Weighed, cover, home};
 use lightbox_core::deleted::kept;
-use lightbox_core::desk::{Clashing, Desk, Desked, News, Switched, clashing, laid, switched};
+use lightbox_core::desk::{Clashing, Desk, Desked, News, Switched, clashing, laid, said, switched};
 use lightbox_core::language::{folds, waiting};
 use lightbox_core::view::{
-    Awaited, Card, Directory, Gathers, Inbox, Inboxed, Passes, Pending, Pendings, Project, Screen,
-    ScreenState, Shown, Tally, Variant, Version, directory, inbox_page, pending,
+    Alignments, Awaited, Card, Compared, Directory, Gathers, Inbox, Inboxed, Passes, Pending,
+    Pendings, Project, Screen, ScreenState, Shown, Tally, Variant, Version, directory, inbox_page,
+    pending,
 };
 use lightbox_core::{Change, Clash, Flow, Verdict, together};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::browse::deleted::gone;
 use crate::browse::{
-    Found, Of, beside, declared, listed, open, project, show, shown_flows, used, versions_of,
+    Found, Of, declared, listed, open, project, show, shown_flows, used, versions_of,
 };
 use crate::landed::settle;
 use crate::language::{chosen, offered};
-use crate::{Process, difference, failed, rendered_in, settings, text, variant_set};
+use crate::look::{looks, remarks};
+use crate::{Process, difference, failed, now, rendered_in, settings, text, variant_set};
 
 /// What the inbox and the desk are both worked out from, read once: each
 /// project's pictures as the person chose to see them, its text items and
@@ -37,10 +40,10 @@ struct Gathered {
 }
 
 /// Reads [`Gathered`] from the store.
-fn gathered(connection: &mut Connection) -> Result<Gathered, Refusal> {
+fn gathered(process: &Process, connection: &mut Connection) -> Result<Gathered, Refusal> {
     let landing = settle(connection, None)?;
     let mut images: BTreeMap<i64, Vec<Counted>> = BTreeMap::new();
-    for counted in counted_images(connection, &landing)? {
+    for counted in counted_images(process, connection, &landing)? {
         images.entry(counted.project).or_default().push(counted);
     }
     let texts = text::waiting(connection)?.into_iter();
@@ -63,10 +66,17 @@ fn gathered(connection: &mut Connection) -> Result<Gathered, Refusal> {
 /// one waiting longest (ADR 0011).
 pub fn inbox(process: &Process) -> Result<Inbox, Refusal> {
     let mut store = open(process)?;
-    let gathered = gathered(store.connection())?;
+    let gathered = gathered(process, store.connection())?;
     let connection = store.connection();
     let mut waiting: BTreeMap<i64, Waiting> = BTreeMap::new();
     for (id, images) in &gathered.images {
+        let mut alignment = Alignments::default();
+        for image in images.iter().filter(|image| image.counts()) {
+            alignment.add(&image.alignment);
+        }
+        if alignment != Alignments::default() {
+            waiting.entry(*id).or_default().alignment = alignment;
+        }
         let waits: Vec<(Pending, i64)> = images.iter().filter_map(|image| image.waits).collect();
         if waits.is_empty() {
             continue;
@@ -116,6 +126,7 @@ struct Waiting {
     awaited: Vec<Awaited>,
     cards: u32,
     clashes: u32,
+    alignment: Alignments,
 }
 
 /// `project` in the inbox, `waiting` there.
@@ -128,6 +139,7 @@ fn inboxed(project: Project, waiting: Waiting) -> Inboxed {
         awaited: waiting.awaited,
         cards: waiting.cards,
         clashes: waiting.clashes,
+        alignment: waiting.alignment,
     }
 }
 
@@ -136,18 +148,26 @@ fn inboxed(project: Project, waiting: Waiting) -> Inboxed {
 /// project for the switcher.
 pub fn desk(process: &Process, asked: Option<i64>) -> Result<Desk, Refusal> {
     let mut store = open(process)?;
-    let mut gathered = gathered(store.connection())?;
+    let mut gathered = gathered(process, store.connection())?;
     let connection = store.connection();
     let projects = (listed(connection)?.into_iter())
-        .map(|(project, name)| Switched {
-            news: News {
+        .map(|(project, name)| {
+            let mut news = News {
                 awaited: gathered.awaited.get(&project.id).map_or(0, |awaited| {
                     u32::try_from(awaited.len()).unwrap_or(u32::MAX)
                 }),
                 texts: gathered.texts.get(&project.id).map_or(0, |texts| texts.0),
-            },
-            project,
-            name,
+                ..News::default()
+            };
+            let images = gathered.images.get(&project.id).into_iter().flatten();
+            for image in images.filter(|image| image.counts()) {
+                news.add(&image.alignment);
+            }
+            Switched {
+                project,
+                name,
+                news,
+            }
         })
         .collect();
     let projects = switched(projects);
@@ -156,6 +176,7 @@ pub fn desk(process: &Process, asked: Option<i64>) -> Result<Desk, Refusal> {
     Ok(Desk {
         languages: offered(connection, open)?,
         display: settings::read(connection)?.display(),
+        said: said(),
         open: open
             .map(|id| desked(process, connection, id, &mut gathered))
             .transpose()?,
@@ -172,7 +193,10 @@ fn desked(
     gathered: &mut Gathered,
 ) -> Result<Desked, Refusal> {
     let landing = &gathered.landing;
-    let counted = gathered.images.remove(&id).unwrap_or_default();
+    let mut counted = gathered.images.remove(&id).unwrap_or_default();
+    difference::fill(process, |each| {
+        counted.iter_mut().for_each(|one| each(&mut one.compared));
+    })?;
     let chosen = chosen(connection)?;
     let flows = declared_flows(connection, id, landing)?;
     let dealer = Dealer {
@@ -197,12 +221,17 @@ fn desked(
         }
     }
     clashes.sort_by(|a, b| a.since.cmp(&b.since).then(a.pic.path.cmp(&b.pic.path)));
-    difference::fill(process, |each| difference::cards(&mut cards, each))?;
     let display = settings::read(connection)?.display();
+    let stands = (counted.iter())
+        .map(|one| (one.image, (one.alignment, one.looked)))
+        .collect();
     Ok(Desked {
         project: id,
         awaited: gathered.awaited.remove(&id).unwrap_or_default(),
-        cards: cards.iter().map(|card| laid(card, display)).collect(),
+        cards: cards
+            .iter()
+            .map(|card| laid(card, display, &stands))
+            .collect(),
         texts: text::shown(connection, id, true)?,
         clashes,
         deleted: gone(connection, id, landing)?.count(),
@@ -227,6 +256,21 @@ struct Counted {
     /// Whether no review judged its latest version, which its batch found
     /// a clash (ADR 0010), in whatever language.
     clash: bool,
+    /// Whether it is in a language the person chose (ADR 0012), or stands
+    /// for its state, which has none.
+    chosen: bool,
+    /// Its latest version beside its baseline ([`against`]).
+    compared: Compared,
+    /// Its alignment (ADR 0026), and what it is once looked at now.
+    alignment: Alignment,
+    looked: Alignment,
+}
+
+impl Counted {
+    /// Whether its alignment counts in its project's.
+    fn counts(&self) -> bool {
+        self.chosen && !self.clash
+    }
 }
 
 /// Each image of every project the inbox counts, of a
@@ -234,6 +278,7 @@ struct Counted {
 /// (ADR 0016), or not in the width and the appearance chosen (ADR 0025),
 /// left out.
 fn counted_images(
+    process: &Process,
     connection: &Connection,
     landing: &BTreeSet<i64>,
 ) -> Result<Vec<Counted>, Refusal> {
@@ -249,20 +294,33 @@ fn counted_images(
     }
     let mut named = named(connection, None)?;
     let clashed = clashed(connection)?;
+    let looks = looks(connection)?;
     let mut all = Vec::new();
     for ((image, owner, path), mut versions) in by_image {
-        let Some(&seen) = counted.get(&image) else {
+        let Some(&(seen, _)) = counted.get(&image) else {
             continue;
         };
         versions.retain(|version| version.seq <= seen);
-        let Some(latest) = versions.last() else {
+        let Some(latest) = versions.last().cloned() else {
             continue;
         };
         let waits = pending(&versions);
         let (shows, variant) = named.remove(&image).unwrap_or_default();
+        let clash = waits.is_some() && clashed.contains(&(image, latest.seq));
+        // A clash is measured against what its batch found at its path.
+        let last = looks.get(&image).filter(|_| !clash).map(|(_, seq)| *seq);
+        let before = against(&latest, last);
         all.push(Counted {
             project: owner,
-            clash: waits.is_some() && clashed.contains(&(image, latest.seq)),
+            clash,
+            chosen: true,
+            compared: Compared {
+                baseline: (versions.iter().find(|one| Some(one.seq) == before)).cloned(),
+                version: latest,
+                difference: None,
+            },
+            alignment: Alignment::default(),
+            looked: Alignment::default(),
             image,
             path,
             shows,
@@ -271,16 +329,36 @@ fn counted_images(
             waits,
         });
     }
-    in_chosen(connection, all)
+    let mut all = in_chosen(connection, all)?;
+    // Whether the version last looked at is another than the latest.
+    let moved = |one: &Counted| {
+        let seq = looks.get(&one.image).map(|(_, seq)| *seq);
+        seq.is_some() && seq == one.compared.baseline.as_ref().map(|before| before.seq)
+    };
+    difference::fill(process, |each| {
+        let looked = all.iter_mut().filter(|one| moved(one));
+        looked.for_each(|one| each(&mut one.compared));
+    })?;
+    let remarks = remarks(connection, |image| Some(counted.get(&image)?.1))?;
+    let now = now();
+    for one in &mut all {
+        let look = looks.get(&one.image).map(|(look, _)| look);
+        let said = remarks.get(&one.image).map(Vec::as_slice).unwrap_or(&[]);
+        one.alignment = aligned(look, said, moved(one) && differs(&one.compared));
+        let version = look.map_or(0, |look| look.version);
+        one.looked = aligned(Some(&looked(look, one.image, version, now)), said, false);
+    }
+    Ok(all)
 }
 
 /// `counted`, a clash, as the desk shows it: its latest version beside its
 /// baseline, with the variant sets the latest batch that found it one
 /// recorded; none when it does not wait.
 fn clash(connection: &Connection, counted: &Counted) -> Result<Option<Clashing>, Refusal> {
-    let (Some((_, since)), Some(shown)) = (counted.waits, shown(counted)) else {
+    let Some((_, since)) = counted.waits else {
         return Ok(None);
     };
+    let shown = shown(counted);
     let (batch, variants, against): (i64, Option<String>, Option<String>) = connection
         .prepare_cached(&format!(
             "SELECT bi.batch, bi.variants, {} FROM batch_images bi
@@ -472,11 +550,9 @@ impl Dealer<'_> {
     fn state(&self, name: &str, images: &[&Counted]) -> ScreenState {
         let mut variants: Vec<Variant> = images
             .iter()
-            .filter_map(|counted| {
-                Some(Variant {
-                    variant: counted.variant.clone(),
-                    shown: shown(counted)?,
-                })
+            .map(|counted| Variant {
+                variant: counted.variant.clone(),
+                shown: shown(counted),
             })
             .collect();
         variants.sort_by(|a, b| {
@@ -508,7 +584,7 @@ fn loose(directory_name: &str, counted: &[Counted], passes: Vec<Passes>) -> Card
         .iter()
         .filter(|counted| counted.shows.is_none() && !counted.clash)
         .filter(|counted| directory(&counted.path) == directory_name)
-        .filter_map(|counted| Some((counted, shown(counted)?)))
+        .map(|counted| (counted, shown(counted)))
         .collect();
     images.sort_by(|(_, a), (_, b)| a.path.cmp(&b.path));
     let mut tally = Tally::default();
@@ -534,14 +610,13 @@ fn loose(directory_name: &str, counted: &[Counted], passes: Vec<Passes>) -> Card
 
 /// `counted`'s latest version as a page shows it, beside its baseline,
 /// its outcome what it waits for.
-fn shown(counted: &Counted) -> Option<Shown> {
-    let latest = counted.versions.last()?.clone();
-    Some(Shown {
+fn shown(counted: &Counted) -> Shown {
+    Shown {
         image: counted.image,
         path: counted.path.clone(),
         outcome: outcome(&[counted]),
-        compared: beside(&counted.versions, latest),
-    })
+        compared: counted.compared.clone(),
+    }
 }
 
 /// What waits of a state's `images`, as a page marks it: new when each
@@ -645,6 +720,7 @@ fn in_chosen(connection: &Connection, mut all: Vec<Counted>) -> Result<Vec<Count
     let waits = waiting(&pictures, &chosen.languages);
     for (counted, waits) in all.iter_mut().zip(waits) {
         counted.waits = counted.waits.filter(|_| waits);
+        counted.chosen = waits;
     }
     all.sort_by_key(|counted| counted.image);
     Ok(all)
@@ -657,16 +733,17 @@ pub(crate) type Variants = BTreeMap<String, String>;
 /// none when no manifest named it, and its variant.
 pub(crate) type Shows = (Option<(String, String)>, Variants);
 
-/// Of each image, the latest version a batch the inbox counts saw (ADR 0011): every batch of a project not in
+/// Of each image, the latest version a batch the inbox counts saw (ADR
+/// 0011), and the latest such batch: every batch of a project not in
 /// `landing`, and of one in it each batch landed.
 fn counted(
     connection: &Connection,
     landing: &BTreeSet<i64>,
-) -> Result<BTreeMap<i64, i64>, Refusal> {
+) -> Result<BTreeMap<i64, (i64, i64)>, Refusal> {
     let landing = serde_json::Value::from(landing.iter().copied().collect::<Vec<_>>()).to_string();
     let mut statement = connection
         .prepare(
-            "SELECT bi.image, max(v.seq) FROM batch_images bi
+            "SELECT bi.image, max(v.seq), max(bi.batch) FROM batch_images bi
              JOIN versions v ON v.id = bi.version JOIN batches b ON b.id = bi.batch
              JOIN images i ON i.id = bi.image
              WHERE b.landed = 1 OR i.project NOT IN (SELECT value FROM json_each(?1))
@@ -674,7 +751,9 @@ fn counted(
         )
         .map_err(failed)?;
     let rows = statement
-        .query_map([landing], |row| Ok((row.get(0)?, row.get(1)?)))
+        .query_map([landing], |row| {
+            Ok((row.get(0)?, (row.get(1)?, row.get(2)?)))
+        })
         .map_err(failed)?;
     rows.collect::<Result<_, _>>().map_err(failed)
 }

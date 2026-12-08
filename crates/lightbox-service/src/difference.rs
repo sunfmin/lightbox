@@ -13,9 +13,7 @@ use std::time::Duration;
 
 use agent_cli_runtime::Refusal;
 use lightbox_core::difference::{Difference, Pixels, measure};
-use lightbox_core::view::{
-    BatchPage, Card, Compared, FlowShown, Gathers, Picture, ScreenState, Shown,
-};
+use lightbox_core::view::{BatchPage, Compared, FlowShown, Picture, ScreenState, Shown};
 
 use crate::{Process, beside, blobs, stored, thumbnail};
 
@@ -139,17 +137,6 @@ pub(crate) fn batch(page: &mut BatchPage, each: Each<'_>) {
         .iter_mut()
         .flat_map(|directory| &mut directory.images);
     shown(clashes.chain(others), each);
-}
-
-/// Each comparison of `cards`.
-pub(crate) fn cards(cards: &mut [Card], each: Each<'_>) {
-    for card in cards {
-        match &mut card.gathers {
-            Gathers::Flow { flow } => flows(std::slice::from_mut(flow), each),
-            Gathers::Screen { screen } => states(&mut screen.states, each),
-            Gathers::Directory { directory } => shown(&mut directory.images, each),
-        }
-    }
 }
 
 /// Each comparison of `flows`' steps and the states under them.

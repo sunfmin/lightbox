@@ -58,7 +58,8 @@ impl Row for Comment {
     const KIND: &'static str = Comment::KIND;
     const QUERY: &'static str = "SELECT json_object('id', id, 'review', review,
             'version', version, 'x', x, 'y', y, 'width', width, 'height', height,
-            'text', text, 'state', state, 'note', note)
+            'text', text, 'state', state, 'note', note,
+            'done_at', done_at, 'done_looks', done_looks)
          FROM comments WHERE id = ?1";
 }
 

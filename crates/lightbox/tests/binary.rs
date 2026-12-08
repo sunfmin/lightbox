@@ -216,7 +216,7 @@ fn doctor_answers_its_findings_and_the_store_and_exits_0() {
         "batches",
         "comments",
         "images",
-            "looks",
+        "looks",
         "projects",
         "reviews",
         "settings",
@@ -1837,8 +1837,19 @@ fn a_changed_picture_says_how_much_changed_and_outlines_where_a_new_one_says_not
     assert!(compared.contains(said), "{compared}");
     assert!(compared.contains(outline), "{compared}");
 
-    // The desk says the same of each, its card told by the change an eye
-    // finds.
+    // The desk says nothing of how a picture never looked at changed; of one
+    // last looked at before, the same, its card told by the change.
+    assert!(
+        waiting_images(&served.json("/")["open"])
+            .iter()
+            .all(|one| one["said"].is_null() && one["outline"].is_null())
+    );
+    for image in images {
+        let id = image["image"].to_string();
+        let mut look = binary(&scratch, &["look", &id, "--version", "1"]);
+        look.env_remove(SERVER);
+        assert_eq!(run(look).1, 0);
+    }
     let desk = served.json("/");
     let card = &desk["open"]["cards"][0];
     let pictures = waiting_images(&desk["open"]);
@@ -1851,7 +1862,8 @@ fn a_changed_picture_says_how_much_changed_and_outlines_where_a_new_one_says_not
         ["corner.png", "faint.png", "resized.png", "new.png"].map(of),
         [
             ("1.0% changed".into(), area.clone()),
-            ("No visible change".into(), null.clone()),
+            // A change no eye sees is none.
+            (null.clone(), null.clone()),
             ("Changed size".into(), null.clone()),
             (null.clone(), null),
         ],
@@ -3781,6 +3793,19 @@ fn inboxed(inbox: &serde_json::Value, origin: &str) -> Vec<serde_json::Value> {
     mine.cloned().collect()
 }
 
+/// Of an inbox's `entries`, those where something waits for a verdict, or an
+/// agent for a review.
+#[cfg(feature = "serve")]
+fn waits(mut entries: Vec<serde_json::Value>) -> Vec<serde_json::Value> {
+    entries.retain(|entry| {
+        !entry["since"].is_null()
+            || entry["awaited"]
+                .as_array()
+                .is_some_and(|all| !all.is_empty())
+    });
+    entries
+}
+
 #[cfg(feature = "serve")]
 #[test]
 fn inbox_lists_each_project_s_images_waiting_for_a_verdict_folded_across_batches_and_the_reviews_awaited()
@@ -3798,7 +3823,7 @@ fn inbox_lists_each_project_s_images_waiting_for_a_verdict_folded_across_batches
     let inbox = || {
         let (answer, code) = run(on_server(&["inbox"]));
         assert_eq!(code, 0, "{answer}");
-        inboxed(&answer, &origin)
+        waits(inboxed(&answer, &origin))
     };
     let add_here = |files: &[&Path]| {
         let mut command = on_server(&["add"]);
@@ -3831,7 +3856,7 @@ fn inbox_lists_each_project_s_images_waiting_for_a_verdict_folded_across_batches
     assert_eq!(images[0]["outcome"], "new", "{shown}");
     assert_eq!(shown["cards"][0]["key"], "directory:shots", "{shown}");
 
-    // A pass and a needs change: neither waits, so the project is left out.
+    // A pass and a needs change: neither waits for a verdict.
     let review = serde_json::json!({
         "kind": "lightbox.review", "version": 1, "batch": null, "summary": "",
         "images": [
@@ -4472,12 +4497,8 @@ fn the_desk_opens_one_project_and_its_switcher_lists_every_one_an_awaited_review
         "verdict": "needs_change", "comments": [
             {"geometry": {"shape": "point", "x": 1, "y": 1}, "text": "too dim"}]}]);
     submit_page(&image["version"]["batch"], judged);
-    let order: Vec<String> = inbox_of(&served)["inbox"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(project_of)
-        .collect();
+    let listed = || inbox_of(&served)["inbox"].as_array().unwrap().clone();
+    let order: Vec<String> = waits(listed()).iter().map(project_of).collect();
     assert_eq!(order, ["c", "a"]);
     assert_eq!(switcher(&served.json("/")), ["c", "a", "b"]);
 
@@ -4492,7 +4513,7 @@ fn the_desk_opens_one_project_and_its_switcher_lists_every_one_an_awaited_review
     }
     let c_batch = &waiting["batch"];
     assert!(
-        inbox_of(&served)["inbox"].as_array().unwrap().is_empty(),
+        waits(listed()).is_empty(),
         "the awaited review of {c_batch} is the one submitted"
     );
     let home = served.json("/");
@@ -4792,7 +4813,7 @@ fn the_desk_shows_the_width_and_appearance_chosen_wide_and_light_until_one_is() 
     let request = serde_json::json!({"command": "submit", "review": review});
     let (status, _, _) = served.call("POST", "/api/submit", &request.to_string());
     assert_eq!(status, 200);
-    assert_eq!(local(&["inbox"]).0["inbox"], serde_json::json!([]));
+    assert_eq!(waiting(), 0);
     assert_eq!(shown("/"), wide, "nothing new, it is listed still");
 
     // Chosen on the desk, as its script posts it, one at a time: one change
@@ -5508,7 +5529,8 @@ fn a_card_looked_through_passes_the_versions_shown_files_no_issue_and_is_undone_
     let served = Served::spawn(local(&["serve", "--port", "0"])).expect("it serves");
     let entry = || {
         let inbox = answered(&["inbox"]);
-        inbox["inbox"].as_array().unwrap().first().cloned()
+        let entries = inbox["inbox"].as_array().unwrap().clone();
+        waits(entries).first().cloned()
     };
     let project = entry().unwrap()["id"].clone();
     // The desk's cards with a picture waiting, as many as `lightbox inbox`
@@ -5763,4 +5785,137 @@ fn a_look_is_counted_once_in_half_an_hour_for_its_image_alone_and_is_a_change_of
     let (refused, code) = local(&["look", &a, "--version", "9"]);
     assert_eq!(code, 1, "{refused}");
     assert_eq!(refused["faults"][0]["code"], "not_found", "{refused}");
+}
+
+#[test]
+fn a_picture_s_alignment_follows_its_looks_its_comments_and_what_landed() {
+    let scratch = Scratch::new("aligned");
+    let name = unique("aligned");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    let checkouts = serde_json::json!([
+        {"name": "shots", "path": dir, "base": "main", "proving": "proving"},
+    ]);
+    let path = format!("{}:/usr/bin:/bin", tracker(&scratch, &checkouts).display());
+    let mut serve = binary(&scratch, &["serve", "--port", "0"]);
+    serve.env_remove(SERVER).env("PATH", &path);
+    let served = Served::spawn(serve).expect("it serves");
+    let on_server = |args: &[&str]| {
+        let args = [args, &["--server", &served.url]].concat();
+        let (answer, code) = run(binary(&scratch, &args));
+        assert_eq!(code, 0, "{args:?}: {answer}");
+        answer
+    };
+    let shots = dir.join("shots");
+    let land = || {
+        let proving = ["update-ref", "refs/remotes/origin/proving", "HEAD"];
+        git(&scratch, &dir, &proving);
+    };
+    // Version `seq`, rendered at a commit of its own.
+    let draw = |seq: i64| {
+        write(&dir, "shots/a.png", &png(4, 3, &format!("{name}{seq}")));
+        commit(&scratch, &dir, &format!("v{seq}"));
+        on_server(&["add", shots.to_str().unwrap()])
+    };
+    let project = || inboxed(&on_server(&["inbox"]), &origin)[0].clone();
+    let picture = || {
+        let desk = served.json("/")["open"].clone();
+        desk["cards"][0]["steps"][0]["states"][0]["pictures"][0].clone()
+    };
+    let stands = || {
+        let picture = picture();
+        let alignment = &picture["alignment"];
+        let seq = |of: &str| picture[of]["seq"].as_i64();
+        let word = |of: &str| alignment[of].as_str().unwrap_or("").to_owned();
+        (
+            word("level"),
+            word("mark"),
+            seq("version").unwrap(),
+            seq("baseline"),
+        )
+    };
+    let is = |level: &str, mark: &str, seq: i64, baseline: Option<i64>| {
+        (level.to_owned(), mark.to_owned(), seq, baseline)
+    };
+    let counts = |acted: u32, changed: u32, never: u32| serde_json::json!({"acted": acted, "changed": changed, "never": never});
+
+    let first = draw(1);
+    land();
+    assert_eq!(stands(), is("never", "", 1, None));
+    assert_eq!(project()["alignment"], counts(0, 0, 1));
+    let image = picture()["image"].to_string();
+    let look = |seq: i64, at: &str| {
+        on_server(&["look", &image, "--version", &seq.to_string(), "--at", at]);
+    };
+    look(1, "1000000");
+    assert_eq!(stands(), is("looked", "", 1, None));
+    look(1, "1010000");
+    look(1, "1020000");
+    assert_eq!(stands(), is("aligned", "", 1, None));
+
+    // A version not landed changes nothing; landed, it is compared with the
+    // one last looked at, which is not the one before it.
+    draw(2);
+    draw(3);
+    assert_eq!(stands(), is("aligned", "", 1, None));
+    land();
+    assert_eq!(stands(), is("looked", "changed", 3, Some(1)));
+    assert_eq!(project()["alignment"], counts(0, 1, 0));
+    let news = served.json("/")["projects"][0]["news"].clone();
+    assert_eq!((&news["changed"], &news["acted"]), (&1.into(), &0.into()));
+    assert_eq!(picture()["looked"]["level"], "aligned", "once looked at");
+    look(3, "1020600");
+    assert_eq!(stands(), is("aligned", "", 3, Some(2)));
+
+    // Commented on; done at a version that has not landed, it is still.
+    let id: i64 = image.parse().unwrap();
+    let judge = |seq: i64, comments: serde_json::Value| {
+        let body = serde_json::json!({"command": "submit", "review": {
+            "batch": first["batch"], "summary": "",
+            "images": [{"image": id, "version": seq, "verdict": "needs_change", "comments": comments}],
+        }});
+        let (status, _, answer) = served.call("POST", "/api/submit", &body.to_string());
+        let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
+        assert_eq!(status, 200, "{answer}");
+        answer
+    };
+    let point = serde_json::json!({"shape": "point", "x": 1, "y": 2});
+    let said = judge(
+        3,
+        serde_json::json!([{"geometry": point, "text": "Larger"}]),
+    );
+    assert_eq!(stands(), is("commented", "", 3, Some(2)));
+    draw(4);
+    let comment = said["comments"][0].to_string();
+    on_server(&["done", &comment, "--note", "Made it larger"]);
+    assert_eq!(stands(), is("commented", "", 3, Some(2)));
+    land();
+    assert_eq!(stands(), is("never", "acted", 4, Some(3)));
+    assert_eq!(project()["alignment"], counts(1, 0, 0));
+    // Its note replaced, it was done when it was done.
+    on_server(&["look", &image, "--version", "4"]);
+    on_server(&["done", &comment, "--note", "Made it larger, twice"]);
+    assert_eq!(stands(), is("looked", "", 4, Some(3)));
+    let alignment = picture()["alignment"].clone();
+    assert_eq!(
+        (&alignment["looks"], &alignment["comments"]),
+        (&4.into(), &1.into()),
+        "{alignment}"
+    );
+
+    // A needs change alone is done with its review's summary, its change one
+    // of the store.
+    let review = judge(4, serde_json::json!([]))["review"].to_string();
+    assert_eq!(stands(), is("commented", "", 4, Some(3)));
+    let cursor = on_server(&["db", "export"])["cursor"].clone();
+    on_server(&["done", "--summary", &review, "--note", "Redrawn"]);
+    assert_eq!(stands(), is("never", "acted", 4, Some(3)));
+    let changes = on_server(&["changes", "--since", cursor.as_str().unwrap()]);
+    let changes = changes["changes"].as_array().unwrap();
+    let verdict = changes.iter().find(|one| one["kind"] == "verdict").unwrap();
+    assert_eq!(
+        (&verdict["from"]["done_looks"], &verdict["to"]["done_looks"]),
+        (&serde_json::Value::Null, &4.into()),
+        "{changes:?}"
+    );
 }

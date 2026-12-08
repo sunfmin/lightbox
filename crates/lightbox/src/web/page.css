@@ -458,10 +458,27 @@ body.desking main { padding: 0; }
 .desk .run img { display: block; height: var(--desk-step); width: auto; outline: var(--hairline) solid var(--rule); }
 .desk .run [aria-current] img, .desk .run [aria-current] .gap { outline: var(--stroke) solid var(--ink); }
 .desk .run .gap { display: grid; place-items: center; height: var(--desk-step); width: calc(var(--desk-step) / 2); border: var(--hairline) dashed var(--rule); font-size: var(--size-small); color: var(--quiet); text-align: center; }
-.desk .run .dot { position: absolute; top: var(--space-1); right: var(--space-1); width: var(--dot); height: var(--dot); border-radius: 50%; }
-.desk .run .dot.changed { background: var(--pencil); }
-.desk .run .dot.new { background: var(--fresh); }
-.desk .run .dot.unseen { background: var(--quiet); }
+/* How a picture stands: a ring, half and full for its level, a hue each for what asks for a look. */
+.desk .dot { display: inline-block; flex: none; width: var(--dot); height: var(--dot); border-radius: 50%; border: var(--hairline) solid var(--hue, var(--quiet)); vertical-align: var(--dot-lift); }
+.desk .dot.looked { --hue: var(--pass); background: linear-gradient(90deg, var(--hue) 50%, transparent 50%); }
+.desk .dot.aligned { --hue: var(--pass); background: var(--hue); }
+.desk .dot.commented { --hue: var(--caution); background: var(--hue); }
+.desk .dot.acted { --hue: var(--fresh); background: var(--hue); }
+.desk .dot.changed { --hue: var(--pencil); background: var(--hue); }
+.desk .dot.gap { border-style: dashed; }
+.desk .cap .dot, .desk .choices .dot { margin-right: var(--space-1); }
+.pips { display: flex; flex-wrap: wrap; gap: var(--hairline) var(--space-1); margin-top: var(--space-1); }
+.pips:empty { display: none; }
+.listed[aria-current] .pips { width: fit-content; background: var(--table); border-radius: var(--radius); padding: var(--space-1); }
+.level { margin: 0 0 var(--space-3); }
+.level b, .level .rests, .level .mark-said { display: block; }
+.level b { color: var(--quiet); }
+.level.looked b, .level.aligned b { color: var(--pass); }
+.level.commented b { color: var(--caution); }
+.level .rests { font-size: var(--size-small); color: var(--quiet); }
+.level .mark-said { font-weight: var(--weight-section); }
+.level .mark-said.acted { color: var(--fresh); }
+.level .mark-said.changed { color: var(--pencil); }
 .desk .run .cap { display: block; max-width: calc(var(--desk-step) * 1.5); font-size: var(--size-small); margin-top: var(--space-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .desk .run [aria-current] .cap { font-weight: var(--weight-section); }
 .desk .stage { flex: 1; display: grid; grid-template-columns: var(--desk-side) minmax(0, 1fr); gap: var(--space-5); padding: var(--space-5); min-height: 0; overflow: auto; scrollbar-gutter: stable; }

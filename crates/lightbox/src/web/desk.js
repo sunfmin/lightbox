@@ -164,13 +164,50 @@
     draw();
   };
 
-  // What the list says: how many text items and clashes are left, each card settled dimmed and ticked, the one open marked.
+  // How a picture stands (ADR 0026): its mark, else its level, as a dot
+  // titled in words. `of` is what it is the dot of.
+  const stands = ({ alignment: { level, mark } }) => mark ?? level;
+  const dot = (pic, of) => {
+    const made = element("span", `dot ${pic ? stands(pic) : "gap"}`);
+    const words = pic ? view.said[stands(pic)] : "Not drawn";
+    made.title = of ? `${of}: ${words}` : words;
+    made.setAttribute("role", "img");
+    made.setAttribute("aria-label", words);
+    return made;
+  };
+  // A step's main picture; none when no test draws the step itself.
+  const main = (step) => (step.gap ? undefined : step.states[0]?.pictures[0]);
+  // The pictures looked at from this page, by image, until the person leaves
+  // them: each stands as it did while it is open, so that the look does not
+  // take from them what they look at.
+  const seen = new Set();
+  const settle = (open) => {
+    const left = [...seen].filter((image) => image !== open);
+    if (!left.length) return;
+    for (const { card } of cards)
+      for (const pic of card.steps.flatMap((step) => step.states.flatMap(pictures)))
+        if (left.includes(pic.image)) Object.assign(pic, { alignment: pic.looked, said: undefined, outline: undefined });
+    for (const image of left) seen.delete(image);
+  };
+  // How the steps of `card` stand, in its row of the list.
+  const PARTS = { flow: "step", screen: "state", directory: "picture" };
+  const steps = ({ card, link }) => {
+    const pics = card.steps.map(main);
+    const said = [counted(pics.length, PARTS[card.kind]), `${pics.filter((pic) => pic && stands(pic) === "aligned").length} aligned`];
+    const gaps = pics.filter((pic) => !pic).length;
+    if (gaps) said.push(`${gaps} not drawn`);
+    link.querySelector(".counts").textContent = said.join(", ");
+    link.querySelector(".pips").replaceChildren(...pics.map((pic, s) => dot(pic, card.steps[s].name)));
+  };
+
+  // What the list says: how each card's steps stand, how many text items and clashes are left, each card settled dimmed and ticked, the one open marked.
   const mark = () => {
     cards.forEach((one, c) => {
       const { link } = one;
       link.classList.toggle("passed", settled(c));
       link.querySelector(".tick").textContent = settled(c) ? "✓" : "";
       if (apart(one.card)) link.querySelector(".many").textContent = unjudged(one);
+      else steps(one);
       const words = link.querySelector(".words");
       const noted = words.querySelector(".noted") ?? words.appendChild(element("span", "noted"));
       const held = notes(one);
@@ -218,17 +255,24 @@
     svg.append(rect);
     return svg;
   };
-  const outcome = (pic, step) => {
-    const said = element("p", `badge ${pic ? pic.outcome : "gap"}`);
-    if (!pic) said.textContent = "No test draws this step yet";
-    else if (pic.outcome === "changed") {
-      said.textContent = "Changed";
-      if (pic.said) said.append(" ", element("span", "amount", pic.said));
-    } else said.textContent = { new: "New", clash: "Clash" }[pic.outcome] ?? "Unchanged";
-    return said;
+  // A picture's alignment: its level, what that rests on, and its mark.
+  const level = (pic) => {
+    if (!pic) return element("p", "badge gap", "No test draws this step yet");
+    if (pic.outcome === "clash") return element("p", "badge clash", "Clash");
+    const { level: now, mark, looks = 0, comments = 0 } = pic.alignment;
+    const made = element("div", `level ${now}`);
+    made.append(element("b", "", mark === "acted" ? "Look again" : view.said[now]));
+    const rests = [];
+    if (looks) rests.push(looks === 1 ? "looked at once" : `looked at ${looks} times`);
+    if (comments) rests.push(counted(comments, "comment"));
+    if (rests.length) made.append(element("span", "rests", rests.join(", ")));
+    if (mark) {
+      const marked = element("span", `mark-said ${mark}`, view.said[mark]);
+      if (pic.said) marked.append(" ", element("span", "amount", pic.said));
+      made.append(marked);
+    }
+    return made;
   };
-  // Whether `pic` changed only in its bytes, not to the eye (ADR 0020).
-  const unseen = (pic) => pic.said === "No visible change";
   const kbd = (key) => element("kbd", "", key);
   const keyed = (text, key, act, className = "") => {
     const made = button(text);
@@ -293,8 +337,8 @@
       // Clashes may be hundreds: only those in view are read.
       if (first) frame.append(img(first.version, { width: 4 * STRIP, height: STRIP }, card.kind === "clashes" ? "lazy" : "eager"));
       else frame.append(element("span", "gap", "Not drawn"));
-      if (first && first.outcome !== "unchanged") frame.append(element("span", `dot ${unseen(first) ? "unseen" : first.outcome}`));
       const caption = element("span", "cap");
+      if (card.kind !== "clashes") caption.append(dot(main(one)));
       if (one.number) caption.append(element("b", "", `${one.number} `));
       caption.append(one.name);
       pressed.append(frame, caption);
@@ -408,12 +452,12 @@
   // the window, so never drawn anew under a note being typed.
   const reading = () => at !== null && cards[at.c].card.kind === "texts";
 
-  // Beside the picture: the step's name, what changed, its description,
+  // Beside the picture: the step's name, its alignment, its description,
   // its other states and the variants it is also drawn in.
   const about = () => {
     const { card, step: one, state: shown, pic } = here();
     const side = element("div", "about");
-    side.append(element("h2", "", shown && at.x ? shown.state : one.name), outcome(pic, one));
+    side.append(element("h2", "", shown && at.x ? shown.state : one.name), level(pic));
     if (shown?.only) side.append(element("p", "badge other", `Only in ${shown.only}`));
     if (before(pic)) side.append(holder());
     if (one.description) side.append(element("p", "", one.description));
@@ -423,7 +467,7 @@
       const states = element("ul", "choices");
       one.states.forEach((each, x) => {
         const chosen = button("");
-        chosen.append(element("span", `badge ${each.outcome}`, each.state));
+        chosen.append(dot(each.pictures[0]), each.state);
         if (x === at.x) chosen.setAttribute("aria-current", "true");
         chosen.addEventListener("click", () => go({ ...at, x, v: 0 }));
         const item = element("li");
@@ -469,7 +513,7 @@
   // Hold to see before (H): while the key or the button is held, the
   // baseline in this version's place. Held by a class on the work, which
   // outlives each draw, and let go by the window, wherever the pointer is.
-  const before = (pic) => (pic?.outcome === "changed" ? pic.baseline : null);
+  const before = (pic) => (pic && pic.outcome !== "clash" ? pic.baseline : null);
   const hold = (held) => work.classList.toggle("holding", held);
   const holder = () => {
     const made = button("Hold to see before");
@@ -520,7 +564,7 @@
       shown.append(element("p", "gap", `No test draws “${one.name}” yet.`));
       return shown;
     }
-    const two = pic.baseline && (pic.outcome === "clash" || (sideBySide && before(pic) && !unseen(pic)));
+    const two = pic.baseline && (pic.outcome === "clash" || (sideBySide && !pic.unseen));
     const columns = two ? 2 : 1;
     const box = { width: (room.width - (columns - 1) * GAP) / columns, height: Infinity };
     const size = fitted(pic.version, box);
@@ -599,7 +643,9 @@
   const look = (pic) => {
     const request = { command: "look", image: pic.image, version: pic.version.seq, at: Math.floor(Date.now() / 1000) };
     const headers = { "Content-Type": "application/json" };
-    fetch("/api/look", { method: "POST", headers, body: JSON.stringify(request), keepalive: true }).catch(() => {});
+    fetch("/api/look", { method: "POST", headers, body: JSON.stringify(request), keepalive: true })
+      .then((answer) => answer.ok && seen.add(pic.image))
+      .catch(() => {});
   };
   const watch = () => {
     const pic = at && here().pic;
@@ -621,6 +667,7 @@
   // again, stays scrolled where it was.
   let last = null;
   const draw = () => {
+    settle(at && here().pic?.image);
     mark();
     follows = [];
     const again = last === address(at);

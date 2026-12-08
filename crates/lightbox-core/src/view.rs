@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::alignment::{Alignment, Level, Mark};
 use crate::deleted::Count;
 use crate::language::{Languages, speaks};
 use crate::{Change, Delivery, Geometry, State, TextVerdict, Verdict};
@@ -720,8 +721,35 @@ pub struct Inboxed {
     pub cards: u32,
     /// How many pictures waiting were a clash (ADR 0010), shown apart.
     pub clashes: u32,
+    pub alignment: Alignments,
     /// The desk's path at it on `serve`, [`inbox_page`].
     pub page: String,
+}
+
+/// How many of a project's pictures, as the person chose to see them, are
+/// to be looked at, by their alignment (ADR 0026).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+pub struct Alignments {
+    /// Those whose comments were acted on, not looked at since.
+    pub acted: u32,
+    /// Those aligned until they changed visibly.
+    pub changed: u32,
+    /// Those never looked at.
+    pub never: u32,
+}
+
+impl Alignments {
+    /// Counts one more picture, of `alignment`.
+    pub fn add(&mut self, alignment: &Alignment) {
+        let count = match (alignment.level, alignment.mark) {
+            (_, Some(Mark::Acted)) => &mut self.acted,
+            (_, Some(Mark::Changed)) if alignment.lapsed => &mut self.changed,
+            (Level::Never, None) => &mut self.never,
+            _ => return,
+        };
+        *count = count.saturating_add(1);
+    }
 }
 
 /// How many images wait for a verdict, by [`Pending`], and how many text

@@ -5,8 +5,11 @@
 //! what is no card, the text items and the clashes. A project's name there,
 //! short.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
+use crate::alignment::{Alignment, Mark, SAID, differs};
 use crate::card::{file, words};
 use crate::deleted::Count;
 use crate::difference::{Area, Difference};
@@ -30,9 +33,21 @@ pub struct Desk {
     pub languages: Languages,
     /// The width and the appearance shown (ADR 0025).
     pub display: Display,
+    /// The words of each level and mark of an alignment ([`said`]).
+    pub said: BTreeMap<String, String>,
     /// The project open; left out when the store holds none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub open: Option<Desked>,
+}
+
+/// The words of each level and mark of an alignment, by its name: what a
+/// dot is titled.
+pub fn said() -> BTreeMap<String, String> {
+    let mut said = BTreeMap::new();
+    for (name, words) in SAID {
+        said.insert(name.to_owned(), words.to_owned());
+    }
+    said
 }
 
 /// A project in the switcher: its short name ([`short`]), and what is new
@@ -52,9 +67,24 @@ pub struct News {
     pub awaited: u32,
     /// Text items no review judged yet (ADR 0013).
     pub texts: u32,
+    /// Pictures whose comments were acted on, not looked at since (ADR
+    /// 0026).
+    pub acted: u32,
+    /// Pictures changed visibly since the person looked.
+    pub changed: u32,
 }
 
 impl News {
+    /// Counts one more picture, of `alignment`.
+    pub fn add(&mut self, alignment: &Alignment) {
+        let count = match alignment.mark {
+            Some(Mark::Acted) => &mut self.acted,
+            Some(Mark::Changed) => &mut self.changed,
+            None => return,
+        };
+        *count = count.saturating_add(1);
+    }
+
     /// Whether there is any.
     pub fn any(&self) -> bool {
         *self != News::default()
@@ -65,7 +95,9 @@ impl News {
         match self {
             News { awaited: 1.., .. } => 0,
             News { texts: 1.., .. } => 1,
-            _ => 2,
+            News { acted: 1.., .. } => 2,
+            News { changed: 1.., .. } => 3,
+            _ => 4,
         }
     }
 }
@@ -118,7 +150,7 @@ pub struct Clashing {
 /// `shown`, whose variant sets are `clash`, waiting since `since`.
 pub fn clashing(shown: &Shown, clash: Clash, since: i64) -> Clashing {
     Clashing {
-        pic: pic(shown, &values(&clash.variants)),
+        pic: pic(shown, &values(&clash.variants), &Stands::new()),
         clash,
         since,
     }
@@ -144,13 +176,17 @@ pub struct Laid {
 }
 
 /// A step on the desk: its number in a flow, its name and description,
-/// and its states, the step's own first; none for a step no test draws.
+/// and its states, the step's own first.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Placed {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub number: Option<usize>,
     pub name: String,
     pub description: String,
+    /// Whether no test draws the step itself: its states are others of its
+    /// screen, or none.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub gap: bool,
     pub states: Vec<Drawn>,
 }
 
@@ -169,9 +205,9 @@ pub struct Drawn {
     pub folded: Vec<Pic>,
 }
 
-/// One picture: the version shown, its baseline, what the pages say of
-/// how much it changed and the box they outline (ADR 0020), as far as is
-/// known.
+/// One picture: the version shown, its baseline, and its alignment (ADR
+/// 0026); of one marked, what the pages say of how much it changed and the
+/// box they outline (ADR 0020), as far as is known.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pic {
     pub image: i64,
@@ -182,6 +218,12 @@ pub struct Pic {
     pub outcome: Change,
     pub version: Version,
     pub baseline: Option<Version>,
+    pub alignment: Alignment,
+    /// Its alignment once it is looked at.
+    pub looked: Alignment,
+    /// Whether no eye finds it different from its baseline.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unseen: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub said: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -191,6 +233,9 @@ pub struct Pic {
     #[serde(skip)]
     pub seen: Option<u64>,
 }
+
+/// Each image's alignment, by its id, and what it is once looked at.
+pub type Stands = BTreeMap<i64, (Alignment, Alignment)>;
 
 /// The picture that tells a card apart: the first picture of state
 /// `state` of step `step`, around `area` when it has one.
@@ -223,23 +268,27 @@ pub fn key(kind: &str, name: &str) -> String {
     format!("{kind}:{name}")
 }
 
-/// `card` laid on the desk, which shows what `display` chooses.
-pub fn laid(card: &Card, display: Display) -> Laid {
+/// `card` laid on the desk, which shows what `display` chooses, each of its
+/// pictures as it `stands`.
+pub fn laid(card: &Card, display: Display, stands: &Stands) -> Laid {
     let steps = match &card.gathers {
         Gathers::Flow { flow } => {
             let mut steps = Vec::new();
             for (at, step) in flow.steps.iter().enumerate() {
                 let mut states = Vec::new();
+                let mut gap = true;
                 if let Picture::Rendered { rendered } = &step.picture {
-                    states.push(drawn(rendered, display));
+                    states.push(drawn(rendered, display, stands));
+                    gap = false;
                 }
                 for other in &step.others {
-                    states.push(drawn(other, display));
+                    states.push(drawn(other, display, stands));
                 }
                 steps.push(Placed {
                     number: Some(at.saturating_add(1)),
                     name: step.step.name.clone(),
                     description: step.step.description.clone(),
+                    gap,
                     states,
                 });
             }
@@ -252,7 +301,8 @@ pub fn laid(card: &Card, display: Display) -> Laid {
                     number: None,
                     name: words(&state.state),
                     description: String::new(),
-                    states: vec![drawn(state, display)],
+                    gap: false,
+                    states: vec![drawn(state, display, stands)],
                 });
             }
             steps
@@ -265,11 +315,12 @@ pub fn laid(card: &Card, display: Display) -> Laid {
                     number: None,
                     name: file.clone(),
                     description: String::new(),
+                    gap: false,
                     states: vec![Drawn {
                         state: file,
                         outcome: shown.outcome,
                         only: None,
-                        pictures: vec![pic(shown, "")],
+                        pictures: vec![pic(shown, "", stands)],
                         folded: Vec::new(),
                     }],
                 });
@@ -293,7 +344,7 @@ pub fn laid(card: &Card, display: Display) -> Laid {
 
 /// `state` on the desk: its representative first, then those shown beside
 /// it, then the others not folded; the folded apart.
-fn drawn(state: &ScreenState, display: Display) -> Drawn {
+fn drawn(state: &ScreenState, display: Display, stands: &Stands) -> Drawn {
     let mut order: Vec<usize> = Vec::new();
     order.push(state.representative);
     for beside in &state.beside {
@@ -306,7 +357,7 @@ fn drawn(state: &ScreenState, display: Display) -> Drawn {
             order.push(at);
         }
     }
-    let told = |one: &Variant| pic(&one.shown, &beyond(&one.variant).join(", "));
+    let told = |one: &Variant| pic(&one.shown, &beyond(&one.variant).join(", "), stands);
     let mut pictures = Vec::new();
     for at in order {
         if let Some(variant) = state.variants.get(at) {
@@ -333,19 +384,20 @@ fn drawn(state: &ScreenState, display: Display) -> Drawn {
 }
 
 /// A variant's values, in its dimensions' order: `ja, dark`.
-fn values(variant: &std::collections::BTreeMap<String, String>) -> String {
+fn values(variant: &BTreeMap<String, String>) -> String {
     let values: Vec<&str> = variant.values().map(String::as_str).collect();
     values.join(", ")
 }
 
 /// `shown` in its variant `variant`, as the desk shows it.
-fn pic(shown: &Shown, variant: &str) -> Pic {
+fn pic(shown: &Shown, variant: &str, stands: &Stands) -> Pic {
     let Compared {
         version,
         baseline,
         difference,
     } = &shown.compared;
-    let changed = shown.outcome == Change::Changed;
+    let (alignment, looked) = stands.get(&shown.image).copied().unwrap_or_default();
+    let changed = alignment.mark.is_some();
     let size = (version.width, version.height);
     Pic {
         image: shown.image,
@@ -354,6 +406,9 @@ fn pic(shown: &Shown, variant: &str) -> Pic {
         outcome: shown.outcome,
         version: version.clone(),
         baseline: baseline.clone(),
+        alignment,
+        looked,
+        unseen: baseline.is_some() && !differs(&shown.compared),
         said: difference.filter(|_| changed).map(|known| known.said(size)),
         outline: difference
             .filter(|_| changed)
