@@ -114,3 +114,19 @@ test('[finding:close-up] a small change is enlarged, before over now; a new pict
   await shot(page, 'home');
   await expect(close).toHaveCount(0);
 });
+
+test('[finding:full-width] a picture taller than the window keeps its full width, and its area scrolls to its end', async ({ page }) => {
+  await open(page, '/');
+  await listed(page, "Check today's tide").click();
+  const seen = page.locator('.work .annotate img');
+  // A phone's screen, 402 points wide and 874 tall.
+  expect((await seen.boundingBox())?.width).toBe(402);
+  const stage = page.locator('.work .stage');
+  await stage.hover();
+  await page.mouse.wheel(0, 5000);
+  const end = async () => {
+    const [picture, area] = [await seen.boundingBox(), await stage.boundingBox()];
+    return picture!.y + picture!.height - (area!.y + area!.height);
+  };
+  await expect.poll(end).toBeLessThanOrEqual(0);
+});
