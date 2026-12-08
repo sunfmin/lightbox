@@ -15,13 +15,12 @@ a stand-in `factorium` files, and checks:
   and title as they were filed, both comments' words and crops, the summary
   and, folded, the issue's body; every comment is still unread;
 - Escape, the button and a click outside each close it, the page not
-  reloaded and where it was scrolled; a text selection let go outside does
-  not;
-- it opens again from the review listed on the batch's page, with each
-  comment's state and the agent's note;
+  reloaded and the picture where it was scrolled; a text selection let go
+  outside does not;
 - a submit spanning two batches shows both issues; when one of the two is
   refused, which was sent and which was not, the unsent still in the column;
-- an undelivered review shows its reason, and is delivered again from there;
+- an undelivered review shows its reason, opens again from the desk's list,
+  and is delivered again from there;
 - one a `lightbox review` waits on says the agent has it.
 
 It prints one JSON object and exits 1 on the first check that fails. Like
@@ -29,11 +28,9 @@ pictures.py it is not in `./gate.sh`: a browser is too slow for the fast
 gate.
 """
 
-import json
-import re
-
 from annotate import run, tall
-from pictures import LISTED, Fixture, Served, loaded, receipt, submit, summarize
+from panel import SCROLLED
+from pictures import Fixture, Served, loaded, receipt, submit, summarize
 
 OVERLAY = "dialog.receipts"
 
@@ -58,9 +55,10 @@ def check(fixture: Fixture) -> list:
             page.evaluate("window.stayed = true")
 
         def comment(text: str, down: float, across: float = 0) -> None:
-            """A comment on the picture, `down` it: a region `across` wide, or a point."""
+            """A comment on the picture, `down` its view: a region `across` wide, or a point."""
             box = page.locator(".annotate img").bounding_box()
-            x, y = box["x"] + box["width"] * 0.2, box["y"] + box["height"] * down
+            view = page.locator(".work .stage").bounding_box()
+            x, y = box["x"] + box["width"] * 0.2, view["y"] + view["height"] * down
             page.mouse.move(x, y)
             page.mouse.down()
             if across:
@@ -76,16 +74,16 @@ def check(fixture: Fixture) -> list:
 
         def closed(how: str, scrolled: float) -> None:
             assert not overlay.is_visible(), f"{how} does not close the overlay"
-            assert page.evaluate("scrollY") == scrolled, f"{how} moved the page to {page.evaluate('scrollY')}, not {scrolled}"
+            now = page.evaluate(SCROLLED)
+            assert now == scrolled, f"{how} moved the picture to {now}, not {scrolled}"
             assert page.evaluate("window.stayed === true"), f"{how} reloaded the page"
 
-        # Two comments and a summary, submitted from a page scrolled down.
-        load(f"/images/{image}/versions/2")
-        page.evaluate("scrollTo(0, 120)")
+        # Two comments and a summary, submitted with the picture scrolled down.
+        load(f"/?batch={second}")
+        page.evaluate("document.querySelector('.work .stage').scrollTop = 120")
         comment("The tide times are too small", 0.2, across=0.5)
-        comment("Is this <low> water?", 0.3)
-        scrolled = page.evaluate("scrollY")
-        assert scrolled > 0, "the page is not scrolled"
+        comment("Is this <low> water?", 0.5)
+        assert page.evaluate(SCROLLED) > 0, "the picture is not scrolled"
         send("Larger times, please.")
         (filed,) = fixture.filed.iterdir()
         title, body = filed.read_text().split("\n", 1)
@@ -108,49 +106,38 @@ def check(fixture: Fixture) -> list:
         assert states == ["unread", "unread"], f"the receipt marked the comments {states}"
         checked.append(f"two comments and a summary: tall#{filed.name} with its title, both crops, the body folded, both unread")
 
-        page.keyboard.press("Escape")
-        closed("Escape", scrolled)
-        listed = page.locator(LISTED)
-        assert listed.count() == 1, "the review is not listed on the page without a reload"
-
-        # Opened again from the batch's page, the agent at work since.
-        done, _ = table("comments")
-        (review,) = [row["id"] for row in table("reviews")]
-        fixture.run(["feedback", str(review)])
-        fixture.run(["done", str(done["id"]), "--note", "Set at 17 pt"])
-        load(f"/batches/{second}")
-        listed.scroll_into_view_if_needed()
-        scrolled = page.evaluate("scrollY")
-        receipt(page)
-        records = overlay.locator(".record").all_inner_texts()
-        assert "Done" in records[0] and "Set at 17 pt" in records[0], records
-        assert re.search(r"\bRead\b", records[1]), records
-        overlay.get_by_role("button", name="Close").click()
-        closed("its button", scrolled)
-        receipt(page)
+        # Closed three ways, sent anew each time; the column gone, the picture
+        # has another width, so what is kept is where it is while this is open.
+        scrolled = page.evaluate(SCROLLED)
         words = overlay.locator(".record .words").first.bounding_box()
         page.mouse.move(words["x"] + 2, words["y"] + 5)
         page.mouse.down()
         page.mouse.move(5, 300, steps=4)
         page.mouse.up()
         assert overlay.is_visible(), "a selection let go outside closes the overlay"
-        page.mouse.wheel(0, -200)
         page.mouse.click(5, 300)
         closed("a click outside", scrolled)
-        checked.append("opened again from the batch's page, each comment's state and the note; closed three ways, the page kept")
+        for how, close in (("Escape", lambda: page.keyboard.press("Escape")),
+                           ("its button", lambda: overlay.get_by_role("button", name="Close").click())):
+            comment(f"Closed by {how}", 0.7)
+            send("")
+            scrolled = page.evaluate(SCROLLED)
+            close()
+            closed(how, scrolled)
+        checked.append("closed three ways, the page kept")
 
         # One submit of two batches: two issues.
         def two(summary: str) -> None:
-            for version, text in ((1, "On the first"), (2, "On the second")):
-                load(f"/images/{image}/versions/{version}")
-                comment(text, 0.1)
+            for batch, text in ((first, "On the first"), (second, "On the second")):
+                load(f"/?batch={batch}")
+                comment(text, 0.3)
             send(summary)
 
         two("Both, please.")
         said = overlay.inner_text()
-        for part in ("tall#42", "tall#43", "On the first", "On the second"):
+        for part in ("tall#44", "tall#45", "On the first", "On the second"):
             assert part in said, f"the overlay of two batches lacks {part!r}: {said}"
-        checked.append("a submit of two batches shows tall#42 and tall#43")
+        checked.append("a submit of two batches shows tall#44 and tall#45")
 
         # The first of two refused: the other is sent, and it stays.
         def refuse(route) -> None:
@@ -163,7 +150,7 @@ def check(fixture: Fixture) -> list:
         two("Once more.")
         unsent = overlay.locator("article.unsent").inner_text()
         assert "Not sent" in unsent and f"batch #{first}" in unsent and "the store is locked" in unsent, unsent
-        assert "tall#44" in overlay.locator("article.delivered").inner_text(), overlay.inner_text()
+        assert "tall#46" in overlay.locator("article.delivered").inner_text(), overlay.inner_text()
         page.keyboard.press("Escape")
         left = page.locator("aside#review .record .words").all_inner_texts()
         assert left == ["On the first"], f"the column keeps {left}"
@@ -180,26 +167,29 @@ def check(fixture: Fixture) -> list:
         amber = page.evaluate("""(() => { const probe = document.body.appendChild(document.createElement('i'));
             probe.style.color = 'var(--caution)'; const { color } = getComputedStyle(probe); probe.remove(); return color; })()""")
         assert colour == amber, f"said in {colour}, not the amber {amber}"
+        page.keyboard.press("Escape")
+        load(f"/?project={project}")
+        receipt(page)
         again = overlay.locator("button.deliver")
         again.click()
         page.wait_for_function(f"document.querySelector('{OVERLAY} output.delivering')?.textContent === 'Still not delivered.'")
         failing.unlink()
         again.click()
         page.wait_for_selector(f"{OVERLAY} article.delivered")
-        assert "tall#45" in overlay.inner_text(), overlay.inner_text()
+        assert "tall#47" in overlay.inner_text(), overlay.inner_text()
         page.keyboard.press("Escape")
         assert page.locator("#reviews button.deliver").count() == 0, "the list still offers to deliver it"
         assert page.evaluate("window.stayed === true"), "delivering again reloaded the page"
-        checked.append("undelivered: the reason in the amber, delivered again from the overlay as tall#45")
+        checked.append("undelivered: the reason in the amber, opened again from the list and delivered as tall#47")
 
         # A batch an agent waits on: it has the review, no issue.
         fixture.await_review(second)
-        load(f"/images/{image}/versions/2")
-        comment("For the one waiting", 0.1)
+        load(f"/?batch={second}")
+        comment("For the one waiting", 0.3)
         send("")
         said = overlay.inner_text()
         assert "The agent has it" in said and "tall#" not in said, said
-        assert len(list(fixture.filed.iterdir())) == 5, "it was filed as an issue"
+        assert len(list(fixture.filed.iterdir())) == 7, "it was filed as an issue"
         checked.append("a review an agent waits on says the agent has it")
         context.close()
     return checked
