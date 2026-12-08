@@ -3,14 +3,11 @@
 //! what it reads once a thing on it is opened; the blobs, whole or scaled
 //! down; and its own style and scripts, built into the binary.
 
-use std::fmt::Write;
-
 use agent_cli_runtime::{Refusal, Refused};
 use lightbox_core::card::words;
 use lightbox_core::desk::{Desk, went};
 use lightbox_core::thumbnail::{Width, widths};
 use lightbox_core::view::POSTS;
-use lightbox_core::{Languages, Verdict};
 use lightbox_service::inbox::{self, Asked};
 use lightbox_service::{Process, browse, thumbnail};
 
@@ -233,36 +230,6 @@ fn refused(refusal: Refusal) -> Answered {
     (500, "application/json", body)
 }
 
-/// The languages the page shows, closed until pressed: those to choose
-/// from, for the script to post; nothing when there is none.
-fn picker(out: &mut String, languages: &Languages) {
-    if languages.is_empty() {
-        return;
-    }
-    let shown = match languages.chosen.as_slice() {
-        [] => String::from("all"),
-        chosen => escape(&chosen.join(", ")),
-    };
-    let _ = write!(
-        out,
-        "<details class=languages><summary>Languages: {shown}</summary><form>\
-         <p class=quiet>In every project. None ticked shows all.</p><p>"
-    );
-    for language in &languages.offered {
-        let checked = if languages.chosen.contains(language) {
-            " checked"
-        } else {
-            ""
-        };
-        let _ = write!(
-            out,
-            "<label><input type=checkbox name=language value=\"{language}\"{checked}> {language}</label> ",
-            language = escape(language),
-        );
-    }
-    out.push_str("</p><p><button>Show these</button> <output></output></p></form></details>");
-}
-
 /// The button that delivers review `review`, undelivered, again, and where
 /// the script says how that went.
 fn deliver_again(review: i64) -> String {
@@ -276,24 +243,6 @@ fn deliver_again(review: i64) -> String {
 /// store writes it, in its hue: "Changed", "Needs change".
 fn badge(word: &str) -> String {
     format!("<span class=\"badge {word}\">{}</span>", words(word))
-}
-
-/// A verdict a review gave, as a badge, "Passed" as the desk says it;
-/// nothing for none.
-fn verdict(verdict: Option<Verdict>) -> String {
-    match verdict {
-        Some(Verdict::Pass) => String::from("<span class=\"badge pass\">Passed</span> "),
-        Some(verdict) => format!("{} ", badge(verdict.as_str())),
-        None => String::new(),
-    }
-}
-
-/// `count` of `one`, its plural an added s: "1 variant", "3 variants".
-fn plural(count: usize, one: &str) -> String {
-    match count {
-        1 => format!("1 {one}"),
-        _ => format!("{count} {one}s"),
-    }
 }
 
 /// A time in seconds since the epoch, which the script writes in the
@@ -323,7 +272,7 @@ mod tests {
     /// The desk never asks in a browser dialog, on leaving either: what is
     /// written is kept as a draft (ADR 0014).
     #[test]
-    fn the_script_opens_no_browser_dialog() {
+    fn no_script_opens_a_browser_dialog() {
         for dialog in [
             "prompt(",
             "confirm(",
@@ -331,7 +280,13 @@ mod tests {
             "beforeunload",
             "onbeforeunload",
         ] {
-            assert!(!super::SCRIPT.contains(dialog), "page.js uses {dialog}");
+            for (name, script) in [
+                ("page.js", super::SCRIPT),
+                ("desk.js", super::DESK),
+                ("places.js", super::PLACES),
+            ] {
+                assert!(!script.contains(dialog), "{name} uses {dialog}");
+            }
         }
     }
 }

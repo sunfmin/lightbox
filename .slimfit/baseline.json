@@ -1,92 +1,102 @@
 {
-  "suites": {
-    "rust": {
-      "prod_lines": 9162,
-      "test_lines": 6445,
-      "tests": 102,
-      "failures": 0,
-      "test_seconds": 0.197,
-      "covered_lines": 5535,
-      "uncovered_lines": 58
-    }
-  },
-  "loosened": [
-    {
-      "suite": "rust",
-      "metric": "survived_mutants",
-      "from": 0.0,
-      "to": 3.0,
-      "reason": "The 3 surviving picks (web.rs submit and figure, agent.rs boot_out) are in code only the serve feature builds; slimfit's rust suite builds default features, so no test in its run can reach them. A follow-up issue filed from lightbox#15 has the suite build serve and kills them."
-    }
-  ],
   "kept": [
     {
-      "suite": "rust",
-      "test": "lightbox::binary::inbox_lists_each_project_with_pictures_to_look_at_folded_across_batches_and_the_reviews_awaited",
       "hash": "e8173ecb5d1b04a5",
-      "reason": "checks one project's inbox entry through its life: the counts by alignment, gone once looked at or asked to change, several batches folded into one entry; the desk's test checks the order of three projects, which this one's adds, looks and awaited review would change"
+      "reason": "checks one project's inbox entry through its life: the counts by alignment, gone once looked at or asked to change, several batches folded into one entry; the desk's test checks the order of three projects, which this one's adds, looks and awaited review would change",
+      "suite": "rust",
+      "test": "lightbox::binary::inbox_lists_each_project_with_pictures_to_look_at_folded_across_batches_and_the_reviews_awaited"
     },
     {
-      "suite": "rust",
-      "test": "lightbox::binary::the_desk_opens_one_project_and_its_switcher_lists_every_one_an_awaited_review_first",
       "hash": "f83dab8211c572e9",
-      "reason": "checks the empty desk, then the order of three projects in the switcher and the inbox as reviews are awaited and sent; the other checks one picture's past and its undelivered reviews in a store whose only project it is: a second project's reviews and order would change what each reads"
+      "reason": "checks the empty desk, then the order of three projects in the switcher and the inbox as reviews are awaited and sent; the other checks one picture's past and its undelivered reviews in a store whose only project it is: a second project's reviews and order would change what each reads",
+      "suite": "rust",
+      "test": "lightbox::binary::the_desk_opens_one_project_and_its_switcher_lists_every_one_an_awaited_review_first"
     },
     {
-      "suite": "rust",
-      "test": "lightbox::binary::the_desk_shows_the_width_and_appearance_chosen_wide_and_light_until_one_is",
       "hash": "4bf7af802c4d1a6a",
-      "reason": "checks the width and appearance chosen, a setting of the whole store that hides pictures on every project's desk and in its counts: set in the other test's store, it would change the cards and the counts that one checks"
+      "reason": "checks the width and appearance chosen, a setting of the whole store that hides pictures on every project's desk and in its counts: set in the other test's store, it would change the cards and the counts that one checks",
+      "suite": "rust",
+      "test": "lightbox::binary::the_desk_shows_the_width_and_appearance_chosen_wide_and_light_until_one_is"
     },
     {
-      "suite": "rust",
-      "test": "lightbox::binary::a_flow_file_lays_each_flow_s_steps_in_order_a_gap_marked_and_a_batch_those_it_drew",
       "hash": "eb2ef3826e832b24",
-      "reason": "checks the exact versions each step shows, a step no picture draws and a batch's own steps, all in one language; the other needs a project whose most used variant is not its flow's: its pictures would change every step's list here"
+      "reason": "checks the exact versions each step shows, a step no picture draws and a batch's own steps, all in one language; the other needs a project whose most used variant is not its flow's: its pictures would change every step's list here",
+      "suite": "rust",
+      "test": "lightbox::binary::a_flow_file_lays_each_flow_s_steps_in_order_a_gap_marked_and_a_batch_those_it_drew"
     },
     {
-      "suite": "rust",
-      "test": "lightbox::binary::add_s_help_describes_the_manifest",
       "hash": "fce892162bfe16ad",
-      "reason": "checks the text of 'add --help'; the other reads 'lightbox --help' against the skill, only in a build with serve. The two share no setup, so a merge saves no run and the client build would lose this check"
+      "reason": "checks the text of 'add --help'; the other reads 'lightbox --help' against the skill, only in a build with serve. The two share no setup, so a merge saves no run and the client build would lose this check",
+      "suite": "rust",
+      "test": "lightbox::binary::add_s_help_describes_the_manifest"
     },
     {
-      "suite": "rust",
-      "test": "lightbox::binary::an_unknown_argument_is_refused_with_its_fix_and_exits_2",
       "hash": "3eda7bee758491af",
-      "reason": "the only check that an argument clap does not know is named in the error, its fix sending to --help; the other's usage refusal is of two arguments that conflict. They share no setup, so a merge saves no run"
+      "reason": "the only check that an argument clap does not know is named in the error, its fix sending to --help; the other's usage refusal is of two arguments that conflict. They share no setup, so a merge saves no run",
+      "suite": "rust",
+      "test": "lightbox::binary::an_unknown_argument_is_refused_with_its_fix_and_exits_2"
     },
     {
-      "suite": "rust",
-      "test": "lightbox::binary::version_answers_the_release_it_was_built_as",
       "hash": "c5ef1613380bd8f3",
-      "reason": "the only check of what --version prints, against the release it was built as, in every build; the other reads --help, only in a build with serve. They share no setup, so a merge saves no run"
+      "reason": "the only check of what --version prints, against the release it was built as, in every build; the other reads --help, only in a build with serve. They share no setup, so a merge saves no run",
+      "suite": "rust",
+      "test": "lightbox::binary::version_answers_the_release_it_was_built_as"
     },
     {
-      "suite": "rust",
-      "test": "lightbox::binary::every_command_the_skill_names_is_in_help",
       "hash": "a4cfb67b957f28d8",
-      "reason": "the only check that each command the skill names is in --help, on the build with serve, which alone lists them all; the other follows changes, in every build, and looks for one command. A merge would hide which failed, to save one run of --help"
+      "reason": "the only check that each command the skill names is in --help, on the build with serve, which alone lists them all; the other follows changes, in every build, and looks for one command. A merge would hide which failed, to save one run of --help",
+      "suite": "rust",
+      "test": "lightbox::binary::every_command_the_skill_names_is_in_help"
+    }
+  ],
+  "kept_files": [
+    {
+      "commits_90d": 61,
+      "commits_total": 61,
+      "file": "crates/lightbox/src/web.rs",
+      "prod_lines": 212,
+      "reason": "Deep: one function, converse, is its whole interface, with the routes, the reads behind them and their refusals behind it, HTTP in web/http.rs. Its other pages are gone, and what only the desk or only a receipt draws is in web/desk.rs and web/receipt.rs; what is left is the routes and the markup both share. Its churn was those pages.",
+      "suite": "rust"
     }
   ],
   "kept_mutants": [
     {
-      "suite": "rust",
-      "mutant": "crates/lightbox/src/serve.rs: replace <impl Authenticator for Releases>::open -> &[&str] with Vec::leak(Vec::new())",
       "hash": "6aaf92c9711c4d68",
-      "reason": "equivalent: the original returns the empty slice &[] and Vec::leak(Vec::new()) is an empty slice too; no caller can tell them apart"
+      "mutant": "crates/lightbox/src/serve.rs: replace <impl Authenticator for Releases>::open -> &[&str] with Vec::leak(Vec::new())",
+      "reason": "equivalent: the original returns the empty slice &[] and Vec::leak(Vec::new()) is an empty slice too; no caller can tell them apart",
+      "suite": "rust"
     },
     {
-      "suite": "rust",
-      "mutant": "crates/lightbox/src/serve.rs: replace inode -> u64 with 1",
       "hash": "c173c71c2fb24389",
-      "reason": "equivalent: this inode is the cfg(not(unix)) one, compiled on no unix host, and wherever it is compiled it is a constant compared for equality between two identities, so 0 and 1 give the same answer"
+      "mutant": "crates/lightbox/src/serve.rs: replace inode -> u64 with 1",
+      "reason": "equivalent: this inode is the cfg(not(unix)) one, compiled on no unix host, and wherever it is compiled it is a constant compared for equality between two identities, so 0 and 1 give the same answer",
+      "suite": "rust"
+    }
+  ],
+  "loosened": [
+    {
+      "from": 0.0,
+      "metric": "survived_mutants",
+      "reason": "The 3 surviving picks (web.rs submit and figure, agent.rs boot_out) are in code only the serve feature builds; slimfit's rust suite builds default features, so no test in its run can reach them. A follow-up issue filed from lightbox#15 has the suite build serve and kills them.",
+      "suite": "rust",
+      "to": 3.0
     }
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 249,
-      "test_seconds": 27.655
+      "test_seconds": 27.655,
+      "uncovered_lines": 249
+    }
+  },
+  "suites": {
+    "rust": {
+      "covered_lines": 5535,
+      "failures": 0,
+      "prod_lines": 9162,
+      "test_lines": 6445,
+      "test_seconds": 0.197,
+      "tests": 102,
+      "uncovered_lines": 58
     }
   }
 }
