@@ -1,6 +1,6 @@
-# 0023. A tall picture scrolls on the desk
+# 0024. A tall picture scrolls on the desk
 
-Status: accepted, 2026-12-08. Amends ADR 0021 (how large the picture is).
+Status: accepted, 2026-12-08. Amends ADR 0021 and ADR 0023 (how large the picture is).
 
 ## Decision
 

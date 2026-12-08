@@ -17,6 +17,12 @@
       "at": "2026-12-08",
       "issue": null,
       "reason": null
+    },
+    {
+      "status": "withdrawn",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": "This version alone is how the desk opens now: hold-before asserts it"
     }
   ]
 }

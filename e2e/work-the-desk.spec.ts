@@ -18,7 +18,7 @@ test('[finding:walk-by-keys] from the first page, by keys alone, a flow is walke
   await expect(named(page)).toHaveText("Check today's tide");
   await page.keyboard.press('ArrowRight');
   await expect(step(page)).toHaveText('Signed in');
-  await expect(page.locator('.work .view figcaption')).toHaveText([/^Baseline, v2/, /^This version, v3/]);
+  await expect(page.locator('.work .view figcaption')).toHaveText([/^This version, v3/]);
   await picture(page, '[step:Walk to a changed step]');
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowDown');
@@ -55,6 +55,24 @@ const shot = async (page: Page, name: string) => {
   await page.locator('.work .about .path', { hasText: name }).waitFor();
   await page.waitForLoadState('networkidle');
 };
+test('[finding:side-by-side-kept] a change shows this version only, until B or its button sets the baseline beside it; the browser keeps the choice', async ({ page }) => {
+  const captions = page.locator('.work .view > figure figcaption');
+  const mode = page.getByRole('button', { name: 'Side by side' });
+  await shot(page, 'warnings');
+  await expect(captions).toHaveText([/^This version, v2/]);
+  await page.keyboard.press('b');
+  await expect(captions).toHaveText([/^Baseline, v1/, /^This version, v2/]);
+  await expect(mode).toHaveAttribute('aria-pressed', 'true');
+  await picture(page, '[step:Set the baseline beside it]');
+  await page.reload();
+  await expect(captions).toHaveText([/^Baseline, v1/, /^This version, v2/]);
+  await mode.click();
+  await expect(captions).toHaveText([/^This version, v2/]);
+  await page.reload();
+  await expect(mode).toHaveAttribute('aria-pressed', 'false');
+  await expect(captions).toHaveText([/^This version, v2/]);
+});
+
 /** The picture seen in this version's place: its blob, and where it lies. */
 const lies = (page: Page) =>
   page.locator('.work .view figure:has(.annotate)').evaluate((figure) => {
@@ -66,8 +84,7 @@ const lies = (page: Page) =>
   });
 /** What is seen in this version's place when let go, and while held. */
 const both = async (page: Page) => {
-  const beside = page.locator('.work .view figure:not(:has(.annotate)) img').first();
-  const blob = (await beside.getAttribute('src'))?.match(/[0-9a-f]{64}/)?.[0];
+  const blob = (await page.locator('.work .view img.was').getAttribute('src'))?.match(/[0-9a-f]{64}/)?.[0];
   const now = await lies(page);
   return { now, before: [{ ...now[0], blob }] };
 };
@@ -92,14 +109,15 @@ test("[finding:hold-before] holding H or its button shows the baseline in this v
   expect(await lies(page)).toEqual(now);
 });
 
-test('[finding:hold-before-alone] with the baseline hidden, holding H still shows it', async ({ page }) => {
+test('[finding:hold-before-beside] with the baseline beside it, holding H still shows it in place', async ({ page }) => {
   await shot(page, 'warnings');
-  const { before } = await both(page);
   await page.keyboard.press('b');
+  const beside = page.locator('.work .view figure:not(:has(.annotate)) img').first();
+  const blob = (await beside.getAttribute('src'))?.match(/[0-9a-f]{64}/)?.[0];
   await page.waitForLoadState('networkidle');
-  const [alone] = await lies(page);
+  const [now] = await lies(page);
   await page.keyboard.down('h');
-  expect(await lies(page)).toEqual([{ ...alone, blob: before[0].blob }]);
+  expect(await lies(page)).toEqual([{ ...now, blob }]);
 });
 
 test('[finding:close-up] a small change is enlarged, before over now; a new picture and a whole change are not', async ({ page }) => {
@@ -107,8 +125,15 @@ test('[finding:close-up] a small change is enlarged, before over now; a new pict
   await shot(page, 'warnings');
   await expect(close.locator('figcaption')).toHaveText(['Close up, before', 'Close up, now']);
   // The picture's width in the close-up, against its width on the stage.
-  const enlarged = await close.locator('img').first().evaluate((img) => img.getBoundingClientRect().width);
-  expect(enlarged).toBeGreaterThan(2 * (await lies(page))[0].width);
+  const enlarged = async () => {
+    const width = await close.locator('img').first().evaluate((img) => img.getBoundingClientRect().width);
+    return width / (await lies(page))[0].width;
+  };
+  // Alone, the picture is nearly as wide as its own pixels, which the close-up never passes.
+  expect(await enlarged()).toBeGreaterThan(1.25);
+  await page.keyboard.press('b');
+  expect(await enlarged()).toBeGreaterThan(2);
+  await page.keyboard.press('b');
   await shot(page, 'welcome');
   await expect(close).toHaveCount(0);
   await shot(page, 'home');

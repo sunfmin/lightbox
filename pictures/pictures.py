@@ -418,7 +418,7 @@ esac
             ("desk", "no-visible-change", desk(lantern_id, log, 2), None, None),
             ("desk", "gap", desk(lantern_id, log, 4), None, None),
             ("desk", "web", desk(lantern_id, log, 1), None, None),
-            ("desk", "baseline-hidden", desk(lantern_id, log, 1), None, "baseline"),
+            ("desk", "side-by-side", desk(lantern_id, log, 1), None, "side-by-side"),
             ("desk", "small-change", desk(compass_id, shots_card, 3), None, None),
             ("desk", "whole-change", desk(compass_id, shots_card, 4), None, None),
             ("desk", "held", desk(compass_id, shots_card, 3), None, "hold"),
@@ -691,8 +691,8 @@ def receipt(page) -> None:
 # pictured as it is at the other width), the comparison shown at its actual pixels, a
 # state's other languages opened, the languages to choose from opened, the
 # drafts sent, a summary written with nothing else, the comparison opened
-# from the desk, a submitted review's receipt opened, or the desk's baseline hidden, or held in this version's
-# place.
+# from the desk, a submitted review's receipt opened, or the desk's baseline set beside this version, or held
+# in its place.
 ACTIONS = {
     "drawing": lambda page: drag(page, finish=False),
     "writing": lambda page: drag(page, finish=True),
@@ -706,7 +706,7 @@ ACTIONS = {
     "receipt": receipt,
     "others": lambda page: page.locator(".grid details.others > summary").first.click(),
     "pass": lambda page: passed(page),
-    "baseline": lambda page: page.keyboard.press("b"),
+    "side-by-side": lambda page: page.keyboard.press("b"),
     "hold": lambda page: page.keyboard.down("h"),
     "picker": lambda page: page.locator("details.languages > summary").click(),
     # A page before the toggle has none to press: pictured as it is.

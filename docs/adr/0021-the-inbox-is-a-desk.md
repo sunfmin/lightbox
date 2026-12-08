@@ -1,6 +1,6 @@
 # 0021. The inbox is a desk
 
-Status: accepted, 2026-12-08; amended the same day by ADR 0022 (the only inbox) and ADR 0023 (a picture's height). Amends ADR 0011 (the first page), ADR 0017 (where a card opens) and ADR 0018 (the button's name).
+Status: accepted, 2026-12-08; amended the same day by ADR 0022 (the only inbox), ADR 0023 (this version alone, side by side a mode) and ADR 0024 (a picture's height). Amends ADR 0011 (the first page), ADR 0017 (where a card opens) and ADR 0018 (the button's name).
 
 ## Decision
 
