@@ -133,6 +133,11 @@ pub fn inbox_page(id: i64) -> String {
     format!("/?project={id}")
 }
 
+/// The path of the desk at batch `id` alone on `serve`.
+pub fn batch_page(id: i64) -> String {
+    format!("/?batch={id}")
+}
+
 /// The directory of an image's `path` from its repo's root: all before its
 /// last `/`, empty at the root.
 pub fn directory(path: &str) -> &str {

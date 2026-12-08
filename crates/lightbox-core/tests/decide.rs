@@ -953,7 +953,10 @@ fn a_picture_of_another_size_says_so_and_its_pixels_are_not_compared() {
 /// Each image of the desk's tests, changed since the person looked at it.
 fn changed() -> lightbox_core::desk::Stands {
     use lightbox_core::alignment::aligned;
-    let one = (aligned(Some(&looks(1, 1)), &[], true), Default::default());
+    let one = lightbox_core::desk::Stand {
+        alignment: aligned(Some(&looks(1, 1)), &[], true),
+        ..Default::default()
+    };
     (1..10).map(|image| (image, one)).collect()
 }
 
@@ -1114,6 +1117,81 @@ fn a_card_on_the_desk_is_its_steps_states_and_pictures_told_apart_by_its_largest
             area: Some(large)
         })
     );
+}
+
+#[test]
+fn a_batch_s_card_keeps_only_the_steps_it_drew_numbered_as_they_were() {
+    use lightbox_core::desk::{Stand, Telling, laid, narrowed};
+    use lightbox_core::view::{FlowShown, Gathers, Picture, ScreenState, StepShown};
+    let area = Area {
+        x: 1,
+        y: 2,
+        width: 3,
+        height: 4,
+    };
+    let state = |name: &str, shown| ScreenState {
+        state: name.to_owned(),
+        outcome: Change::Changed,
+        representative: 0,
+        beside: Vec::new(),
+        folded: Vec::new(),
+        variants: vec![shown],
+    };
+    let step = |name: &str, others| StepShown {
+        step: lightbox_core::Step {
+            name: name.to_owned(),
+            description: String::new(),
+            screen: String::from("s"),
+            state: name.to_lowercase(),
+        },
+        picture: Picture::Gap,
+        others,
+    };
+    let mut drawn = step("Open", Vec::new());
+    drawn.picture = Picture::Rendered {
+        rendered: state("open", desk_shown(1, None, "en")),
+    };
+    let refused = state("wrongPassword", desk_shown(2, Some((9, area)), "en"));
+    let card = Gathers::Flow {
+        flow: FlowShown {
+            name: String::from("Sign in"),
+            description: String::new(),
+            variant: None,
+            beside: Vec::new(),
+            steps: vec![
+                step("Welcome", Vec::new()),
+                drawn,
+                step("Signed in", vec![refused]),
+            ],
+        },
+    };
+    let did = |outcome| Stand {
+        outcome: Some(outcome),
+        ..Stand::default()
+    };
+    let stands = [(1, did(Change::New)), (2, did(Change::Changed))].into();
+    let card = narrowed(laid(&card, lightbox_core::Display::default(), &stands));
+    let steps: Vec<_> = (card.steps.iter())
+        .map(|step| (step.number, step.name.as_str(), step.gap))
+        .collect();
+    assert_eq!(
+        steps,
+        [
+            (Some(2), "Open", false),
+            (Some(3), "Signed in, Wrong password", false)
+        ]
+    );
+    // Told by what the batch changed, though never looked at.
+    let telling = Telling {
+        step: 1,
+        state: 0,
+        picture: 0,
+        area: Some(area),
+    };
+    assert_eq!(card.telling, Some(telling));
+    let pic = |step: usize| &card.steps[step].states[0].pictures[0];
+    assert_eq!(pic(0).outcome, Some(Change::New));
+    assert!(pic(1).said.is_some(), "how much it changed");
 }
 
 #[test]

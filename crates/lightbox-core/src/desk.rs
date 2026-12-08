@@ -111,17 +111,20 @@ pub fn switched(mut projects: Vec<Switched>) -> Vec<Switched> {
 }
 
 /// The project open on the desk: its id, its cards, and what is beside
-/// them.
+/// them; or, of it, one batch's pictures and clashes alone.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Desked {
     pub project: i64,
+    /// The batch shown of it; left out for the whole project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub batch: Option<Batched>,
     /// The reviews agents wait on, the first first.
     pub awaited: Vec<Awaited>,
     /// The reviews that were not delivered, the first first: the project's,
     /// and those that name none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub undelivered: Vec<ReviewRow>,
-    /// By group; within one, each flow, in the flow file's order; then each
+    /// By group, a batch's not; within one, each flow, in the flow file's order; then each
     /// screen in no flow, by name; then each directory of pictures no
     /// manifest named, by name ([`crate::card`]).
     pub cards: Vec<Laid>,
@@ -136,6 +139,26 @@ pub struct Desked {
     pub clashes: Vec<Clashing>,
     /// How much of it is deleted ([`went`]).
     pub deleted: Count,
+}
+
+/// The one batch the desk shows: whose it is, where it came from, and how
+/// much of it is shown.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Batched {
+    pub id: i64,
+    /// The review of it an agent waits on (ADR 0005): only while one does is
+    /// a picture given a verdict.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<i64>,
+    pub submitter: String,
+    pub branch: Option<String>,
+    pub commit: Option<String>,
+    /// When it was submitted, in seconds since the epoch.
+    pub created_at: i64,
+    /// How many of its pictures it did not change.
+    pub unchanged: u32,
+    /// Whether those are shown too.
+    pub all: bool,
 }
 
 /// Whether `count` is none, left out of a view.
@@ -335,6 +358,10 @@ pub struct Pic {
     pub alignment: Alignment,
     /// Its alignment once it is looked at.
     pub looked: Alignment,
+    /// What the batch shown did to it, which stands in its alignment's
+    /// place; left out on a whole project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<Change>,
     /// Whether no eye finds it different from its baseline.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unseen: bool,
@@ -348,8 +375,17 @@ pub struct Pic {
     pub seen: Option<u64>,
 }
 
-/// Each image's alignment, by its id, and what it is once looked at.
-pub type Stands = BTreeMap<i64, (Alignment, Alignment)>;
+/// How a picture stands: its alignment, and what that is once it is looked
+/// at; of a batch's, what the batch did to it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Stand {
+    pub alignment: Alignment,
+    pub looked: Alignment,
+    pub outcome: Option<Change>,
+}
+
+/// How each image stands, by its id.
+pub type Stands = BTreeMap<i64, Stand>;
 
 /// The picture that tells a card apart: the one of index `picture` of state
 /// `state` of step `step`, around `area` when it has one.
@@ -455,6 +491,26 @@ pub fn laid(gathers: &Gathers, display: Display, stands: &Stands) -> Laid {
     }
 }
 
+/// `card`, of a batch: without the steps the batch drew nothing of, the
+/// others keeping their numbers; one it drew only another state of is called
+/// by that state too.
+pub fn narrowed(mut card: Laid) -> Laid {
+    let mut steps = Vec::new();
+    for mut step in card.steps {
+        let Some(first) = step.states.first() else {
+            continue;
+        };
+        if step.gap {
+            step.name = format!("{}, {}", step.name, first.state);
+            step.gap = false;
+        }
+        steps.push(step);
+    }
+    (card.group, card.telling) = group(&steps);
+    card.steps = steps;
+    card
+}
+
 /// `state` on the desk: its representative first, then those shown beside
 /// it, then the others not folded; the folded apart.
 fn drawn(state: &ScreenState, display: Display, stands: &Stands) -> Drawn {
@@ -508,8 +564,12 @@ fn pic(shown: &Shown, variant: &str, stands: &Stands) -> Pic {
         baseline,
         difference,
     } = &shown.compared;
-    let (alignment, looked) = stands.get(&shown.image).copied().unwrap_or_default();
-    let changed = alignment.mark.is_some();
+    let Stand {
+        alignment,
+        looked,
+        outcome,
+    } = stands.get(&shown.image).copied().unwrap_or_default();
+    let changed = alignment.mark.is_some() || outcome == Some(Change::Changed);
     let size = (version.width, version.height);
     Pic {
         image: shown.image,
@@ -519,6 +579,7 @@ fn pic(shown: &Shown, variant: &str, stands: &Stands) -> Pic {
         baseline: baseline.clone(),
         alignment,
         looked,
+        outcome,
         unseen: baseline.is_some() && !differs(&shown.compared),
         said: difference.filter(|_| changed).map(|known| known.said(size)),
         outline: difference
@@ -577,6 +638,9 @@ fn puts(pic: &Pic, main: bool) -> Option<Group> {
         Level::Looked | Level::Commented => Group::Looked,
         Level::Aligned => Group::Aligned,
     };
+    if pic.outcome == Some(Change::Changed) {
+        return Some(Group::Changed);
+    }
     match pic.alignment.mark {
         Some(Mark::Acted) => Some(Group::Acted),
         Some(Mark::Changed) => Some(Group::Changed),

@@ -464,6 +464,10 @@ esac
             ("desk", "judged", desk(harbor_id, "texts"), None, "judged"),
             # Nothing deleted, and no text item.
             ("desk", "neither", desk(compass_id, shots_card), None, None),
+            # One batch alone: one an agent waits on, and one none does.
+            ("desk", "batch-awaited", f"/?batch={eighth}", None, None),
+            ("desk", "batch", f"/?batch={second['batch']}", None, None),
+            ("desk", "batch-all", f"/?batch={second['batch']}&all=1", None, None),
             ("projects", "listed", "/projects", None, None),
             ("batches", "several", f"/projects/{harbor_id}", None, None),
             ("batches", "one", f"/projects/{ledger_id}", None, None),

@@ -3326,7 +3326,7 @@ fn open_shows_the_page_in_orca_else_answers_it_and_refuses_when_nothing_serves()
 
     let with_orca = StandIns::new(&scratch, true);
     let (answer, code) = run(with_orca.binary(&scratch, &["open", "--batch", "7"], base));
-    let page = format!("http://127.0.0.1:{port}/batches/7");
+    let page = format!("http://127.0.0.1:{port}/?batch=7");
     let expected = serde_json::json!({"url": page, "orca": true, "ssh": null});
     assert_eq!((&answer, code), (&expected, 0));
     assert_eq!(with_orca.take(), [format!("orca tab create --url {page}")]);
@@ -3419,7 +3419,7 @@ fn review_adds_opens_the_batch_page_waits_for_the_submit_and_prints_its_feedback
     command.env_remove(SERVER);
     let (child, waiting) = reviewing(command, &dir);
     let batch = &waiting["batch"];
-    let page = format!("http://127.0.0.1:{port}/batches/{batch}");
+    let page = format!("http://127.0.0.1:{port}/?batch={batch}");
     assert_eq!(waiting["url"], page.as_str(), "{waiting}");
     assert_eq!(stand_ins.take(), [format!("orca tab create --url {page}")]);
 
@@ -3910,7 +3910,7 @@ fn inbox_lists_each_project_s_images_waiting_for_a_verdict_folded_across_batches
     // its batch.
     let html = served.page(&page);
     let line = format!(
-        "<p class=awaited data-review={}><a href=/batches/{}>",
+        "<p class=awaited data-review={}><a href=\"/?batch={}\">",
         waiting["waiting"], waiting["batch"]
     );
     let at = html.find(&line).unwrap_or_else(|| panic!("{line}: {html}"));
@@ -4059,6 +4059,32 @@ fn the_inbox_holds_only_landed_pictures_of_a_project_with_a_proving_branch() {
     let mut still = listed(&origin);
     still.sort();
     assert_eq!(still.len(), 2, "c is not landed: {still:?}");
+    // Its batch is on the desk at its own address, landed or not: what it
+    // changed alone, the rest of it when asked for.
+    let at = |query: &str| {
+        let open = served.json(&format!("/?batch={}{query}", awaited["batch"]))["open"].clone();
+        let told = |picture: &serde_json::Value| {
+            let of = |name: &str| picture[name].as_str().unwrap().to_owned();
+            (of("path"), of("outcome"))
+        };
+        let mut told: Vec<_> = pictures(&open).iter().map(told).collect();
+        told.sort();
+        (open, told)
+    };
+    let told = |path: &str, outcome: &str| (path.to_owned(), outcome.to_owned());
+    let (open, changed) = at("");
+    assert_eq!(open["batch"]["review"], awaited["waiting"], "{open}");
+    assert_eq!(open["batch"]["unchanged"], 2, "{open}");
+    assert_eq!(changed, [told("shots/c.png", "new")]);
+    let (_, all) = at("&all=1");
+    let unchanged = ["shots/a.png", "shots/b.png"].map(|path| told(path, "unchanged"));
+    assert_eq!(
+        all,
+        [&unchanged[..], &[told("shots/c.png", "new")]].concat()
+    );
+    for unknown in ["/?batch=999999", "/?batch=x"] {
+        assert_eq!(served.call("GET", unknown, "").0, 404, "{unknown}");
+    }
 }
 
 #[cfg(feature = "serve")]

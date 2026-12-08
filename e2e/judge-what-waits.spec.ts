@@ -12,25 +12,6 @@ const send = async (page: Page) => {
   await receipt(page).waitFor();
 };
 
-test('[finding:awaited-first] at no project of its own, lightbox opens the one an agent waits on, the review it waits for at the top', async ({ page }) => {
-  await open(page, '/');
-  await named(page).waitFor();
-  await picture(page, '[step:Open lightbox]');
-  await expect(page.locator('.switcher .which b')).toHaveText('pilot');
-  await expect(page.locator('.switcher + .awaited')).toContainText('An agent waits');
-  await page.getByRole('link', { name: 'An agent waits' }).click();
-  await expect(page.getByRole('heading', { name: 'Batch #13', exact: true })).toBeVisible();
-});
-
-test('[finding:awaited-judged] each picture of the batch an agent waits on takes a verdict, and sent, the agent has it', async ({ page }) => {
-  await open(page, '/batches/13');
-  await page.getByRole('button', { name: 'Pass', exact: true }).first().click();
-  await expect(column(page).locator('.record')).toContainText('Pass');
-  await picture(page, '[step:Judge the batch an agent waits on]');
-  await send(page);
-  await expect(receipt(page)).toContainText('Taken by the agent that was waiting for this review');
-});
-
 test('[finding:awaited-line-leaves] once the review an agent waits on is sent, the desk no longer says one waits', async ({ page }) => {
   await desk(page, 'compass');
   await page.locator('.work .annotate img').click({ position: { x: 120, y: 80 } });

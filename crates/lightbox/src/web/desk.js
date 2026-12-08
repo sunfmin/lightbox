@@ -37,16 +37,17 @@
     steps: [],
     texts,
   });
-  // Every card of the project open, in the list's order, with its link there.
-  const named = (search) => {
-    const query = new URLSearchParams(search);
-    return `${query.get("project")} ${query.get("card")}`;
-  };
-  const links = new Map([...list.querySelectorAll("a.listed")].map((link) => [named(new URL(link.href).search), link]));
+  // Every card open, in the list's order, with its link there.
+  const links = new Map([...list.querySelectorAll("a.listed")].map((link) => [new URL(link.href).searchParams.get("card"), link]));
   const names = new Map(view.projects.map(({ id, name }) => [id, name]));
   const project = view.open && { ...view.open, name: names.get(view.open.project) };
+  // The batch shown alone, and the line over the flow that says so; none on
+  // the whole project. What every address here begins with.
+  const batch = project?.batch;
+  const asks = work.querySelector(".asks");
+  const shows = batch ? { batch: batch.id, ...(batch.all && { all: 1 }) } : { project: project?.project };
   const cards = (project ? [textsOf(project), ...project.cards, clashesOf(project)] : [])
-    .map((card) => ({ card, link: links.get(`${project.project} ${card.key}`) }))
+    .map((card) => ({ card, link: links.get(card.key) }))
     .filter(({ link }) => link);
   for (const { card, link } of cards) card.name ??= link.querySelector(".name").textContent;
   const apart = ({ kind }) => ["texts", "clashes", "gone"].includes(kind);
@@ -87,17 +88,18 @@
   // The address of `place`, and the place an address names: one of a card
   // alone is where it opens; none when it names no card on the page.
   const address = (place) => {
-    if (!place) return project ? `/?project=${project.project}` : "/";
+    if (!place) return project ? `/?${new URLSearchParams(shows)}` : "/";
     const { card } = cards[place.c];
-    const query = new URLSearchParams({ project: project.project, card: card.key });
+    const query = new URLSearchParams({ ...shows, card: card.key });
     if (card.steps.length) query.set("step", place.s + 1);
     for (const [name, value] of [["state", place.x], ["variant", place.v]]) if (value) query.set(name, value + 1);
     return `/?${query}`;
   };
   const read = () => {
     const query = new URLSearchParams(location.search);
-    const c = cards.findIndex(({ card }) => String(project.project) === query.get("project") && card.key === query.get("card"));
-    if (c < 0) return null;
+    const here = Object.entries(shows).every(([name, value]) => query.get(name) === String(value));
+    const c = cards.findIndex(({ card }) => card.key === query.get("card"));
+    if (!here || c < 0) return null;
     if (!query.has("step")) return opening(c);
     const number = (name, count) => Math.min(Math.max((Number(query.get(name)) || 1) - 1, 0), Math.max(count - 1, 0));
     const s = number("step", cards[c].card.steps.length);
@@ -181,9 +183,9 @@
     return opening(Math.max(cards.findIndex(({ card }) => !apart(card)), 0));
   };
   // Where the page opens: an address of no card of the project open is where
-  // the person left that project in this browser.
+  // the person left that project in this browser; a batch has no such place.
   const enter = () => {
-    const was = project && !read() && places.of(project.project);
+    const was = project && !batch && !read() && places.of(project.project);
     if (was) history.replaceState(null, "", was);
     at = start();
     history.replaceState(null, "", address(at));
@@ -224,12 +226,14 @@
 
   // Whether a picture is a clash, the variants it is measured against beside.
   const clashed = (pic) => pic.against !== undefined;
-  // How a picture stands (ADR 0026): its mark, else its level, as a dot
-  // titled in words. `of` is what it is the dot of.
-  const stands = ({ alignment: { level, mark } }) => mark ?? level;
+  // How a picture stands: what the batch shown did to it, else its mark, else
+  // its level (ADR 0026); as a dot titled in words. `of` is what it is the
+  // dot of.
+  const stands = ({ outcome, alignment: { level, mark } }) => outcome ?? mark ?? level;
+  const OUTCOMES = { new: "New", changed: "Changed", unchanged: "Unchanged", clash: "Clash" };
   const dot = (pic, of) => {
     const made = element("span", `dot ${pic ? stands(pic) : "gap"}`);
-    const words = pic ? view.said[stands(pic)] : "Not drawn";
+    const words = !pic ? "Not drawn" : (OUTCOMES[pic.outcome] ?? view.said[stands(pic)]);
     made.title = of ? `${of}: ${words}` : words;
     made.setAttribute("role", "img");
     made.setAttribute("aria-label", words);
@@ -288,7 +292,9 @@
   const PARTS = { flow: "step", screen: "state", directory: "picture" };
   const steps = ({ card, link }) => {
     const pics = card.steps.map(main);
-    const said = [counted(pics.length, PARTS[card.kind]), `${pics.filter((pic) => pic && stands(pic) === "aligned").length} aligned`];
+    const told = batch ? ["new", "changed"] : ["aligned"];
+    const many = told.map((one) => [pics.filter((pic) => pic && stands(pic) === one).length, one]);
+    const said = [counted(pics.length, PARTS[card.kind]), ...many.filter(([count]) => count || !batch).map((one) => one.join(" "))];
     const gaps = pics.filter((pic) => !pic).length;
     if (gaps) said.push(`${gaps} not drawn`);
     link.querySelector(".counts").textContent = said.join(", ");
@@ -314,7 +320,7 @@
       else link.removeAttribute("aria-current");
     });
     desk.classList.toggle("flowing", at !== null);
-    if (project) places.keep(project.project, address(at));
+    if (project && !batch) places.keep(project.project, address(at));
     // Where every other page leads back to.
     try {
       sessionStorage.setItem(CAME, JSON.stringify(at && { address: address(at), name: cards[at.c].card.name }));
@@ -356,7 +362,8 @@
   // A picture's alignment: its level, what that rests on, and its mark.
   const level = (pic) => {
     if (!pic) return element("p", "badge gap", "No test draws this step yet");
-    if (clashed(pic)) return element("p", "badge clash", "Clash");
+    if (clashed(pic)) return element("p", "badge clash", OUTCOMES.clash);
+    if (batch) return outcome(pic);
     const { level: now, mark, looks = 0, comments = 0 } = pic.alignment;
     const made = element("div", `level ${now}`);
     made.append(element("b", "", mark === "acted" ? "Look again" : view.said[now]));
@@ -369,6 +376,24 @@
       if (pic.said) marked.append(" ", element("span", "amount", pic.said));
       made.append(marked);
     }
+    return made;
+  };
+  // What the batch did to a picture, how much it changed, and, while an agent
+  // waits on its review, the verdicts.
+  const outcome = (pic) => {
+    const made = element("div", "level");
+    const said = element("p", `badge ${pic.outcome}`, OUTCOMES[pic.outcome]);
+    if (pic.said) said.append(" ", element("span", "amount", pic.said));
+    made.append(said);
+    if (!batch.review) return made;
+    const draft = () => column.draftOf(project.project);
+    const given = () => draft().images[picKey(pic)]?.verdict ?? null;
+    const choose = (verdict) => {
+      const one = entry(draft(), described(pic));
+      one.verdict = verdict;
+      column.changed(draft(), verdict && `verdict ${picKey(pic)}`);
+    };
+    made.append(verdicts(["pass", "needs_change"], given, choose));
     return made;
   };
   const kbd = (key) => element("kbd", "", key);
@@ -384,7 +409,7 @@
   const head = () => {
     const { card } = here();
     const header = element("header", "head");
-    const back = element("a", "back", `All of ${project.name}`);
+    const back = element("a", "back", `All of ${batch ? `batch #${batch.id}` : project.name}`);
     back.href = address(null);
     back.addEventListener("click", (event) => {
       event.preventDefault();
@@ -448,11 +473,11 @@
   // What follows the draft on the card open: the picture's marks, the
   // verdicts pressed.
   let follows = [];
-  // A text item's two verdicts as buttons, the one `now()` gives pressed; a
+  // `offers`, two verdicts, as buttons, the one `now()` gives pressed; a
   // press gives it to `choose`, none when it was pressed already.
-  const verdicts = (now, choose) => {
+  const verdicts = (offers, now, choose) => {
     const made = element("p", "verdicts");
-    const buttons = ["accept", "ignore"].map((verdict) => {
+    const buttons = offers.map((verdict) => {
       const one = button(verdictSaid[verdict]);
       one.addEventListener("click", () => choose(now() === verdict ? null : verdict));
       follows.push(() => one.setAttribute("aria-pressed", String(now() === verdict)));
@@ -475,7 +500,7 @@
   // Where a clash came from.
   const clash = ({ baseline, version, since: from }) => {
     const made = element("p", "quiet");
-    made.append(`v${version.seq} from `, linked(`batch #${version.batch}`, `/batches/${version.batch}`));
+    made.append(`v${version.seq} from `, linked(`batch #${version.batch}`, `/?batch=${version.batch}`));
     if (baseline) made.append(`, against v${baseline.seq}`);
     made.append(", since ", since(from));
     times(made);
@@ -536,7 +561,7 @@
           write("verdict", verdict);
           if (verdict === "ignore") note.focus();
         };
-        item.append(verdicts(() => now()?.verdict ?? null, choose), note);
+        item.append(verdicts(["accept", "ignore"], () => now()?.verdict ?? null, choose), note);
       }
       section.append(item);
     }
@@ -793,11 +818,12 @@
     made.decoding = "sync";
     return made;
   };
-  // `pic`, of the card open, as a draft keeps it.
-  const described = ({ image, path, version: { seq, batch, sha256, width, height } }) => ({
+  // `pic`, of the card open, as a draft keeps it: judged in the batch shown,
+  // else in the one that made its version.
+  const described = ({ image, path, version: { seq, batch: made, sha256, width, height } }) => ({
     image,
     version: seq,
-    batch,
+    batch: batch?.id ?? made,
     path,
     title: flowOf(at),
     sha256,
@@ -817,7 +843,9 @@
   // A look (ADR 0026): the picture open, loaded, in a window in front and
   // visible for as long as Rust says, without a break. Sent once until a
   // break, at this page's time; whether it counts is the server's to say. A
-  // browser driven by automation sends none, and one not sent is let go.
+  // browser driven by automation sends none, and one not sent is let go. Nor
+  // is one of a batch alone a look: its versions may be older than the one
+  // last looked at, or never land.
   const LOOK = 1000 * Number(work.dataset.look);
   let watched = null;
   const unwatch = () => {
@@ -833,7 +861,7 @@
   };
   const watch = () => {
     const pic = at && here().pic;
-    if (!pic || here().card.kind === "gone" || navigator.webdriver || document.visibilityState !== "visible" || !document.hasFocus()) {
+    if (!pic || batch || here().card.kind === "gone" || navigator.webdriver || document.visibilityState !== "visible" || !document.hasFocus()) {
       unwatch();
       return;
     }
@@ -860,7 +888,7 @@
     const again = last === address(at);
     last = address(at);
     if (at === null) {
-      work.replaceChildren(switches);
+      work.replaceChildren(...over, switches);
       watch();
       return;
     }
@@ -875,15 +903,16 @@
     watch();
     cards[at.c].link.scrollIntoView({ block: "nearest" });
   };
+  const over = asks ? [asks] : [];
   // What scrolls the picture: its stage, or on a phone the page.
   const scroller = () => (narrow.matches ? document.scrollingElement : work.querySelector(".stage, .texts"));
   const lay = () => {
     if (reading()) {
-      work.replaceChildren(head(), texts());
+      work.replaceChildren(...over, head(), texts());
       return;
     }
     const stage = element("section", "stage");
-    work.replaceChildren(head(), strip(), stage);
+    work.replaceChildren(...over, head(), strip(), stage);
     const side = about();
     stage.append(side);
     // Less the room kept for its scrollbar.
@@ -928,8 +957,10 @@
     item.scrollIntoView({ block: "nearest" });
     item.querySelector("button")?.focus({ preventScroll: true });
   };
-  // The project's newest batch here: what a summary alone is of.
+  // What a summary alone is of: the batch shown, else the project's newest
+  // here.
   const newest = (id) => {
+    if (batch && id === project.project) return batch.id;
     const batches = (id === project?.project ? project.cards : [])
       .flatMap((card) => card.steps.flatMap((step) => step.states.flatMap((state) => pictures(state))))
       .map((pic) => pic.version.batch);
@@ -959,10 +990,24 @@
     sent: ({ sent, images, texts }) => {
       for (const one of images) for (const key of pasts.keys()) if (key.startsWith(`${one.image}:`)) pasts.delete(key);
       for (const one of texts) judged.add(one.text);
-      for (const { review } of sent) list.querySelector(`.awaited[data-review="${review}"]`)?.remove();
+      for (const { review } of sent) {
+        list.querySelector(`.awaited[data-review="${review}"]`)?.remove();
+        if (review === batch?.review) answered();
+      }
       draw();
     },
   });
+
+  // The review an agent waits on, submitted from the line over the flow: what
+  // is written of its batch, and the summary; with neither, the summary is
+  // to be written first.
+  asks?.querySelector("button.submit")?.addEventListener("click", () => column.submit(project.project, batch.id));
+  // Submitted, no agent waits on it any more.
+  const answered = () => {
+    delete batch.review;
+    asks.querySelector(".badge").replaceWith(element("b", "", asks.dataset.answered));
+    asks.querySelector("button.submit").remove();
+  };
 
   // The width or the appearance shown, chosen as `lightbox display`'s Request
   // (ADR 0025): the page is loaded again at the same card, step and state.

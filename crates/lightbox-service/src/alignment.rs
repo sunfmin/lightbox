@@ -38,8 +38,8 @@ pub fn alignment(process: &Process, asked: Asked) -> Result<Pictures, Refusal> {
                 state,
                 variant: one.variant,
                 version: one.compared.version.seq,
-                alignment: one.alignment.level,
-                looks: one.alignment.looks,
+                alignment: one.stand.alignment.level,
+                looks: one.stand.alignment.looks,
                 changed,
             });
         }
@@ -88,7 +88,7 @@ pub(crate) fn agreed(
     let found = standing(process, connection, id, &landing, |path, _| {
         often.iter().any(|one| one == path)
     })?;
-    let aligned = (found.into_iter()).filter(|one| one.alignment.level == Level::Aligned);
+    let aligned = (found.into_iter()).filter(|one| one.stand.alignment.level == Level::Aligned);
     Ok(aligned
         .filter_map(|one| Some((one.path, (one.image, one.look?.1))))
         .collect())

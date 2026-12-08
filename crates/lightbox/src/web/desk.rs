@@ -8,9 +8,9 @@ use std::fmt::Write;
 use lightbox_core::alignment::{Group, LOOK};
 use lightbox_core::card::words;
 use lightbox_core::deleted::Count;
-use lightbox_core::desk::{Desk, Desked, Laid, News, Switched};
+use lightbox_core::desk::{Batched, Desk, Desked, Laid, News, Switched};
 use lightbox_core::display::{Appearance, Display, Width};
-use lightbox_core::view::inbox_page;
+use lightbox_core::view::{batch_page, inbox_page};
 
 use super::{HOME, escape, picker, plural, submitted, time};
 
@@ -31,7 +31,10 @@ pub(super) fn page(out: &mut String, view: &Desk) -> String {
     });
     if let Some((shown, desked)) = open {
         switcher(out, shown, &view.projects);
-        project(out, desked);
+        match &desked.batch {
+            Some(batch) => batched(out, desked, batch),
+            None => project(out, desked),
+        }
     } else {
         out.push_str(
             "<p>No pictures yet: <code>lightbox add &lt;dir&gt;</code>, run in a repo, records a render's.</p>",
@@ -39,8 +42,14 @@ pub(super) fn page(out: &mut String, view: &Desk) -> String {
     }
     let _ = write!(
         out,
-        "<footer>{HOME}</footer></nav><section class=work aria-label=\"The card\" data-look={LOOK}><div class=switches>"
+        "<footer>{HOME}</footer></nav><section class=work aria-label=\"The card\" data-look={LOOK}>"
     );
+    if let Some((desked, batch)) =
+        open.and_then(|(_, desked)| Some((desked, desked.batch.as_ref()?)))
+    {
+        asks(out, desked.project, batch);
+    }
+    out.push_str("<div class=switches>");
     switches(out, view.display);
     picker(out, &view.languages);
     out.push_str("</div></section></div>");
@@ -146,12 +155,14 @@ fn switches(out: &mut String, shown: Display) {
 /// reads once unfolded.
 fn project(out: &mut String, desked: &Desked) {
     let id = desked.project;
+    let whole = inbox_page(id);
     for awaited in &desked.awaited {
         let _ = write!(
             out,
-            "<p class=awaited data-review={review}><a href=/batches/{batch}><b class=\"badge awaited\">An agent waits</b> \
+            "<p class=awaited data-review={review}><a href=\"{page}\"><b class=\"badge awaited\">An agent waits</b> \
              for your review of batch #{batch}, since {since}</a></p>",
             review = awaited.review,
+            page = batch_page(awaited.batch),
             batch = awaited.batch,
             since = time(awaited.since),
         );
@@ -159,7 +170,7 @@ fn project(out: &mut String, desked: &Desked) {
     submitted(out, "Reviews not delivered", &desked.undelivered);
     if !desked.texts.is_empty() || desked.judged > 0 {
         let said = ("texts", "Text to agree on", "What agents expect");
-        row(out, id, desked.texts.len(), said);
+        row(out, &whole, desked.texts.len(), said);
     }
     if desked.judged > 0 {
         let _ = write!(
@@ -192,7 +203,7 @@ fn project(out: &mut String, desked: &Desked) {
         out.push_str(&open);
         out.push_str("<ol>");
         for card in cards() {
-            listed(out, id, card);
+            listed(out, &whole, card);
         }
         out.push_str("</ol>");
         out.push_str(close);
@@ -211,10 +222,102 @@ fn project(out: &mut String, desked: &Desked) {
             out,
             "<details class=group><summary>Clashes <span class=quiet>{clashes}</span></summary>"
         );
-        let said = ("clashes", "Two pictures at one path", "For an agent to fix");
-        row(out, id, clashes, said);
+        row(out, &whole, clashes, CLASHES);
         out.push_str("</details>");
     }
+}
+
+/// The row of the clashes ([`row`]).
+const CLASHES: (&str, &str, &str) = ("clashes", "Two pictures at one path", "For an agent to fix");
+
+/// The list of `batch` alone: who asks, or whose it is, over its cards; its
+/// clashes; and how many of its pictures it did not change, with the way to
+/// see them, or to leave them out again.
+fn batched(out: &mut String, desked: &Desked, batch: &Batched) {
+    let _ = write!(
+        out,
+        "<p class=whose>{said}<br><a href=\"{whole}\">Whole project</a></p>",
+        said = whose(batch),
+        whole = inbox_page(desked.project),
+    );
+    let narrow = batch_page(batch.id);
+    let all = format!("{narrow}&amp;all=1");
+    let page = if batch.all { &all } else { &narrow };
+    out.push_str("<ol>");
+    for card in &desked.cards {
+        listed(out, page, card);
+    }
+    out.push_str("</ol>");
+    if !desked.clashes.is_empty() {
+        row(out, page, desked.clashes.len(), CLASHES);
+    }
+    if batch.unchanged == 0 {
+        return;
+    }
+    let left = plural(batch.unchanged as usize, "picture");
+    let _ = if batch.all {
+        write!(
+            out,
+            "<p class=quiet>{left} of them unchanged. <a href=\"{narrow}\">Only what it changed</a></p>"
+        )
+    } else {
+        write!(
+            out,
+            "<p class=quiet>{left} it did not change left out. <a href=\"{all}\">Show them</a></p>"
+        )
+    };
+}
+
+/// The line across, over the flow, while the desk shows `batch` of project
+/// `project` alone: that an agent waits, and for what; the way back to the
+/// whole project, and what submits the review it waits on.
+fn asks(out: &mut String, project: i64, batch: &Batched) {
+    let alone = if batch.all {
+        "every picture of it"
+    } else {
+        "only what it changed"
+    };
+    let batch_said = format!("Batch #{}: {alone}", batch.id);
+    let (said, submit) = match batch.review {
+        Some(_) => (
+            format!(
+                "<b class=\"badge awaited\">An agent waits: {}</b>",
+                if batch.all {
+                    "every picture of its batch"
+                } else {
+                    "only what it asks about"
+                }
+            ),
+            "<button type=button class=submit>Submit review</button>",
+        ),
+        None => (format!("<b>{batch_said}</b>"), ""),
+    };
+    let _ = write!(
+        out,
+        "<div class=asks data-answered=\"{batch_said}\"><p>{said} <span class=quiet>{whose}</span></p>\
+         <a href=\"{whole}\">Whole project</a>{submit}</div>",
+        whose = whose(batch),
+        whole = inbox_page(project),
+    );
+}
+
+/// Whose `batch` is, where it was rendered and when; and while an agent
+/// waits, what it wants.
+fn whose(batch: &Batched) -> String {
+    let branch = batch.branch.as_deref().unwrap_or("(detached)");
+    let commit = batch.commit.as_deref().unwrap_or_default();
+    let wants = match batch.review {
+        Some(_) => "wants your review of batch",
+        None => "added batch",
+    };
+    format!(
+        "{who} on {branch} <code>{commit}</code> {wants} #{id}, {when}",
+        who = escape(&batch.submitter),
+        branch = escape(branch),
+        commit = escape(commit.get(..7).unwrap_or(commit)),
+        id = batch.id,
+        when = time(batch.created_at),
+    )
 }
 
 /// How much is deleted, in words, what it has none of left out: "1 flow, 12
@@ -228,23 +331,23 @@ fn counted(Count { flows, pictures }: Count) -> String {
     said.join(", ")
 }
 
-/// The row of `count` things of project `id` that are no card, opened at
-/// `key`, called `name`, and `what` they are.
-fn row(out: &mut String, id: i64, count: usize, (key, name, what): (&str, &str, &str)) {
+/// The row of `count` things that are no card of what the desk shows at
+/// `page`, opened at `key`, called `name`, and `what` they are.
+fn row(out: &mut String, page: &str, count: usize, (key, name, what): (&str, &str, &str)) {
     let _ = write!(
         out,
-        "<ol><li><a class=listed href=\"/?project={id}&amp;card={key}\"><span class=\"told many\">{count}</span>\
+        "<ol><li><a class=listed href=\"{page}&amp;card={key}\"><span class=\"told many\">{count}</span>\
          <span class=words><b class=name>{name}</b><span class=counts>{what}</span></span>\
          <span class=tick aria-hidden=true></span></a></li></ol>",
     );
 }
 
-/// A card in the list: the crop that tells it apart and its name, linked to
+/// A card in the list of what the desk shows at `page`: the crop that tells it apart and its name, linked to
 /// its place on the desk; the script says how its steps stand.
-fn listed(out: &mut String, project: i64, card: &Laid) {
+fn listed(out: &mut String, page: &str, card: &Laid) {
     let _ = write!(
         out,
-        "<li><a class=listed href=\"/?project={project}&amp;card={address}\">\
+        "<li><a class=listed href=\"{page}&amp;card={address}\">\
          {crop}<span class=words><b class=name>{name}</b><span class=counts></span><span class=pips></span></span></a></li>",
         address = escape(&encoded(&card.key)),
         crop = crop(card),

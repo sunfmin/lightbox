@@ -676,12 +676,13 @@ const notSent = ({ batch, what, why }) => {
 // its versions were judged in, the text items in one of no batch (ADR
 // 0013), each with the summary; a summary alone goes to `batch`. Each
 // version leaves the draft once its review is in; one refused stays, with
-// the summary, and the others are sent still. Answers the reviews sent,
+// the summary, and the others are sent still. With `alone`, only what is of
+// `batch` goes. Answers the reviews sent,
 // the versions and the text items they judged, and what was not sent, with
 // why.
-const sendDraft = async (draft, batch) => {
-  const images = Object.values(draft.images).filter((one) => one.verdict || one.comments.length);
-  const texts = Object.values(draft.texts).filter((one) => one.verdict);
+const sendDraft = async (draft, batch, alone) => {
+  const images = Object.values(draft.images).filter((one) => (one.verdict || one.comments.length) && (!alone || one.batch === batch));
+  const texts = alone ? [] : Object.values(draft.texts).filter((one) => one.verdict);
   const reviews = new Map();
   for (const one of images) {
     if (!reviews.has(one.batch)) reviews.set(one.batch, []);
@@ -729,8 +730,9 @@ const instead = { accept: "ignore", ignore: "accept" };
 const textKey = (id) => `text ${id}`;
 
 // What `draft` keeps of the version `about` describes (image, version,
-// batch, path, title, sha256, width, height), made where it has none.
-const entry = (draft, about) => (draft.images[draftKey(about)] ??= { ...about, verdict: null, comments: [] });
+// batch, path, title, sha256, width, height), made where it has none; judged
+// in two batches, it is of the last.
+const entry = (draft, about) => Object.assign((draft.images[draftKey(about)] ??= { verdict: null, comments: [] }), about);
 
 // The review column (ADR 0014) beside a page where pictures are judged, the
 // same on each: there only while a draft holds anything, every project's by
@@ -971,15 +973,15 @@ const reviewing = ({ names, title = () => null, aim, reread, home, redraw, sent 
   // Every draft sent (`sendDraft`), a comment meaning needs change. What
   // one project fails to send stays, with why; the receipts of what was
   // sent open over the page.
-  sendButton.addEventListener("click", async () => {
+  const send = async (all, batch = null) => {
     sendButton.disabled = true;
     said.textContent = "Sending…";
     const reviews = [];
     const left = [];
     failed.clear();
-    for (const draft of [...drafts.values()].filter(holds)) {
+    for (const draft of all) {
       for (const one of Object.values(draft.images)) if (one.comments.length && !one.verdict) one.verdict = "needs_change";
-      const done = await sendDraft(draft, draft.batch ?? home(draft.project));
+      const done = await sendDraft(draft, batch ?? draft.batch ?? home(draft.project), batch !== null);
       reviews.push(...done.sent.map(({ review }) => review));
       left.push(...done.unsent.map((one) => ({ ...one, what: `${one.what} of ${draft.name}` })));
       if (done.unsent.length) failed.set(draft.project, done.unsent.map(({ why }) => why));
@@ -992,7 +994,16 @@ const reviewing = ({ names, title = () => null, aim, reread, home, redraw, sent 
     if (!reviews.length) return;
     relist();
     await showReceipts(reviews, left.map(notSent));
-  });
+  };
+  sendButton.addEventListener("click", () => send([...drafts.values()].filter(holds)));
+  // What `project`'s draft holds of `batch`, and its summary, sent as the
+  // review of it; with neither, the summary is to be written.
+  const submit = (project, batch) => {
+    const draft = draftOf(project);
+    const said = Object.values(draft.images).some((one) => one.batch === batch && (one.verdict || one.comments.length));
+    if (said || draft.summary.trim()) send([draft], batch);
+    else summarize(project);
+  };
   // A draft changed in another tab of this browser: taken as it is now.
   addEventListener("storage", (event) => {
     if (!event.key?.startsWith(DRAFT)) return;
@@ -1019,7 +1030,7 @@ const reviewing = ({ names, title = () => null, aim, reread, home, redraw, sent 
       add: (comment) => entry(draftOf(project), about).comments.push(comment),
       saved: (number) => changed(draftOf(project), number && `comment ${draftKey(about)} ${number}`),
     });
-  return { draftOf, gather, changed, summarize, commented };
+  return { draftOf, gather, changed, summarize, submit, commented };
 };
 
 // A batch's page or a comparison, judged in place: its verdicts' buttons,

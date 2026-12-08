@@ -5,12 +5,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use agent_cli_runtime::Refusal;
-use lightbox_core::alignment::{Alignment, against, aligned, differs, looked};
+use lightbox_core::alignment::{against, aligned, differs, looked};
 use lightbox_core::card::{Home, home};
 use lightbox_core::changed::Look;
-use lightbox_core::deleted::kept;
+use lightbox_core::deleted::{Count, kept};
 use lightbox_core::desk::{
-    Clashing, Desk, Desked, Laid, News, Switched, clashing, laid, said, switched,
+    Batched, Clashing, Desk, Desked, Laid, News, Stand, Switched, clashing, laid, narrowed, said,
+    switched,
 };
 use lightbox_core::language::{folds, waiting};
 use lightbox_core::view::{
@@ -22,7 +23,8 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::browse::deleted::gone;
 use crate::browse::{
-    Found, Of, declared, listed, open, project, show, shown_flows, undelivered, used, versions_of,
+    Found, Of, Pictured, batch_images, declared, listed, open, project, show, shown_flows,
+    undelivered, used, versions, versions_of,
 };
 use crate::landed::settle;
 use crate::language::{chosen, offered};
@@ -74,7 +76,7 @@ pub fn inbox(process: &Process) -> Result<Inbox, Refusal> {
     for (id, images) in &gathered.images {
         let mut alignment = Alignments::default();
         for image in images.iter().filter(|image| image.counts()) {
-            alignment.add(&image.alignment);
+            alignment.add(&image.stand.alignment);
         }
         if alignment != Alignments::default() {
             waiting.entry(*id).or_default().alignment = alignment;
@@ -145,10 +147,19 @@ fn inboxed(project: Project, waiting: Waiting) -> Inboxed {
     }
 }
 
-/// `serve`'s first page, the desk (ADR 0021, ADR 0026): project `asked`
-/// laid out, the switcher's first when the store holds none such; and every
-/// project for the switcher.
-pub fn desk(process: &Process, asked: Option<i64>) -> Result<Desk, Refusal> {
+/// What the desk is asked to open.
+#[derive(Clone, Copy, Debug)]
+pub enum Asked {
+    /// A project, whole: the switcher's first for none, or when the store
+    /// holds none such.
+    Project(Option<i64>),
+    /// What batch `id` made new or changed, and with `all` the rest of it.
+    Batch { id: i64, all: bool },
+}
+
+/// `serve`'s first page, the desk (ADR 0021, ADR 0026): what is `asked`, and
+/// every project for the switcher; none for a batch the store does not hold.
+pub fn desk(process: &Process, asked: Asked) -> Result<Option<Desk>, Refusal> {
     let mut store = open(process)?;
     let mut gathered = gathered(process, store.connection())?;
     let connection = store.connection();
@@ -165,7 +176,7 @@ pub fn desk(process: &Process, asked: Option<i64>) -> Result<Desk, Refusal> {
             ..News::default()
         };
         for image in images.iter().filter(|image| image.counts()) {
-            news.add(&image.alignment);
+            news.add(&image.stand.alignment);
         }
         projects.push(Switched {
             project,
@@ -174,17 +185,136 @@ pub fn desk(process: &Process, asked: Option<i64>) -> Result<Desk, Refusal> {
         });
     }
     let projects = switched(projects);
-    let named = |id: &i64| projects.iter().any(|one| one.project.id == *id);
-    let open = (asked.filter(named)).or_else(|| Some(projects.first()?.project.id));
-    Ok(Desk {
-        languages: offered(connection, open)?,
+    let open = match asked {
+        Asked::Batch { id, all } => match batched(process, connection, id, all, &gathered)? {
+            Some(open) => Some(open),
+            None => return Ok(None),
+        },
+        Asked::Project(asked) => {
+            let named = |id: &i64| projects.iter().any(|one| one.project.id == *id);
+            let id = (asked.filter(named)).or_else(|| Some(projects.first()?.project.id));
+            id.map(|id| desked(process, connection, id, &mut gathered))
+                .transpose()?
+        }
+    };
+    Ok(Some(Desk {
+        languages: offered(connection, open.as_ref().map(|open| open.project))?,
         display: settings::read(connection)?.display(),
         said: said(),
-        open: open
-            .map(|id| desked(process, connection, id, &mut gathered))
-            .transpose()?,
+        open,
         projects,
-    })
+    }))
+}
+
+/// Batch `id` on the desk, whose reviews awaited are among what is
+/// `gathered`: the pictures it made new or changed, with `all` every one,
+/// dealt by the flows it declared, landed or not (ADR 0015), and its clashes.
+/// None when the store holds no such batch.
+fn batched(
+    process: &Process,
+    connection: &Connection,
+    id: i64,
+    all: bool,
+    gathered: &Gathered,
+) -> Result<Option<Desked>, Refusal> {
+    let mut rows = batch_images(connection, id)?;
+    let Some(project) = rows.first().map(|row| row.project) else {
+        return Ok(None);
+    };
+    let whole = rows.len();
+    let drew = |row: &Pictured| row.outcome != Change::Unchanged;
+    let unchanged = whole - rows.iter().filter(|row| drew(row)).count();
+    rows.retain(|row| all || drew(row));
+    let mut batch = connection
+        .query_row(
+            "SELECT submitter, branch, commit_sha, created_at FROM batches WHERE id = ?1",
+            [id],
+            |row| {
+                Ok(Batched {
+                    id,
+                    review: None,
+                    submitter: row.get(0)?,
+                    branch: row.get(1)?,
+                    commit: row.get(2)?,
+                    created_at: row.get(3)?,
+                    unchanged: u32::try_from(unchanged).unwrap_or(u32::MAX),
+                    all,
+                })
+            },
+        )
+        .map_err(failed)?;
+    let mut waiting = gathered.awaited.get(&project).into_iter().flatten();
+    batch.review = waiting.find(|one| one.batch == id).map(|one| one.review);
+    let mut counted = Vec::new();
+    for row in rows {
+        counted.extend(in_batch(connection, &batch, row)?);
+    }
+    let mut counted = in_chosen(connection, counted)?;
+    difference::fill(process, |each| {
+        counted.iter_mut().for_each(|one| each(&mut one.compared));
+    })?;
+    let flows = declared(connection, id)?;
+    let cards = deal(
+        connection,
+        project,
+        &counted,
+        &flows,
+        dealt(&flows, &counted),
+    )?;
+    Ok(Some(Desked {
+        project,
+        batch: Some(batch),
+        awaited: Vec::new(),
+        undelivered: Vec::new(),
+        cards: cards.into_iter().map(narrowed).collect(),
+        texts: Vec::new(),
+        judged: 0,
+        clashes: clashes(connection, &counted)?,
+        deleted: Count::default(),
+    }))
+}
+
+/// `row`, a picture of `batch`, beside the version the batch measured it
+/// against: none for one it did not change. None when the store holds no
+/// such version.
+fn in_batch(
+    connection: &Connection,
+    batch: &Batched,
+    row: Pictured,
+) -> Result<Option<Counted>, Refusal> {
+    let all = versions(connection, row.image)?;
+    let Some(version) = all.iter().find(|one| one.seq == row.seq).cloned() else {
+        return Ok(None);
+    };
+    let before = (version.previous).filter(|_| row.outcome != Change::Unchanged);
+    let (shows, variant) = match row.shot {
+        Some((screen, state, key)) => (
+            Some((screen, state)),
+            variant_set(&key, batch.id, &row.path)?,
+        ),
+        None => (None, Variants::new()),
+    };
+    Ok(Some(Counted {
+        project: row.project,
+        image: row.image,
+        path: row.path,
+        shows,
+        variant,
+        batch: batch.id,
+        look: None,
+        waits: Some((Pending::New, batch.created_at)),
+        clash: row.outcome == Change::Clash,
+        chosen: true,
+        compared: Compared {
+            baseline: all.into_iter().find(|one| Some(one.seq) == before),
+            version,
+            difference: None,
+        },
+        stand: Stand {
+            outcome: Some(row.outcome),
+            ..Stand::default()
+        },
+    }))
 }
 
 /// Project `id` on the desk, of what is `gathered`: its cards, and the text
@@ -200,13 +330,9 @@ fn desked(
     difference::fill(process, |each| {
         counted.iter_mut().for_each(|one| each(&mut one.compared));
     })?;
-    let mut clashes = Vec::new();
-    for found in counted.iter().filter(|counted| counted.clash) {
-        clashes.extend(clash(connection, found)?);
-    }
-    clashes.sort_by(|a, b| a.since.cmp(&b.since).then(a.pic.path.cmp(&b.pic.path)));
     Ok(Desked {
         project: id,
+        batch: None,
         awaited: gathered.awaited.remove(&id).unwrap_or_default(),
         undelivered: match project(connection, id)? {
             Some(project) => undelivered(connection, &project)?,
@@ -215,9 +341,19 @@ fn desked(
         cards: cards(connection, id, &counted, landing)?,
         texts: text::shown(connection, id, true)?,
         judged: text::judged(connection, id)?,
-        clashes,
+        clashes: clashes(connection, &counted)?,
         deleted: gone(connection, id, landing)?.count(),
     })
+}
+
+/// The clashes of `counted`, the first first.
+fn clashes(connection: &Connection, counted: &[Counted]) -> Result<Vec<Clashing>, Refusal> {
+    let mut clashes = Vec::new();
+    for found in counted.iter().filter(|counted| counted.clash) {
+        clashes.extend(clash(connection, found)?);
+    }
+    clashes.sort_by(|a, b| a.since.cmp(&b.since).then(a.pic.path.cmp(&b.pic.path)));
+    Ok(clashes)
 }
 
 /// The cards of project `id`, whose images are `counted`, in its list's
@@ -228,18 +364,32 @@ fn cards(
     counted: &[Counted],
     landing: &BTreeSet<i64>,
 ) -> Result<Vec<Laid>, Refusal> {
-    let chosen = chosen(connection)?;
     let flows = declared_flows(connection, id, landing)?;
+    let mut places = dealt(&flows, counted);
+    // A flow no test draws yet is in the list too.
+    places.extend((0..flows.len()).map(Place::Flow));
+    let mut cards = deal(connection, id, counted, &flows, places)?;
+    cards.sort_by_key(|card| card.group);
+    Ok(cards)
+}
+
+/// The cards at `places`, among those of project `id` that `flows` and the
+/// images `counted` make.
+fn deal(
+    connection: &Connection,
+    id: i64,
+    counted: &[Counted],
+    flows: &[Flow],
+    places: BTreeSet<Place>,
+) -> Result<Vec<Laid>, Refusal> {
+    let chosen = chosen(connection)?;
     let dealer = Dealer {
-        flows: &flows,
+        flows,
         states: states(counted),
         used: used(connection, id)?,
         chosen: &chosen,
     };
     let mut cards = Vec::new();
-    let mut places = dealt(&flows, counted);
-    // A flow no test draws yet is in the list too.
-    places.extend((0..flows.len()).map(Place::Flow));
     for place in places {
         match place {
             Place::Flow(at) => cards.extend(dealer.flow(at)?),
@@ -249,18 +399,14 @@ fn cards(
         }
     }
     let display = settings::read(connection)?.display();
-    let stands = (counted.iter())
-        .map(|one| (one.image, (one.alignment, one.looked)))
-        .collect();
-    let mut cards: Vec<Laid> = (cards.iter())
+    let stands = (counted.iter()).map(|one| (one.image, one.stand)).collect();
+    Ok((cards.iter())
         .map(|card| laid(card, display, &stands))
-        .collect();
-    cards.sort_by_key(|card| card.group);
-    Ok(cards)
+        .collect())
 }
 
 /// An image as the inbox weighs it: at the latest version a batch it
-/// counts saw (ADR 0011, ADR 0015).
+/// counts saw (ADR 0011, ADR 0015); or as one batch saw it ([`in_batch`]).
 pub(crate) struct Counted {
     project: i64,
     pub image: i64,
@@ -285,8 +431,7 @@ pub(crate) struct Counted {
     /// Its latest version beside its baseline ([`against`]).
     pub compared: Compared,
     /// Its alignment (ADR 0026), and what it is once looked at now.
-    pub alignment: Alignment,
-    looked: Alignment,
+    pub stand: Stand,
 }
 
 impl Counted {
@@ -388,8 +533,7 @@ fn drawn(
                 version: latest,
                 difference: None,
             },
-            alignment: Alignment::default(),
-            looked: Alignment::default(),
+            stand: Stand::default(),
             image,
             path,
             shows,
@@ -411,9 +555,9 @@ fn weigh(connection: &Connection, all: &mut [Counted]) -> Result<(), Refusal> {
     for one in all {
         let look = one.look.as_ref().map(|(look, _)| look);
         let said = remarks.get(&one.image).map(Vec::as_slice).unwrap_or(&[]);
-        one.alignment = aligned(look, said, one.changed());
+        one.stand.alignment = aligned(look, said, one.changed());
         let version = look.map_or(0, |look| look.version);
-        one.looked = aligned(Some(&looked(look, one.image, version, now)), said, false);
+        one.stand.looked = aligned(Some(&looked(look, one.image, version, now)), said, false);
     }
     Ok(())
 }
@@ -429,12 +573,12 @@ fn clash(connection: &Connection, counted: &Counted) -> Result<Option<Clashing>,
         .prepare_cached(&format!(
             "SELECT bi.batch, bi.variants, {} FROM batch_images bi
              JOIN versions v ON v.id = bi.version
-             WHERE bi.image = ?1 AND v.seq = ?2 AND bi.outcome = 'clash'
+             WHERE bi.image = ?1 AND v.seq = ?2 AND bi.batch <= ?3 AND bi.outcome = 'clash'
              ORDER BY bi.batch DESC LIMIT 1",
             rendered_in("bi.against", "bi.batch")
         ))
         .and_then(|mut statement| {
-            let of = params![counted.image, counted.compared.version.seq];
+            let of = params![counted.image, counted.compared.version.seq, counted.batch];
             statement.query_row(of, |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
         })
         .map_err(failed)?;

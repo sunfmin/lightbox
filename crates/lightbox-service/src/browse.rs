@@ -89,13 +89,13 @@ pub fn batches(process: &Process, id: i64) -> Result<Option<Batches>, Refusal> {
 
 /// One image of a batch, as its row says: the image, its path, what the
 /// batch did to it, the version it saw, its project, and what it shows.
-struct Pictured {
-    image: i64,
-    path: String,
-    outcome: Change,
-    seq: i64,
-    project: i64,
-    shot: Option<(String, String, String)>,
+pub(crate) struct Pictured {
+    pub image: i64,
+    pub path: String,
+    pub outcome: Change,
+    pub seq: i64,
+    pub project: i64,
+    pub shot: Option<(String, String, String)>,
     /// The variant set the version it was measured against was rendered
     /// in, as `rendered_in` reads it.
     rendered: Option<String>,
@@ -450,7 +450,7 @@ fn latest(
 }
 
 /// Batch `id`'s images, by path.
-fn batch_images(connection: &Connection, id: i64) -> Result<Vec<Pictured>, Refusal> {
+pub(crate) fn batch_images(connection: &Connection, id: i64) -> Result<Vec<Pictured>, Refusal> {
     let mut statement = connection
         .prepare(&format!(
             "SELECT bi.image, i.path, bi.outcome, v.seq, i.project, bi.screen, bi.state,
@@ -917,7 +917,7 @@ fn grouped(rows: Vec<Pictured>) -> (States, Vec<Pictured>) {
 
 /// Image `id`'s versions, the first first, each with the batch that made
 /// it and the version that batch measured it against.
-fn versions(connection: &Connection, id: i64) -> Result<Vec<Version>, Refusal> {
+pub(crate) fn versions(connection: &Connection, id: i64) -> Result<Vec<Version>, Refusal> {
     let all = versions_of(connection, Some(id), None)?;
     Ok(all.into_iter().map(|(_, version)| version).collect())
 }

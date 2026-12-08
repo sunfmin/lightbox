@@ -15,7 +15,8 @@ use lightbox_core::view::{
     TextShown, Variant, Version, inbox_page,
 };
 use lightbox_core::{Change, Delivery, Geometry, Languages, Verdict};
-use lightbox_service::{Process, browse, inbox, thumbnail};
+use lightbox_service::inbox::{self, Asked};
+use lightbox_service::{Process, browse, thumbnail};
 
 mod desk;
 mod http;
@@ -117,7 +118,7 @@ fn answered(process: &Process, method: &str, url: &str) -> Answered {
         "/desk.js" => return (200, "text/javascript; charset=utf-8", DESK.into()),
         "/places.js" => return (200, "text/javascript; charset=utf-8", PLACES.into()),
         // Only the browser knows the project last open in it.
-        "/" if !query.contains("project=") => {
+        "/" if !query.contains("project=") && !query.contains("batch=") => {
             return (200, "text/html; charset=utf-8", desk::ENTER.into());
         }
         "/api/version" => {
@@ -231,9 +232,15 @@ fn read(process: &Process, path: &str, query: &str) -> Result<Option<View>, Refu
         pairs.find_map(|(asked, value)| (asked == name).then(|| unescaped(value)))
     };
     let branch = asked("branch").unwrap_or_else(|| LINEAGE.to_owned());
-    let opened = asked("project").and_then(|project| id(&project));
+    let opened = match asked("batch") {
+        Some(batch) => match id(&batch) {
+            Some(id) => Asked::Batch { id, all },
+            None => return Ok(None),
+        },
+        None => Asked::Project(asked("project").and_then(|project| id(&project))),
+    };
     Ok(match parts.as_slice() {
-        [""] => Some(View::Desk(inbox::desk(process, opened)?)),
+        [""] => inbox::desk(process, opened)?.map(View::Desk),
         ["projects"] => Some(View::Projects(browse::projects(process)?)),
         ["projects", project] => match id(project) {
             Some(project) => browse::batches(process, project)?.map(View::Batches),
