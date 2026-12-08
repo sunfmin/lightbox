@@ -3,7 +3,7 @@
   "version": 1,
   "name": "review-a-batch",
   "title": "Review a batch",
-  "description": "A person opens every project, picks a batch, judges its pictures and submits the review",
+  "description": "A person opens every project, picks a batch, comments on its pictures and submits the review",
   "order": 2,
   "engine": "playwright",
   "script": "e2e/review-a-batch.spec.ts",
@@ -22,7 +22,7 @@
     },
     {
       "name": "Open a batch",
-      "description": "Its flows, clashes and changed pictures, each with its verdict",
+      "description": "Its flows, clashes and changed pictures",
       "screen": "batch",
       "state": "changed"
     },
@@ -46,7 +46,7 @@
     },
     {
       "name": "Draft",
-      "description": "Points and regions marked on the version, a verdict and a summary, what is not sent counted",
+      "description": "Points and regions marked on the version and a summary, what is not sent counted",
       "screen": "comparison",
       "state": "drafting"
     },

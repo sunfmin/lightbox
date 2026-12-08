@@ -1,0 +1,22 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "list-holds-still",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "Looks move no card while the list is read; the next load puts each in the group it has come to",
+  "seen": "It does",
+  "repro": [
+    "open the project pilot",
+    "look at the steps of a card never looked at",
+    "reload"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

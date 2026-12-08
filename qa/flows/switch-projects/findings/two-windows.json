@@ -1,0 +1,21 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "two-windows",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "Two windows of one browser hold two projects, each on reload",
+  "seen": "It does",
+  "repro": [
+    "open two projects in two windows",
+    "reload both"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

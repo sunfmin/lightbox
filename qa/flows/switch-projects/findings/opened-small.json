@@ -1,0 +1,21 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "opened-small",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "Opened in a window with no size yet, the desk shows a card once the window has one",
+  "seen": "It does",
+  "repro": [
+    "open a project in a window of no size",
+    "give the window a size"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

@@ -181,7 +181,7 @@ fn a_browser_s_get_is_a_page_and_anything_else_a_command() {
     assert!(is_page(b"POST /api/submit HTTP/1.1"));
     assert!(is_page(b"POST /api/languages HTTP/1.1"));
     assert!(is_page(b"POST /api/display HTTP/1.1"));
-    assert!(is_page(b"POST /api/undo HTTP/1.1"));
+    assert!(is_page(b"POST /api/look HTTP/1.1"));
     assert!(!is_page(b"POST /languages HTTP/1.1"));
     assert!(
         !is_page(b"POST /api/submitted HTTP/1.1"),
@@ -802,40 +802,6 @@ fn a_state_lies_on_the_first_flow_with_it_as_a_step_else_under_its_screen_s_firs
 }
 
 #[test]
-fn a_closed_card_shows_the_first_step_changed_or_new_beside_one_passed_else_the_first_pictured() {
-    use lightbox_core::card::{Weighed, cover};
-    use lightbox_core::view::Pending;
-    let state = |waits: Option<Pending>, passed: bool| Weighed {
-        waits,
-        passed,
-        pictured: true,
-    };
-    let gap = Weighed {
-        waits: None,
-        passed: false,
-        pictured: false,
-    };
-    let unchanged = state(None, true);
-    let changed = state(Some(Pending::Changed), true);
-    let new = state(Some(Pending::New), false);
-    assert_eq!(cover(&[unchanged, unchanged, changed, changed]), 2);
-    assert_eq!(
-        cover(&[unchanged, new, changed]),
-        1,
-        "new beside one passed"
-    );
-    assert_eq!(cover(&[new, new]), 0, "nothing passed yet: the first");
-    assert_eq!(cover(&[gap, new, new]), 1, "the first with a picture");
-    let unjudged = state(Some(Pending::Unjudged), false);
-    assert_eq!(
-        cover(&[unchanged, unjudged]),
-        0,
-        "unjudged is no change from a pass"
-    );
-    assert_eq!(cover(&[]), 0);
-}
-
-#[test]
 fn a_state_s_slug_reads_as_words() {
     use lightbox_core::card::words;
     for (slug, said) in [
@@ -984,6 +950,13 @@ fn a_picture_of_another_size_says_so_and_its_pixels_are_not_compared() {
     assert_eq!(difference.outline((30, 40)), None);
 }
 
+/// Each image of the desk's tests, changed since the person looked at it.
+fn changed() -> lightbox_core::desk::Stands {
+    use lightbox_core::alignment::aligned;
+    let one = (aligned(Some(&looks(1, 1)), &[], true), Default::default());
+    (1..10).map(|image| (image, one)).collect()
+}
+
 /// A picture of `image` changed from version 1 to 2, `pixels` of it in
 /// `area` differing visibly, in the variant `language`; or new, its first.
 fn desk_shown(
@@ -1032,7 +1005,7 @@ fn desk_shown(
 #[test]
 fn a_card_on_the_desk_is_its_steps_states_and_pictures_told_apart_by_its_largest_change() {
     use lightbox_core::desk::{Telling, laid};
-    use lightbox_core::view::{Card, FlowShown, Gathers, Picture, ScreenState, StepShown, Tally};
+    use lightbox_core::view::{FlowShown, Gathers, Picture, ScreenState, StepShown};
     let small = Area {
         x: 10,
         y: 20,
@@ -1065,51 +1038,46 @@ fn a_card_on_the_desk_is_its_steps_states_and_pictures_told_apart_by_its_largest
         others,
     };
     let rendered = |rendered| Picture::Rendered { rendered };
-    let card = Card {
-        gathers: Gathers::Flow {
-            flow: FlowShown {
-                name: String::from("Sign in"),
-                description: String::from("A person signs in"),
-                variant: None,
-                beside: Vec::new(),
-                steps: vec![
-                    step(
-                        "Open",
-                        rendered(state(
-                            "open",
-                            vec![desk_shown(1, None, "en"), desk_shown(2, None, "ja")],
-                            Vec::new(),
-                        )),
+    let card = Gathers::Flow {
+        flow: FlowShown {
+            name: String::from("Sign in"),
+            description: String::from("A person signs in"),
+            variant: None,
+            beside: Vec::new(),
+            steps: vec![
+                step(
+                    "Open",
+                    rendered(state(
+                        "open",
+                        vec![desk_shown(1, None, "en"), desk_shown(2, None, "ja")],
                         Vec::new(),
-                    ),
-                    step(
-                        "Signed in",
-                        rendered(state(
-                            "signed-in",
-                            vec![
-                                desk_shown(3, Some((20, small)), "de"),
-                                desk_shown(4, Some((20, small)), "en"),
-                            ],
-                            vec![0],
-                        )),
-                        vec![state(
-                            "noAccount",
-                            vec![
-                                desk_shown(5, None, "de"),
-                                desk_shown(6, Some((900, large)), "en"),
-                            ],
-                            Vec::new(),
-                        )],
-                    ),
-                    step("Search", Picture::Gap, Vec::new()),
-                ],
-            },
+                    )),
+                    Vec::new(),
+                ),
+                step(
+                    "Signed in",
+                    rendered(state(
+                        "signed-in",
+                        vec![
+                            desk_shown(3, Some((20, small)), "de"),
+                            desk_shown(4, Some((20, small)), "en"),
+                        ],
+                        vec![0],
+                    )),
+                    vec![state(
+                        "noAccount",
+                        vec![
+                            desk_shown(5, None, "de"),
+                            desk_shown(6, Some((900, large)), "en"),
+                        ],
+                        Vec::new(),
+                    )],
+                ),
+                step("Search", Picture::Gap, Vec::new()),
+            ],
         },
-        tally: Tally::default(),
-        cover: 1,
-        passes: Vec::new(),
     };
-    let laid = laid(&card, lightbox_core::Display::default());
+    let laid = laid(&card, lightbox_core::Display::default(), &changed());
     assert_eq!(laid.key, "flow:Sign in");
     let names: Vec<(Option<usize>, &str, usize)> = (laid.steps.iter())
         .map(|step| (step.number, step.name.as_str(), step.states.len()))
@@ -1142,68 +1110,124 @@ fn a_card_on_the_desk_is_its_steps_states_and_pictures_told_apart_by_its_largest
         Some(Telling {
             step: 1,
             state: 1,
+            picture: 0,
             area: Some(large)
         })
     );
 }
 
 #[test]
-fn a_card_with_no_change_measured_is_told_by_its_cover_and_projects_by_their_repo_s_name() {
-    use lightbox_core::desk::{Placed, Telling, short, telling};
-    let new = |image| {
-        let shown = desk_shown(image, None, "en").shown;
-        lightbox_core::desk::Drawn {
-            state: String::from("s"),
-            outcome: shown.outcome,
-            only: None,
-            pictures: Vec::new(),
-            folded: Vec::new(),
-        }
+fn a_card_lies_in_the_first_group_one_of_its_pictures_puts_it_in_and_is_told_by_that_picture() {
+    use lightbox_core::alignment::{Alignment, Group, Level, Mark};
+    use lightbox_core::desk::{Drawn, Placed, Telling, group, laid};
+    use lightbox_core::view::{Directory, Gathers};
+    let loose = Gathers::Directory {
+        directory: Directory {
+            directory: String::new(),
+            images: vec![desk_shown(7, None, "en").shown],
+        },
     };
-    let placed = |states| Placed {
+    let card = laid(
+        &loose,
+        lightbox_core::Display::default(),
+        &Default::default(),
+    );
+    assert_eq!(card.name, "(the repo's root)");
+    assert_eq!(card.steps[0].name, "7.png");
+    let pic = |level, mark, seen| {
+        let mut pic = card.steps[0].states[0].pictures[0].clone();
+        pic.alignment = Alignment {
+            level,
+            mark,
+            ..Alignment::default()
+        };
+        pic.seen = seen;
+        pic
+    };
+    let state = |pictures| Drawn {
+        state: String::from("s"),
+        only: None,
+        pictures,
+        folded: Vec::new(),
+    };
+    let step = |states: Vec<Drawn>| Placed {
         number: None,
         name: String::new(),
         description: String::new(),
+        gap: states.is_empty(),
         states,
     };
-    // A cover with no picture: the first step that has one.
-    let mut pictured = new(1);
-    let card = lightbox_core::view::Card {
-        gathers: lightbox_core::view::Gathers::Directory {
-            directory: lightbox_core::view::Directory {
-                directory: String::new(),
-                images: vec![desk_shown(7, None, "en").shown],
-            },
-        },
-        tally: lightbox_core::view::Tally::default(),
-        cover: 0,
-        passes: Vec::new(),
-    };
-    let card = lightbox_core::desk::laid(&card, lightbox_core::Display::default());
-    pictured.pictures = card.steps[0].states[0].pictures.clone();
-    assert_eq!(card.name, "(the repo's root)");
-    assert_eq!(card.steps[0].name, "7.png");
-    let steps = [
-        placed(vec![new(2)]),
-        placed(Vec::new()),
-        placed(vec![pictured]),
-    ];
-    let whole = |step| {
+    let told = |step, state, picture| {
         Some(Telling {
             step,
-            state: 0,
+            state,
+            picture,
             area: None,
         })
     };
-    assert_eq!(telling(&steps, 1), whole(2));
-    assert_eq!(telling(&steps, 2), whole(2));
-    assert_eq!(telling(&steps[..2], 0), None);
-    // A pictured cover tells its card, though a step before it has a picture.
-    let both = [
-        placed(vec![steps[2].states[0].clone()]),
-        placed(vec![steps[2].states[0].clone()]),
-    ];
-    assert_eq!(telling(&both, 1), whole(1));
+    let never = || pic(Level::Never, None, None);
+    let looked = || pic(Level::Looked, None, None);
+    let commented = || pic(Level::Commented, None, None);
+    let aligned = || pic(Level::Aligned, None, None);
+    let acted = || pic(Level::Commented, Some(Mark::Acted), None);
+    let changed = |seen| pic(Level::Looked, Some(Mark::Changed), Some(seen));
+    let gap = || step(Vec::new());
+    let one = |pic| step(vec![state(vec![pic])]);
+    let mut undrawn = step(vec![state(vec![never()])]);
+    undrawn.gap = true;
+    for (steps, group_, telling) in [
+        // Acted on before changed, in any state and beside the main picture.
+        (
+            vec![
+                one(changed(9)),
+                step(vec![state(vec![aligned()]), state(vec![never(), acted()])]),
+            ],
+            Group::Acted,
+            told(1, 1, 1),
+        ),
+        // The largest change, of two as large the first.
+        (
+            vec![
+                one(never()),
+                one(changed(3)),
+                one(changed(8)),
+                one(changed(8)),
+            ],
+            Group::Changed,
+            told(2, 0, 0),
+        ),
+        (
+            vec![one(aligned()), one(looked()), one(never()), one(never())],
+            Group::Never,
+            told(2, 0, 0),
+        ),
+        // Never looked at counts only of a step's main picture.
+        (
+            vec![step(vec![
+                state(vec![aligned(), never()]),
+                state(vec![never()]),
+            ])],
+            Group::Aligned,
+            told(0, 0, 0),
+        ),
+        (
+            vec![one(aligned()), one(commented()), one(looked())],
+            Group::Looked,
+            told(1, 0, 0),
+        ),
+        // A step no test draws holds no card back, whatever lies under it.
+        (vec![gap(), one(aligned())], Group::Aligned, told(1, 0, 0)),
+        (vec![undrawn], Group::Looked, told(0, 0, 0)),
+        (vec![gap()], Group::Looked, None),
+    ] {
+        assert_eq!(group(&steps), (group_, telling), "{group_:?}");
+    }
+}
+
+#[test]
+fn projects_are_called_by_their_repo_s_name_and_switched_by_what_their_list_begins_with() {
+    use lightbox_core::alignment::Group;
+    use lightbox_core::desk::{News, Switched, short, switched};
     assert_eq!(
         short(&[
             "github.com/a/app",
@@ -1213,12 +1237,51 @@ fn a_card_with_no_change_measured_is_told_by_its_cover_and_projects_by_their_rep
         ]),
         ["a/app", "b/app", "site", "bare"]
     );
+    let project = |name: &str, awaited, texts, group| Switched {
+        project: lightbox_core::view::Project {
+            id: 1,
+            project: name.to_owned(),
+        },
+        name: name.to_owned(),
+        news: News {
+            awaited,
+            texts,
+            group,
+            ..News::default()
+        },
+    };
+    let order: Vec<String> = switched(vec![
+        project("aligned", 0, 0, Group::Aligned),
+        project("looked", 0, 0, Group::Looked),
+        project("never", 0, 0, Group::Never),
+        project("changed-b", 0, 0, Group::Changed),
+        project("changed-a", 0, 0, Group::Changed),
+        project("acted", 0, 0, Group::Acted),
+        project("texts", 0, 1, Group::Aligned),
+        project("awaited", 1, 0, Group::Aligned),
+    ])
+    .into_iter()
+    .map(|one| one.name)
+    .collect();
+    assert_eq!(
+        order,
+        [
+            "awaited",
+            "texts",
+            "acted",
+            "changed-a",
+            "changed-b",
+            "never",
+            "looked",
+            "aligned"
+        ]
+    );
 }
 
 #[test]
 fn a_state_s_pictures_follow_its_chosen_order_and_a_tie_in_change_tells_the_card_by_the_first() {
     use lightbox_core::desk::{Telling, laid};
-    use lightbox_core::view::{Card, FlowShown, Gathers, Picture, ScreenState, StepShown, Tally};
+    use lightbox_core::view::{FlowShown, Gathers, Picture, ScreenState, StepShown};
     let small = Area {
         x: 10,
         y: 20,
@@ -1243,43 +1306,38 @@ fn a_state_s_pictures_follow_its_chosen_order_and_a_tie_in_change_tells_the_card
         picture: Picture::Rendered { rendered: state },
         others: Vec::new(),
     };
-    let card = Card {
-        gathers: Gathers::Flow {
-            flow: FlowShown {
-                name: String::from("Tie"),
-                description: String::new(),
-                variant: None,
-                beside: Vec::new(),
-                steps: vec![
-                    // Beside the representative, chosen out of their order.
-                    step(
-                        "First",
-                        state(
-                            "first",
-                            vec![
-                                desk_shown(1, Some((20, small)), "de"),
-                                desk_shown(2, None, "en"),
-                                desk_shown(3, None, "ja"),
-                            ],
-                            vec![2, 1],
-                        ),
+    let card = Gathers::Flow {
+        flow: FlowShown {
+            name: String::from("Tie"),
+            description: String::new(),
+            variant: None,
+            beside: Vec::new(),
+            steps: vec![
+                // Beside the representative, chosen out of their order.
+                step(
+                    "First",
+                    state(
+                        "first",
+                        vec![
+                            desk_shown(1, Some((20, small)), "de"),
+                            desk_shown(2, None, "en"),
+                            desk_shown(3, None, "ja"),
+                        ],
+                        vec![2, 1],
                     ),
-                    step(
-                        "Second",
-                        state(
-                            "second",
-                            vec![desk_shown(4, Some((20, small)), "de")],
-                            Vec::new(),
-                        ),
+                ),
+                step(
+                    "Second",
+                    state(
+                        "second",
+                        vec![desk_shown(4, Some((20, small)), "de")],
+                        Vec::new(),
                     ),
-                ],
-            },
+                ),
+            ],
         },
-        tally: Tally::default(),
-        cover: 0,
-        passes: Vec::new(),
     };
-    let laid = laid(&card, lightbox_core::Display::default());
+    let laid = laid(&card, lightbox_core::Display::default(), &changed());
     let order: Vec<&str> = (laid.steps[0].states[0].pictures.iter())
         .map(|pic| pic.variant.as_str())
         .collect();
@@ -1290,7 +1348,166 @@ fn a_state_s_pictures_follow_its_chosen_order_and_a_tie_in_change_tells_the_card
         Some(Telling {
             step: 0,
             state: 0,
+            picture: 0,
             area: Some(small)
         })
     );
+}
+
+#[test]
+fn a_look_within_half_an_hour_of_the_one_last_counted_is_not_counted_but_moves_the_version() {
+    use lightbox_core::alignment::looked;
+    const MINUTE: i64 = 60;
+    let first = looked(None, 7, 1, 1000);
+    assert_eq!((first.image, first.version, first.count), (7, 1, 1));
+    assert_eq!((first.counted_at, first.looked_at), (1000, 1000));
+    // Ten minutes later, at a new version: that one is the last looked at.
+    let ten = looked(Some(&first), 7, 2, 1000 + 10 * MINUTE);
+    assert_eq!((ten.version, ten.count, ten.counted_at), (2, 1, 1000));
+    assert_eq!(ten.looked_at, 1000 + 10 * MINUTE);
+    // Half an hour runs from the one counted, not from the one that was not.
+    let half = looked(Some(&ten), 7, 2, 1000 + 30 * MINUTE);
+    assert_eq!(half.count, 1);
+    let next = looked(Some(&half), 7, 2, 1000 + 31 * MINUTE);
+    assert_eq!((next.count, next.counted_at), (2, 1000 + 31 * MINUTE));
+    // A clock set back counts none, and loses no time.
+    let back = looked(Some(&next), 7, 2, 0);
+    assert_eq!((back.count, back.looked_at), (2, next.looked_at));
+}
+
+/// `count` looks at image 1, the last at `at`, at the version of id 1.
+fn looks(count: u32, at: i64) -> lightbox_core::changed::Look {
+    lightbox_core::changed::Look {
+        image: 1,
+        count,
+        version: 1,
+        counted_at: at,
+        looked_at: at,
+    }
+}
+
+#[test]
+fn a_picture_is_aligned_from_its_third_look_until_it_changes_visibly() {
+    use lightbox_core::alignment::{Level, Mark, aligned};
+    let of = |count, changed| {
+        let alignment = aligned(Some(&looks(count, 1000)), &[], changed);
+        (alignment.level, alignment.mark, alignment.looks)
+    };
+    let never = aligned(None, &[], true);
+    assert_eq!(
+        (never.level, never.mark, never.looks),
+        (Level::Never, None, 0)
+    );
+    assert_eq!(of(1, false), (Level::Looked, None, 1));
+    assert_eq!(of(2, false), (Level::Looked, None, 2));
+    assert_eq!(of(3, false), (Level::Aligned, None, 3));
+    // Changed visibly since: looked at again, it is aligned again.
+    assert_eq!(of(5, true), (Level::Looked, Some(Mark::Changed), 5));
+    assert!(aligned(Some(&looks(5, 1000)), &[], true).lapsed);
+    assert!(!aligned(Some(&looks(2, 1000)), &[], true).lapsed);
+    assert_eq!(of(6, false), (Level::Aligned, None, 6));
+}
+
+#[test]
+fn a_comment_holds_a_picture_until_its_change_lands_and_its_looks_count_from_there() {
+    use lightbox_core::alignment::{Done, Level, Mark, Remark, aligned};
+    let done = |landed| Remark {
+        comment: true,
+        done: Some(Done {
+            at: 2000,
+            looks: 5,
+            landed,
+        }),
+    };
+    let open = Remark {
+        comment: true,
+        done: None,
+    };
+    let of = |look: &lightbox_core::changed::Look, remarks: &[Remark], changed| {
+        let alignment = aligned(Some(look), remarks, changed);
+        (alignment.level, alignment.mark, alignment.comments)
+    };
+    let five = looks(5, 1000);
+    assert_eq!(of(&five, &[open], false), (Level::Commented, None, 1));
+    // Done, and its change not landed: commented still, whatever moved.
+    assert_eq!(
+        of(&five, &[done(false)], false),
+        (Level::Commented, None, 1)
+    );
+    assert_eq!(
+        of(&five, &[open], true),
+        (Level::Commented, Some(Mark::Changed), 1)
+    );
+    // Landed: looked at again from 0, changed before the eye or not.
+    for changed in [false, true] {
+        assert_eq!(
+            of(&five, &[done(true)], changed),
+            (Level::Never, Some(Mark::Acted), 1)
+        );
+    }
+    // Looked at once, and from there as any other.
+    assert_eq!(
+        of(&looks(6, 3000), &[done(true)], false),
+        (Level::Looked, None, 1)
+    );
+    assert_eq!(
+        of(&looks(8, 3000), &[done(true)], false),
+        (Level::Aligned, None, 1)
+    );
+    // Looked at within half an hour of the look counted before: not counted,
+    // and looked at all the same.
+    let soon = lightbox_core::changed::Look {
+        looked_at: 2100,
+        ..five
+    };
+    assert_eq!(of(&soon, &[done(true)], false), (Level::Looked, None, 1));
+    // Another not done holds it; a verdict alone is no comment.
+    assert_eq!(
+        of(&five, &[done(true), open], false),
+        (Level::Commented, None, 2)
+    );
+    let verdict = Remark {
+        comment: false,
+        ..open
+    };
+    assert_eq!(of(&five, &[verdict], false), (Level::Commented, None, 0));
+    // Commented on and never looked at, then acted on.
+    let acted = aligned(None, &[done(true)], false);
+    assert_eq!((acted.level, acted.mark), (Level::Never, Some(Mark::Acted)));
+}
+
+#[test]
+fn a_version_is_compared_with_the_one_last_looked_at_and_differs_when_an_eye_sees_it() {
+    use lightbox_core::alignment::{against, differs};
+    use lightbox_core::difference::Difference;
+    use lightbox_core::view::{Compared, Version};
+    let version = |seq: i64| Version {
+        seq,
+        sha256: format!("{seq}"),
+        width: 10,
+        height: 10,
+        scale: 1,
+        batch: seq,
+        created_at: seq,
+        previous: (seq > 1).then_some(seq - 1),
+        verdict: None,
+    };
+    assert_eq!(against(&version(4), Some(1)), Some(1));
+    assert_eq!(against(&version(4), None), Some(3));
+    // The one shown is the one last looked at: the one before it.
+    assert_eq!(against(&version(4), Some(4)), Some(3));
+    assert_eq!(against(&version(1), None), None);
+    let compared = |baseline: Option<Version>, difference| {
+        differs(&Compared {
+            version: version(2),
+            baseline,
+            difference,
+        })
+    };
+    assert!(compared(Some(version(1)), Some(Difference::Resized)));
+    assert!(!compared(Some(version(1)), Some(Difference::Unseen)));
+    // Not measured yet, it counts as changed; the same bytes never do.
+    assert!(compared(Some(version(1)), None));
+    assert!(!compared(Some(version(2)), None));
+    assert!(!compared(None, None));
 }

@@ -33,6 +33,9 @@ const SCRIPT: &str = include_str!("web/page.js");
 /// The desk's script (ADR 0021), after the page's, whose helpers it uses.
 const DESK: &str = include_str!("web/desk.js");
 
+/// Where the person is in each project, as their browser keeps it.
+const PLACES: &str = include_str!("web/places.js");
+
 /// What one path shows: as JSON, the view itself.
 #[derive(serde::Serialize)]
 #[serde(untagged)]
@@ -85,17 +88,17 @@ fn post(process: &Process, body: &mut dyn std::io::Read) -> Answered {
     if bytes.len() as u64 > REVIEW_LIMIT {
         return text(413, "a review is at most 1 MiB");
     }
-    use lightbox_core::Request::{self, Deliver, Submit, Undo};
+    use lightbox_core::Request::{self, Deliver, Submit};
     let answer = match serde_json::from_slice(&bytes) {
         Ok(
             request @ (Submit { .. }
             | Deliver { .. }
-            | Undo { .. }
             | Request::Languages { .. }
-            | Request::Display { .. }),
+            | Request::Display { .. }
+            | Request::Look { .. }),
         ) => lightbox_service::answer(process, request),
         Ok(_) => lightbox_core::Answer::usage(String::from(
-            "only `submit`, `deliver`, `undo`, `languages` and `display` are answered here",
+            "only `submit`, `deliver`, `languages`, `display` and `look` are answered here",
         )),
         Err(error) => {
             lightbox_core::Answer::usage(format!("the body is not a page's Request: {error}"))
@@ -115,6 +118,11 @@ fn answered(process: &Process, method: &str, url: &str) -> Answered {
         "/page.css" => return (200, "text/css; charset=utf-8", STYLE.into()),
         "/page.js" => return (200, "text/javascript; charset=utf-8", SCRIPT.into()),
         "/desk.js" => return (200, "text/javascript; charset=utf-8", DESK.into()),
+        "/places.js" => return (200, "text/javascript; charset=utf-8", PLACES.into()),
+        // Only the browser knows the project last open in it.
+        "/" if !query.contains("project=") => {
+            return (200, "text/html; charset=utf-8", desk::ENTER.into());
+        }
         "/api/version" => {
             let version = serde_json::json!({ "version": lightbox_core::VERSION });
             return (200, "application/json", version.to_string().into_bytes());
@@ -146,6 +154,21 @@ fn answered(process: &Process, method: &str, url: &str) -> Answered {
     {
         let under = if api { "/api" } else { "" };
         return text(302, &format!("{under}{}", inbox_page(project)));
+    }
+    // What the desk reads of a picture once it is opened.
+    if api
+        && let ["", "images", image, "versions", seq, "past"] =
+            path.split('/').collect::<Vec<_>>()[..]
+        && let (Ok(image), Ok(seq)) = (image.parse(), seq.parse())
+    {
+        return match browse::past(process, image, seq) {
+            Ok(Some(past)) => {
+                let json = serde_json::to_vec(&past).unwrap_or_default();
+                (200, "application/json", json)
+            }
+            Ok(None) => text(404, "nothing is at this path"),
+            Err(refusal) => refused(refusal),
+        };
     }
     match read(process, path, query) {
         Ok(Some(view)) if api => (
@@ -191,14 +214,9 @@ fn read(process: &Process, path: &str, query: &str) -> Result<Option<View>, Refu
         pairs.find_map(|(asked, value)| (asked == name).then(|| unescaped(value)))
     };
     let branch = asked("branch").unwrap_or_else(|| LINEAGE.to_owned());
-    let opened = || {
-        Some(inbox::Opened {
-            project: id(&asked("project")?)?,
-            card: asked("card")?,
-        })
-    };
+    let opened = asked("project").and_then(|project| id(&project));
     Ok(match parts.as_slice() {
-        [""] => Some(View::Desk(inbox::desk(process, opened().as_ref())?)),
+        [""] => Some(View::Desk(inbox::desk(process, opened)?)),
         ["projects"] => Some(View::Projects(browse::projects(process)?)),
         ["projects", project] => match id(project) {
             Some(project) => browse::batches(process, project)?.map(View::Batches),
@@ -264,7 +282,7 @@ fn html(view: &View, names: &Names) -> String {
         View::Desk(_) => (
             " class=desking",
             receipt::DIALOG,
-            "<script src=/desk.js></script>",
+            "<script src=/places.js></script><script src=/desk.js></script>",
         ),
         View::Batch(_) | View::Comparison(_) => ("", receipt::DIALOG, ""),
         _ => ("", "", ""),
@@ -308,10 +326,11 @@ fn called<'a>(project: &'a Project, names: &'a Names) -> &'a str {
 
 /// The button that starts a review of batch `batch` of `project` with its
 /// summary alone; where it is, the script draws the review column, once
-/// there is something to send, and takes verdicts and comments.
-fn summarize(project: &Project, names: &Names, batch: i64) -> String {
+/// there is something to send, and takes comments, and verdicts in a batch
+/// of `awaited`, those whose review an agent waits on.
+fn summarize(project: &Project, names: &Names, batch: i64, awaited: &[i64]) -> String {
     format!(
-        "<button type=button class=summarize data-project={id} data-name=\"{name}\" data-batch={batch}>Write a summary</button>",
+        "<button type=button class=summarize data-project={id} data-name=\"{name}\" data-batch={batch} data-awaited=\"{awaited:?}\">Write a summary</button>",
         id = project.id,
         name = escape(called(project, names)),
     )
@@ -648,7 +667,7 @@ fn batch(out: &mut String, view: &BatchPage, names: &Names) -> String {
                 .collect::<String>()
         ),
         worktree = escape(&row.worktree),
-        summarize = summarize(&view.project, names, row.id),
+        summarize = summarize(&view.project, names, row.id, &view.awaited),
     );
     picker(out, &view.languages);
     clashes(out, &view.clashes, row.id);
@@ -688,17 +707,17 @@ fn batch(out: &mut String, view: &BatchPage, names: &Names) -> String {
             );
         }
     }
-    submitted(out, &view.reviews);
+    submitted(out, "Reviews submitted", &view.reviews);
     title
 }
 
-/// The reviews submitted, each with where it went: the issue it was
+/// The reviews submitted, under `heading`, each with where it went: the issue it was
 /// delivered as, or why it was not, and its receipt to open. The section
 /// is there with none too: the script reads it anew once one is submitted.
-fn submitted(out: &mut String, reviews: &[ReviewRow]) {
+fn submitted(out: &mut String, heading: &str, reviews: &[ReviewRow]) {
     out.push_str("<section id=reviews>");
     if !reviews.is_empty() {
-        out.push_str("<h2>Reviews submitted</h2><ol class=reviews>");
+        let _ = write!(out, "<h2>{heading}</h2><ol class=reviews>");
     }
     for review in reviews {
         let went = match &review.delivery {
@@ -745,7 +764,8 @@ fn badge(word: &str) -> String {
 
 /// The verdict of `version` of image `image`, at `path`, called `title`,
 /// judged in batch `batch`: its verdict in the latest review that judged
-/// it, then the buttons that give it one in the review being written.
+/// it; where the script adds the buttons that give it one, in a batch whose
+/// review an agent waits on.
 fn choice(image: i64, path: &str, title: &str, version: &Version, batch: i64) -> String {
     let given = match version.verdict {
         Some(_) => format!(
@@ -755,8 +775,7 @@ fn choice(image: i64, path: &str, title: &str, version: &Version, batch: i64) ->
         None => String::new(),
     };
     format!(
-        "<span class=verdicts {about}>{given}<button type=button data-verdict=pass>Pass</button>\
-         <button type=button data-verdict=needs_change>Needs change</button></span>",
+        "<span class=verdicts {about}>{given}</span>",
         about = about(image, path, title, version, batch),
     )
 }
@@ -1010,7 +1029,7 @@ fn comparison(out: &mut String, view: &Comparison, names: &Names) -> String {
         seq = version.seq,
         batch = version.batch,
         image = view.image,
-        summarize = summarize(&view.project, names, version.batch),
+        summarize = summarize(&view.project, names, version.batch, &view.awaited),
         choice = choice(view.image, &view.path, &view.title, version, version.batch),
     );
     pair(out, view);
@@ -1021,7 +1040,7 @@ fn comparison(out: &mut String, view: &Comparison, names: &Names) -> String {
         }
         out.push_str("</ol>");
     }
-    submitted(out, &view.reviews);
+    submitted(out, "Reviews submitted", &view.reviews);
     format!("{} v{}", view.title, version.seq)
 }
 

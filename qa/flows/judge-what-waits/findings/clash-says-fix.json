@@ -1,0 +1,21 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "clash-says-fix",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "The clashes are one folded row, the last of the list; each opens beside the picture it is measured against, says both variant sets and what to fix, and takes no verdict",
+  "seen": "It does",
+  "repro": [
+    "open the project harbor",
+    "unfold Clashes and open the row"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

@@ -3,16 +3,22 @@
   "version": 1,
   "name": "judge-what-waits",
   "title": "Judge what waits",
-  "description": "A person opens lightbox, sees what waits for them in each project, and judges what is no card: the text agents expect, and the clashes",
+  "description": "A person opens lightbox and answers what is asked of them: the review an agent waits on, and the text agents expect",
   "order": 1,
   "engine": "playwright",
   "script": "e2e/judge-what-waits.spec.ts",
   "steps": [
     {
       "name": "Open lightbox",
-      "description": "Each project with something waiting, the one an agent waits on first",
+      "description": "The project an agent waits on, the review it waits for at the top of the list",
       "screen": "desk",
-      "state": "waiting"
+      "state": "every-group"
+    },
+    {
+      "name": "Judge the batch an agent waits on",
+      "description": "Each picture with Pass and Needs change, the only place they are",
+      "screen": "batch",
+      "state": "awaited"
     },
     {
       "name": "Read the text to agree on",
@@ -31,12 +37,6 @@
       "description": "Two pictures at one path, side by side, saying what to fix",
       "screen": "desk",
       "state": "clashes"
-    },
-    {
-      "name": "Nothing waits",
-      "description": "Everything judged, and the way to every project",
-      "screen": "desk",
-      "state": "empty"
     }
   ]
 }

@@ -1,0 +1,24 @@
+{
+  "kind": "trot-cli.flow",
+  "version": 1,
+  "name": "look-at-pictures",
+  "title": "Look at pictures",
+  "description": "A person looks at pictures, and lightbox counts it without being told",
+  "order": null,
+  "engine": "playwright",
+  "script": "e2e/look-at-pictures.spec.ts",
+  "steps": [
+    {
+      "name": "Look at a picture",
+      "description": "A picture open large for two seconds, its level beside it",
+      "screen": "desk",
+      "state": "looked-at"
+    },
+    {
+      "name": "A picture changed since you looked",
+      "description": "Compared with the version they last looked at for as long as it is open",
+      "screen": "desk",
+      "state": "changed"
+    }
+  ]
+}

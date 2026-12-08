@@ -1,0 +1,22 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "look-at-new-version",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "A new version seen within the 30 minutes becomes the one last looked at, though the look is not counted",
+  "seen": "It does",
+  "repro": [
+    "look at a picture",
+    "add a new version of it",
+    "look at it within 30 minutes"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

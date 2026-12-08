@@ -1,0 +1,10 @@
+{
+  "tree": "05d5c9b701d5a82aed01e7e1821ed0e2d04adaa0+4f82863f9b299f67",
+  "lines": 529,
+  "serves": "lightbox#126",
+  "considered": "the inbox's cards, the comparison page's versions and the review page's comments, reused where the desk shows the same; Pass, its Undo, lightbox undo and the list by waiting time, deleted",
+  "reviewer": "codex:01a2543b-6c20-79c0-8865-ec13721b5b96:default",
+  "author": "claude-code:2e3efded-8729-5048-9062-6e63a0cf4aea:opus",
+  "cut": "In crates/lightbox-service/src/{browse,look}.rs, share the SQL that combines comments with commentless needs-change verdicts, keeping history ordering and landing checks in their callers. In crates/lightbox-core/src/desk.rs, replace group’s four candidate slots with one ranked candidate, preserving first-in-order ties, the largest changed picture, and the gap fallback. In crates/lightbox/src/web/desk.js, reuse one list-item button builder for states, variants, and versions, keeping their distinct content and selection behavior.",
+  "answer": "Made all three: one SAID query for browse and look; group keeps one ranked candidate; one choice() builds the steps, states, variants and versions in desk.js. What is left is the looks, the alignment, the groups and the versions the issue asks for."
+}

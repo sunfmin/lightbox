@@ -1,0 +1,23 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "switcher-lists-all",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "The switcher has every project in the order of the groups of a list, each with its news in words, the open one ticked; it finds by name, and Escape closes it",
+  "seen": "It does",
+  "repro": [
+    "open a project",
+    "press G",
+    "type part of a name",
+    "press Escape"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

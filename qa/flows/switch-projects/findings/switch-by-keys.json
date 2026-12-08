@@ -1,0 +1,23 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "switch-by-keys",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "By keys alone a project is found and opened; turned back to, it is at the step left, on reload and at / too",
+  "seen": "It does",
+  "repro": [
+    "open a project and go to a step",
+    "press G, type another's name, press Enter",
+    "press G, type the first's name, press Enter",
+    "reload, then open /"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

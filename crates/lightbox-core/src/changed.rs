@@ -103,6 +103,12 @@ pub struct Judgement {
     /// The version's id.
     pub version: i64,
     pub verdict: Verdict,
+    /// Of a `needs_change` with no comment beside it, as a comment's: its
+    /// review's summary done.
+    #[serde(default)]
+    pub done_at: Option<i64>,
+    #[serde(default)]
+    pub done_looks: Option<u32>,
 }
 
 impl Judgement {
@@ -127,11 +133,39 @@ pub struct Comment {
     pub text: String,
     pub state: State,
     pub note: Option<String>,
+    /// When it was done, in seconds since the epoch, and how many looks at
+    /// its image were counted then (ADR 0026).
+    #[serde(default)]
+    pub done_at: Option<i64>,
+    #[serde(default)]
+    pub done_looks: Option<u32>,
 }
 
 impl Comment {
     /// The kind of thing it is, as its changes name it.
     pub const KIND: &'static str = "comment";
+}
+
+/// The person's looks at an image (ADR 0026). Its changes name it by the
+/// image's id.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct Look {
+    pub image: i64,
+    /// How many are counted.
+    pub count: u32,
+    /// The id of the version last looked at.
+    pub version: i64,
+    /// When the last one counted was, in seconds since the epoch.
+    pub counted_at: i64,
+    /// When the last one was, counted or not.
+    pub looked_at: i64,
+}
+
+impl Look {
+    /// The kind of thing it is, as its changes name it.
+    pub const KIND: &'static str = "look";
 }
 
 /// What the person set of the pages: one thing, its id 1.

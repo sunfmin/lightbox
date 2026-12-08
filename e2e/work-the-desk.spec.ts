@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { open, picture, reader } from './walk';
+import { NOW, desk, picture, reader } from './walk';
 
 test.use(reader);
 // A fresh store scales each picture down the first time a page asks for it.
@@ -8,13 +8,10 @@ test.setTimeout(90_000);
 const named = (page: Page) => page.locator('.work .head h1');
 const step = (page: Page) => page.locator('.work .about h2');
 const listed = (page: Page, name: string) => page.locator('a.listed', { hasText: name });
-const left = (page: Page) => page.locator('.list .left');
 
-test('[finding:walk-by-keys] from the first page, by keys alone, a flow is walked, passed, and the pass undone', async ({ page }) => {
-  await open(page, '/');
-  await named(page).waitFor();
+test('[finding:walk-by-keys] from the first page, by keys alone, a flow is walked, and the next card opened', async ({ page }) => {
+  await desk(page, 'harbor');
   await picture(page, '[step:Open lightbox]');
-  await page.keyboard.press('j');
   await expect(named(page)).toHaveText("Check today's tide");
   await page.keyboard.press('ArrowRight');
   await expect(step(page)).toHaveText('Signed in');
@@ -24,21 +21,16 @@ test('[finding:walk-by-keys] from the first page, by keys alone, a flow is walke
   await page.keyboard.press('ArrowDown');
   await expect(step(page)).toHaveText('Empty');
   await picture(page, "[step:Look at a step's other state]");
-  await page.keyboard.press('p');
+  await page.keyboard.press('j');
   await expect(named(page)).toHaveText('Set an alert');
-  await expect(listed(page, "Check today's tide")).toHaveClass(/passed/);
-  await expect(left(page)).toHaveText('8 cards left');
-  await picture(page, '[step:Pass the flow]');
-  await page.keyboard.press('Enter');
+  await expect(listed(page, 'Set an alert')).toHaveAttribute('aria-current', 'true');
+  await picture(page, '[step:Open the next card]');
+  await page.keyboard.press('k');
   await expect(named(page)).toHaveText("Check today's tide");
-  await expect(listed(page, "Check today's tide")).not.toHaveClass(/passed/);
-  await expect(left(page)).toHaveText('9 cards left');
 });
 
 test("[finding:place-kept] a picture's address keeps its place on reload and Back", async ({ page }) => {
-  await open(page, '/');
-  await named(page).waitFor();
-  await page.keyboard.press('j');
+  await desk(page, 'harbor');
   await page.keyboard.press('ArrowRight');
   await expect(page).toHaveURL(/step=2/);
   await page.reload();
@@ -49,8 +41,7 @@ test("[finding:place-kept] a picture's address keeps its place on reload and Bac
 
 /** The compass project's card, at its picture `name`. */
 const shot = async (page: Page, name: string) => {
-  await open(page, '/');
-  await listed(page, 'shots').click();
+  await desk(page, 'compass');
   await page.locator('.work .run button', { hasText: name }).click();
   await page.locator('.work .about .path', { hasText: name }).waitFor();
   await page.waitForLoadState('networkidle');
@@ -122,6 +113,12 @@ test('[finding:hold-before-beside] with the baseline beside it, holding H still 
 
 test('[finding:close-up] a small change is enlarged, before over now; a new picture and a whole change are not', async ({ page }) => {
   const close = page.locator('.work .close');
+  // Each looked at before it changed: what is new to a person has no change.
+  for (const name of ['warnings', 'welcome']) {
+    await shot(page, name);
+    const image = Number(await page.locator('.work .annotate').getAttribute('data-image'));
+    await page.request.post('/api/look', { data: { command: 'look', image, version: 1, at: NOW / 1000 - 86400 } });
+  }
   await shot(page, 'warnings');
   await expect(close.locator('figcaption')).toHaveText(['Close up, before', 'Close up, now']);
   // The picture's width in the close-up, against its width on the stage.
@@ -141,8 +138,7 @@ test('[finding:close-up] a small change is enlarged, before over now; a new pict
 });
 
 test('[finding:full-width] a picture taller than the window keeps its full width, and its area scrolls to its end', async ({ page }) => {
-  await open(page, '/');
-  await listed(page, "Check today's tide").click();
+  await desk(page, 'harbor');
   const seen = page.locator('.work .annotate img');
   // A phone's screen, 402 points wide and 874 tall.
   expect((await seen.boundingBox())?.width).toBe(402);

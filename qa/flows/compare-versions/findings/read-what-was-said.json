@@ -1,0 +1,22 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "read-what-was-said",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "An earlier comment is read beside the picture with its state and the agent's note, its place marked on its own version; a picture with one version and no comment shows neither",
+  "seen": "It does",
+  "repro": [
+    "open the harbor step Signed in",
+    "hold H",
+    "open a picture with one version"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

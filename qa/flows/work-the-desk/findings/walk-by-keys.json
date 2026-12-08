@@ -4,13 +4,12 @@
   "id": "walk-by-keys",
   "type": "baseline",
   "severity": null,
-  "should_hold": "From the first page, by keys alone, a flow is walked step by step, passed with P, the next card opens, and Enter on Undo brings it back",
+  "should_hold": "From the first page, by keys alone, a flow is walked step by step and state by state, J opens the next card and K the one before",
   "seen": "It is",
   "repro": [
-    "open /",
-    "press J, then right, right, down",
-    "press P",
-    "press Enter"
+    "open the project harbor",
+    "press right, right, down",
+    "press J, then K"
   ],
   "history": [
     {

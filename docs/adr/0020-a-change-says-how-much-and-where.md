@@ -1,6 +1,6 @@
 # 0020. A changed picture says how much changed, and where
 
-Status: accepted, 2026-12-07.
+Status: accepted, 2026-12-07; amended 2026-12-08 by ADR 0026 (on the desk, against the version last looked at).
 
 ## Decision
 

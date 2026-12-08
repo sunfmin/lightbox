@@ -1,0 +1,23 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "compare-any",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "A picture is compared with any of its versions, with H held or side by side, until another picture is opened",
+  "seen": "It does",
+  "repro": [
+    "open the harbor step Signed in",
+    "choose v1 among its versions",
+    "hold H, then press B",
+    "open another step and come back"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

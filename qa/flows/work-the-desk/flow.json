@@ -3,22 +3,22 @@
   "version": 1,
   "name": "work-the-desk",
   "title": "Work the desk",
-  "description": "A person opens lightbox and walks what waits card by card, by keys alone",
+  "description": "A person walks a project card by card, by keys alone",
   "order": null,
   "engine": "playwright",
   "script": "e2e/work-the-desk.spec.ts",
   "steps": [
     {
       "name": "Open lightbox",
-      "description": "Every card waiting in a list, beside the first card's flow and picture",
+      "description": "The project's cards in a list, beside the first card's flow and picture",
       "screen": "desk",
-      "state": "waiting"
+      "state": "every-group"
     },
     {
       "name": "Walk to a changed step",
-      "description": "This version as large as fits, the change outlined",
+      "description": "This version as large as fits, its versions and comments beside it",
       "screen": "desk",
-      "state": "changed"
+      "state": "versions"
     },
     {
       "name": "Set the baseline beside it",
@@ -39,10 +39,10 @@
       "state": "held"
     },
     {
-      "name": "Pass the flow",
-      "description": "The card dimmed and ticked in the list, the next card open, Undo said",
+      "name": "Open the next card",
+      "description": "The next card of the list, open on the step that put it there",
       "screen": "desk",
-      "state": "passed"
+      "state": "never-looked-at"
     }
   ]
 }

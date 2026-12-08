@@ -9,23 +9,30 @@ pub mod deleted;
 
 use agent_cli_runtime::Refusal;
 use agent_cli_runtime::db::Store;
+use lightbox_core::alignment::since;
 use lightbox_core::card::title;
+use lightbox_core::changed::Look;
 use lightbox_core::desk::short;
 use lightbox_core::language::folds;
 use lightbox_core::view::{
     self, BatchPage, BatchRow, Batches, Clashed, Comment, Compared, Comparison, Directory,
-    FlowShown, History, Latest, Picture, Project, ProjectFlows, ProjectRow, Projects, ReviewRow,
-    Screen, ScreenState, Shown, StepShown, Tally, Variant, Version, commons, directory, in_flows,
+    FlowShown, History, Latest, Past, Picture, Project, ProjectFlows, ProjectRow, Projects,
+    Remarked, ReviewRow, Screen, ScreenState, Shown, StepShown, Tally, Variant, Version, commons,
+    directory, in_flows,
 };
 use lightbox_core::{
     BINARY, Change, Delivery, Flow, STEPS, State, Step, Verdict, baseline, together,
 };
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
+use crate::inbox::awaited;
 use crate::landed::settle;
 use crate::language::offered;
+use crate::look::SAID;
 use crate::review::geometry_at;
-use crate::{Process, blobs, difference, failed, io, rendered_in, text, variant_set};
+use crate::{
+    Process, blobs, changed, delivery, difference, failed, io, rendered_in, text, variant_set,
+};
 
 /// The store, opened and migrated.
 pub(crate) fn open(process: &Process) -> Result<Store, Refusal> {
@@ -176,6 +183,7 @@ pub fn batch(process: &Process, id: i64, all: bool) -> Result<Option<BatchPage>,
     })?;
     let reviews = reviews(connection, "r.batch = ?1", [id])?;
     let mut page = BatchPage {
+        awaited: awaited_batches(connection, &project)?,
         project,
         batch,
         all,
@@ -189,6 +197,13 @@ pub fn batch(process: &Process, id: i64, all: bool) -> Result<Option<BatchPage>,
     };
     difference::fill(process, |each| difference::batch(&mut page, each))?;
     Ok(Some(page))
+}
+
+/// The batches of `project` whose review an agent waits on.
+fn awaited_batches(connection: &Connection, project: &Project) -> Result<Vec<i64>, Refusal> {
+    let all = awaited(connection)?.into_iter();
+    let here = all.filter(|(of, _)| *of == project.id);
+    Ok(here.map(|(_, awaited)| awaited.batch).collect())
 }
 
 /// The screen state `state` of batch `id`, `outcome` what the batch did
@@ -573,6 +588,7 @@ pub fn comparison(process: &Process, id: i64, seq: i64) -> Result<Option<Compari
         )
         .map_err(failed)?;
     let mut page = Comparison {
+        awaited: awaited_batches(connection, &project)?,
         project,
         image: id,
         title: titled(connection, id, &path)?,
@@ -584,6 +600,65 @@ pub fn comparison(process: &Process, id: i64, seq: i64) -> Result<Option<Compari
     };
     difference::fill(process, |each| each(&mut page.compared))?;
     Ok(Some(page))
+}
+
+/// What lies behind version `seq` of image `id`, shown on the desk; none when
+/// it has no such version.
+pub fn past(process: &Process, id: i64, seq: i64) -> Result<Option<Past>, Refusal> {
+    let mut store = open(process)?;
+    let connection = store.connection();
+    let mut versions = versions(connection, id)?;
+    versions.retain(|version| version.seq <= seq);
+    if versions.last().is_none_or(|last| last.seq != seq) {
+        return Ok(None);
+    }
+    versions.reverse();
+    let look = changed::read::<Look>(connection, id)?;
+    let mut statement = connection
+        .prepare(&format!(
+            "{SAID} SELECT review, r.submitted_at, seq, text, state, note, done_at, done_looks,
+                 x, y, width, height
+             FROM said JOIN reviews r ON r.id = review
+             WHERE image = ?1 ORDER BY review DESC, said.id DESC"
+        ))
+        .map_err(failed)?;
+    let rows = statement
+        .query_map([id], |row| {
+            let state = state_at(row, 4)?;
+            let placed = row.get::<_, Option<i64>>(8)?.is_some();
+            Ok(Remarked {
+                review: row.get(0)?,
+                submitted_at: row.get(1)?,
+                version: row.get(2)?,
+                geometry: placed.then(|| geometry_at(row, 8)).transpose()?,
+                text: row.get(3)?,
+                note: row.get(5)?,
+                fresh: state == State::Done && since(look.as_ref(), row.get(6)?, row.get(7)?) == 0,
+                state,
+            })
+        })
+        .map_err(failed)?;
+    Ok(Some(Past {
+        image: id,
+        versions,
+        said: rows.collect::<Result<_, _>>().map_err(failed)?,
+    }))
+}
+
+/// The reviews not delivered of project `project`, and those that name none,
+/// the first first.
+pub(crate) fn undelivered(
+    connection: &Connection,
+    project: &Project,
+) -> Result<Vec<ReviewRow>, Refusal> {
+    let mut all = Vec::new();
+    for review in reviews(connection, "r.delivery = 'undelivered'", [])? {
+        let of = delivery::read(connection, review.id)?.and_then(|read| read.project);
+        if of.is_none_or(|of| of == project.project) {
+            all.push(review);
+        }
+    }
+    Ok(all)
 }
 
 /// What image `id`, at `path`, is called ([`title`]): by the screen and
@@ -717,12 +792,15 @@ pub(crate) fn bytes(file: &Path) -> Result<Vec<u8>, Refusal> {
     std::fs::read(file).map_err(|error| io(file, &error))
 }
 
-/// Every project's short name ([`short`]), by its id: one name wherever it
-/// is shown.
+/// Every project's short name, by its id: one name wherever it is shown.
 pub fn names(process: &Process) -> Result<BTreeMap<i64, String>, Refusal> {
-    let mut store = open(process)?;
-    let mut statement = store
-        .connection()
+    let projects = listed(open(process)?.connection())?.into_iter();
+    Ok(projects.map(|(project, name)| (project.id, name)).collect())
+}
+
+/// Every project of the store, each with its short name ([`short`]).
+pub(crate) fn listed(connection: &Connection) -> Result<Vec<(Project, String)>, Refusal> {
+    let mut statement = connection
         .prepare("SELECT id, origin FROM projects")
         .map_err(failed)?;
     let rows = statement.query_map([], project_at).map_err(failed)?;
@@ -730,8 +808,8 @@ pub fn names(process: &Process) -> Result<BTreeMap<i64, String>, Refusal> {
     let origins: Vec<&str> = (projects.iter())
         .map(|project| project.project.as_str())
         .collect();
-    let ids = projects.iter().map(|project| project.id);
-    Ok(ids.zip(short(&origins)).collect())
+    let names = short(&origins);
+    Ok(projects.into_iter().zip(names).collect())
 }
 
 /// Project `id`, none when there is none.

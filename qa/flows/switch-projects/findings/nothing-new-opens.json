@@ -1,0 +1,21 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "nothing-new-opens",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "A project with nothing new is in the switcher, says so, and opens on its cards",
+  "seen": "It does",
+  "repro": [
+    "press G",
+    "choose a project that says Nothing new"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-08",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

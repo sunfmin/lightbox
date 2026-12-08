@@ -1,9 +1,7 @@
-//! How what waits in a project is dealt into cards (ADR 0017): one per flow,
-//! then one per screen in no flow, each state on exactly one; which state
-//! stands for a card; and a state's name in words where no step names it.
+//! How a project's pictures are dealt into cards (ADR 0017): one per flow,
+//! then one per screen in no flow, each state on exactly one; and a state's name in words where no step names it.
 
 use crate::Flow;
-use crate::view::Pending;
 
 /// Where a screen state lies among a project's cards.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -74,40 +72,6 @@ pub fn file(path: &str) -> &str {
         Some((_, file)) => file,
         None => path,
     }
-}
-
-/// What a card weighs of one of its states (a step, or a picture no
-/// manifest named) to pick its cover: why it waits, none when it does
-/// not; whether a version of its pictures was passed; whether it has a
-/// picture at all.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Weighed {
-    pub waits: Option<Pending>,
-    pub passed: bool,
-    pub pictured: bool,
-}
-
-/// The state that stands for a card, by its place among `states`, in order:
-/// the first changed against a version the person passed, or new beside
-/// states passed; with none, the first with a picture; with none, the
-/// first.
-pub fn cover(states: &[Weighed]) -> usize {
-    let mut passed = false;
-    for state in states {
-        passed |= state.passed;
-    }
-    let mut pictured: Option<usize> = None;
-    for (at, state) in states.iter().enumerate() {
-        match state.waits {
-            Some(Pending::Changed) => return at,
-            Some(Pending::New) if passed => return at,
-            _ => {}
-        }
-        if pictured.is_none() && state.pictured {
-            pictured = Some(at);
-        }
-    }
-    pictured.unwrap_or(0)
 }
 
 /// A state's slug in words, as a page names a state no step names: its

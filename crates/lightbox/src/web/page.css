@@ -67,7 +67,11 @@
   --desk-side: 248px;
   --desk-step: 88px;
   --desk-crop: 64px;
+  --version: 40px;
+  --many: 280px;
   --close-up: 360px;
+  --projects: 440px;
+  --projects-height: 72vh;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -380,17 +384,44 @@ article.receipt + article.receipt { margin-top: var(--space-5); padding-top: var
    what the step is beside its picture, as wide as fits; it scrolls. */
 body.desking main { padding: 0; }
 .desk { display: grid; grid-template-columns: var(--desk-list) minmax(0, 1fr); height: calc(100vh - var(--foot)); }
-.desk .list { margin: 0; overflow-y: auto; padding: var(--space-4) 0 var(--space-7); border-right: var(--hairline) solid var(--rule); background: var(--sheet); color: var(--ink); font-size: var(--size-body); }
-.desk .list header, .desk .list h2, .desk .list .also, .desk .list p.awaited, .desk .list > .languages, .desk .list > .display, .desk .list > p { padding: 0 var(--space-4); }
-.desk .list header p:first-child { font-size: var(--size-small); color: var(--quiet); }
-.desk .list header b { color: var(--ink); }
-.desk .list h1 { font-size: var(--size-section); margin: var(--space-2) 0 0; }
-.desk .left { color: var(--quiet); }
-.desk .list h2 { font-size: var(--size-body); margin: var(--space-5) 0 var(--space-1); }
+.desk .list { margin: 0; overflow-y: auto; padding: 0 0 var(--space-5); scroll-padding: var(--space-7) 0 0; border-right: var(--hairline) solid var(--rule); background: var(--sheet); color: var(--ink); font-size: var(--size-body); }
+.desk .list h2, .desk .list .also, .desk .list summary, .desk .list p.awaited, .desk .list footer, .desk .list > p { padding: 0 var(--space-4); }
+.desk .list footer { margin-top: var(--space-5); font-size: var(--size-small); color: var(--quiet); }
+/* The switcher: the project's name over the list, in place while the list
+   scrolls; open, every project over the desk, what is new at the right. */
+.switcher { position: sticky; top: 0; z-index: 1; padding: var(--space-2); background: var(--sheet); border-bottom: var(--hairline) solid var(--rule); margin-bottom: var(--space-2); }
+.switcher .which { display: flex; align-items: center; gap: var(--space-2); width: 100%; text-align: left; font-size: var(--size-section); background: var(--table); }
+.switcher .which b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.switcher .elsewhere { flex: none; width: var(--dot); height: var(--dot); border-radius: 50%; background: var(--pencil); }
+.switcher .which kbd { margin: 0; }
+#projects { position: absolute; top: 100%; left: var(--space-2); width: var(--projects); max-width: calc(100vw - 2 * var(--space-2)); max-height: var(--projects-height); overflow-y: auto; padding: var(--space-2); background: var(--sheet); border: var(--hairline) solid var(--quiet); border-radius: var(--radius); }
+#projects[hidden] { display: none; }
+#projects ul { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
+#projects a { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); padding: var(--space-2); text-decoration: none; }
+#projects a:hover, #projects .at a { background: var(--table); }
+#projects .at a { outline: var(--hairline) solid var(--quiet); }
+/* The name whole: news it leaves no room for goes under it. */
+#projects b { flex: 1 0 auto; max-width: calc(100% - var(--space-4) - var(--space-2)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#projects .tick { flex: none; width: var(--space-4); color: var(--pass); font-weight: var(--weight-title); }
+#projects .news, #projects .quiet { margin-left: auto; font-size: var(--size-small); }
+#projects .news { color: var(--pencil); }
+.desk .list:has(#projects:not([hidden])) { overflow: visible; z-index: 1; }
+#projects input, .desk .texts input { width: 100%; font: inherit; color: var(--ink); background: var(--table); border: var(--hairline) solid var(--rule); border-radius: var(--radius); padding: var(--space-2) var(--space-3); }
+/* What is shown of every picture, at the right over the flow. */
+.desk .switches { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.desk .work > .switches { justify-content: flex-end; padding: var(--space-4) var(--space-5); }
+.desk .switches .languages { position: relative; }
+.desk .switches .languages > summary { margin: 0; }
+.desk .switches .languages form { position: absolute; z-index: 1; right: 0; width: var(--composer); padding: var(--space-3); background: var(--sheet); border: var(--hairline) solid var(--quiet); border-radius: var(--radius); }
+.desk .list h2, .desk .group summary { font-size: var(--size-body); font-weight: var(--weight-section); margin: var(--space-5) 0 var(--space-1); }
+.desk .group .quiet { font-weight: normal; }
+/* Folded at the foot: the aligned, the clashes. */
+.desk details.group, .desk .group + .also { border-top: var(--hairline) solid var(--rule); margin-top: var(--space-3); }
+.desk details.group > summary { margin: var(--space-2) 0; cursor: pointer; }
+.desk .group + .also { padding-top: var(--space-2); }
 .desk .also, .desk p.awaited { font-size: var(--size-small); color: var(--quiet); margin: 0 0 var(--space-1); }
-.desk .none:empty { display: none; }
 /* The width and the appearance shown: each two buttons joined, one pressed. */
-.desk .display { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-2) 0; }
+.desk .display { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .desk .display [role=group] { display: flex; }
 .desk .display output:empty { display: none; }
 .desk .display button { border-radius: var(--radius) 0 0 var(--radius); }
@@ -400,7 +431,7 @@ body.desking main { padding: 0; }
 .listed:hover { background: var(--table); }
 .listed[aria-current] { background: var(--ink); color: var(--table); }
 .listed[aria-current] .counts { color: inherit; }
-.listed.passed { opacity: 0.45; }
+.listed.judged { opacity: 0.45; }
 .listed .words { display: block; min-width: 0; }
 .listed .name { display: block; font-weight: var(--weight-section); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .listed .counts { display: block; font-size: var(--size-small); color: var(--quiet); }
@@ -415,30 +446,41 @@ body.desking main { padding: 0; }
 .told .crop-mark { border: var(--hairline) dashed var(--pencil); }
 .told.whole .crop-mark { display: none; }
 .desk .work { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
-.desk .said:empty { display: none; }
-.desk .said { padding: var(--space-2) var(--space-5); background: var(--ink); color: var(--table); }
-.desk .said p { margin: 0; }
-.desk .said button { color: inherit; border-color: currentColor; margin-left: var(--space-2); }
 .desk .head { padding: var(--space-4) var(--space-5) var(--space-2); }
 .desk .head .words p { margin: 0; }
 .desk .head h1 { font-size: var(--size-title); margin: 0; }
-.desk .acts button.pass { background: var(--ink); color: var(--table); border-color: var(--ink); font-weight: var(--weight-section); }
-.desk .acts button.pass:hover { background: var(--pass); border-color: var(--pass); }
 .desk .back { display: none; }
 .desk kbd { font: inherit; font-size: var(--size-small); color: var(--quiet); border: var(--hairline) solid var(--rule); border-radius: var(--radius); padding: 0 var(--space-1); margin-left: var(--space-2); }
-.desk button.pass kbd, .desk button[aria-pressed=true] kbd, .desk .said kbd, .desk .holding button.hold kbd { color: inherit; border-color: currentColor; }
+.desk button[aria-pressed=true] kbd, .desk .holding button.hold kbd { color: inherit; border-color: currentColor; }
 .desk .steps { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-5) var(--space-3); border-bottom: var(--hairline) solid var(--rule); }
-.desk .steps > .by { flex: none; display: flex; flex-direction: column; gap: var(--space-2); }
+.desk .steps > .by { flex: none; display: grid; grid-template: auto auto / auto-flow auto; gap: var(--space-2); margin-left: auto; }
 .desk .run { display: flex; gap: var(--space-3); overflow-x: auto; list-style: none; margin: 0; padding: var(--space-1); flex: 0 1 auto; }
 .desk .run button { display: block; border: 0; padding: 0; text-align: left; }
 .desk .run .frame { position: relative; display: block; }
 .desk .run img { display: block; height: var(--desk-step); width: auto; outline: var(--hairline) solid var(--rule); }
 .desk .run [aria-current] img, .desk .run [aria-current] .gap { outline: var(--stroke) solid var(--ink); }
 .desk .run .gap { display: grid; place-items: center; height: var(--desk-step); width: calc(var(--desk-step) / 2); border: var(--hairline) dashed var(--rule); font-size: var(--size-small); color: var(--quiet); text-align: center; }
-.desk .run .dot { position: absolute; top: var(--space-1); right: var(--space-1); width: var(--dot); height: var(--dot); border-radius: 50%; }
-.desk .run .dot.changed { background: var(--pencil); }
-.desk .run .dot.new { background: var(--fresh); }
-.desk .run .dot.unseen { background: var(--quiet); }
+/* How a picture stands: a ring, half and full for its level, a hue each for what asks for a look. */
+.desk .dot { display: inline-block; flex: none; width: var(--dot); height: var(--dot); border-radius: 50%; border: var(--hairline) solid var(--hue, var(--quiet)); vertical-align: var(--dot-lift); }
+.desk .dot.looked { --hue: var(--pass); background: linear-gradient(90deg, var(--hue) 50%, transparent 50%); }
+.desk .dot.aligned { --hue: var(--pass); background: var(--hue); }
+.desk .dot.commented { --hue: var(--caution); background: var(--hue); }
+.desk .dot.acted { --hue: var(--fresh); background: var(--hue); }
+.desk .dot.changed { --hue: var(--pencil); background: var(--hue); }
+.desk .dot.gap { border-style: dashed; }
+.desk .cap .dot, .desk .choices .dot { margin-right: var(--space-1); }
+.pips { display: flex; flex-wrap: wrap; gap: var(--hairline) var(--space-1); margin-top: var(--space-1); }
+.pips:empty { display: none; }
+.listed[aria-current] .pips { width: fit-content; background: var(--table); border-radius: var(--radius); padding: var(--space-1); }
+.level { margin: 0 0 var(--space-3); }
+.level b, .level .rests, .level .mark-said { display: block; }
+.level b { color: var(--quiet); }
+.level.looked b, .level.aligned b { color: var(--pass); }
+.level.commented b { color: var(--caution); }
+.level .rests { font-size: var(--size-small); color: var(--quiet); }
+.level .mark-said { font-weight: var(--weight-section); }
+.level .mark-said.acted { color: var(--fresh); }
+.level .mark-said.changed { color: var(--pencil); }
 .desk .run .cap { display: block; max-width: calc(var(--desk-step) * 1.5); font-size: var(--size-small); margin-top: var(--space-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .desk .run [aria-current] .cap { font-weight: var(--weight-section); }
 .desk .stage { flex: 1; display: grid; grid-template-columns: var(--desk-side) minmax(0, 1fr); gap: var(--space-5); padding: var(--space-5); min-height: 0; overflow: auto; scrollbar-gutter: stable; }
@@ -447,6 +489,20 @@ body.desking main { padding: 0; }
 .desk .choices { list-style: none; margin: 0 0 var(--space-2); padding: 0; }
 .desk .choices button { border: 0; padding: var(--space-1) var(--space-2); margin-left: calc(-1 * var(--space-2)); text-align: left; overflow-wrap: anywhere; }
 .desk .choices [aria-current] { background: var(--sheet); font-weight: var(--weight-section); }
+.desk .choices.many { position: relative; max-height: var(--many); overflow-y: auto; padding-left: var(--space-2); margin-left: calc(-1 * var(--space-2)); }
+.desk .versions button { display: flex; gap: var(--space-2); align-items: center; width: 100%; }
+.desk .versions button:disabled { opacity: 1; cursor: default; color: inherit; }
+.desk .versions .small { flex: none; width: var(--version); height: calc(var(--version) * 0.75); overflow: hidden; outline: var(--hairline) solid var(--rule); }
+.desk .versions .small img { display: block; max-width: none; max-height: none; }
+.desk .versions .ago, .desk .versions .is { font-size: var(--size-small); font-weight: normal; color: var(--quiet); }
+.desk .versions .is { display: block; }
+.desk .remarks { list-style: none; margin: 0; padding: 0; }
+.desk .remark { margin: 0 0 var(--space-3); overflow-wrap: anywhere; }
+.desk .remark p { margin: 0; font-size: var(--size-small); }
+.desk .remark .number { display: inline-block; font-size: var(--size-small); line-height: var(--space-4); color: var(--on-hue); background: var(--pencil); border-radius: var(--radius-mark); padding: 0 var(--space-1); margin-right: var(--space-1); }
+.desk .remark summary, .desk .older > summary { font-size: var(--size-small); }
+.desk .older { margin-bottom: var(--space-2); }
+.desk .list #reviews li { padding: 0 var(--space-4); font-size: var(--size-small); }
 .desk .about > button.by { font-size: var(--size-small); margin: 0 var(--space-1) var(--space-1) 0; }
 /* The change enlarged, before over now: beside the pictures, else here. */
 .desk .close { display: grid; gap: var(--space-4); flex: none; max-width: 100%; }
@@ -477,13 +533,13 @@ body.desking main { padding: 0; }
 .desk .view .gap { color: var(--quiet); }
 /* The text items, read and judged one under the other. */
 .desk .texts { flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--space-5) var(--space-7); border-top: var(--hairline) solid var(--rule); }
-.desk .texts input { width: 100%; font: inherit; color: var(--ink); background: var(--sheet); border: var(--hairline) solid var(--rule); border-radius: var(--radius); padding: var(--space-2) var(--space-3); }
 .desk .text-body { margin: var(--space-2) 0 var(--space-3); overflow-wrap: anywhere; }
 /* On a phone's width: the list, then a card on a screen of its own; the
    page never scrolls sideways, only the strip of steps does. */
 @media (max-width: 719px) {
   .desk { display: block; height: auto; }
-  .desk .list { border-right: 0; }
+  .desk .list { border-right: 0; overflow: visible; }
+  .desk .switches .languages form { right: auto; left: 0; }
   .desk.flowing .list, .desk:not(.flowing) .work { display: none; }
   .desk .work { display: block; height: auto; overflow: visible; }
   .desk .back { display: block; width: 100%; font-size: var(--size-small); }

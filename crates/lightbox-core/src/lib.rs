@@ -18,6 +18,7 @@ use agent_cli_runtime::{Outcome, Refused};
 use serde::{Deserialize, Serialize};
 
 pub mod agent;
+pub mod alignment;
 pub mod card;
 pub mod changed;
 pub mod deleted;
@@ -42,7 +43,7 @@ pub use image::{dimensions, is_image, media_type};
 pub use language::Languages;
 pub use review::{
     Doable, Geometry, Judged, Marked, MarkedSummary, Remark, Review, State, Submitted, Summary,
-    Undone, Unread, Verdict,
+    Unread, Verdict,
 };
 pub use shot::{MANIFEST, Manifest, Shot, together};
 pub use text::{About, MarkedText, Text, TextAdded, TextJudged, TextRead, TextVerdict};
@@ -353,6 +354,23 @@ pub const STEPS: &[&str] = &[
          CHECK (width IN ('wide', 'narrow'));
      ALTER TABLE settings ADD COLUMN appearance TEXT NOT NULL DEFAULT 'light'
          CHECK (appearance IN ('light', 'dark'));",
+    // The person's looks at each image (ADR 0026): how many are counted, the
+    // version last looked at, when the last was counted, and when that
+    // version was looked at.
+    "CREATE TABLE looks (
+         image INTEGER PRIMARY KEY REFERENCES images (id),
+         count INTEGER NOT NULL CHECK (count > 0),
+         version INTEGER NOT NULL REFERENCES versions (id),
+         counted_at INTEGER NOT NULL,
+         looked_at INTEGER NOT NULL
+     );",
+    // When a comment was done, and a `needs_change` with no comment beside
+    // it, and how many looks at its image were counted then (ADR 0026); null
+    // for one done before this step, which counts as done before any look.
+    "ALTER TABLE comments ADD COLUMN done_at INTEGER;
+     ALTER TABLE comments ADD COLUMN done_looks INTEGER;
+     ALTER TABLE verdicts ADD COLUMN done_at INTEGER;
+     ALTER TABLE verdicts ADD COLUMN done_looks INTEGER;",
 ];
 
 /// The store's tables, as `doctor` counts them.
@@ -368,6 +386,7 @@ pub const TABLES: &[&str] = &[
     "settings",
     "texts",
     "text_verdicts",
+    "looks",
 ];
 
 /// A command, as data: what the binary parsed, and the body of its HTTP call.
@@ -395,9 +414,6 @@ pub enum Request {
     /// `lightbox deliver <review>`: a submitted review not yet delivered
     /// delivered again, a write.
     Deliver { review: i64 },
-    /// `lightbox undo <review>`: the passes of a review that only passes
-    /// taken back, a write.
-    Undo { review: i64 },
     /// `lightbox review <file|dir…>`, its first call: the batch added as
     /// `add` adds it, and a review of it opened that the person has yet to
     /// submit, which an agent waits for.
@@ -424,6 +440,15 @@ pub enum Request {
         width: Option<display::Width>,
         #[serde(default)]
         appearance: Option<display::Appearance>,
+    },
+    /// `lightbox look <image> --version <n>`: the person looked at a version
+    /// (ADR 0026), at `at` in seconds since the epoch, now without one, a
+    /// write.
+    Look {
+        image: i64,
+        version: i64,
+        #[serde(default)]
+        at: Option<i64>,
     },
     /// `lightbox changes`: what the store's writes changed after a cursor;
     /// a stream with `--follow`, its events the changes.
@@ -528,8 +553,6 @@ pub enum Answer {
     TextAdded(TextAdded),
     /// `deliver`'s answer.
     Redelivered(delivery::Redelivered),
-    /// `undo`'s answer.
-    Undone(Undone),
     /// `inbox`'s answer.
     Inbox(view::Inbox),
     /// `deleted`'s answer.
@@ -538,6 +561,8 @@ pub enum Answer {
     Languages(Languages),
     /// `display`'s answer.
     Display(Display),
+    /// `look`'s answer.
+    Looked(alignment::Looked),
     /// `install`'s answer: the agent's label and plist, whether it is
     /// installed now, and where `serve` answers once it runs.
     Installed {
@@ -883,8 +908,6 @@ pub enum Refusal {
     NotFound,
     /// A review `submit` was given cannot be taken: a version judged twice or with neither verdict nor comment, a comment with no text or off its image's pixels, or nothing at all. Judge each version once, each comment with text, on the image.
     BadReview,
-    /// A review given to `undo` does more than pass (a comment, a summary, a needs change or a text item's verdict), or went to the agent that waited for it: judge its versions again in a new review, the latest verdict holds.
-    NotUndoable,
     /// `open` found nothing answering where `serve` listens: install the LaunchAgent that runs it, `lightbox install`, then `lightbox doctor` says whether it answers.
     NotServing,
     /// `install` could not write the LaunchAgent's plist, or launchctl refused it: the message says which and why.
@@ -914,7 +937,6 @@ impl Refusal {
             | Refusal::BadFlows
             | Refusal::NotFound
             | Refusal::BadReview
-            | Refusal::NotUndoable
             | Refusal::BadText
             | Refusal::NotServing
             | Refusal::InstallFailed
