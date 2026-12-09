@@ -3,6 +3,9 @@
 # fixture store's stand-in trackers name, no trackers.
 not_issue_refs = ["shots", "harbor", "ledger"]
 
+# The manual's topics, code the binary prints.
+ignore = ["crates/lightbox-core/src/**"]
+
 [documents]
 "CLAUDE.md" = "agent"
 "README.md" = "readme"

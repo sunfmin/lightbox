@@ -1,0 +1,21 @@
+{
+  "kind": "lightbox.excuses",
+  "version": 1,
+  "no_variant": [
+    {
+      "screen": "desk",
+      "state": "narrow",
+      "reason": "The person switched the desk to the narrow pictures: what it shows, itself drawn in each width and appearance"
+    },
+    {
+      "screen": "desk",
+      "state": "narrow-dark",
+      "reason": "The person switched the desk to the narrow and dark pictures: what it shows, itself drawn in each width and appearance"
+    },
+    {
+      "screen": "desk",
+      "state": "only-in-dark",
+      "reason": "A picture its tests draw only in the dark, and what the desk says of it"
+    }
+  ]
+}

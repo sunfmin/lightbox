@@ -19,17 +19,18 @@ Besides:
 - Its records are in a database `lightbox db export` writes, each version's bytes once in `blobs/` beside it.
 - `lightbox serve` listens on loopback only, at `DEV_PORT_BASE` plus 95 unless `--port` says: in a browser it shows the desk, its one page (ADR 0028): a project's pictures, what changed in each and every version of it; to clients it serves the commands. Its client build, `--no-default-features --features remote`, keeps no store.
 - There the person comments on a point or region of an image and submits the review with a summary; a verdict only where an agent waits for one.
-- Each review that does more than pass becomes one factorium issue on the checkout of its project's origin, which only points at `lightbox feedback`; `lightbox deliver <review>` delivers again one that was not. A submit opens its receipt: all the agent reads.
-- `lightbox review <file|dir…>` adds a batch, opens the desk at it, waits until the person submits its review, and prints its feedback; past `--timeout` it exits with its own code.
-- `lightbox feedback [<review>]` prints the comments and review summaries no agent has read yet, and marks them read; `lightbox done` marks each done with a note, which the person sees beside the picture.
+- Each review that does more than pass becomes one factorium issue on the checkout of its project's origin, which only points at `lightbox feedback`; `lightbox deliver <review>` retries one. A submit opens its receipt: all the agent reads.
+- `lightbox review <file|dir…>` adds a batch, opens the desk at it, waits for the person's review and prints its feedback.
+- `lightbox feedback [<review>]` prints what no agent has read yet, and marks it read; `lightbox done` marks each done with a note, which the person sees beside the picture.
 - `lightbox inbox` answers per project what is there for the person: pictures by their alignment, worked out from looks and comments, and `lightbox add-text`'s expectations (ADR 0013). The desk shows one project at a time (ADR 0026).
 - A commit's `Screen-Change:` trailer says what changed in a picture, shown over it; `add` names each changed state without one (ADR 0029).
+- `lightbox help flows` teaches how to work them out; `lightbox next --all` answers what is missing as tasks, `add` as `gaps` (ADR 0031).
 - `lightbox alignment` tells an agent which pictures the person agrees with; `add` names those it changed (ADR 0027).
 - `lightbox deleted <project>`: what its tests no longer draw (ADR 0016).
 - `lightbox languages zh en` chooses the languages shown, the others folded (ADR 0012); `lightbox display`, the width and appearance (ADR 0025), and the desk's theme (ADR 0030).
 - `lightbox install` keeps `serve` running as the LaunchAgent `orca-studio.lightbox` (`--off` removes it), restarted on its own when an upgrade replaces its binary (ADR 0008), and `lightbox open` shows the desk in Orca, else answers their address.
 
-An agent learns from [the skill](skills/lightbox/SKILL.md) when to `add` and go on, when to `review` and wait, and how to act on feedback.
+An agent learns from [the skill](skills/lightbox/SKILL.md) when to `add`, when to `review`, and how to act on feedback.
 
 ## Develop
 

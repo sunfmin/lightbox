@@ -1,10 +1,10 @@
 # 0009. The app's repo declares its flows; the pages open with them
 
-Status: accepted, 2026-12-06; amended 2026-12-08 by ADR 0028 (no batch or flows page: each flow is a card on the desk). Builds on ADR 0007's screen states; ADR 0016 says when a flow is deleted.
+Status: accepted, 2026-12-06; amended 2026-12-08 by ADR 0028 (no batch or flows page: each flow is a card on the desk) and 2026-12-09 by ADR 0031 (the file says its labels' `language`; what the flows leave out is a gap). Builds on ADR 0007's screen states; ADR 0016 says when a flow is deleted.
 
 ## Decision
 
-A flow is an ordered list of steps, each a screen state (ADR 0007) with a name and a one-line description in the app's own words. The app's repo declares its flows in one file, lightbox.flows.json at the worktree's root; lightbox only reads it, and `lightbox add --help` is its only description.
+A flow is an ordered list of steps, each a screen state (ADR 0007) with a name and a one-line description in the app's own words. The app's repo declares its flows in one file, lightbox.flows.json at the worktree's root; lightbox only reads it, and `lightbox add --help` is its only description; how to work the flows out is `lightbox help flows`.
 
 - `add` reads the file on the client (ADR 0003) and sends the flows with the batch; `batches.flows` keeps them, a JSON array, as of that batch, null for a repo without the file. A file `add` cannot read is refused (`bad_flows`), never sent in part.
 - The batch page opens with one strip per flow, its steps in order: a step the batch rendered shows its representative picture, marked when the batch made it new or changed it; one it did not shows the project's latest picture of it up to that batch; one no batch rendered is a gap. Every step is shown, unchanged or not. Then the screen states no step is, then the pictures no manifest named. A batch without flows answers the page it answered before.
