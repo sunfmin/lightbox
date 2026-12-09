@@ -2297,6 +2297,25 @@ fn add_s_help_describes_the_manifest() {
     }
 }
 
+/// What "visibly" means, and which words of a name are read as a variant's,
+/// is in the manual: agents read the source to learn both.
+#[test]
+fn the_manual_says_what_changes_visibly_and_what_reads_as_a_variant() {
+    let help = |args: &[&str]| {
+        let output = Command::new(BINARY).args(args).output().unwrap();
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let add = help(&["add", "--help"]);
+    let threshold = format!("more than {} of 255", lightbox_core::difference::VISIBLE);
+    for word in [threshold.as_str(), "another size", "One pixel is enough"] {
+        assert!(add.contains(word), "no {word} in {add}");
+    }
+    let flows = help(&["help", "flows"]);
+    for word in ["`german`", "`a11y3`", "`375x667`", "`iPhone`", "`no`"] {
+        assert!(flows.contains(word), "no {word} in {flows}");
+    }
+}
+
 #[cfg(feature = "serve")]
 #[test]
 fn serve_refuses_an_address_that_is_not_loopback() {
