@@ -67,12 +67,18 @@ fn variants(
             variants.push(Variant { variant, shown });
         }
     }
+    ordered(&mut variants);
+    Ok(variants)
+}
+
+/// Orders a state's `variants` as every view shows them: by variant, then
+/// by path.
+pub(crate) fn ordered(variants: &mut [Variant]) {
     variants.sort_by(|a, b| {
         a.variant
             .cmp(&b.variant)
             .then(a.shown.path.cmp(&b.shown.path))
     });
-    Ok(variants)
 }
 
 /// The flows batch `id` declared; none when its repo declared none.
