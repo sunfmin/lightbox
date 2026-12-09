@@ -2,87 +2,87 @@
   "kind": "trot-cli.flow",
   "version": 1,
   "name": "look-through-a-project",
-  "title": "Look through a project",
-  "description": "A person switches to a project and sees how its app looks now",
+  "title": "看一个项目现在的样子",
+  "description": "切换到一个项目，看它的 app 现在是什么样",
   "order": 1,
   "engine": "playwright",
   "script": "e2e/look-through-a-project.spec.ts",
   "steps": [
     {
-      "name": "Open the switcher",
-      "description": "Every project, what is new in each",
+      "name": "打开项目列表",
+      "description": "每个项目，以及各自有什么新内容",
       "screen": "desk",
       "state": "switcher"
     },
     {
-      "name": "Open a project",
-      "description": "Its flows by what asks for a look, the changed before the looked at",
+      "name": "打开一个项目",
+      "description": "它的流程按需不需要你看来分组，有改动的排在看过的前面",
       "screen": "desk",
       "state": "every-group"
     },
     {
-      "name": "Walk to a changed step",
-      "description": "The step's picture large, what was said of it and its versions beside it",
+      "name": "走到有改动的一步",
+      "description": "这一步的大图，旁边是你的评论和历史版本",
       "screen": "desk",
       "state": "versions"
     },
     {
-      "name": "Look at a step's other state",
-      "description": "The same screen when it is empty",
+      "name": "看这一步的其他状态",
+      "description": "同一个屏幕没有内容时的样子",
       "screen": "desk",
       "state": "other-states"
     },
     {
-      "name": "Set the baseline beside it",
-      "description": "What it was next to what it is",
+      "name": "把基线并排放在旁边",
+      "description": "之前的样子挨着现在的样子",
       "screen": "desk",
       "state": "side-by-side"
     },
     {
-      "name": "Hold to see before",
-      "description": "What it was in the same place, while H is held",
+      "name": "按住看之前",
+      "description": "按住 H 时，之前的样子显示在同一个位置",
       "screen": "desk",
       "state": "held"
     },
     {
-      "name": "Look at a picture",
-      "description": "Two seconds open, it counts as looked at",
+      "name": "看一张画面",
+      "description": "打开两秒，就算看过",
       "screen": "desk",
       "state": "looked-at"
     },
     {
-      "name": "A picture changed since you looked",
-      "description": "Compared with the version last looked at, the change enlarged",
+      "name": "看一张你看过后有改动的画面",
+      "description": "与你上次看过的版本对比，改动的地方放大",
       "screen": "desk",
       "state": "changed"
     },
     {
-      "name": "Switch to dark",
-      "description": "Every picture as a phone draws it in the dark",
+      "name": "换成深色",
+      "description": "每张画面都换成手机在深色下的样子",
       "screen": "desk",
       "state": "narrow-dark"
     },
     {
-      "name": "Read the desk in Chinese",
-      "description": "The desk's own words switched, the pictures as they were",
+      "name": "把桌面换成中文",
+      "description": "桌面自己的文字换了，画面不变",
       "screen": "desk",
       "state": "in-chinese"
     },
     {
-      "name": "Unfold the aligned",
-      "description": "The flows looked at often enough, folded until asked for",
+      "name": "展开已对齐的",
+      "description": "看够次数的流程，不展开就收着",
       "screen": "desk",
       "state": "unfolded"
     },
     {
-      "name": "Look at what was deleted",
-      "description": "A picture no test draws any more, and when it went",
+      "name": "看已删除的画面",
+      "description": "不再有测试画它，以及它是什么时候移除的",
       "screen": "desk",
       "state": "deleted"
     },
     {
-      "name": "Look at a clash",
-      "description": "Two pictures at one path, for an agent to fix",
+      "name": "看一处冲突",
+      "description": "两张画面用了同一个路径，等 agent 修复",
       "screen": "desk",
       "state": "clashes"
     }

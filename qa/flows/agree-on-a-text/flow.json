@@ -2,33 +2,33 @@
   "kind": "trot-cli.flow",
   "version": 1,
   "name": "agree-on-a-text",
-  "title": "Agree on a text",
-  "description": "A person accepts or ignores what an agent says the app should do",
+  "title": "确认文本",
+  "description": "agent 写下 app 应该怎样，你接受或忽略",
   "order": 4,
   "engine": "playwright",
   "script": "e2e/agree-on-a-text.spec.ts",
   "steps": [
     {
-      "name": "Read the text to agree on",
-      "description": "Each item, who wrote it and the picture it is about",
+      "name": "读待确认的文本",
+      "description": "每一条是谁写的，关于哪张画面",
       "screen": "desk",
       "state": "texts"
     },
     {
-      "name": "Accept one, ignore another",
-      "description": "An ignore says why",
+      "name": "接受一条，忽略另一条",
+      "description": "忽略要说明原因",
       "screen": "desk",
       "state": "texts-judged"
     },
     {
-      "name": "Send what you decided",
-      "description": "One review of them all",
+      "name": "发送你的决定",
+      "description": "所有决定放在一次评审里",
       "screen": "receipt",
       "state": "texts"
     },
     {
-      "name": "Read what was judged",
-      "description": "Each item decided before, its verdict and its reason",
+      "name": "读已判定的文本",
+      "description": "以前决定的每一条，它的判定和原因",
       "screen": "desk",
       "state": "judged"
     }

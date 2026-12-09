@@ -1,0 +1,21 @@
+{
+  "kind": "lightbox.excuses",
+  "version": 1,
+  "no_variant": [
+    {
+      "screen": "desk",
+      "state": "narrow",
+      "reason": "the desk with its own switch turned to Narrow: which pictures it shows, whatever the window's width; drawn at both widths, light and dark"
+    },
+    {
+      "screen": "desk",
+      "state": "narrow-dark",
+      "reason": "the desk with its own switches turned to Narrow and Dark: which pictures it shows, not how the desk is drawn; drawn at both widths, light and dark"
+    },
+    {
+      "screen": "desk",
+      "state": "only-in-dark",
+      "reason": "the desk at a picture its project drew only in the dark, saying so while Light is chosen; drawn at both widths, light and dark"
+    }
+  ]
+}
