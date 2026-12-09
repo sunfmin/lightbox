@@ -179,6 +179,15 @@
       "seconds": 0.631,
       "suite_seconds": 36.077,
       "reason": "Its time is the real binary's runs beside a served desk: display chosen from the page's POST and read back by the command in another process, one change of the store seen by changes --since, the refusal's exit code 2, and the desk's HTML pressed buttons; each is a process an agent or the page runs, which an in-process test would not check."
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::binary::the_desk_shows_each_chosen_language_side_by_side_and_folds_the_others_until_all_are_chosen",
+      "kind": "slow-test",
+      "hash": "b16fa22577428774",
+      "seconds": 0.612,
+      "suite_seconds": 36.077,
+      "reason": "Its time is the real binary's runs beside a served desk: languages chosen from the page's POST and read back by the command in another process, one change of the store seen by changes --since, the usage refusal's exit code 2, and the inbox and pages folding what is not chosen; each is a process an agent or the page runs, which an in-process test would not check."
     }
   ],
   "kept_files": [
