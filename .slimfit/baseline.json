@@ -206,6 +206,14 @@
       "commits_90d": 46,
       "commits_total": 46,
       "reason": "Deep enough: it is the one home of the output contract every crate shares, Request, Answer, the refusals with their codes, fixes and exit codes, and the batch's version decision (change, apart, alternates, project). Its churn is each new command adding its Request and Answer variant here, as agent-cli's one-Request design means; the decisions behind them already live in their own modules (alignment, delivery, desk, deleted, ...)."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox/src/lib.rs",
+      "prod_lines": 572,
+      "commits_90d": 54,
+      "commits_total": 54,
+      "reason": "Deep enough: it is the binary's one interface, main(args) to an exit code and one JSON object, holding the clap commands whose doc comments are the help (the tool's manual) and the effects only the shell has (port, install, open, the server's client). Its churn is each new command's arguments and help; what a command decides is in lightbox-core and lightbox-service, the pages in web/."
     }
   ],
   "kept_mutants": [
