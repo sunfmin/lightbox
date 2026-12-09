@@ -23,7 +23,7 @@ mod language;
 mod look;
 pub mod receipt;
 mod review;
-mod settings;
+pub mod settings;
 pub mod text;
 pub mod thumbnail;
 
@@ -104,6 +104,9 @@ pub fn handle(
         }
         Request::Display { width, appearance } => {
             settings::display(process, width, appearance).map_or_else(Answer::from, Answer::Display)
+        }
+        Request::Face { language, theme } => {
+            settings::face(process, language, theme).map_or_else(Answer::from, Answer::Face)
         }
         Request::Look { image, version, at } => {
             look::look(process, image, version, at).unwrap_or_else(Answer::from)

@@ -14,6 +14,7 @@ use crate::card::{file, words};
 use crate::deleted::{Count, Deleted, DeletedPicture, Gone};
 use crate::difference::{Area, Difference};
 use crate::display::{Display, beyond};
+use crate::face::Face;
 use crate::language::Languages;
 use crate::view::{
     Awaited, Compared, Gathers, Picture, Project, ReviewRow, ScreenState, Shown, TextShown,
@@ -33,6 +34,8 @@ pub struct Desk {
     pub languages: Languages,
     /// The width and the appearance shown (ADR 0025).
     pub display: Display,
+    /// The language and the theme of the desk itself (ADR 0029).
+    pub face: Face,
     /// The words of each level and mark of an alignment ([`said`]).
     pub said: BTreeMap<String, String>,
     /// The project open; left out when the store holds none.
@@ -397,18 +400,25 @@ pub struct Telling {
     pub area: Option<Area>,
 }
 
+/// What the card of the pictures at the repo's root is called.
+pub const ROOT: &str = "(the repo's root)";
+
+/// What a card that is no flow is described as: a screen's, a directory's.
+pub const SCREEN: &str = "A screen in no flow";
+pub const DIRECTORY: &str = "Pictures no manifest named";
+
 /// A card's kind (`flow`, `screen`, `directory`), name and description.
 fn named(gathers: &Gathers) -> (&'static str, &str, &str) {
     match gathers {
         Gathers::Flow { flow } => ("flow", &flow.name, &flow.description),
-        Gathers::Screen { screen } => ("screen", &screen.screen, "A screen in no flow"),
+        Gathers::Screen { screen } => ("screen", &screen.screen, SCREEN),
         Gathers::Directory { directory } => (
             "directory",
             match directory.directory.as_str() {
-                "" => "(the repo's root)",
+                "" => ROOT,
                 name => name,
             },
-            "Pictures no manifest named",
+            DIRECTORY,
         ),
     }
 }

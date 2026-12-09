@@ -1,0 +1,21 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "desk-theme",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "The theme chosen is the desk's whatever the system is in, and System follows the system; the pictures stay",
+  "seen": "It is",
+  "repro": [
+    "with the system light, press Dark under the project's name",
+    "with the system dark, press Light, then System"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-09",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

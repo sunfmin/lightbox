@@ -328,9 +328,9 @@ test('[finding:compare-any] a picture is compared with any of its versions, held
 // What is shown of every picture: wide or narrow, light or dark.
 
 const path = (page: Page) => page.locator('.work .about .path');
-const choose = async (page: Page, name: string) => {
-  await page.getByRole('button', { name, exact: true }).click();
-  await page.getByRole('button', { name, exact: true, pressed: true }).waitFor();
+const choose = async (page: Page, name: string, of = '.switches') => {
+  await page.locator(of).getByRole('button', { name, exact: true }).click();
+  await page.locator(of).getByRole('button', { name, exact: true, pressed: true }).waitFor();
   await path(page).waitFor();
 };
 /** The log's card, at its step `name`. */
@@ -343,6 +343,7 @@ const log = async (page: Page, name: string) => {
 // The choice is the store's, so each test begins and ends as before any.
 test.afterEach(async ({ request }) => {
   await request.post('/api/display', { data: { command: 'display', width: 'wide', appearance: 'light' } });
+  await request.post('/api/face', { data: { command: 'face', language: 'en', theme: 'system' } });
 });
 
 test('[finding:switch-keeps-place] wide and light first; switched to Narrow, then Dark, the same step and state in each, and no list of the combinations', async ({ page }) => {
@@ -378,6 +379,41 @@ test('[finding:only-in-dark] a state drawn only in the dark shows with light cho
   await choose(page, 'Dark');
   await expect(step(page)).toHaveText('Night');
   await expect(page.locator('.work .about')).not.toContainText('Only in');
+});
+
+// The desk's own language and theme.
+
+test("[finding:desk-in-chinese] the desk is switched to Chinese at the step open, kept on reload, what agents wrote and the pictures as they were; and back", async ({ page }) => {
+  await desk(page, 'pilot');
+  await expect(named(page)).toHaveText('Share a chart');
+  const [left, shown] = [page.url(), await path(page).textContent()];
+  await choose(page, '中文', '.face');
+  await picture(page, '[step:Read the desk in Chinese]');
+  await page.reload();
+  await expect(page).toHaveURL(left);
+  await expect(path(page)).toHaveText(shown!);
+  await expect(named(page)).toHaveText('Share a chart');
+  await expect(page.locator('.list section.group h2').first()).toHaveText(/你的评论，已处理/);
+  await expect(listed(page, 'Share a chart').locator('.counts')).toHaveText('2 个步骤，0 个已对齐');
+  await expect(page.locator('.work .remark').first()).toContainText(/已处理，v1，\d+ 小时前/);
+  await expect(page.locator('.work .level .amount')).toHaveText(/^改动了 [\d.]+%$/);
+  await choose(page, 'English', '.face');
+  await expect(page.locator('.list section.group h2').first()).toHaveText(/Your comments, acted on/);
+});
+
+test('[finding:desk-theme] the theme chosen is the desk\'s whatever the system is in, the pictures as they were; System follows it again', async ({ page }) => {
+  const ground = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const [light, dark] = ['rgb(227, 229, 232)', 'rgb(32, 35, 39)'];
+  await page.emulateMedia({ colorScheme: 'light' });
+  await log(page, 'Front page');
+  await choose(page, 'Dark', '.face');
+  await expect.poll(ground).toBe(dark);
+  await expect(path(page)).toHaveText('render/wide-light/front-latest.png');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await choose(page, 'Light', '.face');
+  await expect.poll(ground).toBe(light);
+  await choose(page, 'System', '.face');
+  await expect.poll(ground).toBe(dark);
 });
 
 // What no test draws any more, and two pictures at one path.

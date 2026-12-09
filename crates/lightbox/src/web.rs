@@ -6,14 +6,18 @@
 use agent_cli_runtime::{Refusal, Refused};
 use lightbox_core::card::words;
 use lightbox_core::desk::{Desk, went};
+use lightbox_core::face::Language;
 use lightbox_core::thumbnail::{Width, widths};
 use lightbox_core::view::POSTS;
 use lightbox_service::inbox::{self, Asked};
-use lightbox_service::{Process, browse, thumbnail};
+use lightbox_service::{Process, browse, settings, thumbnail};
 
 mod desk;
 mod http;
 mod receipt;
+mod words;
+
+use words::{fill, say};
 
 /// The page's style.
 const STYLE: &str = include_str!("web/page.css");
@@ -65,10 +69,11 @@ fn post(process: &Process, body: &mut dyn std::io::Read) -> Answered {
             | Deliver { .. }
             | Request::Languages { .. }
             | Request::Display { .. }
+            | Request::Face { .. }
             | Request::Look { .. }),
         ) => lightbox_service::answer(process, request),
         Ok(_) => lightbox_core::Answer::usage(String::from(
-            "only `submit`, `deliver`, `languages`, `display` and `look` are answered here",
+            "only `submit`, `deliver`, `languages`, `display`, `face` and `look` are answered here",
         )),
         Err(error) => {
             lightbox_core::Answer::usage(format!("the body is not a page's Request: {error}"))
@@ -121,8 +126,10 @@ fn answered(process: &Process, method: &str, url: &str) -> Answered {
         None if path == "/" => desk(process, query).map(|view| view.map(|view| html(page(&view)))),
         // What the script lays over the desk of a review submitted.
         None => match path.strip_prefix("/receipts/").map(str::parse) {
-            Some(Ok(review)) => receipt::receipt(process, review)
-                .map(|view| view.map(|view| html(receipt::drawn(&view)))),
+            Some(Ok(review)) => receipt::receipt(process, review).and_then(|view| {
+                let language = settings::face(process, None, None)?.language;
+                Ok(view.map(|view| html(receipt::drawn(&view, language))))
+            }),
             _ => Ok(None),
         },
     };
@@ -211,15 +218,19 @@ fn text(status: u16, message: &str) -> Answered {
 fn page(view: &Desk) -> String {
     let mut body = String::new();
     let title = desk::page(&mut body, view);
+    let language = view.face.language;
     format!(
-        "<!doctype html><html lang=en data-thumbnails=\"{widths}\"><head><meta charset=utf-8>\
+        "<!doctype html><html lang={lang} data-theme={theme} data-thumbnails=\"{widths}\"><head><meta charset=utf-8>\
          <meta name=viewport content=\"width=device-width, initial-scale=1\">\
          <title>{title} · lightbox</title><link rel=stylesheet href=/page.css></head>\
-         <body><main>{body}</main>{dialog}<script src=/page.js></script>\
+         <body><main>{body}</main>{dialog}{words}<script src=/page.js></script>\
          <script src=/places.js></script><script src=/desk.js></script></body></html>",
         title = escape(&title),
         widths = widths(" "),
-        dialog = receipt::DIALOG,
+        lang = language.tag(),
+        theme = view.face.theme.name(),
+        dialog = receipt::dialog(language),
+        words = words::script(language),
     )
 }
 
@@ -232,17 +243,22 @@ fn refused(refusal: Refusal) -> Answered {
 
 /// The button that delivers review `review`, undelivered, again, and where
 /// the script says how that went.
-fn deliver_again(review: i64) -> String {
+fn deliver_again(language: Language, review: i64) -> String {
     format!(
-        "<button type=button class=deliver data-review={review}>Deliver again</button> \
-         <output class=delivering></output>"
+        "<button type=button class=deliver data-review={review}>{again}</button> \
+         <output class=delivering></output>",
+        again = say(language, "Deliver again"),
     )
 }
 
 /// What the desk calls `word`, an outcome, a verdict or a state as the
 /// store writes it, in its hue: "Changed", "Needs change".
-fn badge(word: &str) -> String {
-    format!("<span class=\"badge {word}\">{}</span>", words(word))
+fn badge(language: Language, word: &str) -> String {
+    let said = words(word);
+    format!(
+        "<span class=\"badge {word}\">{}</span>",
+        say(language, &said)
+    )
 }
 
 /// A time in seconds since the epoch, which the script writes in the

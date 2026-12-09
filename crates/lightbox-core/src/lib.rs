@@ -26,6 +26,7 @@ pub mod delivery;
 pub mod desk;
 pub mod difference;
 pub mod display;
+pub mod face;
 pub mod flow;
 mod image;
 pub mod language;
@@ -38,6 +39,7 @@ pub mod view;
 pub use agent::AgentReport;
 pub use delivery::Delivery;
 pub use display::Display;
+pub use face::Face;
 pub use flow::{FLOWS, Flow, FlowFile, Step};
 pub use image::{dimensions, is_image, media_type};
 pub use language::Languages;
@@ -371,6 +373,12 @@ pub const STEPS: &[&str] = &[
      ALTER TABLE comments ADD COLUMN done_looks INTEGER;
      ALTER TABLE verdicts ADD COLUMN done_at INTEGER;
      ALTER TABLE verdicts ADD COLUMN done_looks INTEGER;",
+    // The language and the theme of the desk itself (ADR 0029), English and
+    // the system's until the person chooses.
+    "ALTER TABLE settings ADD COLUMN desk_language TEXT NOT NULL DEFAULT 'en'
+         CHECK (desk_language IN ('en', 'zh'));
+     ALTER TABLE settings ADD COLUMN desk_theme TEXT NOT NULL DEFAULT 'system'
+         CHECK (desk_theme IN ('system', 'light', 'dark'));",
 ];
 
 /// The store's tables, as `doctor` counts them.
@@ -443,6 +451,15 @@ pub enum Request {
         width: Option<display::Width>,
         #[serde(default)]
         appearance: Option<display::Appearance>,
+    },
+    /// `lightbox face [--language <language>] [--theme <theme>]`: the
+    /// language and the theme of the desk itself (ADR 0029), each set when
+    /// given, a write then.
+    Face {
+        #[serde(default)]
+        language: Option<face::Language>,
+        #[serde(default)]
+        theme: Option<face::Theme>,
     },
     /// `lightbox look <image> --version <n>`: the person looked at a version
     /// (ADR 0026), at `at` in seconds since the epoch, now without one, a
@@ -566,6 +583,8 @@ pub enum Answer {
     Languages(Languages),
     /// `display`'s answer.
     Display(Display),
+    /// `face`'s answer.
+    Face(Face),
     /// `look`'s answer.
     Looked(alignment::Looked),
     /// `install`'s answer: the agent's label and plist, whether it is

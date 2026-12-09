@@ -17,23 +17,24 @@
 
   // A project's clashes (ADR 0010) as a card, each a step of one picture;
   // its text items (ADR 0013) as one of no step.
-  const set = (variants) => Object.values(variants).join(", ") || "no variant";
+  const set = (variants) => Object.values(variants).join(", ") || say("no variant");
   const clashesOf = ({ clashes = [] }) => ({
     key: "clashes",
     kind: "clashes",
-    description:
+    description: say(
       "Each was rendered in another variant set than the version it is measured against: not a change, two pictures at one path. Give each variant set a path of its own.",
+    ),
     steps: clashes.map((clash, at) => ({
       number: at + 1,
       name: clash.path.split("/").at(-1),
-      description: `Rendered ${set(clash.variants)}, measured against ${set(clash.against)}.`,
+      description: say("Rendered {variants}, measured against {against}.", { variants: set(clash.variants), against: set(clash.against) }),
       states: [{ state: "", pictures: [clash] }],
     })),
   });
   const textsOf = ({ texts = [] }) => ({
     key: "texts",
     kind: "texts",
-    description: "Expectations an agent wrote: accept one that holds, ignore one that does not, saying why.",
+    description: say("Expectations an agent wrote: accept one that holds, ignore one that does not, saying why."),
     steps: [],
     texts,
   });
@@ -51,7 +52,12 @@
   const cards = (project ? [textsOf(project), ...project.cards, clashesOf(project)] : [])
     .map((card) => ({ card, link: links.get(card.key) }))
     .filter(({ link }) => link);
-  for (const { card, link } of cards) card.name ??= link.querySelector(".name").textContent;
+  // Each is called as the list calls it; what is no flow is described in the
+  // desk's words, which the view has in English.
+  for (const { card, link } of cards) {
+    card.name = link.querySelector(".name").textContent;
+    if (["screen", "directory"].includes(card.kind)) card.description = say(card.description);
+  }
   const apart = ({ kind }) => ["texts", "clashes", "gone"].includes(kind);
   // The text items judged and sent from this page; and how many are left.
   const judged = new Set();
@@ -115,7 +121,9 @@
   // when next unfolded.
   const lists = {
     gone: (rows, { cards: all }) => {
-      const made = all.map((card) => {
+      const made = all.map((one) => {
+        // A flow's is the desk's words, a picture's the screen it was on.
+        const card = one.steps[0]?.number ? { ...one, description: say(one.description) } : one;
         const link = element("a", "listed");
         link.href = `/?${new URLSearchParams({ project: project.project, card: card.key })}`;
         const [pic] = card.steps.flatMap((step) => step.states.flatMap(pictures));
@@ -159,7 +167,7 @@
         mark();
       } catch (error) {
         unfolded.delete(name);
-        rows.replaceChildren(element("li", "reason", `Not read: ${error.message}`));
+        rows.replaceChildren(element("li", "reason", say("Not read: {why}", { why: error.message })));
       }
     };
     if (!unfolded.has(name)) unfolded.set(name, reading());
@@ -232,10 +240,10 @@
   // its level (ADR 0026); as a dot titled in words. `of` is what it is the
   // dot of.
   const stands = ({ outcome, alignment: { level, mark } }) => outcome ?? mark ?? level;
-  const OUTCOMES = { new: "New", changed: "Changed", unchanged: "Unchanged", clash: "Clash" };
+  const OUTCOMES = { new: say("New"), changed: say("Changed"), unchanged: say("Unchanged"), clash: say("Clash") };
   const dot = (pic, of) => {
     const made = element("span", `dot ${pic ? stands(pic) : "gap"}`);
-    const words = !pic ? "Not drawn" : (OUTCOMES[pic.outcome] ?? view.said[stands(pic)]);
+    const words = !pic ? say("Not drawn") : (OUTCOMES[pic.outcome] ?? say(view.said[stands(pic)]));
     made.title = of ? `${of}: ${words}` : words;
     made.setAttribute("role", "img");
     made.setAttribute("aria-label", words);
@@ -291,15 +299,24 @@
   const against = (pic) => (chosen?.of === picKey(pic) ? chosen.version : pic.baseline);
 
   // How the steps of `card` stand, in its row of the list.
-  const PARTS = { flow: "step", screen: "state", directory: "picture" };
+  const PARTS = {
+    flow: (count) => counted(count, "step"),
+    screen: (count) => counted(count, "state"),
+    directory: (count) => counted(count, "picture"),
+  };
+  const TOLD = {
+    new: (count) => say("{count} new", { count }),
+    changed: (count) => say("{count} changed", { count }),
+    aligned: (count) => say("{count} aligned", { count }),
+  };
   const steps = ({ card, link }) => {
     const pics = card.steps.map(main);
     const told = batch ? ["new", "changed"] : ["aligned"];
     const many = told.map((one) => [pics.filter((pic) => pic && stands(pic) === one).length, one]);
-    const said = [counted(pics.length, PARTS[card.kind]), ...many.filter(([count]) => count || !batch).map((one) => one.join(" "))];
+    const said = [PARTS[card.kind](pics.length), ...many.filter(([count]) => count || !batch).map(([count, one]) => TOLD[one](count))];
     const gaps = pics.filter((pic) => !pic).length;
-    if (gaps) said.push(`${gaps} not drawn`);
-    link.querySelector(".counts").textContent = said.join(", ");
+    if (gaps) said.push(say("{count} not drawn", { count: gaps }));
+    link.querySelector(".counts").textContent = said.join(say(", "));
     link.querySelector(".pips").replaceChildren(...pics.map((pic, s) => dot(pic, card.steps[s].name)));
   };
 
@@ -317,7 +334,7 @@
       const words = link.querySelector(".words");
       const noted = words.querySelector(".noted") ?? words.appendChild(element("span", "noted"));
       const held = notes(one);
-      noted.textContent = held && `${held} not sent`;
+      noted.textContent = held && say("{what} not sent", { what: held });
       if (at?.c === c) link.setAttribute("aria-current", "true");
       else link.removeAttribute("aria-current");
     });
@@ -353,21 +370,27 @@
     svg.append(rect);
     return svg;
   };
+  // How much a picture changed, as the view says it in English: "2.8%
+  // changed".
+  const amount = ({ said }) => {
+    const [share] = said.match(/[\d.]+%/) ?? [""];
+    return element("span", "amount", say(share ? said.replace(share, "{share}") : said, { share }));
+  };
   // A picture's alignment: its level, what that rests on, and its mark.
   const level = (pic) => {
-    if (!pic) return element("p", "badge gap", "No test draws this step yet");
+    if (!pic) return element("p", "badge gap", say("No test draws this step yet"));
     if (clashed(pic)) return element("p", "badge clash", OUTCOMES.clash);
     if (batch) return outcome(pic);
     const { level: now, mark, looks = 0, comments = 0 } = pic.alignment;
     const made = element("div", `level ${now}`);
-    made.append(element("b", "", mark === "acted" ? "Look again" : view.said[now]));
+    made.append(element("b", "", mark === "acted" ? say("Look again") : say(view.said[now])));
     const rests = [];
-    if (looks) rests.push(looks === 1 ? "looked at once" : `looked at ${looks} times`);
+    if (looks) rests.push(looks === 1 ? say("looked at once") : say("looked at {looks} times", { looks }));
     if (comments) rests.push(counted(comments, "comment"));
-    if (rests.length) made.append(element("span", "rests", rests.join(", ")));
+    if (rests.length) made.append(element("span", "rests", rests.join(say(", "))));
     if (mark) {
-      const marked = element("span", `mark-said ${mark}`, view.said[mark]);
-      if (pic.said) marked.append(" ", element("span", "amount", pic.said));
+      const marked = element("span", `mark-said ${mark}`, say(view.said[mark]));
+      if (pic.said) marked.append(" ", amount(pic));
       made.append(marked);
     }
     return made;
@@ -377,7 +400,7 @@
   const outcome = (pic) => {
     const made = element("div", "level");
     const said = element("p", `badge ${pic.outcome}`, OUTCOMES[pic.outcome]);
-    if (pic.said) said.append(" ", element("span", "amount", pic.said));
+    if (pic.said) said.append(" ", amount(pic));
     made.append(said);
     if (!batch.review) return made;
     const draft = () => column.draftOf(project.project);
@@ -403,7 +426,7 @@
   const head = () => {
     const { card } = here();
     const header = element("header", "head");
-    const back = element("a", "back", `All of ${batch ? `batch #${batch.id}` : project.name}`);
+    const back = element("a", "back", batch ? say("All of batch #{batch}", { batch: batch.id }) : say("All of {name}", { name: project.name }));
     back.href = address(null);
     back.addEventListener("click", (event) => {
       event.preventDefault();
@@ -414,7 +437,7 @@
     if (card.description) words.append(element("p", "", card.description));
     const acts = element("div", "acts");
     if (!apart(card)) {
-      const mode = keyed("Side by side", "B", toggle);
+      const mode = keyed(say("Side by side"), "B", toggle);
       mode.setAttribute("aria-pressed", String(sideBySide));
       acts.append(mode);
     }
@@ -444,7 +467,7 @@
       const frame = element("span", "frame");
       // Clashes may be hundreds: only those in view are read.
       if (first) frame.append(small(first.version, fitted(first.version, { width: 4 * STRIP, height: STRIP }), apart(card) ? "lazy" : "eager"));
-      else frame.append(element("span", "gap", "Not drawn"));
+      else frame.append(element("span", "gap", say("Not drawn")));
       const caption = element("span", "cap");
       if (!apart(card)) caption.append(dot(main(one)));
       if (one.number) caption.append(element("b", "", `${one.number} `));
@@ -454,10 +477,10 @@
     const nav = element("div", "steps");
     const by = element("div", "by");
     by.append(
-      keyed("Previous step", "←", () => step(-1)),
-      keyed("Next step", "→", () => step(1)),
-      keyed("Previous card", "K", () => turn(-1)),
-      keyed("Next card", "J", () => turn(1)),
+      keyed(say("Previous step"), "←", () => step(-1)),
+      keyed(say("Next step"), "→", () => step(1)),
+      keyed(say("Previous card"), "K", () => turn(-1)),
+      keyed(say("Next card"), "J", () => turn(1)),
     );
     nav.append(steps, by);
     return nav;
@@ -494,9 +517,13 @@
   // Where a clash came from.
   const clash = ({ baseline, version, since: from }) => {
     const made = element("p", "quiet");
-    made.append(`v${version.seq} from `, linked(`batch #${version.batch}`, `/?batch=${version.batch}`));
-    if (baseline) made.append(`, against v${baseline.seq}`);
-    made.append(", since ", since(from));
+    const holds = {
+      version: version.seq,
+      batch: linked(say("batch #{batch}", { batch: version.batch }), `/?batch=${version.batch}`),
+      baseline: baseline?.seq,
+      since: since(from),
+    };
+    made.append(...(baseline ? saying("v{version} from {batch}, against v{baseline}, since {since}", holds) : saying("v{version} from {batch}, since {since}", holds)));
     times(made);
     return made;
   };
@@ -507,12 +534,12 @@
     const made = element("div", "went");
     const flow = steps[0].number;
     const gone = cards.some(({ card }) => card.key === `gone:${pic?.image}`);
-    const said = !pic ? "No test ever drew it" : gone ? "No test draws it any more" : "Drawn still, elsewhere";
+    const said = !pic ? say("No test ever drew it") : gone ? say("No test draws it any more") : say("Drawn still, elsewhere");
     made.append(element("b", "", said));
-    for (const [what, { batch, commit, at: when }] of [[flow ? "Last declared" : "Last drawn", last], ["Dropped", dropped]]) {
+    for (const [what, { batch, commit, at: when }] of [[flow ? say("Last declared") : say("Last drawn"), last], [say("Dropped"), dropped]]) {
       const line = element("p", "quiet");
-      line.append(`${what} `, since(when), ` by batch #${batch}`);
-      if (commit) line.append(" at ", element("code", "", commit.slice(0, 7)));
+      const holds = { what, when: since(when), batch, commit: commit && element("code", "", commit.slice(0, 7)) };
+      line.append(...(commit ? saying("{what} {when} by batch #{batch} at {commit}", holds) : saying("{what} {when} by batch #{batch}", holds)));
       made.append(line);
     }
     times(made);
@@ -524,7 +551,7 @@
   const texts = () => {
     const { card } = here();
     const section = element("section", "texts");
-    if (!card.texts.length) section.append(element("p", "quiet", "Nothing waits: what was judged is under its row in the list."));
+    if (!card.texts.length) section.append(element("p", "quiet", say("Nothing waits: what was judged is under its row in the list.")));
     for (const text of card.texts) {
       const draft = () => column.draftOf(project.project);
       const now = () => draft().texts[text.id];
@@ -536,7 +563,8 @@
       const item = element("article", "text-item");
       item.id = `text-${text.id}`;
       const from = element("p", "quiet");
-      from.append(`By ${text.submitter} on ${text.branch ?? "(detached)"} ${(text.commit ?? "").slice(0, 7)}, `, since(text.created_at));
+      const by = { who: text.submitter, branch: text.branch ?? say("(detached)"), commit: (text.commit ?? "").slice(0, 7), when: since(text.created_at) };
+      from.append(...saying("By {who} on {branch} {commit}, {when}", by));
       if (text.image) {
         const { image, title, seq, batch: made } = text.image;
         const one = { image, version: seq, batch: made };
@@ -546,14 +574,14 @@
           event.preventDefault();
           aim(one, 0);
         });
-        from.append(", about ", link);
+        from.append(...saying(", about {picture}", { picture: link }));
       }
       item.append(element("h2", "", text.title), from, element("div", "text-body", text.body));
-      if (judged.has(text.id)) item.append(element("p", "badge done", "Judged and sent"));
+      if (judged.has(text.id)) item.append(element("p", "badge done", say("Judged and sent")));
       else {
         const note = element("input");
-        note.placeholder = "Why: an ignore needs it";
-        note.setAttribute("aria-label", `Why, of “${text.title}”`);
+        note.placeholder = say("Why: an ignore needs it");
+        note.setAttribute("aria-label", say("Why, of “{title}”", { title: text.title }));
         note.addEventListener("input", () => write("note", note.value));
         follows.push(() => {
           if (note !== document.activeElement) note.value = now()?.note ?? "";
@@ -592,26 +620,26 @@
     );
   const aged = (seconds) => {
     const made = element("span", "ago");
-    made.append(since(seconds), " ago");
+    made.append(...saying("{time} ago", { time: since(seconds) }));
     return made;
   };
   // What was said of the picture, the latest first, each with its state and
   // the agent's note: open where the person did not look since. Past the
   // first few, the older are folded.
   const RECENT = 3;
-  const STATES = { unread: "Unread", read: "Read", done: "Done" };
+  const STATES = { unread: say("Unread"), read: say("Read"), done: say("Done") };
   const remarks = (section, { said }) => {
     if (!said.length) return;
     const entry = (one, at_) => {
       const item = element("li", "remark");
       if (one.geometry) item.append(element("span", "number", String(said.length - at_)));
       const from = element("p", "quiet");
-      from.append(element("span", `badge ${one.state}`, STATES[one.state]), ` on v${one.version}, `, aged(one.submitted_at));
-      item.append(element("span", "text", one.text || "Needs change"), from);
+      from.append(...saying("{state} on v{version}, {when}", { state: element("span", `badge ${one.state}`, STATES[one.state]), version: one.version, when: aged(one.submitted_at) }));
+      item.append(element("span", "text", one.text || say("Needs change")), from);
       if (one.note) {
         const note = element("details", "noted");
         note.open = one.fresh;
-        note.append(element("summary", "", "What the agent did"), element("p", "", one.note));
+        note.append(element("summary", "", say("What the agent did")), element("p", "", one.note));
         item.append(note);
       }
       return item;
@@ -620,12 +648,12 @@
     const old = entries.filter((_, at_) => at_ >= RECENT && !said[at_].fresh);
     const list = element("ol", "remarks");
     list.append(...entries.filter((one) => !old.includes(one)));
-    section.append(element("h3", "", "What you said of it"), list);
+    section.append(element("h3", "", say("What you said of it")), list);
     if (old.length) {
       const fold = element("details", "older");
       const rest = element("ol", "remarks");
       rest.append(...old);
-      fold.append(element("summary", "", `${old.length} older`), rest);
+      fold.append(element("summary", "", say("{count} older", { count: old.length })), rest);
       section.append(fold);
     }
     times(section);
@@ -642,7 +670,7 @@
       words.append(element("b", "", `v${version.seq}`), " ", aged(version.created_at));
       const shown = version.seq === pic.version.seq;
       const compared = version.seq === against(pic)?.seq;
-      if (shown || compared) words.append(element("span", "is", shown ? "Shown" : "Compared with"));
+      if (shown || compared) words.append(element("span", "is", shown ? say("Shown") : say("Compared with")));
       const item = choice([frame, words], compared, () => {
         chosen = version.seq === pic.baseline?.seq ? null : { of: picKey(pic), version };
         draw();
@@ -650,7 +678,7 @@
       item.firstChild.disabled = shown;
       list.append(item);
     }
-    section.append(element("h3", "", "Its versions"), list);
+    section.append(element("h3", "", say("Its versions")), list);
     times(section);
   };
   const SMALL = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--version"));
@@ -663,11 +691,12 @@
   // Beside the picture: the step's name, its alignment, its description,
   // what was said of it, its other states, the variants it is also drawn in
   // and its versions.
+  const ONLY = { wide: say("wide"), narrow: say("narrow"), light: say("light"), dark: say("dark") };
   const about = () => {
     const { card, step: one, state: shown, pic } = here();
     const side = element("div", "about");
     side.append(element("h2", "", shown && at.x ? shown.state : one.name), card.kind === "gone" ? went(card, pic) : level(pic));
-    if (shown?.only) side.append(element("p", "badge other", `Only in ${shown.only}`));
+    if (shown?.only) side.append(element("p", "badge other", say("Only in {what}", { what: shown.only.split(", ").map((one) => ONLY[one]).join(say(", ")) })));
     if (before(pic)) side.append(holder());
     if (one.description) side.append(element("p", "", one.description));
     if (card.kind === "clashes") side.append(clash(pic));
@@ -677,15 +706,15 @@
       tells.push((past) => remarks(said, past));
     }
     if (one.states.length > 1) {
-      side.append(element("h3", "", "Its states"));
+      side.append(element("h3", "", say("Its states")));
       const states = element("ul", "choices many");
       one.states.forEach((each, x) =>
         states.append(choice([dot(each.pictures[0]), each.state], x === at.x, () => go({ ...at, x, v: 0 }))),
       );
-      side.append(states, keyed("Previous state", "↑", () => state(-1), "by"), keyed("Next state", "↓", () => state(1), "by"));
+      side.append(states, keyed(say("Previous state"), "↑", () => state(-1), "by"), keyed(say("Next state"), "↓", () => state(1), "by"));
     }
     if (shown && pictures(shown).length > 1) {
-      side.append(element("h3", "", "Also drawn in"));
+      side.append(element("h3", "", say("Also drawn in")));
       const variants = element("ul", "choices");
       const listed = (pics, from, into) =>
         pics.forEach((each, at_) => {
@@ -697,7 +726,7 @@
       if (shown.folded?.length) {
         const fold = element("details", "folded");
         fold.open = at.v >= shown.pictures.length;
-        fold.append(element("summary", "", `${counted(shown.folded.length, "picture")} in other languages`));
+        fold.append(element("summary", "", say("{pictures} in other languages", { pictures: counted(shown.folded.length, "picture") })));
         const others = element("ul", "choices");
         listed(shown.folded, shown.pictures.length, others);
         fold.append(others);
@@ -714,7 +743,7 @@
         });
       }
       side.append(element("p", "path", pic.path));
-      if (card.kind !== "gone") side.append(element("p", "quiet hint", "Drag across this version to comment on a region, or click it for a point."));
+      if (card.kind !== "gone") side.append(element("p", "quiet hint", say("Drag across this version to comment on a region, or click it for a point.")));
     }
     return side;
   };
@@ -725,7 +754,7 @@
   const before = (pic) => (pic && !clashed(pic) ? against(pic) : null);
   const hold = (held) => work.classList.toggle("holding", held);
   const holder = () => {
-    const made = button("Hold to see before");
+    const made = button(say("Hold to see before"));
     made.className = "hold";
     made.append(kbd("H"));
     made.addEventListener("pointerdown", (event) => event.button === 0 && hold(true));
@@ -753,9 +782,9 @@
     if (width / wide < (1.25 * shown) / version.width) return null;
     const close = element("div", "close");
     close.style.width = `${width}px`;
-    for (const [name, one] of [["before", pic.baseline], ["now", version]]) {
+    for (const [name, one] of [[say("Close up, before"), pic.baseline], [say("Close up, now"), version]]) {
       const figure = element("figure");
-      figure.append(element("figcaption", "", `Close up, ${name}`), crop(one, { shape: "region", ...box }, { wide, shown: width }));
+      figure.append(element("figcaption", "", name), crop(one, { shape: "region", ...box }, { wide, shown: width }));
       close.append(figure);
     }
     return close;
@@ -771,12 +800,12 @@
     const gone = card.kind === "gone";
     const shown = element("div", "view");
     if (!pic) {
-      shown.append(element("p", "gap", gone ? `No test ever drew “${one.name}”.` : `No test draws “${one.name}” yet.`));
+      shown.append(element("p", "gap", gone ? say("No test ever drew “{name}”.", { name: one.name }) : say("No test draws “{name}” yet.", { name: one.name })));
       return shown;
     }
     const other = against(pic);
     const two = other && (clashed(pic) || (sideBySide && (other !== pic.baseline || !pic.unseen)));
-    const called = other && `${other === pic.baseline ? "Baseline" : "Earlier version"}, v${other.seq}`;
+    const called = other && (other === pic.baseline ? say("Baseline, v{version}", { version: other.seq }) : say("Earlier version, v{version}", { version: other.seq }));
     const columns = two ? 2 : 1;
     const box = { width: (room.width - (columns - 1) * GAP) / columns, height: Infinity };
     const size = fitted(pic.version, box);
@@ -798,7 +827,9 @@
       return made;
     };
     if (two) shown.append(figure(other, called, false));
-    const named = `${gone ? "Its last version" : "This version"}, v${pic.version.seq}${pic.variant ? `, ${pic.variant}` : ""}`;
+    const version = { version: pic.version.seq };
+    const titled = gone ? say("Its last version, v{version}", version) : say("This version, v{version}", version);
+    const named = [titled, pic.variant].filter(Boolean).join(say(", "));
     shown.append(figure(pic.version, named, true));
     const taken = size.width + (two ? fitted(other, box).width + GAP : 0);
     const least = side.clientWidth;
@@ -1017,17 +1048,19 @@
   };
 
   // The width or the appearance shown, chosen as `lightbox display`'s Request
-  // (ADR 0025): the page is loaded again at the same card, step and state.
-  const display = switches.querySelector(".display");
-  display.addEventListener("click", async (event) => {
-    const chosen = event.target.closest("button");
-    if (!chosen || chosen.getAttribute("aria-pressed") === "true") return;
-    const request = { command: "display", [chosen.name]: chosen.value };
-    await post("/api/display", request, display.querySelector("output"), "not chosen", () => {
-      if (at) history.replaceState(null, "", address({ ...at, v: 0 }));
-      location.reload();
+  // (ADR 0025), and the desk's own language or theme, as `lightbox face`'s
+  // (ADR 0029): the page is loaded again at the same card, step and state, its
+  // variant too where the pictures stay.
+  for (const chooser of desk.querySelectorAll("[data-command]"))
+    chooser.addEventListener("click", async (event) => {
+      const chosen = event.target.closest("button");
+      if (!chosen || chosen.getAttribute("aria-pressed") === "true") return;
+      const { command } = chooser.dataset;
+      await post(`/api/${command}`, { command, [chosen.name]: chosen.value }, chooser.querySelector("output"), say("not chosen"), () => {
+        if (at && command === "display") history.replaceState(null, "", address({ ...at, v: 0 }));
+        location.reload();
+      });
     });
-  });
   // The list's links open their card here.
   list.addEventListener("click", (event) => {
     const link = event.target.closest("a.listed");

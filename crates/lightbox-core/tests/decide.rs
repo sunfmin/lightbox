@@ -177,6 +177,7 @@ fn a_browser_s_get_is_a_page_and_anything_else_a_command() {
     assert!(is_page(b"POST /api/submit HTTP/1.1"));
     assert!(is_page(b"POST /api/languages HTTP/1.1"));
     assert!(is_page(b"POST /api/display HTTP/1.1"));
+    assert!(is_page(b"POST /api/face HTTP/1.1"));
     assert!(is_page(b"POST /api/look HTTP/1.1"));
     assert!(!is_page(b"POST /languages HTTP/1.1"));
     assert!(

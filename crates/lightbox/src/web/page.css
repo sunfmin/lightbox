@@ -1,19 +1,19 @@
 /* The light table (docs/design.md): every colour and size is a token here,
-   its dark appearance below; no rule writes one of its own. */
+   a colour's light value before its dark; no rule writes one of its own. */
 :root {
   color-scheme: light dark;
-  --table: #e3e5e8;
-  --sheet: #f4f5f7;
-  --ink: #1c2025;
-  --quiet: #5a626c;
-  --rule: #c5cbd2;
-  --pencil: #cf3426;
-  --pencil-wash: #cf342622;
-  --fresh: #2763b0;
-  --pass: #2b7445;
-  --caution: #a35f00;
-  --other: #6a46bd;
-  --on-hue: #ffffff;
+  --table: light-dark(#e3e5e8, #202327);
+  --sheet: light-dark(#f4f5f7, #2b2f34);
+  --ink: light-dark(#1c2025, #e7e9ec);
+  --quiet: light-dark(#5a626c, #9ca4ae);
+  --rule: light-dark(#c5cbd2, #3e444b);
+  --pencil: light-dark(#cf3426, #ff6a5a);
+  --pencil-wash: light-dark(#cf342622, #ff6a5a2b);
+  --fresh: light-dark(#2763b0, #74aef5);
+  --pass: light-dark(#2b7445, #63c78c);
+  --caution: light-dark(#a35f00, #e7a440);
+  --other: light-dark(#6a46bd, #ab8ff2);
+  --on-hue: light-dark(#ffffff, var(--table));
   --check: #8882;
   --veil: #1c202599;
 
@@ -69,22 +69,9 @@
   --projects: 440px;
   --projects-height: 72vh;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --table: #202327;
-    --sheet: #2b2f34;
-    --ink: #e7e9ec;
-    --quiet: #9ca4ae;
-    --rule: #3e444b;
-    --pencil: #ff6a5a;
-    --pencil-wash: #ff6a5a2b;
-    --fresh: #74aef5;
-    --pass: #63c78c;
-    --caution: #e7a440;
-    --other: #ab8ff2;
-    --on-hue: var(--table);
-  }
-}
+/* The theme chosen (ADR 0029); with none, the system's. */
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
 /* A width a custom property cannot hold: where the gutter widens. */
 @media (min-width: 720px) {
   :root { --gutter: var(--space-6); }
@@ -346,12 +333,17 @@ article.receipt + article.receipt { margin-top: var(--space-5); padding-top: var
 .desk details.group { border-top: var(--hairline) solid var(--rule); margin-top: var(--space-3); }
 .desk details.group > summary { margin: var(--space-2) 0; cursor: pointer; }
 .desk p.awaited { font-size: var(--size-small); color: var(--quiet); margin: 0 0 var(--space-1); }
-/* The width and the appearance shown: each two buttons joined, one pressed. */
+/* A switch: its buttons joined, one pressed. */
 .desk .display { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .desk .display [role=group] { display: flex; }
 .desk .display output:empty { display: none; }
-.desk .display button { border-radius: var(--radius) 0 0 var(--radius); }
-.desk .display button + button { border-left: 0; border-radius: 0 var(--radius) var(--radius) 0; }
+.desk .display button { border-radius: 0; }
+.desk .display button:first-child { border-radius: var(--radius) 0 0 var(--radius); }
+.desk .display button:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
+.desk .display button + button { border-left: 0; }
+/* The desk's own language and theme, small under the project's name. */
+.desk .face { justify-content: space-between; padding: 0 var(--space-2) var(--space-3); }
+.desk .face button { font-size: var(--size-small); padding: 0 var(--space-2); }
 .desk .list ol { list-style: none; margin: 0; padding: 0; }
 .listed { display: grid; grid-template-columns: var(--desk-crop) minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; padding: var(--space-1) var(--space-4); text-decoration: none; }
 .listed:hover { background: var(--table); }

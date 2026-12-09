@@ -9,11 +9,13 @@ use lightbox_core::Languages;
 use lightbox_core::alignment::{Group, LOOK};
 use lightbox_core::card::words;
 use lightbox_core::deleted::Count;
-use lightbox_core::desk::{Batched, Desk, Desked, Laid, News, Switched};
+use lightbox_core::desk::{Batched, Desk, Desked, Laid, News, ROOT, Switched};
 use lightbox_core::display::{Appearance, Display, Width};
+use lightbox_core::face::{Face, Language, Theme};
 use lightbox_core::view::{ReviewRow, batch_page, inbox_page};
 
-use super::{badge, deliver_again, escape, time};
+use super::words::plural;
+use super::{badge, deliver_again, escape, fill, say, time};
 
 /// The page at an address that names no project: it leads to where the
 /// person was in the project last open in their browser, else to the
@@ -25,34 +27,46 @@ pub(super) const ENTER: &str = "<!doctype html><html lang=en><head><meta charset
 
 /// The desk: its title, the open project's name.
 pub(super) fn page(out: &mut String, view: &Desk) -> String {
-    out.push_str("<div class=desk><nav class=list aria-label=\"The project\">");
+    let language = view.face.language;
+    let _ = write!(
+        out,
+        "<div class=desk><nav class=list aria-label=\"{}\">",
+        say(language, "The project")
+    );
     let open = (view.open.as_ref()).and_then(|open| {
         let one = |one: &&Switched| one.project.id == open.project;
         Some((view.projects.iter().find(one)?, open))
     });
     if let Some((shown, desked)) = open {
-        switcher(out, shown, &view.projects);
+        switcher(out, language, shown, &view.projects);
+        face(out, view.face);
         match &desked.batch {
-            Some(batch) => batched(out, desked, batch),
-            None => project(out, desked),
+            Some(batch) => batched(out, language, desked, batch),
+            None => project(out, language, desked),
         }
     } else {
-        out.push_str(
-            "<p>No pictures yet: <code>lightbox add &lt;dir&gt;</code>, run in a repo, records a render's.</p>",
+        face(out, view.face);
+        let command = "<code>lightbox add &lt;dir&gt;</code>";
+        let none = fill(
+            language,
+            "No pictures yet: {command}, run in a repo, records a render's.",
+            &[("command", command)],
         );
+        let _ = write!(out, "<p>{none}</p>");
     }
     let _ = write!(
         out,
-        "</nav><section class=work aria-label=\"The card\" data-look={LOOK}>"
+        "</nav><section class=work aria-label=\"{}\" data-look={LOOK}>",
+        say(language, "The card")
     );
     if let Some((desked, batch)) =
         open.and_then(|(_, desked)| Some((desked, desked.batch.as_ref()?)))
     {
-        asks(out, desked.project, batch);
+        asks(out, language, desked.project, batch);
     }
     out.push_str("<div class=switches>");
-    switches(out, view.display);
-    picker(out, &view.languages);
+    switches(out, language, view.display);
+    picker(out, language, &view.languages);
     out.push_str("</div></section></div>");
     let json = serde_json::to_string(view).unwrap_or_default();
     // In a script element only `</` ends it early.
@@ -61,27 +75,31 @@ pub(super) fn page(out: &mut String, view: &Desk) -> String {
         "<script type=application/json id=laid>{}</script>",
         json.replace("</", "<\\/")
     );
-    open.map_or_else(|| String::from("The desk"), |(shown, _)| shown.name.clone())
+    open.map_or_else(
+        || say(language, "The desk").to_owned(),
+        |(shown, _)| shown.name.clone(),
+    )
 }
 
 /// The switcher over the list: the project open, `shown`, as the button
 /// that opens it, marked when another has something new; then a field to
 /// find one by name, and `projects`, each with what is new in it.
-fn switcher(out: &mut String, shown: &Switched, projects: &[Switched]) {
+fn switcher(out: &mut String, language: Language, shown: &Switched, projects: &[Switched]) {
     let others = |one: &Switched| one.project.id != shown.project.id && one.news.any();
     let mark = if projects.iter().any(others) {
-        "<span class=elsewhere role=img aria-label=\"Another project has something new\" \
-         title=\"Another project has something new\"></span>"
+        let said = say(language, "Another project has something new");
+        format!("<span class=elsewhere role=img aria-label=\"{said}\" title=\"{said}\"></span>")
     } else {
-        ""
+        String::new()
     };
     let _ = write!(
         out,
         "<div class=switcher><button type=button class=which aria-expanded=false aria-controls=projects title=\"{origin}\">\
          <b>{name}</b>{mark}<kbd>G</kbd></button><div id=projects hidden>\
-         <input type=search placeholder=\"Find a project\" aria-label=\"Find a project\" autocomplete=off><ul>",
+         <input type=search placeholder=\"{find}\" aria-label=\"{find}\" autocomplete=off><ul>",
         origin = escape(&shown.project.project),
         name = escape(&shown.name),
+        find = say(language, "Find a project"),
     );
     for one in projects {
         let (current, tick) = if one.project.id == shown.project.id {
@@ -89,8 +107,8 @@ fn switcher(out: &mut String, shown: &Switched, projects: &[Switched]) {
         } else {
             ("", "")
         };
-        let (class, news) = match news(&one.news) {
-            news if news.is_empty() => ("quiet", String::from("Nothing new")),
+        let (class, news) = match news(language, &one.news) {
+            news if news.is_empty() => ("quiet", say(language, "Nothing new").to_owned()),
             news => ("news", news),
         };
         let _ = write!(
@@ -102,102 +120,157 @@ fn switcher(out: &mut String, shown: &Switched, projects: &[Switched]) {
             name = escape(&one.name),
         );
     }
-    out.push_str("</ul><p class=quiet hidden>No project is called that.</p></div></div>");
+    let none = say(language, "No project is called that.");
+    let _ = write!(out, "</ul><p class=quiet hidden>{none}</p></div></div>");
 }
 
 /// What is new in a project, in words: "An agent waits · 2 text items";
 /// empty for nothing.
-fn news(news: &News) -> String {
+fn news(language: Language, news: &News) -> String {
     let mut said = Vec::new();
     match news.awaited {
         0 => {}
-        1 => said.push(String::from("An agent waits")),
-        more => said.push(format!("{more} agents wait")),
+        1 => said.push(say(language, "An agent waits").to_owned()),
+        more => said.push(fill(
+            language,
+            "{count} agents wait",
+            &[("count", &more.to_string())],
+        )),
     }
     if news.texts > 0 {
-        said.push(plural(news.texts as usize, "text item"));
+        said.push(plural(language, news.texts as usize, "text item"));
     }
-    for (count, what) in [(news.acted, "acted on"), (news.changed, "changed")] {
-        if count > 0 {
-            said.push(format!("{count} {what}"));
-        }
+    if news.acted > 0 {
+        let count = news.acted.to_string();
+        said.push(fill(language, "{count} acted on", &[("count", &count)]));
+    }
+    if news.changed > 0 {
+        let count = news.changed.to_string();
+        said.push(fill(language, "{count} changed", &[("count", &count)]));
     }
     said.join(" · ")
 }
 
 /// The width and the appearance shown of every picture (ADR 0025), each a
 /// switch between its two, for the script to post.
-fn switches(out: &mut String, shown: Display) {
+fn switches(out: &mut String, language: Language, shown: Display) {
     let widths = Width::ALL.map(|width| (width.name(), width == shown.width));
     let appearances = Appearance::ALL.map(|one| (one.name(), one == shown.appearance));
-    out.push_str("<div class=display>");
-    for (dimension, values) in [("width", widths), ("appearance", appearances)] {
-        let _ = write!(
-            out,
-            "<span role=group aria-label=\"The pictures' {dimension}\">"
-        );
-        for (value, pressed) in values {
-            let _ = write!(
-                out,
-                "<button type=button name={dimension} value={value} aria-pressed={pressed}>{said}</button>",
-                said = words(value),
-            );
-        }
-        out.push_str("</span>");
+    out.push_str("<div class=display data-command=display>");
+    for (name, of, values) in [
+        ("width", say(language, "The pictures' width"), widths),
+        (
+            "appearance",
+            say(language, "The pictures' appearance"),
+            appearances,
+        ),
+    ] {
+        let said = values.map(|(value, pressed)| (value, spoken(language, value), pressed));
+        switch(out, name, of, &said);
     }
     out.push_str("<output></output></div>");
 }
 
+/// The language and the theme of the desk itself (ADR 0029), each a switch
+/// among its own, for the script to post; a language by its own name.
+fn face(out: &mut String, shown: Face) {
+    let language = shown.language;
+    let languages = Language::ALL.map(|one| (one.name(), one.itself().to_owned(), one == language));
+    let themes = Theme::ALL.map(|one| {
+        let name = one.name();
+        (name, spoken(language, name), one == shown.theme)
+    });
+    out.push_str("<div class=\"display face\" data-command=face>");
+    let of = say(language, "The desk's language");
+    switch(out, "language", of, &languages);
+    let of = say(language, "The desk's theme");
+    switch(out, "theme", of, &themes);
+    out.push_str("<output></output></div>");
+}
+
+/// `value`, as the store writes it, as a button says it: "Wide".
+fn spoken(language: Language, value: &str) -> String {
+    say(language, &words(value)).to_owned()
+}
+
+/// A switch of `name`, which is `of` something: a button for each of
+/// `values`, its value, what it says and whether it is the one chosen.
+fn switch(out: &mut String, name: &str, of: &str, values: &[(&str, String, bool)]) {
+    let _ = write!(out, "<span role=group aria-label=\"{of}\" title=\"{of}\">");
+    for (value, said, pressed) in values {
+        let _ = write!(
+            out,
+            "<button type=button name={name} value={value} aria-pressed={pressed}>{said}</button>",
+        );
+    }
+    out.push_str("</span>");
+}
+
 /// The languages the page shows, closed until pressed: those to choose
 /// from, for the script to post; nothing when there is none.
-fn picker(out: &mut String, languages: &Languages) {
+fn picker(out: &mut String, language: Language, languages: &Languages) {
     if languages.is_empty() {
         return;
     }
     let shown = match languages.chosen.as_slice() {
-        [] => String::from("all"),
+        [] => say(language, "all").to_owned(),
         chosen => escape(&chosen.join(", ")),
     };
     let _ = write!(
         out,
-        "<details class=languages><summary>Languages: {shown}</summary><form>\
-         <p class=quiet>In every project. None ticked shows all.</p><p>"
+        "<details class=languages><summary>{shown}</summary><form>\
+         <p class=quiet>{how}</p><p>",
+        shown = fill(language, "Languages: {shown}", &[("shown", &shown)]),
+        how = say(language, "In every project. None ticked shows all."),
     );
-    for language in &languages.offered {
-        let checked = if languages.chosen.contains(language) {
+    for offered in &languages.offered {
+        let checked = if languages.chosen.contains(offered) {
             " checked"
         } else {
             ""
         };
         let _ = write!(
             out,
-            "<label><input type=checkbox name=language value=\"{language}\"{checked}> {language}</label> ",
-            language = escape(language),
+            "<label><input type=checkbox name=language value=\"{offered}\"{checked}> {offered}</label> ",
+            offered = escape(offered),
         );
     }
-    out.push_str("</p><p><button>Show these</button> <output></output></p></form></details>");
+    let _ = write!(
+        out,
+        "</p><p><button>{}</button> <output></output></p></form></details>",
+        say(language, "Show these")
+    );
 }
 
 /// The reviews not delivered, each with why, the button that delivers it
 /// again, and its receipt to open. The section is there with none too: the
 /// script reads it anew once one is submitted.
-fn undelivered(out: &mut String, reviews: &[ReviewRow]) {
+fn undelivered(out: &mut String, language: Language, reviews: &[ReviewRow]) {
     out.push_str("<section id=reviews>");
     if !reviews.is_empty() {
-        out.push_str("<h2>Reviews not delivered</h2><ol class=reviews>");
+        let named = say(language, "Reviews not delivered");
+        let _ = write!(out, "<h2>{named}</h2><ol class=reviews>");
     }
     for review in reviews {
         let (state, _, why) = review.delivery.parts();
         let _ = write!(
             out,
             "<li>{badge} {why} {again} \
-             <span class=quiet>review #{id}, {time}</span> \
-             <button type=button class=submitted data-review={id}>What you submitted</button><br>{summary}</li>",
-            badge = badge(state),
+             <span class=quiet>{which}</span> \
+             <button type=button class=submitted data-review={id}>{submitted}</button><br>{summary}</li>",
+            badge = badge(language, state),
             why = escape(why.unwrap_or_default()),
-            again = deliver_again(review.id),
+            again = deliver_again(language, review.id),
             id = review.id,
-            time = time(review.submitted_at),
+            which = fill(
+                language,
+                "review #{id}, {time}",
+                &[
+                    ("id", &review.id.to_string()),
+                    ("time", &time(review.submitted_at))
+                ],
+            ),
+            submitted = say(language, "What you submitted"),
             summary = escape(&review.summary),
         );
     }
@@ -213,31 +286,38 @@ fn undelivered(out: &mut String, reviews: &[ReviewRow]) {
 /// its dot and count, those aligned folded; what is deleted, folded; and the
 /// clashes, one row, folded. What was judged and what is deleted the script
 /// reads once unfolded.
-fn project(out: &mut String, desked: &Desked) {
+fn project(out: &mut String, language: Language, desked: &Desked) {
     let id = desked.project;
     let whole = inbox_page(id);
     for awaited in &desked.awaited {
+        let waits = say(language, "An agent waits");
+        let waits = format!("<b class=\"badge awaited\">{waits}</b>");
+        let (batch, since) = (awaited.batch.to_string(), time(awaited.since));
+        let said = fill(
+            language,
+            "{waits} for your review of batch #{batch}, since {since}",
+            &[("waits", &waits), ("batch", &batch), ("since", &since)],
+        );
         let _ = write!(
             out,
-            "<p class=awaited data-review={review}><a href=\"{page}\"><b class=\"badge awaited\">An agent waits</b> \
-             for your review of batch #{batch}, since {since}</a></p>",
+            "<p class=awaited data-review={review}><a href=\"{page}\">{said}</a></p>",
             review = awaited.review,
             page = batch_page(awaited.batch),
-            batch = awaited.batch,
-            since = time(awaited.since),
         );
     }
-    undelivered(out, &desked.undelivered);
+    undelivered(out, language, &desked.undelivered);
     if !desked.texts.is_empty() || desked.judged > 0 {
-        let said = ("texts", "Text to agree on", "What agents expect");
+        let name = say(language, "Text to agree on");
+        let said = ("texts", name, say(language, "What agents expect"));
         row(out, &whole, desked.texts.len(), said);
     }
     if desked.judged > 0 {
         let _ = write!(
             out,
             "<details class=judged data-opens=/api/projects/{id}/judged>\
-             <summary>Judged <span class=quiet>{}</span></summary><ol></ol></details>",
-            desked.judged
+             <summary>{named} <span class=quiet>{count}</span></summary><ol></ol></details>",
+            named = say(language, "Judged"),
+            count = desked.judged
         );
     }
     for group in Group::ALL {
@@ -247,6 +327,7 @@ fn project(out: &mut String, desked: &Desked) {
             continue;
         }
         let (dot, name) = group.said();
+        let name = say(language, name);
         let named = format!(
             "<span class=\"dot {dot}\" aria-hidden=true></span> {name} <span class=quiet>{count}</span>"
         );
@@ -263,7 +344,7 @@ fn project(out: &mut String, desked: &Desked) {
         out.push_str(&open);
         out.push_str("<ol>");
         for card in cards() {
-            listed(out, &whole, card);
+            listed(out, language, &whole, card);
         }
         out.push_str("</ol>");
         out.push_str(close);
@@ -272,32 +353,38 @@ fn project(out: &mut String, desked: &Desked) {
         let _ = write!(
             out,
             "<details class=\"group gone\" data-opens=/api/projects/{id}/deleted>\
-             <summary>Deleted <span class=quiet>{}</span></summary><ol></ol></details>",
-            counted(desked.deleted)
+             <summary>{named} <span class=quiet>{count}</span></summary><ol></ol></details>",
+            named = say(language, "Deleted"),
+            count = counted(language, desked.deleted)
         );
     }
     let clashes = desked.clashes.len();
     if clashes > 0 {
         let _ = write!(
             out,
-            "<details class=group><summary>Clashes <span class=quiet>{clashes}</span></summary>"
+            "<details class=group><summary>{named} <span class=quiet>{clashes}</span></summary>",
+            named = say(language, "Clashes")
         );
-        row(out, &whole, clashes, CLASHES);
+        row(out, &whole, clashes, clashing(language));
         out.push_str("</details>");
     }
 }
 
 /// The row of the clashes ([`row`]).
-const CLASHES: (&str, &str, &str) = ("clashes", "Two pictures at one path", "For an agent to fix");
+fn clashing(language: Language) -> (&'static str, &'static str, &'static str) {
+    let name = say(language, "Two pictures at one path");
+    ("clashes", name, say(language, "For an agent to fix"))
+}
 
 /// The list of `batch` alone: who asks, or whose it is, over its cards; its
 /// clashes; and how many of its pictures it did not change, with the way to
 /// see them, or to leave them out again.
-fn batched(out: &mut String, desked: &Desked, batch: &Batched) {
+fn batched(out: &mut String, language: Language, desked: &Desked, batch: &Batched) {
     let _ = write!(
         out,
-        "<p class=whose>{said}<br><a href=\"{whole}\">Whole project</a></p>",
-        said = whose(batch),
+        "<p class=whose>{said}<br><a href=\"{whole}\">{named}</a></p>",
+        said = whose(language, batch),
+        named = say(language, "Whole project"),
         whole = inbox_page(desked.project),
     );
     let narrow = batch_page(batch.id);
@@ -305,98 +392,114 @@ fn batched(out: &mut String, desked: &Desked, batch: &Batched) {
     let page = if batch.all { &all } else { &narrow };
     out.push_str("<ol>");
     for card in &desked.cards {
-        listed(out, page, card);
+        listed(out, language, page, card);
     }
     out.push_str("</ol>");
     if !desked.clashes.is_empty() {
-        row(out, page, desked.clashes.len(), CLASHES);
+        row(out, page, desked.clashes.len(), clashing(language));
     }
     if batch.unchanged == 0 {
         return;
     }
-    let left = plural(batch.unchanged as usize, "picture");
-    let _ = if batch.all {
-        write!(
-            out,
-            "<p class=quiet>{left} of them unchanged. <a href=\"{narrow}\">Only what it changed</a></p>"
+    let left = plural(language, batch.unchanged as usize, "picture");
+    let left = [("pictures", left.as_str())];
+    let (said, page, other) = if batch.all {
+        (
+            fill(language, "{pictures} of them unchanged.", &left),
+            &narrow,
+            say(language, "Only what it changed"),
         )
     } else {
-        write!(
-            out,
-            "<p class=quiet>{left} it did not change left out. <a href=\"{all}\">Show them</a></p>"
+        (
+            fill(language, "{pictures} it did not change left out.", &left),
+            &all,
+            say(language, "Show them"),
         )
     };
+    let _ = write!(
+        out,
+        "<p class=quiet>{said} <a href=\"{page}\">{other}</a></p>"
+    );
 }
 
 /// The line across, over the flow, while the desk shows `batch` of project
 /// `project` alone: that an agent waits, and for what; the way back to the
 /// whole project, and what submits the review it waits on.
-fn asks(out: &mut String, project: i64, batch: &Batched) {
-    let alone = if batch.all {
-        "every picture of it"
+fn asks(out: &mut String, language: Language, project: i64, batch: &Batched) {
+    let id = batch.id.to_string();
+    let holds = [("batch", id.as_str())];
+    let batch_said = if batch.all {
+        fill(language, "Batch #{batch}: every picture of it", &holds)
     } else {
-        "only what it changed"
+        fill(language, "Batch #{batch}: only what it changed", &holds)
     };
-    let batch_said = format!("Batch #{}: {alone}", batch.id);
     let (said, submit) = match batch.review {
         Some(_) => (
             format!(
-                "<b class=\"badge awaited\">An agent waits: {}</b>",
+                "<b class=\"badge awaited\">{}</b>",
                 if batch.all {
-                    "every picture of its batch"
+                    say(language, "An agent waits: every picture of its batch")
                 } else {
-                    "only what it asks about"
+                    say(language, "An agent waits: only what it asks about")
                 }
             ),
-            "<button type=button class=submit>Submit review</button>",
+            format!(
+                "<button type=button class=submit>{}</button>",
+                say(language, "Submit review")
+            ),
         ),
-        None => (format!("<b>{batch_said}</b>"), ""),
+        None => (format!("<b>{batch_said}</b>"), String::new()),
     };
     let _ = write!(
         out,
         "<div class=asks data-answered=\"{batch_said}\"><p>{said} <span class=quiet>{whose}</span></p>\
-         <a href=\"{whole}\">Whole project</a>{submit}</div>",
-        whose = whose(batch),
+         <a href=\"{whole}\">{named}</a>{submit}</div>",
+        whose = whose(language, batch),
+        named = say(language, "Whole project"),
         whole = inbox_page(project),
     );
 }
 
 /// Whose `batch` is, where it was rendered and when; and while an agent
 /// waits, what it wants.
-fn whose(batch: &Batched) -> String {
-    let branch = batch.branch.as_deref().unwrap_or("(detached)");
+fn whose(language: Language, batch: &Batched) -> String {
+    let branch = batch.branch.as_deref();
+    let branch = branch.unwrap_or(say(language, "(detached)"));
     let commit = batch.commit.as_deref().unwrap_or_default();
-    let wants = match batch.review {
-        Some(_) => "wants your review of batch",
-        None => "added batch",
-    };
-    format!(
-        "{who} on {branch} <code>{commit}</code> {wants} #{id}, {when}",
-        who = escape(&batch.submitter),
-        branch = escape(branch),
-        commit = escape(commit.get(..7).unwrap_or(commit)),
-        id = batch.id,
-        when = time(batch.created_at),
-    )
-}
-
-/// `count` of `one`, its plural an added s: "1 variant", "3 variants".
-fn plural(count: usize, one: &str) -> String {
-    match count {
-        1 => format!("1 {one}"),
-        _ => format!("{count} {one}s"),
+    let commit = escape(commit.get(..7).unwrap_or(commit));
+    let holds = [
+        ("who", escape(&batch.submitter)),
+        ("branch", escape(branch)),
+        ("commit", format!("<code>{commit}</code>")),
+        ("batch", batch.id.to_string()),
+        ("when", time(batch.created_at)),
+    ];
+    let holds = holds.each_ref().map(|(name, held)| (*name, held.as_str()));
+    match batch.review {
+        Some(_) => fill(
+            language,
+            "{who} on {branch} {commit} wants your review of batch #{batch}, {when}",
+            &holds,
+        ),
+        None => fill(
+            language,
+            "{who} on {branch} {commit} added batch #{batch}, {when}",
+            &holds,
+        ),
     }
 }
 
 /// How much is deleted, in words, what it has none of left out: "1 flow, 12
 /// pictures".
-fn counted(Count { flows, pictures }: Count) -> String {
-    let said: Vec<String> = [(flows, "flow"), (pictures, "picture")]
-        .into_iter()
-        .filter(|(count, _)| *count > 0)
-        .map(|(count, one)| plural(count, one))
-        .collect();
-    said.join(", ")
+fn counted(language: Language, Count { flows, pictures }: Count) -> String {
+    let mut said = Vec::new();
+    if flows > 0 {
+        said.push(plural(language, flows, "flow"));
+    }
+    if pictures > 0 {
+        said.push(plural(language, pictures, "picture"));
+    }
+    said.join(say(language, ", "))
 }
 
 /// The row of `count` things that are no card of what the desk shows at
@@ -412,14 +515,18 @@ fn row(out: &mut String, page: &str, count: usize, (key, name, what): (&str, &st
 
 /// A card in the list of what the desk shows at `page`: the crop that tells it apart and its name, linked to
 /// its place on the desk; the script says how its steps stand.
-fn listed(out: &mut String, page: &str, card: &Laid) {
+fn listed(out: &mut String, language: Language, page: &str, card: &Laid) {
+    let name = match card.name.as_str() {
+        ROOT => say(language, ROOT),
+        name => name,
+    };
     let _ = write!(
         out,
         "<li><a class=listed href=\"{page}&amp;card={address}\">\
          {crop}<span class=words><b class=name>{name}</b><span class=counts></span><span class=pips></span></span></a></li>",
         address = escape(&encoded(&card.key)),
         crop = crop(card),
-        name = escape(&card.name),
+        name = escape(name),
     );
 }
 

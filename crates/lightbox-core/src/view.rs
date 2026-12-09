@@ -19,11 +19,12 @@ pub fn port(base: Option<&str>) -> Option<u16> {
 /// The paths the desk `POST`s a command's `Request` to: a review
 /// submitted or delivered again, the languages, or the width and the
 /// appearance, chosen; a picture looked at.
-pub const POSTS: [&str; 5] = [
+pub const POSTS: [&str; 6] = [
     "/api/submit",
     "/api/deliver",
     "/api/languages",
     "/api/display",
+    "/api/face",
     "/api/look",
 ];
 

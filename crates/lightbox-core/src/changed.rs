@@ -9,6 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::display::{Appearance, Display, Width};
+use crate::face::{Face, Language, Theme};
 use crate::{State, TextVerdict, Verdict};
 
 /// A batch: what one `add` submitted, whether a `lightbox review` awaits
@@ -179,6 +180,9 @@ pub struct Settings {
     /// The width and the appearance they look at the pictures in.
     pub width: Width,
     pub appearance: Appearance,
+    /// The language and the theme of the desk itself.
+    pub desk_language: Language,
+    pub desk_theme: Theme,
 }
 
 impl Settings {
@@ -187,6 +191,14 @@ impl Settings {
         Display {
             width: self.width,
             appearance: self.appearance,
+        }
+    }
+
+    /// The desk's own language and theme, as one choice.
+    pub fn face(&self) -> Face {
+        Face {
+            language: self.desk_language,
+            theme: self.desk_theme,
         }
     }
 

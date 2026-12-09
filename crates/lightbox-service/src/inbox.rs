@@ -162,9 +162,11 @@ pub fn desk(process: &Process, asked: Asked) -> Result<Option<Desk>, Refusal> {
                 .transpose()?
         }
     };
+    let chosen = settings::read(connection)?;
     Ok(Some(Desk {
         languages: offered(connection, open.as_ref().map(|open| open.project))?,
-        display: settings::read(connection)?.display(),
+        display: chosen.display(),
+        face: chosen.face(),
         said: said(),
         open,
         projects,

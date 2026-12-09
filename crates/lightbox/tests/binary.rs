@@ -4467,6 +4467,73 @@ fn the_desk_shows_the_width_and_appearance_chosen_wide_and_light_until_one_is() 
 
 #[cfg(feature = "serve")]
 #[test]
+fn the_desk_itself_is_in_the_language_and_the_theme_chosen() {
+    let scratch = Scratch::new("face");
+    let name = unique("face");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    // In this test's own store: the choice is the store's, for every project.
+    let local = |args: &[&str]| {
+        let mut command = binary(&scratch, args);
+        command.env_remove(SERVER);
+        run(command)
+    };
+    write(&dir, "out/Wide.png", &png(4, 4, &name));
+    let (added, code) = local(&["add", dir.join("out").to_str().unwrap()]);
+    assert_eq!(code, 0, "{added}");
+    let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
+    let page = || served.page("/?project=first");
+
+    // None chosen: English, and the system's theme.
+    let chosen =
+        |language: &str, theme: &str| serde_json::json!({"language": language, "theme": theme});
+    assert_eq!(local(&["face"]), (chosen("en", "system"), 0));
+    assert_eq!(served.json("/")["face"], chosen("en", "system"));
+    let html = page();
+    for said in [
+        "<html lang=en data-theme=system ",
+        "name=language value=en aria-pressed=true>English<",
+        "name=theme value=system aria-pressed=true>System<",
+        "Never looked at",
+    ] {
+        assert!(html.contains(said), "{said}: {html}");
+    }
+
+    // Chosen on the desk, as its script posts it, one at a time: one change
+    // of the store, and what the command reads.
+    let (exported, _) = local(&["db", "export"]);
+    let body = r#"{"command": "face", "language": "zh"}"#;
+    let (status, _, answer) = served.call("POST", "/api/face", body);
+    let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
+    assert_eq!((status, &answer), (200, &chosen("zh", "system")));
+    assert_eq!(local(&["face", "--language", "zh"]).0, answer);
+    let cursor = exported["cursor"].as_str().unwrap();
+    let (changes, _) = local(&["changes", "--since", cursor]);
+    let changes = changes["changes"].as_array().unwrap();
+    assert_eq!(changes.len(), 1, "chosen again, no change: {changes:?}");
+    assert_eq!(changes[0]["to"]["desk_language"], "zh", "{changes:?}");
+    assert_eq!(local(&["face", "--theme", "dark"]).0, chosen("zh", "dark"));
+    let html = page();
+    for said in [
+        "<html lang=zh-Hans data-theme=dark ",
+        "name=language value=zh aria-pressed=true>中文<",
+        "name=theme value=dark aria-pressed=true>深色<",
+        "从未看过",
+    ] {
+        assert!(html.contains(said), "{said}: {html}");
+    }
+    assert!(!html.contains("> Never looked at <"), "{html}");
+
+    // The pictures' own choices stay, and another value is refused.
+    assert_eq!(local(&["display"]).0["appearance"], "light");
+    assert_eq!(local(&["languages"]).0["chosen"], serde_json::json!([]));
+    let (refused, code) = local(&["face", "--language", "ja"]);
+    assert_eq!(code, 2, "{refused}");
+    assert_eq!(local(&["face"]).0, chosen("zh", "dark"));
+}
+
+#[cfg(feature = "serve")]
+#[test]
 fn a_text_item_waits_in_the_inbox_and_its_accept_and_ignore_go_back_as_feedback() {
     let scratch = Scratch::new("text");
     let name = unique("text");

@@ -5,6 +5,7 @@ use agent_cli_runtime::changes::Log;
 use agent_cli_runtime::db::Store;
 use lightbox_core::changed::Settings;
 use lightbox_core::display::{Appearance, Display, Width};
+use lightbox_core::face::{Face, Language, Theme};
 use rusqlite::{Connection, params};
 
 use crate::browse::open;
@@ -29,12 +30,15 @@ pub fn change(store: &mut Store, edit: impl FnOnce(&mut Settings)) -> Result<(),
     edit(&mut settings);
     transaction
         .execute(
-            "UPDATE settings SET languages = ?2, width = ?3, appearance = ?4 WHERE id = ?1",
+            "UPDATE settings SET languages = ?2, width = ?3, appearance = ?4,
+                 desk_language = ?5, desk_theme = ?6 WHERE id = ?1",
             params![
                 ONE,
                 serde_json::Value::from(settings.languages).to_string(),
                 settings.width.name(),
                 settings.appearance.name(),
+                settings.desk_language.name(),
+                settings.desk_theme.name(),
             ],
         )
         .map_err(failed)?;
@@ -58,4 +62,21 @@ pub fn display(
         })?;
     }
     Ok(read(store.connection())?.display())
+}
+
+/// `face`: the language and the theme of the desk itself, each set first
+/// when given (ADR 0029).
+pub fn face(
+    process: &Process,
+    language: Option<Language>,
+    theme: Option<Theme>,
+) -> Result<Face, Refusal> {
+    let mut store = open(process)?;
+    if language.is_some() || theme.is_some() {
+        change(&mut store, |settings| {
+            settings.desk_language = language.unwrap_or(settings.desk_language);
+            settings.desk_theme = theme.unwrap_or(settings.desk_theme);
+        })?;
+    }
+    Ok(read(store.connection())?.face())
 }
