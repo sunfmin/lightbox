@@ -118,6 +118,8 @@ enum Command {
     ///
     /// `"undescribed": ["<of>", …]` in the answer, left out for none, names each screen state, or path no manifest names, that changed visibly and no commit describes. Describe each: commit the trailers, with `git commit --allow-empty` when the change is committed already, and add again; a state stays named in each `add` that draws that version until one does. A change you did not mean is undone, or described as one. Nothing is refused and the exit code stays 0, so the pictures are kept; a gate makes the text a must by failing, after its `add`, on an answer with `undescribed`: `jq -e 'has("undescribed") | not'`.
     ///
+    /// A version changed visibly when it is of another size than the one it is compared with, or some pixel of it differs there in red, green, blue or alpha by more than {const:VISIBLE} of 255, less than an eye finds; `changed` as an `outcome` means only that the bytes differ. One pixel is enough, so a picture not drawn the same twice, a clock or a date, an animation, a spinner or a caret caught mid-way, a random value, changes visibly on nearly every run: render it from fixed time and data with animations off, rather than describe each run. The same measure decides `aligned` here, `changed` in `lightbox alignment`, and the share of a picture the desk says changed.
+    ///
     /// `"gaps": [{"kind": "<kind>", "summary": "…", "of": {"<screen>": ["<state>", …], …}, "fix": "…"}, …]` in the answer, left out for none, is what is missing of the whole project once this batch lands: its pictures that landed, less those this batch deletes, and the batch's own, held against the flow file and the excuse file. Close those your change made; the others are filed as work of their own where the repo runs `lightbox next --all` nightly. Each kind and how it is closed: [how to work out a product's flows](help:flows). Nothing is refused and the exit code stays 0: no gap holds back a landing.
     ///
     /// It answers `{"batch": <id>, "project": "<host/owner/repo>", "images": [{"path": "<from the repo's root>", "outcome": "new" | "changed" | "unchanged" | "clash", "version": <n>, "against": <n> | null, "sha256": "…", "width": <px>, "height": <px>, "clash": {"against": {"<dimension>": "<value>", …}, "variants": {…}}}]}`, `version` the one the batch saw, `against` the one it was measured against, null for a new image; `clash`, only with that outcome, the variant set `against` was rendered in and the picture's own. `"aligned": ["<path>", …]`, left out for none, names each picture that was aligned with the person (`lightbox alignment --help`) and that this batch changed visibly, both from `against` and from the version they last looked at: unless your task asks for that change, undo it, or say in your issue that you made it. It refuses nothing and the exit code stays 0. With `--dry-run` it reads the store, writes no row and no blob, and answers what the write would, `batch` the id it would take.
@@ -493,13 +495,13 @@ fn help() -> Help {
         .constant("RECENT", lightbox_core::RECENT)
         .constant("LOOK", lightbox_core::alignment::LOOK)
         .constant("ALIGNED", lightbox_core::alignment::ALIGNED)
-        .constant("SAME_LOOK", lightbox_core::alignment::SAME_LOOK / 60);
+        .constant("SAME_LOOK", lightbox_core::alignment::SAME_LOOK / 60)
+        .constant("VISIBLE", lightbox_core::difference::VISIBLE);
     // What `serve` and `install`, in this build only with `serve`, say.
     #[cfg(feature = "serve")]
     let help = help
         .constant("NOTICED", lightbox_core::NOTICED)
         .constant("WIDTHS", lightbox_core::thumbnail::widths(", "))
-        .constant("VISIBLE", lightbox_core::difference::VISIBLE)
         .constant("DRAIN", agent_cli_runtime::serve::DRAIN.as_secs())
         .constant("VERSION_HEADER", lightbox_core::VERSION_HEADER);
     help
