@@ -201,38 +201,40 @@ fn said(parts: &[Part]) -> impl Iterator<Item = (Kind, &str)> {
 
 /// A name in its screen, each word that says a variant left blank: what two
 /// names share that differ by their variant alone.
-type Stem<'a> = (Option<&'a str>, Vec<Option<&'a str>>);
+type Stem = (Option<String>, Vec<Option<String>>);
 
 /// The stem of `parts`, a name in `screen`.
-fn stem<'a>(screen: Option<&'a str>, parts: &'a [Part]) -> Stem<'a> {
+fn stem(screen: Option<&str>, parts: &[Part]) -> Stem {
     let blanked = parts.iter().map(|part| match part {
         Part::Says(..) => None,
-        Part::Plain(word) => Some(word.as_str()),
+        Part::Plain(word) => Some(word.clone()),
     });
-    (screen, blanked.collect())
+    (screen.map(str::to_owned), blanked.collect())
 }
 
 /// Of `names`, the stems whose names differ by what they say: they say two
 /// things, or one, and the stem without it is a name too. A tag that is a
 /// word as well counts for nothing here.
-fn differing<'a>(names: &'a [Named<'a>]) -> BTreeSet<Stem<'a>> {
-    let mut stems: BTreeMap<Stem<'a>, BTreeSet<Vec<(Kind, &str)>>> = BTreeMap::new();
+fn differing(names: &[Named<'_>]) -> BTreeSet<Stem> {
+    let mut stems: BTreeMap<Stem, BTreeSet<Vec<Part>>> = BTreeMap::new();
     let mut plain = BTreeSet::new();
     for (screen, _, parts) in names {
-        let says: Vec<(Kind, &str)> = said(parts).collect();
-        if says.is_empty() {
+        if said(parts).next().is_none() {
             plain.insert(stem(*screen, parts));
-        } else if says.iter().any(|(_, said)| !WORDS.contains(said)) {
-            stems.entry(stem(*screen, parts)).or_default().insert(says);
+        } else if said(parts).any(|(_, said)| !WORDS.contains(&said)) {
+            let alike = stems.entry(stem(*screen, parts)).or_default();
+            alike.insert(parts.clone());
         }
     }
-    let differs = |(screen, words): &Stem<'a>, says: usize| {
-        let without = words.iter().copied().filter(Option::is_some).collect();
-        says > 1 || plain.contains(&(*screen, without))
-    };
-    let stems = stems.into_iter();
-    let differing = stems.filter(|(stem, says)| differs(stem, says.len()));
-    differing.map(|(stem, _)| stem).collect()
+    let mut differing = BTreeSet::new();
+    for ((screen, words), alike) in stems {
+        let mut without = words.clone();
+        without.retain(Option::is_some);
+        if alike.len() > 1 || plain.contains(&(screen.clone(), without)) {
+            differing.insert((screen, words));
+        }
+    }
+    differing
 }
 
 /// The names in `pictures` that look like a variant's: a screen, with no

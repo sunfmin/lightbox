@@ -557,7 +557,7 @@ pub enum Answer {
     /// `changes`'s answer: the changes after its cursor, and the next one.
     Changes(changes::Page),
     /// `add`'s answer.
-    Added(Added),
+    Added(Box<Added>),
     /// `submit`'s answer.
     Submitted(Submitted),
     /// `feedback`'s answer: each comment that was unread, each review's
@@ -585,7 +585,7 @@ pub enum Answer {
     /// `alignment`'s answer.
     Alignment(alignment::Pictures),
     /// `next`'s answer.
-    Next(gap::Next),
+    Next(Box<gap::Next>),
     /// `deleted`'s answer.
     Deleted(deleted::Deleted),
     /// `languages`' answer.

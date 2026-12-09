@@ -98,7 +98,8 @@ pub fn handle(
         Request::Alignment(asked) => {
             alignment::alignment(process, asked).map_or_else(Answer::from, Answer::Alignment)
         }
-        Request::Next(asked) => gap::next(process, &asked).map_or_else(Answer::from, Answer::Next),
+        Request::Next(asked) => gap::next(process, &asked)
+            .map_or_else(Answer::from, |next| Answer::Next(Box::new(next))),
         Request::Deleted { project } => match browse::deleted::of(process, &project) {
             Ok(Some(deleted)) => Answer::Deleted(deleted),
             Ok(None) => Answer::refused(vec![Fault::not_found(&format!("project {project}"))]),
@@ -377,14 +378,14 @@ fn add(process: &Process, batch: Batch, dry_run: bool) -> Result<Answer, Refusal
     }
     let aligned = alignment::visibly(process, redrawn)?;
     let undescribed = described::undescribed(process, unsaid)?;
-    Ok(Answer::Added(Added {
+    Ok(Answer::Added(Box::new(Added {
         batch: id,
         project,
         images: seen,
         aligned,
         undescribed,
         gaps,
-    }))
+    })))
 }
 
 /// The version an image is measured against, and the image's latest.

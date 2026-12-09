@@ -24,7 +24,7 @@ Besides:
 - `lightbox feedback [<review>]` prints what no agent has read yet, and marks it read; `lightbox done` marks each done with a note, which the person sees beside the picture.
 - `lightbox inbox` answers per project what is there for the person: pictures by their alignment, worked out from looks and comments, and `lightbox add-text`'s expectations (ADR 0013). The desk shows one project at a time (ADR 0026).
 - A commit's `Screen-Change:` trailer says what changed in a picture, shown over it; `add` names each changed state without one (ADR 0029).
-- `lightbox help flows` teaches how to work them out; `lightbox next --all` answers what is missing as tasks, `add` as `gaps` (ADR 0031).
+- `lightbox help flows` teaches how to work them out; `lightbox next --all` answers the gaps as tasks, `add` too (ADR 0031).
 - `lightbox alignment` tells an agent which pictures the person agrees with; `add` names those it changed (ADR 0027).
 - `lightbox deleted <project>`: what its tests no longer draw (ADR 0016).
 - `lightbox languages zh en` chooses the languages shown, the others folded (ADR 0012); `lightbox display`, the width and appearance (ADR 0025), and the desk's theme (ADR 0030).
