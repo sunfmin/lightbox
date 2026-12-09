@@ -15,6 +15,8 @@ Run `lightbox alignment --screen <name>` (or give paths) from inside the repo's 
 
 Run `lightbox add <out dir>` from inside the repo's worktree, and go on with your task: it does not wait. Commit your change first: the person's desk shows only pictures whose commit landed on the project's proving branch, and a batch from a worktree with changes not committed never does (`lightbox inbox --help`). They look at it in their browser when they choose, with no verdict to give: comments they send become one factorium issue a batch on this repo's checkout, whose body says to run `lightbox feedback <review>`. That issue, not your task, is where the feedback is acted on.
 
+Say what changed in the commit that changes a screen: a trailer `Screen-Change: <screen>/<state>: <text>`, which the person reads over the picture, in their language and in what they see, not in code. When the answer has `undescribed`, you are not done: commit a trailer for each state it names and add again (`lightbox add --help`).
+
 Give the directory one suite writes, whole: a picture it no longer holds is listed as deleted once the batch lands (`lightbox deleted --help`), so a run that drew only part of the suite adds `--partial`.
 
 When the answer has `aligned`, your change visibly altered pictures the person agreed with: if your task did not ask for it, undo it or say so in your issue. It never holds back your landing.

@@ -23,6 +23,7 @@ Besides:
 - `lightbox review <file|dir…>` adds a batch, opens the desk at it, waits until the person submits its review, and prints its feedback; past `--timeout` it exits with its own code.
 - `lightbox feedback [<review>]` prints the comments and review summaries no agent has read yet, and marks them read; `lightbox done` marks each done with a note, which the person sees beside the picture.
 - `lightbox inbox` answers per project what is there for the person: pictures by their alignment, worked out from looks and comments, and `lightbox add-text`'s expectations (ADR 0013). The desk shows one project at a time (ADR 0026).
+- A commit's `Screen-Change:` trailer says what changed in a picture, shown over it; `add` names each changed state without one (ADR 0029).
 - `lightbox alignment` tells an agent which pictures the person agrees with; `add` names those it changed (ADR 0027).
 - `lightbox deleted <project>`: what its tests no longer draw (ADR 0016).
 - `lightbox languages zh en` chooses the languages shown, the others folded (ADR 0012); `lightbox display`, the width and appearance (ADR 0025).

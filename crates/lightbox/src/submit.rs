@@ -90,12 +90,14 @@ pub fn batch(paths: &[PathBuf], submitter: String, partial: bool) -> Result<Batc
         }
         given.push(from_root);
     }
+    let (ancestors, told) = git::ancestors(&root);
     Ok(Batch {
         worktree: shown(&root),
         origin: origin.unwrap_or_default(),
         branch: git::branch(&root),
         commit: git::commit(&root),
-        ancestors: git::ancestors(&root),
+        ancestors,
+        told,
         dirty: git::changed(&root)
             .iter()
             .any(|path| !given.iter().any(|given| under(path, given))),
@@ -315,6 +317,8 @@ mod git {
     use std::path::{Path, PathBuf};
     use std::process::Command;
 
+    use lightbox_core::described::{TRAILER, Told};
+
     /// What `git -C <dir> <args>` printed, as it printed it.
     fn printed(dir: &Path, args: &[&str]) -> Option<String> {
         let output = Command::new("git")
@@ -379,10 +383,20 @@ mod git {
     }
 
     /// The commits HEAD descends from in `root`, its own first, at most
-    /// [`lightbox_core::ANCESTORS`]; none before the first.
-    pub fn ancestors(root: &Path) -> Vec<String> {
+    /// [`lightbox_core::ANCESTORS`], none before the first; and what they say
+    /// changed in the pictures, their trailers [`TRAILER`], each on one line.
+    pub fn ancestors(root: &Path) -> (Vec<String>, Vec<Told>) {
         let most = format!("--max-count={}", lightbox_core::ANCESTORS);
-        let listed = git(root, &["rev-list", &most, "HEAD"]).unwrap_or_default();
-        listed.lines().map(str::to_owned).collect()
+        let format =
+            format!("--format=%H%x1f%(trailers:key={TRAILER},valueonly,unfold,separator=%x1f)%x1e");
+        let listed = git(root, &["log", &most, &format, "HEAD"]).unwrap_or_default();
+        let (mut commits, mut told) = (Vec::new(), Vec::new());
+        for commit in listed.split_terminator('\x1e') {
+            let mut parts = commit.trim().split('\x1f');
+            let sha = parts.next().unwrap_or_default();
+            commits.push(sha.to_owned());
+            told.extend(parts.filter_map(|value| Told::parse(sha, value)));
+        }
+        (commits, told)
     }
 }
