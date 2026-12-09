@@ -226,6 +226,12 @@
       "metric": "uncovered_lines",
       "level": 198.0,
       "reason": "The reference is the skeleton's first day (58 to 203 lines); since, the tool grew the desk, alignment, delivery to factorium, deleted pictures and flows. The 249 are 103 spans of 1.5 lines on average, nearly all a store's or the host's refusal (a map_err closure) on those paths; each comes back as its own uncovered task, taken one by one (five of them here, by tests or by one home for a copy)."
+    },
+    {
+      "suite": "rust",
+      "metric": "test_seconds",
+      "level": 38.64,
+      "reason": "The reference is the skeleton's first day (0.2 to 1.1s). The rise is the binary suite every feature since added (add, review and its timeout, the desk served, delivery to a stand-in tracker, alignment, languages, display), each through the real binary as agents run it. Its five slowest were read here: the thumbnail test cut from 3.6s to 1.45s, the four others kept for the real processes and the real timeout they check."
     }
   ],
   "measured": {
