@@ -1,0 +1,22 @@
+{
+  "tree": "5d875ec56dec9470749d37031a64880264bff869+d1fba762150c532c",
+  "picker": "codex:01a25b9b-f861-75a1-bb09-3976cb0e2e77:default",
+  "author": "claude-code:df19aff3-5044-50d3-9c7d-56db15d26e1a:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox-service/src/browse.rs:77:5: replace ordered with ()",
+        "why": "Fixtures may already arrive in variant order, leaving both browse and inbox without a case that exposes a missing sort or exercises the path tie-breaker.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/delivery.rs:49:9: delete match arm (Delivery::Delivered{..}, _) in deliver",
+        "why": "The repeated-delivery assertion could still pass if the tracker stub returns shots#43 again, masking a second issue creation behind the same unchanged JSON.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 62
+}
