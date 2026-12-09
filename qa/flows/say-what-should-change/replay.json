@@ -1,79 +1,79 @@
 {
   "kind": "trot-cli.replay",
   "version": 1,
-  "commit": "605cea3b1dcfbb04810c78db51b0f6fef3ac1d4e",
+  "commit": "004575c39b48989cb7511bd36202e5d5ade09588",
   "verdict": "green",
   "findings": [
     {
       "id": "acted-then-looked",
       "result": "passed",
-      "commit": "605cea3b1dcfbb04810c78db51b0f6fef3ac1d4e",
+      "commit": "004575c39b48989cb7511bd36202e5d5ade09588",
       "red": null
     },
     {
       "id": "an-issue-a-batch",
       "result": "passed",
-      "commit": "605cea3b1dcfbb04810c78db51b0f6fef3ac1d4e",
+      "commit": "004575c39b48989cb7511bd36202e5d5ade09588",
       "red": null
     },
     {
       "id": "comments-gathered",
       "result": "passed",
-      "commit": "605cea3b1dcfbb04810c78db51b0f6fef3ac1d4e",
+      "commit": "004575c39b48989cb7511bd36202e5d5ade09588",
       "red": null
     },
     {
       "id": "deliver-from-the-desk",
       "result": "passed",
-      "commit": "605cea3b1dcfbb04810c78db51b0f6fef3ac1d4e",
+      "commit": "004575c39b48989cb7511bd36202e5d5ade09588",
       "red": null
     },
     {
       "id": "draft-found-again",
       "result": "passed",
-      "commit": "605cea3b1dcfbb04810c78db51b0f6fef3ac1d4e",
+      "commit": "004575c39b48989cb7511bd36202e5d5ade09588",
       "red": null
     },
     {
       "id": "draft-sent-once",
       "result": "passed",
-      "commit": "605cea3b1dcfbb04810c78db51b0f6fef3ac1d4e",
+      "commit": "004575c39b48989cb7511bd36202e5d5ade09588",
       "red": null
     },
     {
       "id": "failed-send-stays",
       "result": "passed",
-      "commit": "605cea3b1dcfbb04810c78db51b0f6fef3ac1d4e",
+      "commit": "004575c39b48989cb7511bd36202e5d5ade09588",
       "red": null
     },
     {
       "id": "fold-keeps-the-count",
       "result": "passed",
-      "commit": "605cea3b1dcfbb04810c78db51b0f6fef3ac1d4e",
+      "commit": "004575c39b48989cb7511bd36202e5d5ade09588",
       "red": null
     },
     {
       "id": "read-what-was-said",
       "result": "passed",
-      "commit": "605cea3b1dcfbb04810c78db51b0f6fef3ac1d4e",
+      "commit": "004575c39b48989cb7511bd36202e5d5ade09588",
       "red": null
     },
     {
       "id": "receipt-says-why",
       "result": "passed",
-      "commit": "605cea3b1dcfbb04810c78db51b0f6fef3ac1d4e",
+      "commit": "004575c39b48989cb7511bd36202e5d5ade09588",
       "red": null
     },
     {
       "id": "scroll-kept",
       "result": "passed",
-      "commit": "605cea3b1dcfbb04810c78db51b0f6fef3ac1d4e",
+      "commit": "004575c39b48989cb7511bd36202e5d5ade09588",
       "red": null
     },
     {
       "id": "sheet-opens",
       "result": "passed",
-      "commit": "605cea3b1dcfbb04810c78db51b0f6fef3ac1d4e",
+      "commit": "004575c39b48989cb7511bd36202e5d5ade09588",
       "red": null
     }
   ],
