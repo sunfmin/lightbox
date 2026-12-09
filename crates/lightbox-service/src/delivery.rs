@@ -68,17 +68,14 @@ pub fn deliver(process: &Process, review: i64) -> Result<Option<Redelivered>, Re
         Route::Undelivered { reason } => Delivery::Undelivered { reason },
         Route::Issue { checkout } => {
             let project = project.unwrap_or_default();
-            match joined(
+            placed(
                 store.connection(),
                 &checkout,
                 review,
                 &project,
                 &was,
                 &mut asked,
-            )? {
-                Some(delivery) => delivery,
-                None => filed(&checkout, review, &issue(review, &project)),
-            }
+            )?
         }
     };
     keep(store.connection(), review, &delivery, asked.as_deref())?;
@@ -126,27 +123,26 @@ fn keep(
 }
 
 /// Review `review` joined, as a comment, to the newest issue of `checkout`
-/// an earlier review of `project` went to that still takes work; or
-/// undelivered, with why; none when no such issue takes it, so it is to be
-/// filed. `asked`, the issue a comment was last made on, is in the store
+/// an earlier review of `project` went to that still takes work; filed as a
+/// new one when none does; or undelivered, with why. `asked`, the issue a comment was last made on, is in the store
 /// before the comment is made, beside where the review `was`: where its
 /// answer was not had, the next delivery looks there first, so the review
 /// never gets a second home.
-fn joined(
+fn placed(
     connection: &mut Connection,
     checkout: &str,
     review: i64,
     project: &str,
     was: &Delivery,
     asked: &mut Option<String>,
-) -> Result<Option<Delivery>, Refusal> {
+) -> Result<Delivery, Refusal> {
     let text = comment(review);
-    let undelivered = |reason| Ok(Some(Delivery::Undelivered { reason }));
+    let undelivered = |reason| Ok(Delivery::Undelivered { reason });
     let delivered = |issue: &str| {
-        Ok(Some(Delivery::Delivered {
+        Ok(Delivery::Delivered {
             issue: Some(issue.to_owned()),
             joined: true,
-        }))
+        })
     };
     if let Some(issue) = asked.as_deref() {
         match holds(issue, &text) {
@@ -156,9 +152,6 @@ fn joined(
         }
     }
     let reviews = issues(connection, project)?;
-    if reviews.is_empty() {
-        return Ok(None);
-    }
     let open = match run(TRACKER, &["issue", "list", checkout], None) {
         Ok(output) => answer(&output),
         Err(reason) => return undelivered(reason),
@@ -186,7 +179,7 @@ fn joined(
             }
         }
     }
-    Ok(None)
+    Ok(filed(checkout, review, &issue(review, project)))
 }
 
 /// Whether `issue`, `<checkout>#<n>`, holds the comment `text`; or why that

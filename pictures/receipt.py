@@ -179,7 +179,9 @@ def check(fixture: Fixture) -> list:
         page.wait_for_selector(f"{OVERLAY} article.delivered")
         assert "tall#41 being worked on" in overlay.inner_text(), overlay.inner_text()
         page.keyboard.press("Escape")
-        assert page.locator("#reviews button.deliver").count() == 0, "the list still offers to deliver it"
+        # The list is read anew beside the receipt, and may come after it: one
+        # that still offers to deliver it times out here.
+        page.wait_for_selector("#reviews button.deliver", state="detached")
         assert page.evaluate("window.stayed === true"), "delivering again reloaded the page"
         checked.append("undelivered: the reason in the amber, opened again from the list and delivered to tall#41")
 

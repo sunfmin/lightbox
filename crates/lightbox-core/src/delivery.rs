@@ -132,9 +132,8 @@ pub fn issue(review: i64, project: &str) -> Issue {
     let title = format!("Act on lightbox review {review} of {project}'s screenshots");
     let body = format!(
         "A person reviewed screenshots in lightbox; review {review} holds what they said.\n\n\
-         {steps}\n\nAcceptance: {acceptance}",
-        steps = steps(review),
-        acceptance = acceptance(review),
+         {steps}",
+        steps = steps(review, "Acceptance"),
     );
     Issue { title, body }
 }
@@ -144,14 +143,14 @@ pub fn issue(review: i64, project: &str) -> Issue {
 pub fn comment(review: i64) -> String {
     format!(
         "The person sent another lightbox review, {review}: act on it in this issue too.\n\n\
-         {steps}\n\nThis issue's acceptance now covers review {review} too: {acceptance}",
-        steps = steps(review),
-        acceptance = acceptance(review),
+         {steps}",
+        steps = steps(review, "This issue's acceptance now covers this review too"),
     )
 }
 
-/// What an agent does with review `review`.
-fn steps(review: i64) -> String {
+/// What an agent does with review `review`, then, after `acceptance`, when
+/// it is acted on.
+fn steps(review: i64, acceptance: &str) -> String {
     format!(
         "1. Run `{BINARY} feedback {review}`: it prints each comment of the review not read yet \
          (its image, version, place, text and verdict), and the review's summary, what the person \
@@ -162,15 +161,9 @@ fn steps(review: i64) -> String {
          baseline of yours.\n\
          3. For each comment, run `{BINARY} done <id> --note \"<what you did>\"`, `<id>` the \
          comment's `id`; for the summary, `{BINARY} done --summary {review} --note \"<what you did>\"`; \
-         for each text item, `{BINARY} done --text <text> --note \"<what you did>\"`."
-    )
-}
-
-/// When review `review` is acted on.
-fn acceptance(review: i64) -> String {
-    format!(
-        "every comment, the summary and each text verdict `{BINARY} feedback {review}` printed \
-         are marked done with their notes."
+         for each text item, `{BINARY} done --text <text> --note \"<what you did>\"`.\n\n\
+         {acceptance}: every comment, the summary and each text verdict `{BINARY} feedback {review}` \
+         printed are marked done with their notes."
     )
 }
 
