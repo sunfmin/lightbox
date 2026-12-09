@@ -1,8 +1,8 @@
 # The desk's design: a light table
 
-lightbox's one page is a light table: a person lays out what agents rendered, sees what changed and marks it up with a grease pencil. Pictures dominate.
+The one page is a light table: a person lays out what agents rendered, sees what changed and marks it up with a grease pencil. Pictures rule.
 
-Every value is a custom property in `:root` of `crates/lightbox/src/web/page.css`, light before dark; no rule writes its own.
+Every value is a custom property in `:root` of `crates/lightbox/src/web/page.css`, a colour's light and dark; nothing else writes one.
 
 ## Palette
 
@@ -23,9 +23,9 @@ A 4 px step. The page takes the full window. A picture lies on the table as a pr
 
 ## Layout
 
-The page is a desk of one project (ADR 0021, 0026, 0028). Its list is on the sheet: the switcher, fixed, what is asked of the person, the cards by group, the aligned, the deleted and the clashes folded; each a crop of what put it there, with its steps' dots. Beside it the card's steps, a strip of numbered pictures, over its picture as wide as fits; its baseline beside it is a mode (ADR 0023). Switches: of what is shown, at the top right; the desk's own (ADR 0029), under the project's name. Buttons name their keys.
+The desk is of one project (ADR 0021, 0026, 0028). Its list is on the sheet: the switcher, fixed, the language and theme by it (ADR 0030, 0031), what is asked of the person, the cards by group, the aligned, the deleted and the clashes folded; each a crop of what put it there, with its steps' dots. Beside it the card's steps, a strip of numbered pictures, over its picture as wide as fits; its baseline beside it is a mode (ADR 0023). The switches are at the top right. Buttons name their keys.
 
-Beside the picture, in order: its level and what that rests on, hold to see before, the description, what was said, the states, the variants, the versions.
+Over the picture: what changed, in words (ADR 0029). Beside it, in order: its level and what that rests on, hold to see before, the description, what was said, the states, the variants, the versions.
 
 One batch is the same desk, narrowed: a band over the card says who asks and leads to the whole project. Each picture's dot is then what the batch did to it.
 
@@ -37,4 +37,4 @@ The review is one column at the right (ADR 0014), only while something is not se
 
 A picture is its flow and step, else its screen and state in words, else its file; its path is in quiet ink. A project is its repo's name. An outcome, verdict or state is one word everywhere, in its hue ("Needs change").
 
-Plain, the person's words: what a button does ("Deliver again"). What cannot be guessed is a few words beside the thing. Motion: none.
+Plain, the person's words: what a button does ("Deliver again"). What cannot be guessed is beside it. No motion.

@@ -83,7 +83,7 @@ def check(fixture: Fixture) -> list:
     draft = f"lightbox-draft-{project}"
     checked = []
     with Served(fixture, fixture.env) as served:
-        context = fixture.browser.new_context(viewport={"width": 1920, "height": 1080})
+        context = fixture.browser.new_context(viewport={"width": 1920, "height": 1140})
         context.add_init_script("window.prompt = () => { window.prompted = true; throw new Error('prompt'); };")
         page = context.new_page()
         page.goto(f"{served.url}/?project={project}")
@@ -112,8 +112,8 @@ def check(fixture: Fixture) -> list:
         drawn = live.bounding_box()
         assert drawn["width"] > 50 and drawn["height"] > 50, f"the box drawn is {drawn}"
         border = page.evaluate("getComputedStyle(document.querySelector('.mark.live')).borderTopColor")
-        pencil = page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--pencil').trim()")
-        assert border == rgb(pencil), f"the box is drawn in {border}, not the pencil {pencil}"
+        pencil = colour(page, "pencil")
+        assert border == pencil, f"the box is drawn in {border}, not the pencil {pencil}"
         checked.append(f"a box {drawn['width']:.0f}×{drawn['height']:.0f} drawn while dragging, in the pencil")
         page.mouse.move(*end, steps=6)
         page.mouse.up()
@@ -149,10 +149,10 @@ def check(fixture: Fixture) -> list:
     return checked
 
 
-def rgb(hex_colour: str) -> str:
-    """`#rrggbb` as the browser computes it."""
-    red, green, blue = (int(hex_colour[at:at + 2], 16) for at in (1, 3, 5))
-    return f"rgb({red}, {green}, {blue})"
+def colour(page, token: str) -> str:
+    """The colour token `--<token>` as the browser computes it on the page."""
+    return page.evaluate("""(token) => { const probe = document.body.appendChild(document.createElement('i'));
+        probe.style.color = `var(--${token})`; const { color } = getComputedStyle(probe); probe.remove(); return color; }""", token)
 
 
 if __name__ == "__main__":

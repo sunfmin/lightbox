@@ -23,8 +23,7 @@ use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, error::ErrorKind}
 // Apart from the imports above, so its place does not hang on the name.
 #[cfg(feature = "remote")]
 use lightbox_core::SERVER;
-use lightbox_core::display::{Appearance, Width};
-use lightbox_core::face::{Language, Theme};
+use lightbox_core::display::{Appearance, Language, Theme, Width};
 use lightbox_core::{Answer, Doable, Refusal, Request, VERSION};
 #[cfg(feature = "local")]
 use lightbox_service as service;
@@ -102,7 +101,7 @@ enum Command {
     Db(DbCommand),
     /// Answers what the store's writes changed after a cursor, oldest first, and the cursor to pass next: a stream with `--follow`.
     ///
-    /// It answers `{"changes": [{"cursor", "at", "kind", "id", "from", "to"}, …], "cursor": "<cursor>"}`: each change is what one write did to one thing, `from` and `to` its JSON before and after, `null` for one created. The kinds: `batch` (one `add` made it; `review` marks it `awaited`; `inbox`, `alignment`, `deleted` and a project's pages mark it `landed`), `version` (an image's version a batch made, new or changed), `review` (opened by `review`, submitted, delivered, its summary read or done), `verdict` (a review's verdict on a version, `<review>:<version>` its id, marked done with its comments or its review's summary), `comment` (made, read by `feedback`, marked done), `text` (a text item `add-text` added), `text_verdict` (a review's verdict on a text item, the item's id its id, read by `feedback`, marked done) `look` (the person looked at an image, the image's id its id, `lightbox look`) and `settings` (the languages, the width and the appearance the person chose, and the language and the theme of the desk itself, `lightbox languages`, `lightbox display`, `lightbox face`). A `--dry-run` and a write that left a thing as it was change nothing. `db export` answers the cursor of what it read: `--since` it answers every write after that read, once. A cursor older than the changes the store keeps, 7 days, is refused `cursor_expired`: read the store whole again. With `--follow` it prints each change as `{"event": <change>}` as its write commits, until its reader closes it (`| head -1`) or `--limit` were printed, then the cursor past them (`agent-cli help database`). It reads the store of the machine `handle` runs on.
+    /// It answers `{"changes": [{"cursor", "at", "kind", "id", "from", "to"}, …], "cursor": "<cursor>"}`: each change is what one write did to one thing, `from` and `to` its JSON before and after, `null` for one created. The kinds: `batch` (one `add` made it; `review` marks it `awaited`; `inbox`, `alignment`, `deleted` and a project's pages mark it `landed`), `version` (an image's version a batch made, new or changed), `review` (opened by `review`, submitted, delivered, its summary read or done), `verdict` (a review's verdict on a version, `<review>:<version>` its id, marked done with its comments or its review's summary), `comment` (made, read by `feedback`, marked done), `text` (a text item `add-text` added), `text_verdict` (a review's verdict on a text item, the item's id its id, read by `feedback`, marked done) `look` (the person looked at an image, the image's id its id, `lightbox look`) and `settings` (the languages, the width and the appearance the person chose, and the desk's own theme and language, `lightbox languages`, `lightbox display`). A `--dry-run` and a write that left a thing as it was change nothing. `db export` answers the cursor of what it read: `--since` it answers every write after that read, once. A cursor older than the changes the store keeps, 7 days, is refused `cursor_expired`: read the store whole again. With `--follow` it prints each change as `{"event": <change>}` as its write commits, until its reader closes it (`| head -1`) or `--limit` were printed, then the cursor past them (`agent-cli help database`). It reads the store of the machine `handle` runs on.
     #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
     Changes(ChangesCommand),
     /// Adds the images under the paths to the store as one batch: a write.
@@ -114,6 +113,10 @@ enum Command {
     /// What each picture shows its renderer says in a manifest, a file `lightbox.json` in the images' directory or in one above it up to the repo's root, which the render test writes from its own declarations of what it renders, never by hand: `{"kind": "lightbox.manifest", "version": 1, "images": {"<path from the manifest's directory>": {"screen": "<name>", "state": "<name>", "variants": {"<dimension>": "<value>", …}, "scale": <n>}}}`. `screen` is the screen the picture shows, such as `people`; `state` that screen's state, such as `failed-move-out`; `variants` each dimension it was rendered in, by name, such as `{"language": "ar", "size": "smallest", "appearance": "dark", "text": "ax5"}`, left out or empty for none; `width` as `wide` or `narrow` and `appearance` as `light` or `dark` are what the person switches between (`lightbox display --help`). `scale` is the pixels it was rendered at to a point, the device scale factor, such as `3` for an iPhone's or `2` for a Retina Mac's, a whole number of 1 or more, 1 when left out; the desk draws the picture at its pixels over its scale, the size it has on its screen. A manifest names an image by its path from the manifest's own directory, `/` between its parts (`ar/people-failed-move-out.png`); an image is named by one manifest at most, and a name of an image not added is left alone. `add` sends each image's screen, state and variant with it, and the store records them; the desk lays those pictures out by flow and screen, then state (`lightbox serve --help`), and an image no manifest names is recorded and laid out by its directory.
     ///
     /// The app's business flows, the screens a user walks through in order, its repo declares in one file, `lightbox.flows.json` at the root of the worktree, which `add` reads, never writes: `{"kind": "lightbox.flows", "version": 1, "flows": [{"name": "<flow>", "description": "<one line>", "steps": [{"name": "<step>", "description": "<one line>", "screen": "<name>", "state": "<name>"}, …]}, …]}`. Each flow is what a user does, in the app's own words, such as `{"name": "Move out", "description": "A tenant gives notice and leaves the flat"}`; its `steps`, at least one, in the order the user meets them, each a screen state as the manifests name it (`screen` and `state` above), with a name and a one-line description of its own. A step may name a screen state no test renders yet. Flows are listed in the order the desk shows them, each by a name of its own; every name, description, screen and state is one line, not empty. `add` sends the flows with the batch, and the store keeps them as of that batch; a repo without the file sends none, and its pictures are laid out by screen alone. Each flow is a card on the desk (`lightbox serve --help`).
+    ///
+    /// What changed in a picture its commit says, for the person, who reads it on the desk over the picture: a trailer in the last paragraph of the commit's message, beside `Co-Authored-By`, `Screen-Change: <of>: <text>`, such as `Screen-Change: people/failed-move-out: The reason now stands under the button, not over it`. `<of>` is `<screen>/<state>` as the manifest names them, a screen for all its states, or a picture's or a directory's path from the repo's root. `<text>` says what a person sees differ from the version before, and why, in the language they write to you in: no file, class or function name. One commit may hold several; a picture takes every one that names it. `add` reads them from the commits its HEAD descends from, and each changed version keeps those the batch it is measured against did not come after.
+    ///
+    /// `"undescribed": ["<of>", …]` in the answer, left out for none, names each screen state, or path no manifest names, that changed visibly and no commit describes. Describe each: commit the trailers, with `git commit --allow-empty` when the change is committed already, and add again; a state stays named in each `add` that draws that version until one does. A change you did not mean is undone, or described as one. Nothing is refused and the exit code stays 0, so the pictures are kept; a gate makes the text a must by failing, after its `add`, on an answer with `undescribed`: `jq -e 'has("undescribed") | not'`.
     ///
     /// It answers `{"batch": <id>, "project": "<host/owner/repo>", "images": [{"path": "<from the repo's root>", "outcome": "new" | "changed" | "unchanged" | "clash", "version": <n>, "against": <n> | null, "sha256": "…", "width": <px>, "height": <px>, "clash": {"against": {"<dimension>": "<value>", …}, "variants": {…}}}]}`, `version` the one the batch saw, `against` the one it was measured against, null for a new image; `clash`, only with that outcome, the variant set `against` was rendered in and the picture's own. `"aligned": ["<path>", …]`, left out for none, names each picture that was aligned with the person (`lightbox alignment --help`) and that this batch changed visibly, both from `against` and from the version they last looked at: unless your task asks for that change, undo it, or say in your issue that you made it. It refuses nothing and the exit code stays 0. With `--dry-run` it reads the store, writes no row and no blob, and answers what the write would, `batch` the id it would take.
     ///
@@ -294,13 +297,17 @@ enum Command {
         #[arg(long, conflicts_with = "languages", verbatim_doc_comment)]
         every: bool,
     },
-    /// Answers the width and the appearance the person looks at the pictures in, and sets each when given: a write then.
+    /// Answers the width and the appearance the person looks at the pictures in, and the desk's own theme and language, and sets each when given: a write then.
     ///
-    /// The desk shows every project's pictures in one width, `wide` or `narrow`, and one appearance, `light` or `dark`; `wide` and `light` until the person chooses. A picture's are the dimensions `width` and `appearance` of its variant, as its manifest says (`lightbox add --help`); one that does not name a dimension, or names another value of it, is shown whatever is chosen. A picture not in what is chosen is not on the desk, is not looked at there and does not count in the inbox (`lightbox inbox --help`) until its width and appearance are chosen. A screen state with no picture in what is chosen shows, and counts by, those nearest to it, the width chosen before the appearance, marked "Only in dark". One batch, `/?batch=<id>`, is narrowed the same way. The colours of the desk itself never follow the choice (`lightbox face --help`).
+    /// The desk shows every project's pictures in one width, `wide` or `narrow`, and one appearance, `light` or `dark`; `wide` and `light` until the person chooses. A picture's are the dimensions `width` and `appearance` of its variant, as its manifest says (`lightbox add --help`); one that does not name a dimension, or names another value of it, is shown whatever is chosen. A picture not in what is chosen is not on the desk, is not looked at there and does not count in the inbox (`lightbox inbox --help`) until its width and appearance are chosen. A screen state with no picture in what is chosen shows, and counts by, those nearest to it, the width chosen before the appearance, marked "Only in dark". One batch, `/?batch=<id>`, is narrowed the same way.
     ///
-    /// `lightbox display --width narrow` chooses that and leaves the appearance as it is. The person chooses the same at the top of the desk. With neither it only reads.
+    /// The theme is the desk's own, whatever its pictures' appearance, and chooses no picture: `light`, `dark`, or `system`, as the system is, until the person chooses.
     ///
-    /// It answers `{"width": "wide" | "narrow", "appearance": "light" | "dark"}`, as chosen now. It refuses any other value (`usage`). It reads and writes the store of the machine `handle` runs on.
+    /// The language is that of the desk's own words, `en` or `zh` (simplified Chinese), `en` until the person chooses. It chooses no picture: the pictures' languages are `lightbox languages --help`. What agents and the person wrote (a flow's names, a comment, a note, a refusal's message) stays as it was written.
+    ///
+    /// `lightbox display --width narrow` chooses that and leaves the rest as it is. The person chooses the width and the appearance at the top of the desk, and turns the desk light or dark, and English or Chinese, by the buttons beside the project's name; only `--theme system` has it follow the system again. With none it only reads.
+    ///
+    /// It answers `{"width": "wide" | "narrow", "appearance": "light" | "dark", "theme": "system" | "light" | "dark", "language": "en" | "zh"}`, as chosen now. It refuses any other value (`usage`). It reads and writes the store of the machine `handle` runs on.
     #[command(next_help_heading = "Run by the operator", verbatim_doc_comment)]
     Display {
         /// The width to show: `wide` or `narrow`.
@@ -309,22 +316,12 @@ enum Command {
         /// The appearance to show: `light` or `dark`.
         #[arg(long, value_parser = one_of(Appearance::ALL.map(Appearance::name), Appearance::named), verbatim_doc_comment)]
         appearance: Option<Appearance>,
-    },
-    /// Answers the language and the theme of the desk itself, and sets each when given: a write then.
-    ///
-    /// The desk's own words are in one language, `en` or `zh` (simplified Chinese), and its colours in one theme, `light`, `dark` or `system`, whichever the person's system is in; `en` and `system` until the person chooses. What agents and the person wrote (a flow's names, a comment, a note, a refusal's message) stays as it was written. The pictures follow neither: theirs are `lightbox languages --help` and `lightbox display --help`.
-    ///
-    /// `lightbox face --language zh` chooses that and leaves the theme as it is. The person chooses the same on the desk, under the project's name. With neither it only reads.
-    ///
-    /// It answers `{"language": "en" | "zh", "theme": "system" | "light" | "dark"}`, as chosen now. It refuses any other value (`usage`). It reads and writes the store of the machine `handle` runs on.
-    #[command(next_help_heading = "Run by the operator", verbatim_doc_comment)]
-    Face {
-        /// The language of the desk's words: `en` or `zh`.
-        #[arg(long, value_parser = one_of(Language::ALL.map(Language::name), Language::named), verbatim_doc_comment)]
-        language: Option<Language>,
-        /// The desk's theme: `system`, `light` or `dark`.
+        /// The theme of the desk itself: `system`, `light` or `dark`.
         #[arg(long, value_parser = one_of(Theme::ALL.map(Theme::name), Theme::named), verbatim_doc_comment)]
         theme: Option<Theme>,
+        /// The language of the desk's own words: `en` or `zh`.
+        #[arg(long, value_parser = one_of(Language::ALL.map(Language::name), Language::named), verbatim_doc_comment)]
+        language: Option<Language>,
     },
     /// Submits a review a person made on the desk: a write. The desk calls it.
     ///
@@ -382,7 +379,7 @@ enum Command {
     ///   The page: the switcher over the list; beside it the card, its steps as a strip, the step's picture as wide as fits with its change outlined, and beside that its alignment, its description, what the person said of it with each note, its other states, its other variants and its versions, any of which may be chosen to compare with. It is commented on in place, and the comments, of every project, are sent together, one review per batch, each delivered as `lightbox submit --help` says. A text item is accepted, or ignored with a note. No picture is passed there: a verdict is given only in a batch whose review an agent waits on. At the list's foot, folded, are the text items judged and what is deleted, each read once unfolded. Nothing in the list moves until the page is loaded again. Keys, each named on its button: left and right a step, up and down a state, J and K a card, G the switcher, B the baseline side by side, H held the baseline in place. Each picture has an address, `/?project=<id>&card=<key>&step=<n>&state=<n>&variant=<n>`, from 1; with no `step`, where its card opens; the text items' key is `texts`, the clashes' `clashes`.
     /// - `/?batch=<id>`: the desk with one batch alone, landed or not, as `lightbox review` opens it: the cards and clashes of what it made new or changed, each picture with its `outcome`, at the version the batch saw and beside the one it was measured against (`lightbox add --help`); `&all=1` shows the unchanged too, and `&image=<id>` that image whatever the batch did to it. `"batch"` in `"open"` says which: its `id`, `submitter`, `branch`, `commit`, `created_at`, `unchanged`, how many it did not change, `all`, and `review`, the one an agent waits on, left out for none. While one does, each picture takes a verdict, pass or needs change, and the review sent is of that batch alone, with a summary. A look there is not counted. A batch the store does not hold answers 404.
     /// - `/api/projects/<id>/deleted`: what its tests no longer draw (`lightbox deleted --help`), as the desk lays it out, `{"cards": […]}`; `/api/projects/<id>/judged`: its text items, judged and waiting, `{"texts": […]}`, each with its `verdict` and `note`, null while it waits.
-    /// - `/api/images/<id>/versions/<n>/past`: what lies behind a picture opened: its `versions` up to `n` and what was `said` of any of them, each the latest first.
+    /// - `/api/images/<id>/versions/<n>/past`: what lies behind a picture opened: its `versions` up to `n`, the `changes` the commits tell since each before it, by its number (`lightbox add --help`), and what was `said` of any of them, each the latest first.
     /// - `/api/reviews/<id>`: a submitted review's receipt, what the person sent as the store holds it: its `summary`, `batch` and `delivery`; under `"filed"`, left out when it became no issue, the issue's `title` and `body`; under `"images"` each version judged or commented on, with its `title`, its `verdict` in this review and its `comments`; under `"texts"` each text item judged; each comment, the summary and each text verdict with its state (`unread`, `read`, `done`) and the agent's note. The desk lays it over itself after a submit, and from each undelivered review it lists, as the HTML `/receipts/<id>` answers. Reading it marks nothing read: only `lightbox feedback` does.
     /// - `/blobs/<sha256>`: a version's bytes.
     /// - `/thumbnails/<sha256>/<width>`: a version's picture scaled down to `<width>` pixels, its ratio kept, as a PNG, an animation's first frame: what the desk's thumbnails show. A width but one of {const:WIDTHS} is refused, status 400. One no wider, or that cannot be decoded, is answered whole, its bytes as they are. Each is kept once drawn in `thumbnails/` beside the store, a cache: delete it at any time.
@@ -391,7 +388,7 @@ enum Command {
     ///
     /// How much a picture differs from its baseline is in the desk's view once it is measured: `said` in words, "2.8% changed", "Changed size" or "No visible change"; `outline`, the box `{"x", "y", "width", "height"}` in the version's pixels that holds every pixel that differs visibly, some channel by more than {const:VISIBLE} of 255, left out when it covers most of the picture; and `unseen`, true when none does. The desk outlines that box over the picture, dashed. `serve` measures it apart once the desk shows the picture, and keeps it in `differences/` beside the store, a cache: delete it at any time.
     ///
-    /// The desk shows the languages the person chose, under `"languages"` as `lightbox languages` answers them, `offered` the project's own, left out when no picture names one; and one width and one appearance, under `"display"` as `lightbox display` answers them. Its own language and theme are under `"face"`, as `lightbox face` answers them; the words the view itself carries (`"said"`, a picture's `said`) are English in either.
+    /// The desk shows the languages the person chose, under `"languages"` as `lightbox languages` answers them, `offered` the project's own, left out when no picture names one; and one width and one appearance, with the desk's own theme and language, under `"display"` as `lightbox display` answers them. The words the view itself carries (`"said"`, a picture's `said`) are English in either language.
     ///
     /// Anything else is a command: each `POST` of a command's `Request` to its path is answered with its `Answer`, and `lightbox help api` lists the paths. A client names its release in the header `{const:VERSION_HEADER}`, as `--server` sends it: a command from a client newer than this `serve` is refused `server_outdated`, status 409, naming both releases, never answered by its older rules; one that names none is answered.
     ///
@@ -708,8 +705,17 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
         Command::Languages { languages, every } => Request::Languages {
             choose: (every || !languages.is_empty()).then_some(languages),
         },
-        Command::Display { width, appearance } => Request::Display { width, appearance },
-        Command::Face { language, theme } => Request::Face { language, theme },
+        Command::Display {
+            width,
+            appearance,
+            theme,
+            language,
+        } => Request::Display {
+            width,
+            appearance,
+            theme,
+            language,
+        },
         Command::Look { image, version, at } => Request::Look { image, version, at },
         Command::Submit { review } => {
             match agent_cli_runtime::input::read::<lightbox_core::Review>(&review) {

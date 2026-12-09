@@ -133,7 +133,8 @@ SUBMITTER = "lightbox pictures.py"
 def keep(out: Path) -> None:
     """The pictures under `out` added to the `lightbox` on the PATH as one
     batch, as rollmind's and imealagent's render tests keep theirs: its
-    absence or its refusal is one line on stderr, never the run's failure."""
+    absence or its refusal is one line on stderr, never the run's failure. A
+    change no commit describes (ADR 0029) is."""
     lightbox = shutil.which("lightbox")
     if lightbox is None:
         print(f"pictures: no lightbox on the PATH; the pictures stay only in {out}", file=sys.stderr)
@@ -159,8 +160,13 @@ def keep(out: Path) -> None:
             outcomes[image["outcome"]] = outcomes.get(image["outcome"], 0) + 1
         counts = ", ".join(f"{n} {outcome}" for outcome, n in sorted(outcomes.items()))
         print(f"pictures: lightbox batch {answer['batch']} of {out}: {counts}", file=sys.stderr)
+        undescribed = answer.get("undescribed")
     except (ValueError, KeyError, TypeError):
         print(f"pictures: lightbox added {out}, answering: {said}", file=sys.stderr)
+        return
+    if undescribed:
+        sys.exit("pictures: kept, but no commit says what changed in these: commit a trailer `Screen-Change: <of>: <text>` "
+                 f"for each and run again (`lightbox add --help`): {', '.join(undescribed)}")
 
 
 def uncommitted(out: Path) -> list[str]:
@@ -568,7 +574,11 @@ esac
         if stray:
             draw("legend.png", "legend", "open", *stray)
         (out / "lightbox.json").write_text(json.dumps({"kind": "lightbox.manifest", "version": 1, "images": images}))
-        self.git(repo, "commit", "-q", "--allow-empty", "-m", "charts")
+        said = {"depth-shown": "The depth at low water now stands first, over the channels, so it is read without looking for it.",
+                "chart-sent": "The screen names the mate the chart was sent to."}
+        told = [f"Screen-Change: {slug(name)}/{slug(step)}: {said[slug(step)]}"
+                for name, steps in flows.items() for step in steps if drawn.get(slug(step)) == 2]
+        self.git(repo, "commit", "-q", "--allow-empty", "-m", "\n".join(["charts", "", *told]))
         return self.run(["add", "--submitter", "chart render test", str(out)], cwd=repo)["batch"]
 
     def looked(self, origin: str, looks: dict, out: str = "render") -> None:
@@ -639,7 +649,8 @@ esac
                         images[path] = {"screen": screen, "state": state,
                                         "variants": {"width": width, "appearance": appearance}, "scale": 1}
             (out / "lightbox.json").write_text(json.dumps({"kind": "lightbox.manifest", "version": 1, "images": images}))
-            self.git(repo, "commit", "-q", "--allow-empty", "-m", f"round {round_}")
+            self.git(repo, "commit", "-q", "--allow-empty", "-m", f"round {round_}" + (
+                "\n\nScreen-Change: front: A new night stands first in the log." if round_ == 2 else ""))
             self.run(["add", "--submitter", "lantern render test", str(out)], cwd=repo)
 
         out.mkdir()
@@ -713,8 +724,7 @@ def picture(browser, fixture: Fixture, still: Fixture, pages: list, out: Path) -
                                                  ("desk", "empty", "/", None, None)]:
             fixture.run(["languages", *CHOSEN.get(state, ["--every"])])
             shown, shade = SWITCHED.get(state, ("wide", "light"))
-            fixture.run(["display", "--width", shown, "--appearance", shade])
-            fixture.run(["face", "--language", "zh" if state == "in-chinese" else "en"])
+            fixture.run(["display", "--width", shown, "--appearance", shade, "--language", "zh" if state == "in-chinese" else "en"])
             url = elsewhere.get(state, served).url + path
             for width, pixels in WIDTHS.items():
                 for appearance in APPEARANCES:

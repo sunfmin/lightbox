@@ -1,4 +1,4 @@
-//! The desk's own words in the language chosen (ADR 0029). The page's code,
+//! The desk's own words in the language chosen (ADR 0031). The page's code,
 //! Rust and scripts alike, writes them in English; web/zh.json has each in
 //! Chinese by its English, `{name}` in both where something is put in. What
 //! has no entry is said in English.
@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
-use lightbox_core::face::Language;
+use lightbox_core::display::Language;
 
 /// The Chinese of each of the desk's words.
 const CHINESE: &str = include_str!("zh.json");
@@ -70,7 +70,6 @@ mod tests {
     use lightbox_core::desk::{DIRECTORY, ROOT, SCREEN};
     use lightbox_core::difference::{Area, Difference};
     use lightbox_core::display::{Appearance, Width};
-    use lightbox_core::face::Theme;
 
     /// The code that says the desk's words.
     const CODE: [&str; 5] = [
@@ -131,7 +130,6 @@ mod tests {
         said.extend(SAID.map(|(_, words)| words.to_owned()));
         said.extend(Group::ALL.map(|group| group.said().1.to_owned()));
         // What the store's words, a badge's or a switch's, are called.
-        said.extend(Theme::ALL.map(|one| words(one.name())));
         let shown =
             (Width::ALL.map(Width::name).into_iter()).chain(Appearance::ALL.map(Appearance::name));
         for word in shown {

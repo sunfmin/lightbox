@@ -1,5 +1,5 @@
 /* The light table (docs/design.md): every colour and size is a token here,
-   a colour's light value before its dark; no rule writes one of its own. */
+   a colour its light and its dark value; no rule writes one of its own. */
 :root {
   color-scheme: light dark;
   --table: light-dark(#e3e5e8, #202327);
@@ -61,6 +61,8 @@
   --foot: 0px;
   --desk-list: 288px;
   --desk-side: 248px;
+  /* The longest line of what changed, over the picture. */
+  --measure: 640px;
   --desk-step: 88px;
   --desk-crop: 64px;
   --version: 40px;
@@ -69,7 +71,7 @@
   --projects: 440px;
   --projects-height: 72vh;
 }
-/* The theme chosen (ADR 0029); with none, the system's. */
+/* The theme chosen (ADR 0030); `system` is as `:root` has it. */
 :root[data-theme=light] { color-scheme: light; }
 :root[data-theme=dark] { color-scheme: dark; }
 /* A width a custom property cannot hold: where the gutter widens. */
@@ -303,11 +305,15 @@ article.receipt + article.receipt { margin-top: var(--space-5); padding-top: var
 .desk .list h2, .desk .list summary, .desk .list p.awaited, .desk .list > p { padding: 0 var(--space-4); }
 /* The switcher: the project's name over the list, in place while the list
    scrolls; open, every project over the desk, what is new at the right. */
-.switcher { position: sticky; top: 0; z-index: 1; padding: var(--space-2); background: var(--sheet); border-bottom: var(--hairline) solid var(--rule); margin-bottom: var(--space-2); }
-.switcher .which { display: flex; align-items: center; gap: var(--space-2); width: 100%; text-align: left; font-size: var(--size-section); background: var(--table); }
+.switcher { display: flex; flex-wrap: wrap; gap: var(--space-2); position: sticky; top: 0; z-index: 1; padding: var(--space-2); background: var(--sheet); border-bottom: var(--hairline) solid var(--rule); margin-bottom: var(--space-2); }
+.switcher .which { display: flex; align-items: center; gap: var(--space-2); flex: 1; min-width: 0; text-align: left; font-size: var(--size-section); background: var(--table); }
 .switcher .which b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .switcher .elsewhere { flex: none; width: var(--dot); height: var(--dot); border-radius: 50%; background: var(--pencil); }
 .switcher .which kbd { margin: 0; }
+.switcher .language, .switcher .theme { flex: none; }
+.switcher .theme { font-size: var(--size-section); }
+.switcher output { flex-basis: 100%; }
+.switcher output:empty { display: none; }
 #projects { position: absolute; top: 100%; left: var(--space-2); width: var(--projects); max-width: calc(100vw - 2 * var(--space-2)); max-height: var(--projects-height); overflow-y: auto; padding: var(--space-2); background: var(--sheet); border: var(--hairline) solid var(--quiet); border-radius: var(--radius); }
 #projects[hidden] { display: none; }
 #projects ul { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
@@ -333,17 +339,12 @@ article.receipt + article.receipt { margin-top: var(--space-5); padding-top: var
 .desk details.group { border-top: var(--hairline) solid var(--rule); margin-top: var(--space-3); }
 .desk details.group > summary { margin: var(--space-2) 0; cursor: pointer; }
 .desk p.awaited { font-size: var(--size-small); color: var(--quiet); margin: 0 0 var(--space-1); }
-/* A switch: its buttons joined, one pressed. */
+/* The width and the appearance shown: each two buttons joined, one pressed. */
 .desk .display { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .desk .display [role=group] { display: flex; }
 .desk .display output:empty { display: none; }
-.desk .display button { border-radius: 0; }
-.desk .display button:first-child { border-radius: var(--radius) 0 0 var(--radius); }
-.desk .display button:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
-.desk .display button + button { border-left: 0; }
-/* The desk's own language and theme, small under the project's name. */
-.desk .face { justify-content: space-between; padding: 0 var(--space-2) var(--space-3); }
-.desk .face button { font-size: var(--size-small); padding: 0 var(--space-2); }
+.desk .display button { border-radius: var(--radius) 0 0 var(--radius); }
+.desk .display button + button { border-left: 0; border-radius: 0 var(--radius) var(--radius) 0; }
 .desk .list ol { list-style: none; margin: 0; padding: 0; }
 .listed { display: grid; grid-template-columns: var(--desk-crop) minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; padding: var(--space-1) var(--space-4); text-decoration: none; }
 .listed:hover { background: var(--table); }
@@ -384,12 +385,16 @@ article.receipt + article.receipt { margin-top: var(--space-5); padding-top: var
 .desk button[aria-pressed=true] kbd, .desk .holding button.hold kbd { color: inherit; border-color: currentColor; }
 .desk .steps { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-5) var(--space-3); border-bottom: var(--hairline) solid var(--rule); }
 .desk .steps > .by { flex: none; display: grid; grid-template-columns: auto auto; gap: var(--space-2); margin-left: auto; }
-.desk .run { display: flex; gap: var(--space-3); overflow-x: auto; list-style: none; margin: 0; padding: var(--space-1); flex: 0 1 auto; }
+/* Its padding is the room of the rings round a step, which it would clip. */
+.desk .run { display: flex; gap: var(--space-3); overflow-x: auto; list-style: none; margin: calc(-1 * var(--space-1)); padding: var(--space-2); flex: 0 1 auto; }
 .desk .run button { display: block; border: 0; padding: 0; text-align: left; }
 .desk .run .frame { position: relative; display: block; }
 .desk .run img { display: block; height: var(--desk-step); width: auto; outline: var(--hairline) solid var(--rule); }
-.desk .run [aria-current] img, .desk .run [aria-current] .gap { outline: var(--stroke) solid var(--ink); }
-.desk .run .gap { display: grid; place-items: center; height: var(--desk-step); width: calc(var(--desk-step) / 2); border: var(--hairline) dashed var(--rule); font-size: var(--size-small); color: var(--quiet); text-align: center; }
+/* The step chosen: a ring in ink, the table seen between it and the picture,
+   so it stands off a picture of any colour; focus goes round it. */
+.desk .run [aria-current] img, .desk .run [aria-current] .frame .gap { outline: var(--stroke) solid var(--ink); outline-offset: var(--stroke); }
+.desk .run [aria-current]:focus-visible { outline-offset: calc(2 * var(--stroke)); }
+.desk .run .frame .gap { display: grid; place-items: center; height: var(--desk-step); width: calc(var(--desk-step) / 2); border: var(--hairline) dashed var(--rule); font-size: var(--size-small); color: var(--quiet); text-align: center; }
 /* How a picture stands: a ring, half and full for its level, a hue each for what asks for a look. */
 .desk .dot { display: inline-block; flex: none; width: var(--dot); height: var(--dot); border-radius: 50%; border: var(--hairline) solid var(--hue, var(--quiet)); vertical-align: var(--dot-lift); }
 .desk .dot.looked { --hue: var(--pass); background: linear-gradient(90deg, var(--hue) 50%, transparent 50%); }
@@ -444,6 +449,11 @@ article.receipt + article.receipt { margin-top: var(--space-5); padding-top: var
 .desk .close .crop-mark { border: 0; outline: var(--hairline) dashed var(--pencil); outline-offset: var(--space-1); }
 .desk .about .path { margin-top: var(--space-4); }
 .desk .about .hint { font-size: var(--size-small); margin-top: var(--space-2); }
+/* What changed, in the agent's words, over the picture. */
+.desk .shown { min-width: 0; }
+.desk .changes:not(:empty) { max-width: var(--measure); margin-bottom: var(--space-4); overflow-wrap: anywhere; }
+.desk .changes h3 { font-size: var(--size-small); color: var(--quiet); margin: 0 0 var(--space-1); }
+.desk .changes p { margin: 0 0 var(--space-1); }
 .desk .view { display: flex; gap: var(--space-5); justify-content: center; align-items: flex-start; min-width: 0; }
 .desk .view figcaption { margin: 0 0 var(--space-1); color: var(--quiet); }
 .desk .view .fit { position: relative; display: block; }

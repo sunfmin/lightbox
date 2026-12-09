@@ -19,12 +19,11 @@ pub fn port(base: Option<&str>) -> Option<u16> {
 /// The paths the desk `POST`s a command's `Request` to: a review
 /// submitted or delivered again, the languages, or the width and the
 /// appearance, chosen; a picture looked at.
-pub const POSTS: [&str; 6] = [
+pub const POSTS: [&str; 5] = [
     "/api/submit",
     "/api/deliver",
     "/api/languages",
     "/api/display",
-    "/api/face",
     "/api/look",
 ];
 
@@ -266,7 +265,7 @@ pub enum Picture {
     Rendered { rendered: ScreenState },
     /// Of a flow deleted, the picture of it the latest batch that rendered
     /// it drew, the one [`shown`].
-    Latest { latest: Latest },
+    Latest { latest: Box<Latest> },
     /// No batch rendered it.
     Gap,
 }
@@ -359,6 +358,10 @@ pub struct Version {
     pub previous: Option<i64>,
     /// Its verdict in the latest review that judged it; none if none did.
     pub verdict: Option<Verdict>,
+    /// What the commits say changed in it: what [`crate::described::since`]
+    /// reads.
+    #[serde(skip)]
+    pub texts: Vec<crate::described::Said>,
 }
 
 /// A version beside its baseline.
@@ -395,6 +398,9 @@ pub struct Comment {
 pub struct Past {
     pub image: i64,
     pub versions: Vec<Version>,
+    /// What the commits say changed since each before it, by its number
+    /// (ADR 0029).
+    pub changes: BTreeMap<i64, Vec<String>>,
     pub said: Vec<Remarked>,
 }
 

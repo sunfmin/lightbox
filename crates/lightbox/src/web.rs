@@ -6,7 +6,7 @@
 use agent_cli_runtime::{Refusal, Refused};
 use lightbox_core::card::words;
 use lightbox_core::desk::{Desk, went};
-use lightbox_core::face::Language;
+use lightbox_core::display::Language;
 use lightbox_core::thumbnail::{Width, widths};
 use lightbox_core::view::POSTS;
 use lightbox_service::inbox::{self, Asked};
@@ -69,11 +69,10 @@ fn post(process: &Process, body: &mut dyn std::io::Read) -> Answered {
             | Deliver { .. }
             | Request::Languages { .. }
             | Request::Display { .. }
-            | Request::Face { .. }
             | Request::Look { .. }),
         ) => lightbox_service::answer(process, request),
         Ok(_) => lightbox_core::Answer::usage(String::from(
-            "only `submit`, `deliver`, `languages`, `display`, `face` and `look` are answered here",
+            "only `submit`, `deliver`, `languages`, `display` and `look` are answered here",
         )),
         Err(error) => {
             lightbox_core::Answer::usage(format!("the body is not a page's Request: {error}"))
@@ -127,7 +126,7 @@ fn answered(process: &Process, method: &str, url: &str) -> Answered {
         // What the script lays over the desk of a review submitted.
         None => match path.strip_prefix("/receipts/").map(str::parse) {
             Some(Ok(review)) => receipt::receipt(process, review).and_then(|view| {
-                let language = settings::face(process, None, None)?.language;
+                let language = settings::display(process, None, None, None, None)?.language;
                 Ok(view.map(|view| html(receipt::drawn(&view, language))))
             }),
             _ => Ok(None),
@@ -218,7 +217,7 @@ fn text(status: u16, message: &str) -> Answered {
 fn page(view: &Desk) -> String {
     let mut body = String::new();
     let title = desk::page(&mut body, view);
-    let language = view.face.language;
+    let language = view.display.language;
     format!(
         "<!doctype html><html lang={lang} data-theme={theme} data-thumbnails=\"{widths}\"><head><meta charset=utf-8>\
          <meta name=viewport content=\"width=device-width, initial-scale=1\">\
@@ -226,9 +225,9 @@ fn page(view: &Desk) -> String {
          <body><main>{body}</main>{dialog}{words}<script src=/page.js></script>\
          <script src=/places.js></script><script src=/desk.js></script></body></html>",
         title = escape(&title),
+        theme = view.display.theme.name(),
         widths = widths(" "),
         lang = language.tag(),
-        theme = view.face.theme.name(),
         dialog = receipt::dialog(language),
         words = words::script(language),
     )

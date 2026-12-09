@@ -790,6 +790,20 @@
   };
   const CLOSE = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--close-up"));
 
+  // What the commits say changed (ADR 0029) since what `pic` is compared with,
+  // over it: the page holds it of its baseline, so that the picture never
+  // moves once it is drawn; its past, read by then, of a version chosen.
+  const changes = (pic) => {
+    const made = element("section", "changes");
+    const other = before(pic);
+    const since = other === pic?.baseline;
+    if (!other || (since && pic.unseen)) return made;
+    const texts = (since ? project.changes?.[pic.image] : pasts.get(picKey(pic))?.changes[other.seq]) ?? [];
+    made.append(element("h3", "", say("What changed since v{seq}", { seq: other.seq })), ...texts.map((text) => element("p", "", text)));
+    if (!texts.length) made.append(element("p", "quiet", say("No agent said what changed.")));
+    return made;
+  };
+
   // The picture: this version as wide as fits, however tall (ADR 0024), the
   // change outlined; side by side, the baseline beside it where the eye sees
   // a change, the version chosen in its place always, as beside a clash. The close-up lies beside them in the
@@ -949,7 +963,10 @@
     // Less the room kept for its scrollbar.
     const { clientWidth: wide, clientHeight: tall } = stage;
     const across = narrow.matches ? wide : wide - side.getBoundingClientRect().width - GAP;
-    stage.append(picture({ width: Math.max(across - 2 * GAP, 120), height: Math.max(tall - 2 * GAP, 192) }, side));
+    const shown = element("div", "shown");
+    const room = { width: Math.max(across - 2 * GAP, 120), height: Math.max(tall - 2 * GAP, 192) };
+    shown.append(...(here().card.kind === "gone" ? [] : [changes(here().pic)]), picture(room, side));
+    stage.append(shown);
     work.querySelector(".run [aria-current]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   };
 
@@ -1047,19 +1064,48 @@
   };
 
   // The width or the appearance shown, chosen as `lightbox display`'s Request
-  // (ADR 0025), and the desk's own language or theme, as `lightbox face`'s
-  // (ADR 0029): the page is loaded again at the same card, step and state, its
-  // variant too where the pictures stay.
-  for (const chooser of desk.querySelectorAll("[data-command]"))
-    chooser.addEventListener("click", async (event) => {
-      const chosen = event.target.closest("button");
-      if (!chosen || chosen.getAttribute("aria-pressed") === "true") return;
-      const { command } = chooser.dataset;
-      await post(`/api/${command}`, { command, [chosen.name]: chosen.value }, chooser.querySelector("output"), say("not chosen"), () => {
-        if (at && command === "display") history.replaceState(null, "", address({ ...at, v: 0 }));
-        location.reload();
+  // (ADR 0025): the page is loaded again at the same card, step and state.
+  const display = switches.querySelector(".display");
+  display.addEventListener("click", async (event) => {
+    const chosen = event.target.closest("button");
+    if (!chosen || chosen.getAttribute("aria-pressed") === "true") return;
+    const request = { command: "display", [chosen.name]: chosen.value };
+    await post("/api/display", request, display.querySelector("output"), say("not chosen"), () => {
+      if (at) history.replaceState(null, "", address({ ...at, v: 0 }));
+      location.reload();
+    });
+  });
+  // The desk's own theme (ADR 0030), turned by the button beside the
+  // project's name to the other of what is on the screen, in place.
+  const theme = list.querySelector("button.theme");
+  if (theme) {
+    const root = document.documentElement;
+    const system = matchMedia("(prefers-color-scheme: dark)");
+    const other = () => ((root.dataset.theme === "system" ? system.matches : root.dataset.theme === "dark") ? "light" : "dark");
+    const label = () => {
+      const light = other() === "light";
+      // As text, never an emoji.
+      theme.textContent = light ? "\u2600\ufe0e" : "\u263e\ufe0e";
+      theme.title = light ? say("Light desk") : say("Dark desk");
+      theme.setAttribute("aria-label", theme.title);
+    };
+    label();
+    system.addEventListener("change", label);
+    theme.addEventListener("click", async () => {
+      const said = theme.nextElementSibling;
+      await post("/api/display", { command: "display", theme: other() }, said, say("not chosen"), (chosen) => {
+        said.textContent = "";
+        root.dataset.theme = chosen.theme;
+        label();
       });
     });
+  }
+  // The language of the desk's own words (ADR 0031), turned by the button
+  // beside it: the page is loaded again where it is, in the other.
+  const language = list.querySelector("button.language");
+  language?.addEventListener("click", () =>
+    post("/api/display", { command: "display", language: language.value }, list.querySelector(".switcher > output"), say("not chosen"), () => location.reload()),
+  );
   // The list's links open their card here.
   list.addEventListener("click", (event) => {
     const link = event.target.closest("a.listed");

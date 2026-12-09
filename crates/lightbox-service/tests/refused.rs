@@ -73,6 +73,7 @@ fn batch(images: &[(&str, &[u8])]) -> Batch {
         branch: None,
         commit: None,
         ancestors: Vec::new(),
+        told: Vec::new(),
         dirty: false,
         directories: Vec::new(),
         submitter: "t".into(),

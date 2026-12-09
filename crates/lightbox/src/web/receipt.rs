@@ -4,7 +4,7 @@
 
 use std::fmt::Write;
 
-use lightbox_core::face::Language;
+use lightbox_core::display::Language;
 use lightbox_core::view::{Receipt, ReceiptImage, batch_page};
 use lightbox_core::{Delivery, Geometry, State, Verdict};
 pub use lightbox_service::receipt::receipt;

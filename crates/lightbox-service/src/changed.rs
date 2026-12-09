@@ -40,7 +40,8 @@ impl Row for Version {
     const KIND: &'static str = Version::KIND;
     const QUERY: &'static str = "SELECT json_object('id', v.id, 'image', i.id,
             'project', p.origin, 'path', i.path, 'seq', v.seq, 'sha256', v.sha256,
-            'width', v.width, 'height', v.height, 'scale', v.scale)
+            'width', v.width, 'height', v.height, 'scale', v.scale,
+            'texts', json(v.texts))
          FROM versions v JOIN images i ON i.id = v.image JOIN projects p ON p.id = i.project
          WHERE v.id = ?1";
 }
@@ -73,8 +74,8 @@ impl Row for Look {
 impl Row for Settings {
     const KIND: &'static str = Settings::KIND;
     const QUERY: &'static str = "SELECT json_object('id', id, 'languages', json(languages),
-            'width', width, 'appearance', appearance,
-            'desk_language', desk_language, 'desk_theme', desk_theme)
+            'width', width, 'appearance', appearance, 'theme', theme,
+            'desk_language', desk_language)
          FROM settings WHERE id = ?1";
 }
 

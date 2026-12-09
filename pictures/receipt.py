@@ -28,7 +28,7 @@ pictures.py it is not in `./gate.sh`: a browser is too slow for the fast
 gate.
 """
 
-from annotate import run, tall
+from annotate import colour, run, tall
 from panel import SCROLLED
 from pictures import Fixture, Served, loaded, receipt, submit, summarize
 
@@ -163,10 +163,9 @@ def check(fixture: Fixture) -> list:
         send("Once more.")
         said = overlay.locator("article.undelivered").inner_text()
         assert said.startswith("Not delivered") and "the daemon is not running" in said, said
-        colour = page.evaluate(f"getComputedStyle(document.querySelector('{OVERLAY} .undelivered.badge')).color")
-        amber = page.evaluate("""(() => { const probe = document.body.appendChild(document.createElement('i'));
-            probe.style.color = 'var(--caution)'; const { color } = getComputedStyle(probe); probe.remove(); return color; })()""")
-        assert colour == amber, f"said in {colour}, not the amber {amber}"
+        said_in = page.evaluate(f"getComputedStyle(document.querySelector('{OVERLAY} .undelivered.badge')).color")
+        amber = colour(page, "caution")
+        assert said_in == amber, f"said in {said_in}, not the amber {amber}"
         page.keyboard.press("Escape")
         load(f"/?project={project}")
         receipt(page)

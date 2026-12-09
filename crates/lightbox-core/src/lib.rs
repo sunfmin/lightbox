@@ -23,10 +23,10 @@ pub mod card;
 pub mod changed;
 pub mod deleted;
 pub mod delivery;
+pub mod described;
 pub mod desk;
 pub mod difference;
 pub mod display;
-pub mod face;
 pub mod flow;
 mod image;
 pub mod language;
@@ -39,7 +39,6 @@ pub mod view;
 pub use agent::AgentReport;
 pub use delivery::Delivery;
 pub use display::Display;
-pub use face::Face;
 pub use flow::{FLOWS, Flow, FlowFile, Step};
 pub use image::{dimensions, is_image, media_type};
 pub use language::Languages;
@@ -373,12 +372,19 @@ pub const STEPS: &[&str] = &[
      ALTER TABLE comments ADD COLUMN done_looks INTEGER;
      ALTER TABLE verdicts ADD COLUMN done_at INTEGER;
      ALTER TABLE verdicts ADD COLUMN done_looks INTEGER;",
-    // The language and the theme of the desk itself (ADR 0029), English and
-    // the system's until the person chooses.
+    // What the commits say changed in a version (ADR 0029), a JSON array of
+    // `described::Said`, empty while none does; null for one nothing is asked
+    // of, each stored before this step among them. And the commits with such
+    // a trailer each batch comes after, a JSON array.
+    "ALTER TABLE versions ADD COLUMN texts TEXT;
+     ALTER TABLE batches ADD COLUMN told TEXT NOT NULL DEFAULT '[]';",
+    // The desk's own theme (ADR 0030), the system's until the person chooses.
+    "ALTER TABLE settings ADD COLUMN theme TEXT NOT NULL DEFAULT 'system'
+         CHECK (theme IN ('system', 'light', 'dark'));",
+    // The language of the desk's own words (ADR 0031), English until the
+    // person chooses.
     "ALTER TABLE settings ADD COLUMN desk_language TEXT NOT NULL DEFAULT 'en'
-         CHECK (desk_language IN ('en', 'zh'));
-     ALTER TABLE settings ADD COLUMN desk_theme TEXT NOT NULL DEFAULT 'system'
-         CHECK (desk_theme IN ('system', 'light', 'dark'));",
+         CHECK (desk_language IN ('en', 'zh'));",
 ];
 
 /// The store's tables, as `doctor` counts them.
@@ -443,23 +449,20 @@ pub enum Request {
     /// reads the desk in (ADR 0012), set to `choose` when given, a write,
     /// none of them for every language.
     Languages { choose: Option<Vec<String>> },
-    /// `lightbox display [--width <width>] [--appearance <appearance>]`: the
-    /// width and the appearance the person looks at the pictures in (ADR
-    /// 0025), each set when given, a write then.
+    /// `lightbox display [--width <width>] [--appearance <appearance>]
+    /// [--theme <theme>] [--language <language>]`: the width and the
+    /// appearance the person looks at the pictures in (ADR 0025) and the
+    /// desk's own theme (ADR 0030) and language (ADR 0031), each set when
+    /// given, a write then.
     Display {
         #[serde(default)]
         width: Option<display::Width>,
         #[serde(default)]
         appearance: Option<display::Appearance>,
-    },
-    /// `lightbox face [--language <language>] [--theme <theme>]`: the
-    /// language and the theme of the desk itself (ADR 0029), each set when
-    /// given, a write then.
-    Face {
         #[serde(default)]
-        language: Option<face::Language>,
+        theme: Option<display::Theme>,
         #[serde(default)]
-        theme: Option<face::Theme>,
+        language: Option<display::Language>,
     },
     /// `lightbox look <image> --version <n>`: the person looked at a version
     /// (ADR 0026), at `at` in seconds since the epoch, now without one, a
@@ -493,6 +496,10 @@ pub struct Batch {
     /// sends none.
     #[serde(default)]
     pub ancestors: Vec<String>,
+    /// What those commits say changed in the pictures (ADR 0029), the latest
+    /// first. None from a client that sends none.
+    #[serde(default)]
+    pub told: Vec<described::Told>,
     /// Whether its worktree had changes not committed, the images `add`
     /// was given and what is under the paths it was given aside: such a
     /// batch never lands (ADR 0011). False from a client that sends none.
@@ -583,8 +590,6 @@ pub enum Answer {
     Languages(Languages),
     /// `display`'s answer.
     Display(Display),
-    /// `face`'s answer.
-    Face(Face),
     /// `look`'s answer.
     Looked(alignment::Looked),
     /// `install`'s answer: the agent's label and plist, whether it is
@@ -691,6 +696,10 @@ pub struct Added {
     /// 0027); left out for none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aligned: Vec<String>,
+    /// Each screen state, or path no manifest names, that changed visibly and
+    /// no commit says how (ADR 0029); left out for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub undescribed: Vec<String>,
 }
 
 /// One image of a batch, as the store took it.

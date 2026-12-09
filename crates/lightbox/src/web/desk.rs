@@ -10,8 +10,7 @@ use lightbox_core::alignment::{Group, LOOK};
 use lightbox_core::card::words;
 use lightbox_core::deleted::Count;
 use lightbox_core::desk::{Batched, Desk, Desked, Laid, News, ROOT, Switched};
-use lightbox_core::display::{Appearance, Display, Width};
-use lightbox_core::face::{Face, Language, Theme};
+use lightbox_core::display::{Appearance, Display, Language, Width};
 use lightbox_core::view::{ReviewRow, batch_page, inbox_page};
 
 use super::words::plural;
@@ -27,7 +26,7 @@ pub(super) const ENTER: &str = "<!doctype html><html lang=en><head><meta charset
 
 /// The desk: its title, the open project's name.
 pub(super) fn page(out: &mut String, view: &Desk) -> String {
-    let language = view.face.language;
+    let language = view.display.language;
     let _ = write!(
         out,
         "<div class=desk><nav class=list aria-label=\"{}\">",
@@ -38,14 +37,12 @@ pub(super) fn page(out: &mut String, view: &Desk) -> String {
         Some((view.projects.iter().find(one)?, open))
     });
     if let Some((shown, desked)) = open {
-        switcher(out, language, shown, &view.projects);
-        face(out, view.face);
+        switcher(out, view.display, shown, &view.projects);
         match &desked.batch {
             Some(batch) => batched(out, language, desked, batch),
             None => project(out, language, desked),
         }
     } else {
-        face(out, view.face);
         let command = "<code>lightbox add &lt;dir&gt;</code>";
         let none = fill(
             language,
@@ -65,7 +62,7 @@ pub(super) fn page(out: &mut String, view: &Desk) -> String {
         asks(out, language, desked.project, batch);
     }
     out.push_str("<div class=switches>");
-    switches(out, language, view.display);
+    switches(out, view.display);
     picker(out, language, &view.languages);
     out.push_str("</div></section></div>");
     let json = serde_json::to_string(view).unwrap_or_default();
@@ -83,8 +80,13 @@ pub(super) fn page(out: &mut String, view: &Desk) -> String {
 
 /// The switcher over the list: the project open, `shown`, as the button
 /// that opens it, marked when another has something new; then a field to
-/// find one by name, and `projects`, each with what is new in it.
-fn switcher(out: &mut String, language: Language, shown: &Switched, projects: &[Switched]) {
+/// find one by name, and `projects`, each with what is new in it. Beside the
+/// name, the buttons of the desk's own language (ADR 0031), by the name of the
+/// one it turns to, and theme (ADR 0030): the script says which that turns to,
+/// since only the browser knows the system's.
+fn switcher(out: &mut String, display: Display, shown: &Switched, projects: &[Switched]) {
+    let language = display.language;
+    let other = language.other();
     let others = |one: &Switched| one.project.id != shown.project.id && one.news.any();
     let mark = if projects.iter().any(others) {
         let said = say(language, "Another project has something new");
@@ -95,11 +97,17 @@ fn switcher(out: &mut String, language: Language, shown: &Switched, projects: &[
     let _ = write!(
         out,
         "<div class=switcher><button type=button class=which aria-expanded=false aria-controls=projects title=\"{origin}\">\
-         <b>{name}</b>{mark}<kbd>G</kbd></button><div id=projects hidden>\
+         <b>{name}</b>{mark}<kbd>G</kbd></button>\
+         <button type=button class=language value={value} lang={tag}>{itself}</button>\
+         <button type=button class=theme></button><output></output>\
+         <div id=projects hidden>\
          <input type=search placeholder=\"{find}\" aria-label=\"{find}\" autocomplete=off><ul>",
         origin = escape(&shown.project.project),
         name = escape(&shown.name),
         find = say(language, "Find a project"),
+        value = other.name(),
+        tag = other.tag(),
+        itself = other.itself(),
     );
     for one in projects {
         let (current, tick) = if one.project.id == shown.project.id {
@@ -153,11 +161,12 @@ fn news(language: Language, news: &News) -> String {
 
 /// The width and the appearance shown of every picture (ADR 0025), each a
 /// switch between its two, for the script to post.
-fn switches(out: &mut String, language: Language, shown: Display) {
+fn switches(out: &mut String, shown: Display) {
+    let language = shown.language;
     let widths = Width::ALL.map(|width| (width.name(), width == shown.width));
     let appearances = Appearance::ALL.map(|one| (one.name(), one == shown.appearance));
-    out.push_str("<div class=display data-command=display>");
-    for (name, of, values) in [
+    out.push_str("<div class=display>");
+    for (dimension, of, values) in [
         ("width", say(language, "The pictures' width"), widths),
         (
             "appearance",
@@ -165,45 +174,17 @@ fn switches(out: &mut String, language: Language, shown: Display) {
             appearances,
         ),
     ] {
-        let said = values.map(|(value, pressed)| (value, spoken(language, value), pressed));
-        switch(out, name, of, &said);
+        let _ = write!(out, "<span role=group aria-label=\"{of}\">");
+        for (value, pressed) in values {
+            let _ = write!(
+                out,
+                "<button type=button name={dimension} value={value} aria-pressed={pressed}>{said}</button>",
+                said = say(language, &words(value)),
+            );
+        }
+        out.push_str("</span>");
     }
     out.push_str("<output></output></div>");
-}
-
-/// The language and the theme of the desk itself (ADR 0029), each a switch
-/// among its own, for the script to post; a language by its own name.
-fn face(out: &mut String, shown: Face) {
-    let language = shown.language;
-    let languages = Language::ALL.map(|one| (one.name(), one.itself().to_owned(), one == language));
-    let themes = Theme::ALL.map(|one| {
-        let name = one.name();
-        (name, spoken(language, name), one == shown.theme)
-    });
-    out.push_str("<div class=\"display face\" data-command=face>");
-    let of = say(language, "The desk's language");
-    switch(out, "language", of, &languages);
-    let of = say(language, "The desk's theme");
-    switch(out, "theme", of, &themes);
-    out.push_str("<output></output></div>");
-}
-
-/// `value`, as the store writes it, as a button says it: "Wide".
-fn spoken(language: Language, value: &str) -> String {
-    say(language, &words(value)).to_owned()
-}
-
-/// A switch of `name`, which is `of` something: a button for each of
-/// `values`, its value, what it says and whether it is the one chosen.
-fn switch(out: &mut String, name: &str, of: &str, values: &[(&str, String, bool)]) {
-    let _ = write!(out, "<span role=group aria-label=\"{of}\" title=\"{of}\">");
-    for (value, said, pressed) in values {
-        let _ = write!(
-            out,
-            "<button type=button name={name} value={value} aria-pressed={pressed}>{said}</button>",
-        );
-    }
-    out.push_str("</span>");
 }
 
 /// The languages the page shows, closed until pressed: those to choose

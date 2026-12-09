@@ -1,7 +1,8 @@
 //! The width and the appearance the person looks at the pictures in (ADR
 //! 0025): one of each, for every project. A picture's own are its variant's
 //! dimensions `width` and `appearance`; one that names neither value of a
-//! dimension is in whichever is chosen.
+//! dimension is in whichever is chosen. And the theme (ADR 0030) and the
+//! language (ADR 0031) of the desk itself, which choose no picture.
 
 use std::collections::BTreeMap;
 
@@ -64,14 +65,101 @@ impl Appearance {
     }
 }
 
-/// The width and the appearance chosen, wide and light until one is:
-/// `display`'s answer, and what the desk shows.
+/// Whether the desk itself is light or dark, whatever its pictures are (ADR
+/// 0030): as the system is until the person chooses.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum Theme {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl Theme {
+    /// Each, the one before any choice first.
+    pub const ALL: [Theme; 3] = [Theme::System, Theme::Light, Theme::Dark];
+
+    /// Its name, as the store and the page have it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Theme::System => "system",
+            Theme::Light => "light",
+            Theme::Dark => "dark",
+        }
+    }
+
+    /// The one `name` names; none for another value.
+    pub fn named(name: &str) -> Option<Theme> {
+        Theme::ALL.into_iter().find(|one| one.name() == name)
+    }
+}
+
+/// The language of the desk's own words, whatever its pictures are in (ADR
+/// 0031).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum Language {
+    #[default]
+    En,
+    Zh,
+}
+
+impl Language {
+    /// Each, the one before any choice first.
+    pub const ALL: [Language; 2] = [Language::En, Language::Zh];
+
+    /// Its name, as the store and the command write it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Language::En => "en",
+            Language::Zh => "zh",
+        }
+    }
+
+    /// The one `name` names; none for another value.
+    pub fn named(name: &str) -> Option<Language> {
+        Language::ALL.into_iter().find(|one| one.name() == name)
+    }
+
+    /// The one the desk's button turns to.
+    pub fn other(self) -> Language {
+        match self {
+            Language::En => Language::Zh,
+            Language::Zh => Language::En,
+        }
+    }
+
+    /// What it calls itself, whatever language the desk is in.
+    pub fn itself(self) -> &'static str {
+        match self {
+            Language::En => "English",
+            Language::Zh => "中文",
+        }
+    }
+
+    /// Its tag, as the page is marked: a browser picks its glyphs, and how
+    /// it writes a time, by it.
+    pub fn tag(self) -> &'static str {
+        match self {
+            Language::En => "en",
+            Language::Zh => "zh-Hans",
+        }
+    }
+}
+
+/// The width and the appearance chosen, wide and light until one is, and the
+/// desk's own theme and language: `display`'s answer, and what the desk shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct Display {
     pub width: Width,
     pub appearance: Appearance,
+    pub theme: Theme,
+    pub language: Language,
 }
 
 /// What a picture is in that is not chosen, none of either for a picture in

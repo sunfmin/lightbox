@@ -8,8 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::display::{Appearance, Display, Width};
-use crate::face::{Face, Language, Theme};
+use crate::display::{Appearance, Display, Language, Theme, Width};
 use crate::{State, TextVerdict, Verdict};
 
 /// A batch: what one `add` submitted, whether a `lightbox review` awaits
@@ -60,6 +59,10 @@ pub struct Version {
     pub height: u32,
     /// The pixels it was rendered at to a point, as its manifest said.
     pub scale: u32,
+    /// What the commits say changed in it (ADR 0029), empty while none does;
+    /// none for one nothing is asked of: new, a clash, or stored before.
+    #[serde(default)]
+    pub texts: Option<Vec<crate::described::Said>>,
 }
 
 impl Version {
@@ -180,25 +183,19 @@ pub struct Settings {
     /// The width and the appearance they look at the pictures in.
     pub width: Width,
     pub appearance: Appearance,
-    /// The language and the theme of the desk itself.
+    /// The desk's own theme, and the language of its words.
+    pub theme: Theme,
     pub desk_language: Language,
-    pub desk_theme: Theme,
 }
 
 impl Settings {
-    /// The width and the appearance, as one choice.
+    /// The width, the appearance and the desk's own, as `display` answers them.
     pub fn display(&self) -> Display {
         Display {
             width: self.width,
             appearance: self.appearance,
-        }
-    }
-
-    /// The desk's own language and theme, as one choice.
-    pub fn face(&self) -> Face {
-        Face {
+            theme: self.theme,
             language: self.desk_language,
-            theme: self.desk_theme,
         }
     }
 

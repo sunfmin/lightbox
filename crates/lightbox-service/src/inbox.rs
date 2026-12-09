@@ -9,6 +9,7 @@ use lightbox_core::alignment::{against, aligned, differs, looked};
 use lightbox_core::card::{Home, home};
 use lightbox_core::changed::Look;
 use lightbox_core::deleted::{Count, kept};
+use lightbox_core::described::since;
 use lightbox_core::desk::{
     Batched, Clashing, Desk, Desked, Laid, News, Stand, Switched, clashing, laid, narrowed, said,
     switched,
@@ -162,11 +163,9 @@ pub fn desk(process: &Process, asked: Asked) -> Result<Option<Desk>, Refusal> {
                 .transpose()?
         }
     };
-    let chosen = settings::read(connection)?;
     Ok(Some(Desk {
         languages: offered(connection, open.as_ref().map(|open| open.project))?,
-        display: chosen.display(),
-        face: chosen.face(),
+        display: settings::read(connection)?.display(),
         said: said(),
         open,
         projects,
@@ -236,6 +235,7 @@ fn batched(
         texts: Vec::new(),
         judged: 0,
         clashes: clashes(connection, &counted)?,
+        changes: changes(&counted),
         deleted: Count::default(),
     }))
 }
@@ -270,6 +270,7 @@ fn in_batch(
         look: None,
         clash: (row.outcome == Change::Clash).then_some(batch.created_at),
         chosen: true,
+        changes: before.map_or_else(Vec::new, |before| since(&all, row.seq, before)),
         compared: Compared {
             baseline: all.into_iter().find(|one| Some(one.seq) == before),
             version,
@@ -307,8 +308,16 @@ fn desked(
         texts: text::shown(connection, id, true)?,
         judged: text::judged(connection, id)?,
         clashes: clashes(connection, &counted)?,
+        changes: changes(&counted),
         deleted: gone(connection, id, landing)?.count(),
     })
+}
+
+/// What the commits say changed in each of `counted` since its baseline, by
+/// image; one they say nothing of left out.
+fn changes(counted: &[Counted]) -> BTreeMap<i64, Vec<String>> {
+    let said = counted.iter().filter(|one| !one.changes.is_empty());
+    said.map(|one| (one.image, one.changes.clone())).collect()
 }
 
 /// The clashes of `counted`, the first first.
@@ -392,6 +401,8 @@ pub(crate) struct Counted {
     chosen: bool,
     /// Its latest version beside its baseline ([`against`]).
     pub compared: Compared,
+    /// What the commits say changed between the two (ADR 0029).
+    changes: Vec<String>,
     /// Its alignment (ADR 0026), and what it is once looked at now.
     pub stand: Stand,
 }
@@ -492,6 +503,7 @@ fn drawn(
             project: owner,
             clash,
             chosen: true,
+            changes: before.map_or_else(Vec::new, |before| since(&versions, latest.seq, before)),
             compared: Compared {
                 baseline: (versions.iter().find(|one| Some(one.seq) == before)).cloned(),
                 version: latest,

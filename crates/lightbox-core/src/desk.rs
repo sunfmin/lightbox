@@ -14,7 +14,6 @@ use crate::card::{file, words};
 use crate::deleted::{Count, Deleted, DeletedPicture, Gone};
 use crate::difference::{Area, Difference};
 use crate::display::{Display, beyond};
-use crate::face::Face;
 use crate::language::Languages;
 use crate::view::{
     Awaited, Compared, Gathers, Picture, Project, ReviewRow, ScreenState, Shown, TextShown,
@@ -32,10 +31,9 @@ pub struct Desk {
     /// left out when none names one.
     #[serde(default, skip_serializing_if = "Languages::is_empty")]
     pub languages: Languages,
-    /// The width and the appearance shown (ADR 0025).
+    /// The width and the appearance shown (ADR 0025), and the desk's own
+    /// theme (ADR 0030) and language (ADR 0031).
     pub display: Display,
-    /// The language and the theme of the desk itself (ADR 0029).
-    pub face: Face,
     /// The words of each level and mark of an alignment ([`said`]).
     pub said: BTreeMap<String, String>,
     /// The project open; left out when the store holds none.
@@ -140,6 +138,10 @@ pub struct Desked {
     /// The pictures that are a clash (ADR 0010), the first first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub clashes: Vec<Clashing>,
+    /// What the commits say changed in a picture since its baseline (ADR
+    /// 0029), by its image; one they say nothing of left out.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub changes: BTreeMap<i64, Vec<String>>,
     /// How much of it is deleted ([`went`]).
     pub deleted: Count,
 }

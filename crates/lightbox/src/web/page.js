@@ -1,4 +1,4 @@
-// The page's own words, in the language it was drawn in (ADR 0029): written
+// The page's own words, in the language it was drawn in (ADR 0031): written
 // here in English, and said by what web/words.rs gave of them, nothing in
 // English. Each `{name}` in `text` is what `holds` has by that name: `say`
 // answers a string, `saying` its parts, for one that holds elements.

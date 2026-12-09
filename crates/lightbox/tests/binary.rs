@@ -4392,7 +4392,7 @@ fn the_desk_shows_the_width_and_appearance_chosen_wide_and_light_until_one_is() 
 
     // None chosen: wide and light. The state only in the dark shows, marked,
     // at the width chosen; what names another width always does.
-    let chosen = |width: &str, appearance: &str| serde_json::json!({"width": width, "appearance": appearance});
+    let chosen = |width: &str, appearance: &str| serde_json::json!({"width": width, "appearance": appearance, "theme": "system", "language": "en"});
     assert_eq!(local(&["display"]), (chosen("wide", "light"), 0));
     assert_eq!(served.json("/")["display"], chosen("wide", "light"));
     let wide = [
@@ -4467,9 +4467,52 @@ fn the_desk_shows_the_width_and_appearance_chosen_wide_and_light_until_one_is() 
 
 #[cfg(feature = "serve")]
 #[test]
-fn the_desk_itself_is_in_the_language_and_the_theme_chosen() {
-    let scratch = Scratch::new("face");
-    let name = unique("face");
+fn the_desk_is_in_the_theme_chosen_the_systems_until_one_is() {
+    let scratch = Scratch::new("theme");
+    let name = unique("theme");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    // In this test's own store: the choice is the store's.
+    let local = |args: &[&str]| {
+        let mut command = binary(&scratch, args);
+        command.env_remove(SERVER);
+        run(command)
+    };
+    write(&dir, "out/start.png", &png(4, 4, &name));
+    let (added, code) = local(&["add", dir.join("out").to_str().unwrap()]);
+    assert_eq!(code, 0, "{added}");
+    let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
+    let page = || served.page("/?project=first");
+    let html = page();
+    assert!(html.contains("data-theme=system"), "{html}");
+    assert!(html.contains("<button type=button class=theme"), "{html}");
+
+    // Chosen on the desk, as its script posts it: the pictures' own
+    // appearance stays.
+    let body = r#"{"command": "display", "theme": "dark"}"#;
+    let (status, _, answer) = served.call("POST", "/api/display", body);
+    let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
+    let dark = serde_json::json!({"width": "wide", "appearance": "light", "theme": "dark", "language": "en"});
+    assert_eq!((status, &answer), (200, &dark));
+    assert_eq!(local(&["display"]), (dark.clone(), 0));
+    assert!(page().contains("data-theme=dark"));
+
+    // Another value is refused, and changes nothing; the pictures' choice
+    // leaves the theme, and the system's is had again.
+    let (refused, code) = local(&["display", "--theme", "sepia"]);
+    assert_eq!(code, 2, "{refused}");
+    local(&["display", "--appearance", "dark"]);
+    assert!(page().contains("data-theme=dark"));
+    let (answer, _) = local(&["display", "--theme", "system"]);
+    assert_eq!(answer["theme"], "system", "{answer}");
+    assert!(page().contains("data-theme=system"));
+}
+
+#[cfg(feature = "serve")]
+#[test]
+fn the_desk_s_own_words_are_in_the_language_chosen() {
+    let scratch = Scratch::new("language");
+    let name = unique("language");
     let origin = format!("https://example.test/lightbox-tests/{name}");
     let dir = repo(&scratch, "repo", Some(&origin));
     // In this test's own store: the choice is the store's, for every project.
@@ -4484,52 +4527,46 @@ fn the_desk_itself_is_in_the_language_and_the_theme_chosen() {
     let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
     let page = || served.page("/?project=first");
 
-    // None chosen: English, and the system's theme.
-    let chosen =
-        |language: &str, theme: &str| serde_json::json!({"language": language, "theme": theme});
-    assert_eq!(local(&["face"]), (chosen("en", "system"), 0));
-    assert_eq!(served.json("/")["face"], chosen("en", "system"));
+    // None chosen: English, the button turning to the other.
+    let chosen = |language: &str| serde_json::json!({"width": "wide", "appearance": "light", "theme": "system", "language": language});
+    assert_eq!(local(&["display"]), (chosen("en"), 0));
     let html = page();
     for said in [
-        "<html lang=en data-theme=system ",
-        "name=language value=en aria-pressed=true>English<",
-        "name=theme value=system aria-pressed=true>System<",
+        "<html lang=en ",
+        "class=language value=zh lang=zh-Hans>中文<",
         "Never looked at",
     ] {
         assert!(html.contains(said), "{said}: {html}");
     }
 
-    // Chosen on the desk, as its script posts it, one at a time: one change
-    // of the store, and what the command reads.
+    // Chosen on the desk, as its script posts it: one change of the store,
+    // and what the command reads.
     let (exported, _) = local(&["db", "export"]);
-    let body = r#"{"command": "face", "language": "zh"}"#;
-    let (status, _, answer) = served.call("POST", "/api/face", body);
+    let body = r#"{"command": "display", "language": "zh"}"#;
+    let (status, _, answer) = served.call("POST", "/api/display", body);
     let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
-    assert_eq!((status, &answer), (200, &chosen("zh", "system")));
-    assert_eq!(local(&["face", "--language", "zh"]).0, answer);
+    assert_eq!((status, &answer), (200, &chosen("zh")));
+    assert_eq!(local(&["display", "--language", "zh"]).0, answer);
     let cursor = exported["cursor"].as_str().unwrap();
     let (changes, _) = local(&["changes", "--since", cursor]);
     let changes = changes["changes"].as_array().unwrap();
     assert_eq!(changes.len(), 1, "chosen again, no change: {changes:?}");
     assert_eq!(changes[0]["to"]["desk_language"], "zh", "{changes:?}");
-    assert_eq!(local(&["face", "--theme", "dark"]).0, chosen("zh", "dark"));
     let html = page();
     for said in [
-        "<html lang=zh-Hans data-theme=dark ",
-        "name=language value=zh aria-pressed=true>中文<",
-        "name=theme value=dark aria-pressed=true>深色<",
+        "<html lang=zh-Hans ",
+        "class=language value=en lang=en>English<",
         "从未看过",
     ] {
         assert!(html.contains(said), "{said}: {html}");
     }
     assert!(!html.contains("> Never looked at <"), "{html}");
 
-    // The pictures' own choices stay, and another value is refused.
-    assert_eq!(local(&["display"]).0["appearance"], "light");
+    // The pictures' languages stay, and another value is refused.
     assert_eq!(local(&["languages"]).0["chosen"], serde_json::json!([]));
-    let (refused, code) = local(&["face", "--language", "ja"]);
+    let (refused, code) = local(&["display", "--language", "ja"]);
     assert_eq!(code, 2, "{refused}");
-    assert_eq!(local(&["face"]).0, chosen("zh", "dark"));
+    assert_eq!(local(&["display"]).0, chosen("zh"));
 }
 
 #[cfg(feature = "serve")]
@@ -5321,6 +5358,11 @@ fn the_desk_reads_a_picture_s_past_once_opened_and_lists_the_reviews_not_deliver
     let mut batch = serde_json::Value::Null;
     for round in 1..=3 {
         let file = write(&dir, "a.png", &png(4, 3, &format!("{name}{round}")));
+        commit(
+            &scratch,
+            &dir,
+            &format!("Round\n\nScreen-Change: a.png: Round {round}"),
+        );
         batch = on_server(&["add", file.to_str().unwrap()])["batch"].clone();
     }
     let open = || served.json("/")["open"].clone();
@@ -5333,6 +5375,12 @@ fn the_desk_reads_a_picture_s_past_once_opened_and_lists_the_reviews_not_deliver
     };
     assert_eq!(seqs(&past(3)), [3, 2, 1]);
     assert_eq!(past(3)["said"], serde_json::json!([]));
+    assert_eq!(
+        past(3)["changes"],
+        serde_json::json!({"2": ["Round 3"], "1": ["Round 3", "Round 2"]})
+    );
+    let changes = &open()["changes"];
+    assert_eq!(changes[image.to_string()], serde_json::json!(["Round 3"]));
     // None newer than the one shown.
     assert_eq!(seqs(&past(2)), [2, 1]);
     for nothing in ["versions/9/past", "versions/x/past"] {
@@ -5612,4 +5660,85 @@ fn add_names_an_aligned_picture_it_changed_visibly_and_no_other() {
     assert_eq!(added(&[]).get("aligned"), None);
     draw([100, 124, 100, 200, 200]);
     assert_eq!(added(&[]).get("aligned"), None);
+}
+
+#[test]
+fn add_names_each_screen_state_changed_visibly_until_a_commit_says_what_changed() {
+    let scratch = Scratch::new("described");
+    let name = unique("described");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    let shots = ["en", "de"].map(|one| (format!("{one}.png"), "people", "list", one));
+    manifest(&dir, &shots);
+    // Two variants of one state, one picture no eye finds changed, and one no
+    // manifest names.
+    let draw = |shades: [u8; 4]| {
+        for (file, shade) in ["en.png", "de.png", "faint.png", "loose.png"]
+            .iter()
+            .zip(shades)
+        {
+            write(&dir, file, &grey(shade));
+        }
+    };
+    let undescribed = |flags: &[&str]| {
+        let (answer, code) = add(&scratch, &[&dir], flags);
+        assert_eq!(code, 0, "{answer}");
+        answer.get("undescribed").cloned().unwrap_or_default()
+    };
+    let none = serde_json::Value::Null;
+    let texts = |path: &str| -> Vec<Vec<String>> {
+        let exported = export(&scratch);
+        let image = image_id(&exported, &origin, path);
+        let versions = rows(&exported, "versions").iter();
+        let read = |row: &serde_json::Value| -> Vec<String> {
+            let texts = row["texts"].as_str().unwrap_or("[]");
+            let texts: Vec<serde_json::Value> = serde_json::from_str(texts).unwrap();
+            let texts = texts.iter().map(|one| one["text"].as_str().unwrap());
+            texts.map(str::to_owned).collect()
+        };
+        versions
+            .filter(|row| row["image"] == image)
+            .map(read)
+            .collect()
+    };
+    draw([100; 4]);
+    assert_eq!(undescribed(&[]), none, "new pictures need no text");
+    draw([200, 200, 124, 200]);
+    let both = serde_json::json!(["loose.png", "people/list"]);
+    assert_eq!(undescribed(&["--dry-run"]), both);
+    assert_eq!(undescribed(&[]), both);
+    // Drawn again as it is, it is still asked for, until a commit says it.
+    assert_eq!(undescribed(&[]), both);
+    commit(
+        &scratch,
+        &dir,
+        "Rows\n\nScreen-Change: people/list: 每行更亮:\n  一眼能读\nScreen-Change: people/other: Not this\nCo-Authored-By: a <a@example.test>",
+    );
+    assert_eq!(
+        undescribed(&["--dry-run"]),
+        serde_json::json!(["loose.png"])
+    );
+    assert_eq!(undescribed(&[]), serde_json::json!(["loose.png"]));
+    commit(
+        &scratch,
+        &dir,
+        "Loose\n\nScreen-Change: loose.png: Brighter",
+    );
+    assert_eq!(undescribed(&[]), none);
+    let said = vec!["每行更亮: 一眼能读".to_owned()];
+    assert_eq!(texts("de.png"), [vec![], said.clone()]);
+    // What was said of one change says nothing of the next.
+    draw([50, 200, 124, 200]);
+    assert_eq!(undescribed(&[]), serde_json::json!(["people/list"]));
+    commit(&scratch, &dir, "Dark\n\nScreen-Change: people: Darker");
+    assert_eq!(undescribed(&[]), none);
+    assert_eq!(
+        texts("en.png"),
+        [vec![], said.clone(), vec!["Darker".to_owned()]]
+    );
+    assert_eq!(
+        texts("de.png"),
+        [vec![], said],
+        "its picture did not change"
+    );
 }
