@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 9161,
-      "test_lines": 6458,
-      "tests": 102,
+      "prod_lines": 9454,
+      "test_lines": 6924,
+      "tests": 115,
       "failures": 0,
       "test_seconds": 0.197,
-      "covered_lines": 5535,
+      "covered_lines": 5792,
       "uncovered_lines": 58
     }
   },
@@ -17,6 +17,13 @@
       "from": 0.0,
       "to": 3.0,
       "reason": "The 3 surviving picks (web.rs submit and figure, agent.rs boot_out) are in code only the serve feature builds; slimfit's rust suite builds default features, so no test in its run can reach them. A follow-up issue filed from lightbox#15 has the suite build serve and kills them."
+    },
+    {
+      "suite": "rust",
+      "metric": "survived_mutants",
+      "from": 0.0,
+      "to": 1.0,
+      "reason": "deleting width in alignment::beside is equivalent: the sizes there only spare decoding two pictures of unlike size. Without it lightbox_core::difference::measure compares the decoded sizes and answers Resized too, and an undecodable picture answers none; differs, the only reader, counts both as a visible change"
     }
   ],
   "kept": [
@@ -25,12 +32,6 @@
       "test": "lightbox::binary::inbox_lists_each_project_with_pictures_to_look_at_folded_across_batches_and_the_reviews_awaited",
       "hash": "e8173ecb5d1b04a5",
       "reason": "checks one project's inbox entry through its life: the counts by alignment, gone once looked at or asked to change, several batches folded into one entry; the desk's test checks the order of three projects, which this one's adds, looks and awaited review would change"
-    },
-    {
-      "suite": "rust",
-      "test": "lightbox::binary::the_desk_shows_the_width_and_appearance_chosen_wide_and_light_until_one_is",
-      "hash": "4bf7af802c4d1a6a",
-      "reason": "checks the width and appearance chosen, a setting of the whole store that hides pictures on every project's desk and in its counts: set in the other test's store, it would change the cards and the counts that one checks"
     },
     {
       "suite": "rust",
@@ -85,12 +86,18 @@
       "mutant": "crates/lightbox/src/serve.rs: replace inode -> u64 with 1",
       "hash": "c173c71c2fb24389",
       "reason": "equivalent: this inode is the cfg(not(unix)) one, compiled on no unix host, and wherever it is compiled it is a constant compared for equality between two identities, so 0 and 1 give the same answer"
+    },
+    {
+      "suite": "rust",
+      "mutant": "crates/lightbox-service/src/alignment.rs: delete field seq from struct Version expression in beside",
+      "hash": "52bb2049984890eb",
+      "reason": "equivalent: what beside answers is read only by difference::measure_now and alignment::differs, which read the two versions' sha256, width and height, never seq; the field is kept so that the Version names the version drawn, not the one before it"
     }
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 249,
-      "test_seconds": 28.381
+      "uncovered_lines": 182,
+      "test_seconds": 31.137
     }
   }
 }

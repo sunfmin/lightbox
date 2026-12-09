@@ -5640,8 +5640,16 @@ fn add_names_each_screen_state_changed_visibly_until_a_commit_says_what_changed(
             .map(read)
             .collect()
     };
+    commit(
+        &scratch,
+        &dir,
+        "Faint\n\nScreen-Change: faint.png: Drawn first",
+    );
     draw([100; 4]);
     assert_eq!(undescribed(&[]), none, "new pictures need no text");
+    // One a commit does say something of keeps it.
+    assert_eq!(texts("faint.png"), [["Drawn first"]]);
+    assert_eq!(texts("loose.png"), [[""; 0]]);
     draw([200, 200, 124, 200]);
     let both = serde_json::json!(["loose.png", "people/list"]);
     assert_eq!(undescribed(&["--dry-run"]), both);

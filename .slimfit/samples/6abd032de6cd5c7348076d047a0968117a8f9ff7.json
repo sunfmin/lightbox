@@ -1,0 +1,33 @@
+{
+  "tip": "6abd032de6cd5c7348076d047a0968117a8f9ff7",
+  "from": "c1a3d67f555c876b7ef225184ef2018db915c899",
+  "pool": 101,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox-core/src/described.rs:62:5: replace name -> String with String::new()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-core/src/described.rs:104:40: replace < with <= in since",
+        "outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-service/src/inbox.rs:471:5: replace drawn -> Result<Vec<Counted>, Refusal> with Ok(vec![Default::default()])",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-service/src/alignment.rs:131:13: delete field seq from struct Version expression in beside",
+        "outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-service/src/inbox.rs:319:44: delete ! in changes",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-core/src/described.rs:55:15: replace || with && in Told::names",
+        "outcome": "killed"
+      }
+    ]
+  }
+}

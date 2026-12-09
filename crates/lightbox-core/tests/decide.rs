@@ -1659,4 +1659,25 @@ fn what_changed_is_said_of_each_version_between_two_and_never_of_another_branch_
     assert_eq!(since(&versions, 5, 1), ["blue", "red", "larger"]);
     assert_eq!(since(&versions, 2, 1), ["larger"]);
     assert_eq!(since(&versions, 5, 3), ["blue"], "its own alone");
+    // One said to be made from a later one, or from itself, leads nowhere.
+    let astray = [
+        version(2, Some(3), &["larger"]),
+        version(3, Some(1), &["elsewhere"]),
+        version(4, Some(4), &["red"]),
+    ];
+    assert_eq!(since(&astray, 2, 1), ["larger"]);
+    assert_eq!(since(&astray, 4, 1), ["red"]);
+}
+
+#[test]
+fn a_trailer_says_what_changed_only_when_it_names_a_picture_and_says_something() {
+    use lightbox_core::described::Told;
+    let told = Told::parse("c", " people/list : Larger: by half ").expect("a trailer");
+    assert_eq!(
+        (told.commit.as_str(), told.of.as_str(), told.text.as_str()),
+        ("c", "people/list", "Larger: by half")
+    );
+    for nothing in [": Larger", "people/list:  ", " :  ", "people/list"] {
+        assert_eq!(Told::parse("c", nothing), None, "{nothing:?}");
+    }
 }
