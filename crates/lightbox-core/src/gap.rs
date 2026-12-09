@@ -93,12 +93,16 @@ pub struct Gap {
 }
 
 impl Gap {
-    /// The gap of `kind`, in `of`, as its `summary` says before naming them.
+    /// The gap of `kind`, in `of`, which its `summary` then names.
     fn new(kind: Kind, summary: &str, of: Of, fix: String) -> Gap {
         let names: Vec<&str> = of.keys().map(String::as_str).collect();
+        let summary = match names.is_empty() {
+            true => summary.to_owned(),
+            false => format!("{summary}: {}", names.join(", ")),
+        };
         Gap {
             kind,
-            summary: format!("{summary}: {}", names.join(", ")),
+            summary,
             of,
             fix: format!("{fix} (`{}`)", Method::REFERENCE),
         }
@@ -159,15 +163,11 @@ pub fn gaps(pictures: &[Drawn], declared: &Declared, chosen: &[String]) -> Vec<G
         gaps.push(Gap::new(Kind::VariantInName, summary, of, fix));
     }
     match &declared.flows {
-        None if !pictures.is_empty() => gaps.push(Gap {
-            kind: Kind::NoFlowFile,
-            summary: format!("the project has pictures and no {FLOWS}"),
-            of: Of::new(),
-            fix: format!(
-                "work out what its users do and write {FLOWS} (`{}`)",
-                Method::REFERENCE
-            ),
-        }),
+        None if !pictures.is_empty() => {
+            let summary = format!("the project has pictures and no {FLOWS}");
+            let fix = format!("work out what its users do and write {FLOWS}");
+            gaps.push(Gap::new(Kind::NoFlowFile, &summary, Of::new(), fix));
+        }
         None => {}
         Some(flows) => {
             let steps: BTreeSet<(&str, &str)> = (flows.iter())
@@ -222,15 +222,10 @@ fn labels(language: Option<&str>, wanted: &str) -> Option<Gap> {
         Some(language) => format!("the labels of {FLOWS} are in `{language}`, not in `{wanted}`"),
         None => format!("{FLOWS} does not say its labels are in `{wanted}`"),
     };
-    Some(Gap {
-        kind: Kind::LabelLanguage,
-        summary,
-        of: Of::new(),
-        fix: format!(
-            "write each flow's and step's name and description in `{wanted}`, and `\"language\": \"{wanted}\"`, or a narrower tag, beside `version`; leave `screen` and `state` as they are; where a tool writes the file, in what it writes it from (`{}`)",
-            Method::REFERENCE
-        ),
-    })
+    let fix = format!(
+        "write each flow's and step's name and description in `{wanted}`, and `\"language\": \"{wanted}\"`, or a narrower tag, beside `version`; leave `screen` and `state` as they are; where a tool writes the file, in what it writes it from"
+    );
+    Some(Gap::new(Kind::LabelLanguage, &summary, Of::new(), fix))
 }
 
 /// The gap of the excuses of `declared` that give no reason, or whose screen

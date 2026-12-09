@@ -132,23 +132,30 @@ pub fn text(
 /// The project of the worktree `dir` is in, as `add` answers it; or the
 /// refusal saying why it has none.
 pub fn project(dir: &Path) -> Result<String, Answer> {
-    let (root, origin) = repo(dir)?;
-    lightbox_core::project(&origin).ok_or_else(|| {
-        let root = shown(&root);
-        Answer::refused(vec![Fault::no_origin(&root, &root)])
-    })
+    rooted(dir).map(|(_, project)| project)
 }
 
 /// The project of the worktree `dir` is in, and what its repo declares there;
 /// or the refusal.
 pub fn declaring(dir: &Path) -> Result<(String, Declared), Answer> {
-    let project = project(dir)?;
-    let (root, _) = repo(dir)?;
+    let (root, project) = rooted(dir)?;
     let mut faults = Vec::new();
     let declared = declared(&root, &mut faults);
     match faults.is_empty() {
         true => Ok((project, declared)),
         false => Err(Answer::refused(faults)),
+    }
+}
+
+/// The root of the worktree `dir` is in, and its project; or the refusal.
+fn rooted(dir: &Path) -> Result<(PathBuf, String), Answer> {
+    let (root, origin) = repo(dir)?;
+    match lightbox_core::project(&origin) {
+        Some(project) => Ok((root, project)),
+        None => {
+            let root = shown(&root);
+            Err(Answer::refused(vec![Fault::no_origin(&root, &root)]))
+        }
     }
 }
 
@@ -216,15 +223,16 @@ impl Manifests {
     fn manifest(&mut self, dir: &Path) -> Option<&Manifest> {
         let faults = &mut self.faults;
         let read = self.read.entry(dir.to_path_buf());
-        read.or_insert_with(|| parsed(&dir.join(MANIFEST), faults))
-            .as_ref()
+        read.or_insert_with(|| {
+            read_as(
+                &dir.join(MANIFEST),
+                faults,
+                Manifest::faults,
+                Fault::bad_manifest,
+            )
+        })
+        .as_ref()
     }
-}
-
-/// The manifest at `file`; none when there is none. One that cannot be
-/// read, does not parse or is wrong is a fault.
-fn parsed(file: &Path, faults: &mut Vec<Fault>) -> Option<Manifest> {
-    read_as(file, faults, Manifest::faults, Fault::bad_manifest)
 }
 
 /// What the repo at `root` declares in its flow file and its excuse file,

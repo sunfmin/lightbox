@@ -187,9 +187,26 @@ fn alone(tag: &str) -> &str {
     tag.split_once('-').map_or(tag, |(alone, _)| alone)
 }
 
-/// A name to judge: the screen it is in, none for a screen's own, the name,
-/// and its parts.
-type Named<'a> = (Option<&'a str>, &'a str, Vec<Part>);
+/// A name to judge: its parts, and its stem, which holds its screen.
+struct Named<'a> {
+    name: &'a str,
+    parts: Vec<Part>,
+    stem: Stem,
+}
+
+impl Named<'_> {
+    /// `name`, in `screen`, none for a screen's own, of pictures whose widths
+    /// are `widths`.
+    fn new<'a>(screen: Option<&str>, name: &'a str, widths: &BTreeSet<&str>) -> Named<'a> {
+        let parts = parts(name, widths);
+        let blanked = parts.iter().map(|part| match part {
+            Part::Says(..) => None,
+            Part::Plain(word) => Some(word.clone()),
+        });
+        let stem = (screen.map(str::to_owned), blanked.collect());
+        Named { name, parts, stem }
+    }
+}
 
 /// What a name says a picture was rendered in, each with its kind.
 fn said(parts: &[Part]) -> impl Iterator<Item = (Kind, &str)> {
@@ -199,39 +216,30 @@ fn said(parts: &[Part]) -> impl Iterator<Item = (Kind, &str)> {
     })
 }
 
-/// A name in its screen, each word that says a variant left blank: what two
+/// A name in its screen, none for a screen's own, each word that says a variant left blank: what two
 /// names share that differ by their variant alone.
 type Stem = (Option<String>, Vec<Option<String>>);
-
-/// The stem of `parts`, a name in `screen`.
-fn stem(screen: Option<&str>, parts: &[Part]) -> Stem {
-    let blanked = parts.iter().map(|part| match part {
-        Part::Says(..) => None,
-        Part::Plain(word) => Some(word.clone()),
-    });
-    (screen.map(str::to_owned), blanked.collect())
-}
 
 /// Of `names`, the stems whose names differ by what they say: they say two
 /// things, or one, and the stem without it is a name too. A tag that is a
 /// word as well counts for nothing here.
 fn differing(names: &[Named<'_>]) -> BTreeSet<Stem> {
-    let mut stems: BTreeMap<Stem, BTreeSet<Vec<Part>>> = BTreeMap::new();
+    let mut stems: BTreeMap<&Stem, BTreeSet<&Vec<Part>>> = BTreeMap::new();
     let mut plain = BTreeSet::new();
-    for (screen, _, parts) in names {
-        if said(parts).next().is_none() {
-            plain.insert(stem(*screen, parts));
-        } else if said(parts).any(|(_, said)| !WORDS.contains(&said)) {
-            let alike = stems.entry(stem(*screen, parts)).or_default();
-            alike.insert(parts.clone());
+    for named in names {
+        if said(&named.parts).next().is_none() {
+            plain.insert(&named.stem);
+        } else if said(&named.parts).any(|(_, said)| !WORDS.contains(&said)) {
+            stems.entry(&named.stem).or_default().insert(&named.parts);
         }
     }
     let mut differing = BTreeSet::new();
-    for ((screen, words), alike) in stems {
+    for (stem, alike) in stems {
+        let (screen, words) = stem;
         let mut without = words.clone();
         without.retain(Option::is_some);
         if alike.len() > 1 || plain.contains(&(screen.clone(), without)) {
-            differing.insert((screen, words));
+            differing.insert((screen.clone(), words.clone()));
         }
     }
     differing
@@ -258,9 +266,9 @@ pub fn lookalikes(pictures: &[Drawn]) -> BTreeSet<(String, Option<String>)> {
     }
     let screens: BTreeSet<&str> = widths.keys().map(|(screen, _)| *screen).collect();
     let mut names: Vec<Named<'_>> = Vec::new();
-    names.extend((screens.iter()).map(|screen| (None, *screen, parts(screen, &BTreeSet::new()))));
+    names.extend((screens.iter()).map(|screen| Named::new(None, screen, &BTreeSet::new())));
     for ((screen, state), widths) in &widths {
-        names.push((Some(*screen), *state, parts(state, widths)));
+        names.push(Named::new(Some(screen), state, widths));
     }
     let differing = differing(&names);
     // What the project's pictures differ by, as their variants say and as
@@ -275,9 +283,9 @@ pub fn lookalikes(pictures: &[Drawn]) -> BTreeSet<(String, Option<String>)> {
             languages.extend((values.iter()).map(|tag| alone(&tag.to_lowercase()).to_owned()));
         }
     }
-    for (screen, _, parts) in &names {
-        if differing.contains(&stem(*screen, parts)) {
-            for (kind, said) in said(parts) {
+    for named in &names {
+        if differing.contains(&named.stem) {
+            for (kind, said) in said(&named.parts) {
                 kinds.insert(kind);
                 if kind == Kind::Language {
                     languages.insert(alone(said).to_owned());
@@ -290,12 +298,13 @@ pub fn lookalikes(pictures: &[Drawn]) -> BTreeSet<(String, Option<String>)> {
         _ => kinds.contains(&kind),
     };
     let mut found = BTreeSet::new();
-    for (screen, name, parts) in &names {
-        let says = said(parts).next().is_some();
-        if says && (differing.contains(&stem(*screen, parts)) || said(parts).any(varies)) {
-            found.insert(match screen {
-                Some(screen) => ((*screen).to_owned(), Some((*name).to_owned())),
-                None => ((*name).to_owned(), None),
+    for named in &names {
+        let says = said(&named.parts).next().is_some();
+        if says && (differing.contains(&named.stem) || said(&named.parts).any(varies)) {
+            let name = named.name.to_owned();
+            found.insert(match &named.stem.0 {
+                Some(screen) => (screen.clone(), Some(name)),
+                None => (name, None),
             });
         }
     }
