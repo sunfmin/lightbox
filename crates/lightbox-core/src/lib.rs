@@ -389,6 +389,10 @@ pub const STEPS: &[&str] = &[
     // person chooses.
     "ALTER TABLE settings ADD COLUMN desk_language TEXT NOT NULL DEFAULT 'en'
          CHECK (desk_language IN ('en', 'zh'));",
+    // The issue a review was sent to as a comment (ADR 0033), written before
+    // the comment is made: of a delivered review, the one it joined; of one
+    // not delivered, one that may hold the comment, its answer not had.
+    "ALTER TABLE reviews ADD COLUMN asked TEXT;",
 ];
 
 /// The store's tables, as `doctor` counts them.

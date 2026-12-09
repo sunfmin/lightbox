@@ -385,20 +385,27 @@ fn a_review_goes_to_the_first_checkout_of_its_project_else_nowhere_with_why() {
     assert_eq!(undelivered.parts(), ("undelivered", None, Some("why")));
     let delivered = Delivery::Delivered {
         issue: Some(String::from("todo#3")),
+        joined: false,
+    };
+    let joined = Delivery::Delivered {
+        issue: Some(String::from("todo#3")),
+        joined: true,
     };
     assert_eq!(delivered.parts(), ("delivered", Some("todo#3"), None));
     assert_eq!(Delivery::Pending.parts(), ("pending", None, None));
-    for delivery in [
-        undelivered,
-        delivered,
-        Delivery::Pending,
-        Delivery::NothingToActOn,
+    for (delivery, asked) in [
+        (undelivered, true),
+        (delivered, false),
+        (joined, true),
+        (Delivery::Pending, false),
+        (Delivery::NothingToActOn, false),
     ] {
         let (state, issue, reason) = delivery.parts();
-        let read = Delivery::of(state, issue.map(str::to_owned), reason.map(str::to_owned));
+        let (issue, reason) = (issue.map(str::to_owned), reason.map(str::to_owned));
+        let read = Delivery::of(state, issue, reason, asked);
         assert_eq!(read, Some(delivery));
     }
-    assert_eq!(Delivery::of("lost", None, None), None);
+    assert_eq!(Delivery::of("lost", None, None, false), None);
 }
 
 #[test]

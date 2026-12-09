@@ -242,11 +242,15 @@ class Fixture:
 
     def tracker(self, checkouts: list) -> None:
         """A stand-in `factorium` that lists `checkouts` and files each issue,
-        numbered from 41, its title and body kept in `scratch/filed`; it
-        fails while `scratch/fail` is there. It finds them from where it is
-        itself, so a copy of the fixture files into the copy."""
+        numbered from 41, its title and body kept in `scratch/filed`, open
+        until its number is a line of `scratch/closed`; a comment on one is
+        its number, a line of `scratch/commented`. Filing and commenting fail
+        while `scratch/fail` is there. It finds them from where it is itself,
+        so a copy of the fixture files into the copy."""
         self.filed = self.scratch / "filed"
         self.filed.mkdir()
+        (self.scratch / "closed").touch()
+        (self.scratch / "commented").touch()
         (self.scratch / "checkouts.json").write_text(json.dumps(checkouts))
         script = """#!/bin/sh
 at=$(dirname "$0")/..
@@ -257,6 +261,19 @@ case "$1 $2" in
         n=$(($(ls "$at/filed" | wc -l) + 41))
         { echo "$4"; cat; } > "$at/filed/$n"
         echo '{"number": '$n'}' ;;
+    "issue list")
+        rows=
+        for n in $(ls "$at/filed"); do
+            if ! grep -qx $n "$at/closed"; then rows="$rows${rows:+, }{\\"number\\": $n}"; fi
+        done
+        echo "[$rows]" ;;
+    "issue comment")
+        if test -f "$at/fail"; then echo "the daemon is not running" >&2; exit 3; fi
+        if grep -qx $4 "$at/closed"; then echo '{"error": {"code": "closed", "message": "it is closed"}}'; exit 1; fi
+        echo $4 >> "$at/commented"
+        echo '{"number": '$4'}' ;;
+    # Asked only after a comment failed, and one that failed is not there.
+    "issue show") echo '{"comments": []}' ;;
     *) exit 2 ;;
 esac
 """
@@ -394,6 +411,8 @@ esac
         eighth = self.pilot(pilot)
         self.expects(pilot, "A chart says when it was surveyed", "Flow *Read a chart*: no step says the year.")
         self.fix_times(awaited=[seventh["batch"], eighth])
+        # What was filed so far is done with: the next review is a new issue.
+        (self.scratch / "closed").write_text("".join(f"{issue.name}\n" for issue in self.filed.iterdir()))
 
         projects = self.project_ids()
         harbor_id, ledger_id, compass_id = projects[HARBOR], projects[LEDGER], projects[COMPASS]
@@ -505,6 +524,7 @@ esac
             ("receipt", "awaited", sent, passed, "submit"),
             ("desk", "looked-again", desk(pilot_id, "flow:Share a chart", 2), None, "look"),
             ("receipt", "one", desk(harbor_id, tide, 2), draft, "submit"),
+            ("receipt", "joined", desk(harbor_id, tide, 2), draft, "join"),
             ("receipt", "some-unsent", desk(harbor_id, tide, 2), many, "submit-one"),
             ("receipt", "undelivered", f"/?project={ledger_id}", None, "receipt"),
         ]
@@ -796,6 +816,19 @@ def submit(page, refused: bool = False) -> None:
     page.wait_for_selector("dialog.receipts[open]")
 
 
+def join(page) -> None:
+    """The draft submitted while the issue of a review sent just before it is
+    under way."""
+    page.evaluate("""async () => {
+        const key = Object.keys(localStorage).find((one) => one.startsWith("lightbox-draft-"));
+        const [{ batch }] = Object.values(JSON.parse(localStorage.getItem(key)).images);
+        const request = { command: "submit", review: { batch, summary: "The header first.", images: [] } };
+        const answer = await fetch("/api/submit", { method: "POST", body: JSON.stringify(request) });
+        if (!answer.ok) throw new Error(await answer.text());
+    }""")
+    submit(page)
+
+
 def summarize(page, summary: str) -> None:
     """The review's summary written: in the column where a draft has it
     there, else started by submitting the review an agent waits on."""
@@ -850,7 +883,7 @@ def look(page) -> None:
 # the commented picture, its comment being written, then saved, the review
 # column folded on a wide window, or opened as a sheet on a narrow one (each
 # pictured as it is at the other width), the languages to choose from opened,
-# the drafts sent, a summary written with nothing else, a submitted review's
+# the drafts sent, or sent once another review was, a summary written with nothing else, a submitted review's
 # receipt opened, the picture looked at; the aligned unfolded, the switcher opened, the
 # baseline set beside this version, or held in its place.
 ACTIONS = {
@@ -860,6 +893,7 @@ ACTIONS = {
     "fold": lambda page: page.locator("aside#review button.fold").click() if page.viewport_size["width"] >= 960 else None,
     "sheet": lambda page: page.locator("aside#review button.unsent").click() if page.viewport_size["width"] < 960 else None,
     "submit": submit,
+    "join": join,
     "submit-one": lambda page: submit(page, refused=True),
     "summarize": lambda page: summarize(page, "All of it reads well."),
     "receipt": receipt,

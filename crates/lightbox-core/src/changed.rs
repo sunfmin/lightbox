@@ -84,8 +84,11 @@ pub struct Review {
     pub submitted_at: Option<i64>,
     /// `pending`, `delivered`, `undelivered` or `nothing_to_act_on`.
     pub delivery: String,
-    /// The issue it was delivered as, `<checkout>#<n>`.
+    /// The issue it was delivered to, `<checkout>#<n>`.
     pub issue: Option<String>,
+    /// The issue it was sent to as a comment: the one it joined, or, not
+    /// delivered, one that may hold the comment.
+    pub asked: Option<String>,
     /// Why it was not delivered.
     pub reason: Option<String>,
     pub summary_state: State,

@@ -1,6 +1,6 @@
 # 0001. lightbox's design
 
-Status: accepted, 2026-12-05 (agreed with Felix in a design grilling); amended 2026-12-08 by ADR 0026 (the baseline) and ADR 0028 (one page).
+Status: accepted, 2026-12-05 (agreed with Felix in a design grilling); amended 2026-12-08 by ADR 0026 (the baseline) and ADR 0028 (one page), 2026-12-09 by ADR 0033 (a review joins an issue).
 
 ## Decision
 
@@ -15,7 +15,7 @@ lightbox shows a person the screenshots AI agents generate, lets them annotate a
 - Annotations (v1): a comment on a point or a rectangle, in image pixel coordinates; a verdict per image (pass / needs change); one summary per review. Not in v1: threads, resolve/reopen, multiple people, @mentions.
 - Two ways feedback reaches agents, and only these:
   - Blocking: `lightbox review <file|dir…>` adds, opens the review page for that batch, waits until the person submits (with a timeout and its own exit code), prints the feedback JSON.
-  - Non-blocking: each review the person submits on the browse page becomes ONE factorium issue on the checkout whose origin matches the project (`factorium checkout list`), its body only pointing at `lightbox feedback <review-id>`; the feedback lives in the db, not copied into the issue. No matching checkout: the review is marked undelivered, visible in the UI.
+  - Non-blocking: each review joins the review issue under way on the checkout whose origin matches the project, else becomes a new one (ADR 0033), which only points at `lightbox feedback <review-id>`; the feedback lives in the db. No matching checkout: the review is marked undelivered, visible in the UI.
 - Feedback states: unread → read (`lightbox feedback` prints unread and marks them read) → done (`lightbox done <id> [note]`); the UI shows each comment's state and the agent's note on the next round. A review's summary has these states too (`lightbox done --summary <review>`): one with no comment still reaches the agent.
 - Running: as a LaunchAgent, `lightbox install`, and `lightbox open`: ADR 0002.
 

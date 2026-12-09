@@ -50,7 +50,7 @@ impl Row for Review {
     const KIND: &'static str = Review::KIND;
     const QUERY: &'static str = "SELECT json_object('id', id, 'batch', batch,
             'summary', summary, 'submitted_at', submitted_at, 'delivery', delivery,
-            'issue', issue, 'reason', reason, 'summary_state', summary_state,
+            'issue', issue, 'asked', asked, 'reason', reason, 'summary_state', summary_state,
             'summary_note', summary_note)
          FROM reviews WHERE id = ?1";
 }

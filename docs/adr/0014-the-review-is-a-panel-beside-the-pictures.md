@@ -1,6 +1,6 @@
 # 0014. The review is a panel beside the pictures, one draft per project
 
-Status: accepted, 2026-12-07; amended 2026-12-08 (one column, the desk's, on every page that judges) and by ADR 0022 (a text item and a clash judged on it) and ADR 0028 (the desk is the only page).
+Status: accepted, 2026-12-07; amended 2026-12-08 (one column, the desk's, on every page that judges) and by ADR 0022 (a text item and a clash judged on it) and ADR 0028 (the desk is the only page), and 2026-12-09 (why a comment is gathered).
 
 ## Decision
 
@@ -18,6 +18,6 @@ The owner, 2026-12-07, after a comment they drew never became an issue: nothing 
 
 The draft stays in the browser, not the store: what lost the comment was that nobody could see it, not where it was kept, and a draft in the store adds a table and commands for one person on one browser. Undo: move the draft behind a command; its shape is already `submit`'s.
 
-Gathered, not sent on save: ADR 0001 makes one review one issue, and an issue per box would start a worker for each. Undo: submit on save.
+Gathered, not sent on save: before submitting, the person can still change or take back a comment, and the agent gets a whole set at once. The owner kept the submit step, 2026-12-09, when a review came to join the issue under way (ADR 0033). Undo: submit on save.
 
 The column: the owner chose the desk with comments on it, 2026-12-07 (「选 A」, 「按照你的推荐」). An empty panel took a quarter of the window; one column for all, as the desk shows every project, and the same one on the other pages, or they read as another tool. No verdict per picture on the desk, but on a clash, which no card passes: 1 of 3022 was ever judged one by one (ADR 0018).

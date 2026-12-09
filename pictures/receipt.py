@@ -17,8 +17,8 @@ a stand-in `factorium` files, and checks:
 - Escape, the button and a click outside each close it, the page not
   reloaded and the picture where it was scrolled; a text selection let go
   outside does not;
-- a submit spanning two batches shows both issues; when one of the two is
-  refused, which was sent and which was not, the unsent still in the column;
+- what is sent while that issue is open joins it: a submit spanning two
+  batches shows it twice, and files none; when one of the two is refused, which was sent and which was not, the unsent still in the column;
 - an undelivered review shows its reason, opens again from the desk's list,
   and is delivered again from there;
 - one a `lightbox review` waits on says the agent has it.
@@ -126,7 +126,7 @@ def check(fixture: Fixture) -> list:
             closed(how, scrolled)
         checked.append("closed three ways, the page kept")
 
-        # One submit of two batches: two issues.
+        # One submit of two batches: both join the issue open.
         def two(summary: str) -> None:
             for batch, text in ((first, "On the first"), (second, "On the second")):
                 load(f"/?batch={batch}")
@@ -135,9 +135,11 @@ def check(fixture: Fixture) -> list:
 
         two("Both, please.")
         said = overlay.inner_text()
-        for part in ("tall#44", "tall#45", "On the first", "On the second"):
+        for part in ("On the first", "On the second"):
             assert part in said, f"the overlay of two batches lacks {part!r}: {said}"
-        checked.append("a submit of two batches shows tall#44 and tall#45")
+        joined = overlay.locator("article.delivered h3").all_inner_texts()
+        assert joined == ["tall#41 being worked on"] * 2, f"the overlay of two batches says {joined}"
+        checked.append("a submit of two batches joins both to tall#41")
 
         # The first of two refused: the other is sent, and it stays.
         def refuse(route) -> None:
@@ -150,7 +152,7 @@ def check(fixture: Fixture) -> list:
         two("Once more.")
         unsent = overlay.locator("article.unsent").inner_text()
         assert "Not sent" in unsent and f"batch #{first}" in unsent and "the store is locked" in unsent, unsent
-        assert "tall#46" in overlay.locator("article.delivered").inner_text(), overlay.inner_text()
+        assert "tall#41" in overlay.locator("article.delivered").inner_text(), overlay.inner_text()
         page.keyboard.press("Escape")
         left = page.locator("aside#review .record .words").all_inner_texts()
         assert left == ["On the first"], f"the column keeps {left}"
@@ -175,11 +177,13 @@ def check(fixture: Fixture) -> list:
         failing.unlink()
         again.click()
         page.wait_for_selector(f"{OVERLAY} article.delivered")
-        assert "tall#47" in overlay.inner_text(), overlay.inner_text()
+        assert "tall#41 being worked on" in overlay.inner_text(), overlay.inner_text()
         page.keyboard.press("Escape")
-        assert page.locator("#reviews button.deliver").count() == 0, "the list still offers to deliver it"
+        # The list is read anew beside the receipt, and may come after it: one
+        # that still offers to deliver it times out here.
+        page.wait_for_selector("#reviews button.deliver", state="detached")
         assert page.evaluate("window.stayed === true"), "delivering again reloaded the page"
-        checked.append("undelivered: the reason in the amber, opened again from the list and delivered as tall#47")
+        checked.append("undelivered: the reason in the amber, opened again from the list and delivered to tall#41")
 
         # A batch an agent waits on: it has the review, no issue.
         fixture.await_review(second)
@@ -188,7 +192,9 @@ def check(fixture: Fixture) -> list:
         send("")
         said = overlay.inner_text()
         assert "The agent has it" in said and "tall#" not in said, said
-        assert len(list(fixture.filed.iterdir())) == 7, "it was filed as an issue"
+        assert len(list(fixture.filed.iterdir())) == 1, "another issue was filed"
+        commented = (fixture.scratch / "commented").read_text().split()
+        assert commented == ["41"] * 6, f"the comments made: {commented}"
         checked.append("a review an agent waits on says the agent has it")
         context.close()
     return checked

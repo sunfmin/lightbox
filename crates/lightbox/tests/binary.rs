@@ -2707,7 +2707,14 @@ fn a_review_submitted_to_the_server_is_read_once_and_marked_done() {
 /// line's, or fails while `scratch/fail` is there; while
 /// `scratch/duplicate.json` is there, an `issue add` naming no
 /// `--distinct-from` is refused with it on stdout, as factorium refuses
-/// `maybe_duplicate`. Answers its directory.
+/// `maybe_duplicate`. `scratch/state-<number>` holds an issue's state,
+/// `ready` once filed ([`stand`]): `issue list` answers those not `closed`,
+/// the oldest first; `issue comment … --unless-landing` is refused by the
+/// code of one `landing`, `closed` or `waiting_for_human`, else adds the
+/// text to `scratch/comments-<number>` as JSON, which `issue show` answers.
+/// While `scratch/lost` is there a comment is recorded and its answer lost;
+/// while `scratch/deaf` is, none is recorded and it fails. Answers its
+/// directory.
 #[cfg(feature = "serve")]
 fn tracker(scratch: &Scratch, checkouts: &serde_json::Value) -> PathBuf {
     use std::os::unix::fs::PermissionsExt;
@@ -2717,21 +2724,48 @@ fn tracker(scratch: &Scratch, checkouts: &serde_json::Value) -> PathBuf {
     let dir = scratch.0.display();
     let script = format!(
         r#"#!/bin/sh
+cd {dir} || exit 9
 case "$1 $2" in
-    "checkout list") cat {dir}/checkouts.json ;;
+    "checkout list") cat checkouts.json ;;
     "issue add")
-        echo "$*" >> {dir}/issues
-        n=$(wc -l < {dir}/issues | tr -d ' ')
-        cat > {dir}/body-$n
+        if test -f slow; then sleep 0.3; fi
+        echo "$*" >> issues
+        n=$(wc -l < issues | tr -d ' ')
+        cat > body-$n
         case "$*" in
             *--distinct-from*) ;;
-            *) if test -f {dir}/duplicate.json; then cat {dir}/duplicate.json; exit 1; fi ;;
+            *) if test -f duplicate.json; then cat duplicate.json; exit 1; fi ;;
         esac
-        if test -f {dir}/fail; then
+        if test -f fail; then
             echo "the daemon is not running" >&2
             exit 3
         fi
+        echo ready > state-$((n + 40))
         echo "{{\"number\": $((n + 40))}}" ;;
+    "issue list")
+        rows=
+        for state in $(ls | grep '^state-'); do
+            if test "$(cat $state)" != closed; then
+                rows="$rows${{rows:+, }}{{\"number\": ${{state#state-}}}}"
+            fi
+        done
+        echo "[$rows]" ;;
+    "issue comment")
+        if test "$6" != --unless-landing; then exit 2; fi
+        if test -f deaf; then echo "the daemon is not running" >&2; exit 3; fi
+        state=$(cat state-$4)
+        case $state in
+            landing | closed | waiting_for_human)
+                echo "{{\"error\": {{\"code\": \"$state\", \"message\": \"file a new issue\"}}}}"
+                exit 1 ;;
+        esac
+        text=$(printf '%s\n' "$5" | sed 's/\\/\\\\/g; s/"/\\"/g' | awk '{{printf "%s\\n", $0}}')
+        printf '%s\n' "{{\"text\": \"$text\"}}" >> comments-$4
+        if test -f lost; then kill -9 $$; fi
+        echo "{{\"number\": $4}}" ;;
+    "issue show")
+        touch comments-$4
+        printf '%s\n' "{{\"comments\": [$(paste -s -d , comments-$4)]}}" ;;
     *) exit 2 ;;
 esac
 "#
@@ -2740,6 +2774,163 @@ esac
     std::fs::write(&path, script).unwrap();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
     bin
+}
+
+/// Puts the stand-in tracker's issue `number` in `state`.
+#[cfg(feature = "serve")]
+fn stand(scratch: &Scratch, number: u64, state: &str) {
+    std::fs::write(scratch.0.join(format!("state-{number}")), state).unwrap();
+}
+
+/// The comments the stand-in tracker's issue `number` holds, the first first.
+#[cfg(feature = "serve")]
+fn remarks(scratch: &Scratch, number: u64) -> Vec<String> {
+    let kept = std::fs::read_to_string(scratch.0.join(format!("comments-{number}")));
+    let lines = kept.unwrap_or_default();
+    let text = |line| serde_json::from_str::<serde_json::Value>(line).unwrap()["text"].clone();
+    lines
+        .lines()
+        .map(|line| text(line).as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[cfg(feature = "serve")]
+#[test]
+fn a_review_joins_the_newest_review_issue_of_its_project_that_takes_work_else_is_filed() {
+    let scratch = Scratch::new("join");
+    let name = unique("join");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let ours = repo(&scratch, "ours", Some(&origin));
+    let other = repo(&scratch, "other", Some(&format!("{origin}-other")));
+    let bin = tracker(
+        &scratch,
+        &serde_json::json!([
+            {"name": "shots", "path": ours, "base": "main"},
+            {"name": "elsewhere", "path": other, "base": "main"},
+        ]),
+    );
+    let path = format!("{}:/usr/bin:/bin", bin.display());
+    let local = |args: &[&str]| {
+        let mut command = binary(&scratch, args);
+        command.env_remove(SERVER).env("PATH", &path);
+        command
+    };
+    let batch = |repo: &PathBuf| {
+        write(repo, "shots/a.png", &png(40, 30, &name));
+        let (answer, code) = run({
+            let mut add = local(&["add"]);
+            add.arg(repo);
+            add
+        });
+        assert_eq!(code, 0, "{answer}");
+        answer["batch"].clone()
+    };
+    let (ours, other) = (batch(&ours), batch(&other));
+    let send = |batch: &serde_json::Value| {
+        let (answer, code) = submit(
+            local(&["submit", "-"]),
+            &serde_json::json!({"kind": "lightbox.review", "version": 1, "batch": batch,
+                "summary": "the corner is clipped", "images": []}),
+        );
+        assert_eq!(code, 0, "{answer}");
+        answer
+    };
+    let deliver = |review: &serde_json::Value| {
+        let (answer, code) = run(local(&["deliver", &review.to_string()]));
+        assert_eq!(code, 0, "{answer}");
+        answer
+    };
+    let went = |issue: &str, joined: bool| serde_json::json!({"state": "delivered", "issue": issue, "joined": joined});
+    let issues = || {
+        let issues = std::fs::read_to_string(scratch.0.join("issues")).unwrap_or_default();
+        issues.lines().count()
+    };
+
+    // Two at the same moment, no issue open: one issue, holding both.
+    std::fs::write(scratch.0.join("slow"), "").unwrap();
+    let mut both = std::thread::scope(|threads| {
+        let sent = [(); 2].map(|()| threads.spawn(|| send(&ours)["delivery"].clone()));
+        sent.map(|one| one.join().unwrap())
+    });
+    both.sort_by_key(|one| one["joined"].as_bool());
+    assert_eq!(both, [went("shots#41", false), went("shots#41", true)]);
+    assert_eq!((issues(), remarks(&scratch, 41).len()), (1, 1));
+
+    // Not started, then worked on or parked: three more join it, five in all.
+    for state in ["ready", "working", "parked"] {
+        stand(&scratch, 41, state);
+        let sent = send(&ours);
+        assert_eq!(sent["delivery"], went("shots#41", true), "{state}: {sent}");
+        // The comment only points: the feedback stays in the store.
+        let said = remarks(&scratch, 41).pop().unwrap();
+        for part in [
+            format!("`lightbox feedback {}`", sent["review"]),
+            format!("`lightbox done --summary {}", sent["review"]),
+            String::from("acceptance now covers"),
+        ] {
+            assert!(said.contains(&part), "{part}: {said}");
+        }
+        assert!(!said.contains("the corner is clipped"), "{said}");
+        // Delivered again, it changes nothing.
+        let again = deliver(&sent["review"]);
+        assert_eq!(again["changed"], false, "{again}");
+        assert_eq!(again["delivery"], sent["delivery"], "{again}");
+    }
+    assert_eq!((issues(), remarks(&scratch, 41).len()), (1, 4));
+
+    // Another project's review does not join it.
+    assert_eq!(send(&other)["delivery"], went("elsewhere#42", false));
+
+    // It can take no more: one new issue, which the next joins.
+    for (at, state) in ["landing", "waiting_for_human", "closed"]
+        .into_iter()
+        .enumerate()
+    {
+        let last = if at == 0 { 41 } else { 42 + at as u64 };
+        stand(&scratch, last, state);
+        let next = format!("shots#{}", 43 + at);
+        assert_eq!(send(&ours)["delivery"], went(&next, false), "{state}");
+        assert_eq!(send(&ours)["delivery"], went(&next, true), "{state}");
+    }
+    assert_eq!(remarks(&scratch, 41).len(), 4, "none once it landed");
+
+    // With several that can, the newest; that one landing, the one before.
+    stand(&scratch, 41, "working");
+    stand(&scratch, 43, "working");
+    assert_eq!(send(&ours)["delivery"], went("shots#45", true));
+    stand(&scratch, 45, "landing");
+    assert_eq!(send(&ours)["delivery"], went("shots#43", true));
+
+    // An issue lightbox filed for no review is never joined.
+    stand(&scratch, 99, "working");
+    assert_eq!(send(&ours)["delivery"], went("shots#43", true));
+
+    // A comment that failed: undelivered, why, and no issue in its place.
+    let (filed, held) = (issues(), remarks(&scratch, 43).len());
+    std::fs::write(scratch.0.join("deaf"), "").unwrap();
+    let failed = send(&ours);
+    assert_eq!(failed["delivery"]["state"], "undelivered", "{failed}");
+    let reason = failed["delivery"]["reason"].as_str().unwrap();
+    assert!(
+        reason.starts_with("`factorium issue comment` failed")
+            && reason.contains("the daemon is not running"),
+        "{reason}"
+    );
+    std::fs::remove_file(scratch.0.join("deaf")).unwrap();
+    let again = deliver(&failed["review"]);
+    assert_eq!(again["delivery"], went("shots#43", true), "{again}");
+    assert_eq!((issues(), remarks(&scratch, 43).len()), (filed, held + 1));
+
+    // One recorded, its answer lost, its issue closed since: the retry finds
+    // it there, and gives the review no second home.
+    std::fs::write(scratch.0.join("lost"), "").unwrap();
+    let lost = send(&ours);
+    assert_eq!(lost["delivery"]["state"], "undelivered", "{lost}");
+    std::fs::remove_file(scratch.0.join("lost")).unwrap();
+    stand(&scratch, 43, "closed");
+    let found = deliver(&lost["review"]);
+    assert_eq!(found["delivery"], went("shots#43", true), "{found}");
+    assert_eq!((issues(), remarks(&scratch, 43).len()), (filed, held + 2));
 }
 
 #[cfg(feature = "serve")]
@@ -2864,7 +3055,7 @@ fn a_review_is_one_issue_on_its_checkout_past_a_maybe_duplicate_else_undelivered
     // its body only the commands that print the feedback and mark it done.
     let delivered = ask(&batches[0], &ours_image);
     let review = delivered["review"].clone();
-    let expected = serde_json::json!({"state": "delivered", "issue": "shots#41"});
+    let expected = serde_json::json!({"state": "delivered", "joined": false, "issue": "shots#41"});
     assert_eq!(delivered["delivery"], expected, "{delivered}");
     let filed = format!("issue add shots {} --body-file -", title(&review));
     assert_eq!(issues(), [filed]);
@@ -2902,6 +3093,7 @@ fn a_review_is_one_issue_on_its_checkout_past_a_maybe_duplicate_else_undelivered
 
     // The tracker failing: undelivered, with what it said, and the desk
     // offers to deliver it again beside the reason, on its receipt too.
+    stand(&scratch, 41, "closed");
     std::fs::write(scratch.0.join("fail"), "").unwrap();
     let failed = ask(&batches[0], &ours_image);
     let again = failed["review"].clone();
@@ -2932,7 +3124,7 @@ fn a_review_is_one_issue_on_its_checkout_past_a_maybe_duplicate_else_undelivered
         "/api/deliver",
         serde_json::json!({"command": "deliver", "review": again}),
     );
-    let expected = serde_json::json!({"state": "delivered", "issue": "shots#43"});
+    let expected = serde_json::json!({"state": "delivered", "joined": false, "issue": "shots#43"});
     assert_eq!(
         redelivered,
         serde_json::json!({"review": again, "delivery": expected, "changed": true})
@@ -2963,9 +3155,10 @@ fn a_review_is_one_issue_on_its_checkout_past_a_maybe_duplicate_else_undelivered
     let refusal = serde_json::json!({"error": {"code": "maybe_duplicate", "message": message}});
     let refusal = serde_json::to_string_pretty(&refusal).unwrap();
     std::fs::write(scratch.0.join("duplicate.json"), refusal).unwrap();
+    stand(&scratch, 43, "closed");
     let delivered = ask(&batches[0], &ours_image);
     let id = delivered["review"].clone();
-    let expected = serde_json::json!({"state": "delivered", "issue": "shots#45"});
+    let expected = serde_json::json!({"state": "delivered", "joined": false, "issue": "shots#45"});
     assert_eq!(delivered["delivery"], expected, "{delivered}");
     let filed = format!("issue add shots {} --body-file -", title(&id));
     let why =
@@ -3108,7 +3301,7 @@ fn install_writes_the_plist_and_reloads_the_agent_and_off_removes_it() {
     let body = serde_json::json!({"command": "submit", "review": review}).to_string();
     let (status, _, answer) = served.call("POST", "/api/submit", &body);
     let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
-    let delivered = serde_json::json!({"state": "delivered", "issue": "shots#41"});
+    let delivered = serde_json::json!({"state": "delivered", "joined": false, "issue": "shots#41"});
     assert_eq!((status, &answer["delivery"]), (200, &delivered), "{answer}");
     if local {
         // Serving: no finding, its port read from its plist, whatever
@@ -3387,7 +3580,7 @@ fn review_times_out_with_its_own_code_and_the_review_is_read_later_never_deliver
     // Submitted later, it is read with `feedback`.
     let late = submit_on_page(&served, &waiting["batch"], "submitted late");
     // A review an agent waits for goes to it, never to an issue.
-    let delivered = serde_json::json!({"state": "delivered", "issue": null});
+    let delivered = serde_json::json!({"state": "delivered", "joined": false, "issue": null});
     assert_eq!(late["delivery"], delivered, "{late}");
     let (feedback, code) = run(on_server(&["feedback", &review]));
     assert_eq!(code, 0, "{feedback}");
@@ -4916,7 +5109,7 @@ fn a_text_item_waits_in_the_inbox_and_its_accept_and_ignore_go_back_as_feedback(
     ]));
     assert_eq!(status, 200, "{submitted}");
     let review = submitted["review"].clone();
-    let delivered = serde_json::json!({"state": "delivered", "issue": "shots#41"});
+    let delivered = serde_json::json!({"state": "delivered", "joined": false, "issue": "shots#41"});
     assert_eq!(submitted["delivery"], delivered, "{submitted}");
     let body = std::fs::read_to_string(scratch.0.join("body-1")).unwrap();
     assert!(
@@ -5117,12 +5310,34 @@ fn a_review_s_receipt_shows_what_was_stored_and_filed_and_marks_nothing_read() {
         assert!(html.contains(&format!("Agent: {note}")), "{note}: {html}");
     }
 
-    // One not delivered: why, the button that delivers it again, and no
-    // issue.
-    std::fs::write(scratch.0.join("fail"), "").unwrap();
+    // One joined to that issue: which, that it is under way, and the comment
+    // as the tracker got it, no issue filed.
     let mut alone = submit;
     alone["review"]["texts"] = serde_json::json!([]);
     alone["review"]["batch"] = serde_json::Value::Null;
+    let joined = post("/api/submit", alone.clone());
+    let receipt = served.json(&format!("/reviews/{}", joined["review"]));
+    assert_eq!(receipt["delivery"], joined["delivery"], "{receipt}");
+    assert!(receipt.get("filed").is_none(), "{receipt}");
+    let comment = receipt["comment"].as_str().unwrap().trim_end();
+    assert_eq!(remarks(&scratch, 41)[0].trim_end(), comment);
+    let first = served.page(&drawn(&submitted));
+    let html = served.page(&drawn(&joined));
+    assert!(
+        first.contains("Filed as a new issue") && !first.contains("Joined to an issue"),
+        "{first}"
+    );
+    assert!(
+        html.contains("Joined to an issue</span>")
+            && html.contains("<b class=issue>shots#41</b> being worked on")
+            && !html.contains("Filed as a new issue"),
+        "{html}"
+    );
+
+    // One not delivered: why, the button that delivers it again, and no
+    // issue.
+    stand(&scratch, 41, "closed");
+    std::fs::write(scratch.0.join("fail"), "").unwrap();
     let failed = post("/api/submit", alone);
     let path = format!("/reviews/{}", failed["review"]);
     let receipt = served.json(&path);

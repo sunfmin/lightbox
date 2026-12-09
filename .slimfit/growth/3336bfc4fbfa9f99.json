@@ -1,0 +1,10 @@
+{
+  "tree": "a149ba1420d4d411e43c2f9d155f4b28443a6942+d1fba762150c532c",
+  "lines": 170,
+  "serves": "lightbox#156",
+  "considered": "Reused route, the runners run/spawn/checked, filed and the store's change tracking; the issue's body and the comment share one text. Weighed telling joined from filed by a second column: the one column that remembers the issue asked says both. Weighed trying every earlier issue instead of issue list: one refused call for each closed one, on every submit.",
+  "reviewer": "codex:01a25889-ddd7-7570-bccb-d1c1199f8c7e:default",
+  "author": "claude-code:4a856da4-046e-5a03-9005-b2fb5c209796:opus",
+  "cut": "In crates/lightbox-service/src/delivery.rs, let the issue route return a Delivery directly by moving the existing filed fallback into the candidate search, eliminating the Option<Delivery> wrapper and its dispatch while keeping retry recovery first. In crates/lightbox-core/src/delivery.rs, render the shared steps and acceptance sentence in one formatter that takes the acceptance heading. In crates/lightbox/src/web/receipt.rs, render the delivered badge and issue heading once, choosing the badge text and heading suffix for joined and filed receipts before writing the markup.",
+  "answer": "All three made: placed answers a Delivery and files at its end, steps renders the acceptance under the heading given, and the receipt writes the badge and heading once."
+}

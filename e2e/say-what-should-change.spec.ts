@@ -178,13 +178,15 @@ test('[finding:sheet-opens] on a phone, the bar at the foot opens the review', a
   await expect(panel(page).locator('.record')).toBeVisible();
 });
 
-test('[finding:an-issue-a-batch] comments on two batches, sent together, are an issue each', async ({ page }) => {
+test('[finding:one-issue-for-two-batches] comments on two batches, sent together, are in one issue', async ({ page }) => {
   for (const batch of [1, 2]) {
     await open(page, `/?batch=${batch}&card=flow%3ACheck+today%27s+tide&step=2`);
     await comment(page, `Seen in batch ${batch}`);
   }
   await panel(page).getByRole('button', { name: 'Send 2 comments' }).click();
-  await expect(receipt(page).getByRole('heading', { level: 3 })).toHaveText([/^harbor#\d+ /, /^harbor#\d+ /]);
+  const went = receipt(page).locator('article.receipt h3 .issue');
+  await expect(went).toHaveText([/^harbor#\d+$/, /^harbor#\d+$/]);
+  expect(new Set(await went.allInnerTexts()).size).toBe(1);
 });
 
 /** The ledger project's review, which reached no issue when it was sent. */
@@ -201,6 +203,6 @@ test('[finding:deliver-from-the-desk] a review not delivered says why on the des
   await desk(page, 'ledger');
   await expect(undelivered(page)).toContainText('no checkout of `factorium checkout list` has the origin');
   await undelivered(page).getByRole('button', { name: 'Deliver again' }).click();
-  await expect(receipt(page)).toContainText('Filed as an issue');
+  await expect(receipt(page)).toContainText('Filed as a new issue');
   await expect(undelivered(page)).toHaveCount(0);
 });
