@@ -4392,7 +4392,7 @@ fn the_desk_shows_the_width_and_appearance_chosen_wide_and_light_until_one_is() 
 
     // None chosen: wide and light. The state only in the dark shows, marked,
     // at the width chosen; what names another width always does.
-    let chosen = |width: &str, appearance: &str| serde_json::json!({"width": width, "appearance": appearance, "theme": "system"});
+    let chosen = |width: &str, appearance: &str| serde_json::json!({"width": width, "appearance": appearance, "theme": "system", "language": "en"});
     assert_eq!(local(&["display"]), (chosen("wide", "light"), 0));
     assert_eq!(served.json("/")["display"], chosen("wide", "light"));
     let wide = [
@@ -4492,7 +4492,7 @@ fn the_desk_is_in_the_theme_chosen_the_systems_until_one_is() {
     let body = r#"{"command": "display", "theme": "dark"}"#;
     let (status, _, answer) = served.call("POST", "/api/display", body);
     let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
-    let dark = serde_json::json!({"width": "wide", "appearance": "light", "theme": "dark"});
+    let dark = serde_json::json!({"width": "wide", "appearance": "light", "theme": "dark", "language": "en"});
     assert_eq!((status, &answer), (200, &dark));
     assert_eq!(local(&["display"]), (dark.clone(), 0));
     assert!(page().contains("data-theme=dark"));
@@ -4506,6 +4506,67 @@ fn the_desk_is_in_the_theme_chosen_the_systems_until_one_is() {
     let (answer, _) = local(&["display", "--theme", "system"]);
     assert_eq!(answer["theme"], "system", "{answer}");
     assert!(page().contains("data-theme=system"));
+}
+
+#[cfg(feature = "serve")]
+#[test]
+fn the_desk_s_own_words_are_in_the_language_chosen() {
+    let scratch = Scratch::new("language");
+    let name = unique("language");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    // In this test's own store: the choice is the store's, for every project.
+    let local = |args: &[&str]| {
+        let mut command = binary(&scratch, args);
+        command.env_remove(SERVER);
+        run(command)
+    };
+    write(&dir, "out/Wide.png", &png(4, 4, &name));
+    let (added, code) = local(&["add", dir.join("out").to_str().unwrap()]);
+    assert_eq!(code, 0, "{added}");
+    let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
+    let page = || served.page("/?project=first");
+
+    // None chosen: English, the button turning to the other.
+    let chosen = |language: &str| serde_json::json!({"width": "wide", "appearance": "light", "theme": "system", "language": language});
+    assert_eq!(local(&["display"]), (chosen("en"), 0));
+    let html = page();
+    for said in [
+        "<html lang=en ",
+        "class=language value=zh lang=zh-Hans>中文<",
+        "Never looked at",
+    ] {
+        assert!(html.contains(said), "{said}: {html}");
+    }
+
+    // Chosen on the desk, as its script posts it: one change of the store,
+    // and what the command reads.
+    let (exported, _) = local(&["db", "export"]);
+    let body = r#"{"command": "display", "language": "zh"}"#;
+    let (status, _, answer) = served.call("POST", "/api/display", body);
+    let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
+    assert_eq!((status, &answer), (200, &chosen("zh")));
+    assert_eq!(local(&["display", "--language", "zh"]).0, answer);
+    let cursor = exported["cursor"].as_str().unwrap();
+    let (changes, _) = local(&["changes", "--since", cursor]);
+    let changes = changes["changes"].as_array().unwrap();
+    assert_eq!(changes.len(), 1, "chosen again, no change: {changes:?}");
+    assert_eq!(changes[0]["to"]["desk_language"], "zh", "{changes:?}");
+    let html = page();
+    for said in [
+        "<html lang=zh-Hans ",
+        "class=language value=en lang=en>English<",
+        "从未看过",
+    ] {
+        assert!(html.contains(said), "{said}: {html}");
+    }
+    assert!(!html.contains("> Never looked at <"), "{html}");
+
+    // The pictures' languages stay, and another value is refused.
+    assert_eq!(local(&["languages"]).0["chosen"], serde_json::json!([]));
+    let (refused, code) = local(&["display", "--language", "ja"]);
+    assert_eq!(code, 2, "{refused}");
+    assert_eq!(local(&["display"]).0, chosen("zh"));
 }
 
 #[cfg(feature = "serve")]

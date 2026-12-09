@@ -342,7 +342,7 @@ const log = async (page: Page, name: string) => {
 
 // The choice is the store's, so each test begins and ends as before any.
 test.afterEach(async ({ request }) => {
-  await request.post('/api/display', { data: { command: 'display', width: 'wide', appearance: 'light', theme: 'system' } });
+  await request.post('/api/display', { data: { command: 'display', width: 'wide', appearance: 'light', theme: 'system', language: 'en' } });
 });
 
 test('[finding:switch-keeps-place] wide and light first; switched to Narrow, then Dark, the same step and state in each, and no list of the combinations', async ({ page }) => {
@@ -388,6 +388,30 @@ test("[finding:desk-theme] on a system in the dark the desk is turned light in p
   await second.getByRole('button', { name: 'Dark desk' }).click();
   await expect(ground(second)).toHaveCSS('background-color', dark);
   await other.close();
+});
+
+test("[finding:desk-in-chinese] the desk is turned to Chinese at the step open by the button beside the project's name, kept on reload, what agents wrote and the pictures as they were; and back", async ({ page }) => {
+  const turn = async (to: string, back: string) => {
+    await page.getByRole('button', { name: to, exact: true }).click();
+    await page.getByRole('button', { name: back, exact: true }).waitFor();
+    await path(page).waitFor();
+  };
+  await desk(page, 'pilot');
+  await expect(named(page)).toHaveText('Share a chart');
+  const [left, shown] = [page.url(), await path(page).textContent()];
+  await turn('中文', 'English');
+  await picture(page, '[step:Read the desk in Chinese]');
+  await page.reload();
+  await expect(page).toHaveURL(left);
+  await expect(path(page)).toHaveText(shown!);
+  await expect(named(page)).toHaveText('Share a chart');
+  await expect(page.locator('.list section.group h2').first()).toHaveText(/你的评论，已处理/);
+  await expect(listed(page, 'Share a chart').locator('.counts')).toHaveText('2 个步骤，0 个已对齐');
+  await expect(page.locator('.work .remark').first()).toContainText(/已处理，v1，\d+ 小时前/);
+  await expect(page.locator('.work .level .amount')).toHaveText(/^改动了 [\d.]+%$/);
+  await expect(page.locator('.work .changes h3')).toHaveText(/^自 v\d+ 以来改了什么$/);
+  await turn('English', '中文');
+  await expect(page.locator('.list section.group h2').first()).toHaveText(/Your comments, acted on/);
 });
 
 test('[finding:only-in-dark] a state drawn only in the dark shows with light chosen, and says so', async ({ page }) => {

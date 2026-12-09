@@ -74,7 +74,8 @@ impl Row for Look {
 impl Row for Settings {
     const KIND: &'static str = Settings::KIND;
     const QUERY: &'static str = "SELECT json_object('id', id, 'languages', json(languages),
-            'width', width, 'appearance', appearance, 'theme', theme)
+            'width', width, 'appearance', appearance, 'theme', theme,
+            'desk_language', desk_language)
          FROM settings WHERE id = ?1";
 }
 

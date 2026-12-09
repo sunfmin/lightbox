@@ -63,6 +63,12 @@
       "state": "narrow-dark"
     },
     {
+      "name": "Read the desk in Chinese",
+      "description": "The desk's own words switched, the pictures as they were",
+      "screen": "desk",
+      "state": "in-chinese"
+    },
+    {
       "name": "Unfold the aligned",
       "description": "The flows looked at often enough, folded until asked for",
       "screen": "desk",

@@ -23,7 +23,7 @@ use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, error::ErrorKind}
 // Apart from the imports above, so its place does not hang on the name.
 #[cfg(feature = "remote")]
 use lightbox_core::SERVER;
-use lightbox_core::display::{Appearance, Theme, Width};
+use lightbox_core::display::{Appearance, Language, Theme, Width};
 use lightbox_core::{Answer, Doable, Refusal, Request, VERSION};
 #[cfg(feature = "local")]
 use lightbox_service as service;
@@ -101,7 +101,7 @@ enum Command {
     Db(DbCommand),
     /// Answers what the store's writes changed after a cursor, oldest first, and the cursor to pass next: a stream with `--follow`.
     ///
-    /// It answers `{"changes": [{"cursor", "at", "kind", "id", "from", "to"}, …], "cursor": "<cursor>"}`: each change is what one write did to one thing, `from` and `to` its JSON before and after, `null` for one created. The kinds: `batch` (one `add` made it; `review` marks it `awaited`; `inbox`, `alignment`, `deleted` and a project's pages mark it `landed`), `version` (an image's version a batch made, new or changed), `review` (opened by `review`, submitted, delivered, its summary read or done), `verdict` (a review's verdict on a version, `<review>:<version>` its id, marked done with its comments or its review's summary), `comment` (made, read by `feedback`, marked done), `text` (a text item `add-text` added), `text_verdict` (a review's verdict on a text item, the item's id its id, read by `feedback`, marked done) `look` (the person looked at an image, the image's id its id, `lightbox look`) and `settings` (the languages, the width and the appearance the person chose, `lightbox languages`, `lightbox display`). A `--dry-run` and a write that left a thing as it was change nothing. `db export` answers the cursor of what it read: `--since` it answers every write after that read, once. A cursor older than the changes the store keeps, 7 days, is refused `cursor_expired`: read the store whole again. With `--follow` it prints each change as `{"event": <change>}` as its write commits, until its reader closes it (`| head -1`) or `--limit` were printed, then the cursor past them (`agent-cli help database`). It reads the store of the machine `handle` runs on.
+    /// It answers `{"changes": [{"cursor", "at", "kind", "id", "from", "to"}, …], "cursor": "<cursor>"}`: each change is what one write did to one thing, `from` and `to` its JSON before and after, `null` for one created. The kinds: `batch` (one `add` made it; `review` marks it `awaited`; `inbox`, `alignment`, `deleted` and a project's pages mark it `landed`), `version` (an image's version a batch made, new or changed), `review` (opened by `review`, submitted, delivered, its summary read or done), `verdict` (a review's verdict on a version, `<review>:<version>` its id, marked done with its comments or its review's summary), `comment` (made, read by `feedback`, marked done), `text` (a text item `add-text` added), `text_verdict` (a review's verdict on a text item, the item's id its id, read by `feedback`, marked done) `look` (the person looked at an image, the image's id its id, `lightbox look`) and `settings` (the languages, the width and the appearance the person chose, and the desk's own theme and language, `lightbox languages`, `lightbox display`). A `--dry-run` and a write that left a thing as it was change nothing. `db export` answers the cursor of what it read: `--since` it answers every write after that read, once. A cursor older than the changes the store keeps, 7 days, is refused `cursor_expired`: read the store whole again. With `--follow` it prints each change as `{"event": <change>}` as its write commits, until its reader closes it (`| head -1`) or `--limit` were printed, then the cursor past them (`agent-cli help database`). It reads the store of the machine `handle` runs on.
     #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
     Changes(ChangesCommand),
     /// Adds the images under the paths to the store as one batch: a write.
@@ -297,15 +297,17 @@ enum Command {
         #[arg(long, conflicts_with = "languages", verbatim_doc_comment)]
         every: bool,
     },
-    /// Answers the width and the appearance the person looks at the pictures in, and the desk's own theme, and sets each when given: a write then.
+    /// Answers the width and the appearance the person looks at the pictures in, and the desk's own theme and language, and sets each when given: a write then.
     ///
     /// The desk shows every project's pictures in one width, `wide` or `narrow`, and one appearance, `light` or `dark`; `wide` and `light` until the person chooses. A picture's are the dimensions `width` and `appearance` of its variant, as its manifest says (`lightbox add --help`); one that does not name a dimension, or names another value of it, is shown whatever is chosen. A picture not in what is chosen is not on the desk, is not looked at there and does not count in the inbox (`lightbox inbox --help`) until its width and appearance are chosen. A screen state with no picture in what is chosen shows, and counts by, those nearest to it, the width chosen before the appearance, marked "Only in dark". One batch, `/?batch=<id>`, is narrowed the same way.
     ///
     /// The theme is the desk's own, whatever its pictures' appearance, and chooses no picture: `light`, `dark`, or `system`, as the system is, until the person chooses.
     ///
-    /// `lightbox display --width narrow` chooses that and leaves the rest as it is. The person chooses the width and the appearance at the top of the desk, and turns the desk light or dark by the button beside the project's name; only `--theme system` has it follow the system again. With none it only reads.
+    /// The language is that of the desk's own words, `en` or `zh` (simplified Chinese), `en` until the person chooses. It chooses no picture: the pictures' languages are `lightbox languages --help`. What agents and the person wrote (a flow's names, a comment, a note, a refusal's message) stays as it was written.
     ///
-    /// It answers `{"width": "wide" | "narrow", "appearance": "light" | "dark", "theme": "system" | "light" | "dark"}`, as chosen now. It refuses any other value (`usage`). It reads and writes the store of the machine `handle` runs on.
+    /// `lightbox display --width narrow` chooses that and leaves the rest as it is. The person chooses the width and the appearance at the top of the desk, and turns the desk light or dark, and English or Chinese, by the buttons beside the project's name; only `--theme system` has it follow the system again. With none it only reads.
+    ///
+    /// It answers `{"width": "wide" | "narrow", "appearance": "light" | "dark", "theme": "system" | "light" | "dark", "language": "en" | "zh"}`, as chosen now. It refuses any other value (`usage`). It reads and writes the store of the machine `handle` runs on.
     #[command(next_help_heading = "Run by the operator", verbatim_doc_comment)]
     Display {
         /// The width to show: `wide` or `narrow`.
@@ -317,6 +319,9 @@ enum Command {
         /// The theme of the desk itself: `system`, `light` or `dark`.
         #[arg(long, value_parser = one_of(Theme::ALL.map(Theme::name), Theme::named), verbatim_doc_comment)]
         theme: Option<Theme>,
+        /// The language of the desk's own words: `en` or `zh`.
+        #[arg(long, value_parser = one_of(Language::ALL.map(Language::name), Language::named), verbatim_doc_comment)]
+        language: Option<Language>,
     },
     /// Submits a review a person made on the desk: a write. The desk calls it.
     ///
@@ -383,7 +388,7 @@ enum Command {
     ///
     /// How much a picture differs from its baseline is in the desk's view once it is measured: `said` in words, "2.8% changed", "Changed size" or "No visible change"; `outline`, the box `{"x", "y", "width", "height"}` in the version's pixels that holds every pixel that differs visibly, some channel by more than {const:VISIBLE} of 255, left out when it covers most of the picture; and `unseen`, true when none does. The desk outlines that box over the picture, dashed. `serve` measures it apart once the desk shows the picture, and keeps it in `differences/` beside the store, a cache: delete it at any time.
     ///
-    /// The desk shows the languages the person chose, under `"languages"` as `lightbox languages` answers them, `offered` the project's own, left out when no picture names one; and one width and one appearance, with the desk's own theme, under `"display"` as `lightbox display` answers them.
+    /// The desk shows the languages the person chose, under `"languages"` as `lightbox languages` answers them, `offered` the project's own, left out when no picture names one; and one width and one appearance, with the desk's own theme and language, under `"display"` as `lightbox display` answers them. The words the view itself carries (`"said"`, a picture's `said`) are English in either language.
     ///
     /// Anything else is a command: each `POST` of a command's `Request` to its path is answered with its `Answer`, and `lightbox help api` lists the paths. A client names its release in the header `{const:VERSION_HEADER}`, as `--server` sends it: a command from a client newer than this `serve` is refused `server_outdated`, status 409, naming both releases, never answered by its older rules; one that names none is answered.
     ///
@@ -704,10 +709,12 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
             width,
             appearance,
             theme,
+            language,
         } => Request::Display {
             width,
             appearance,
             theme,
+            language,
         },
         Command::Look { image, version, at } => Request::Look { image, version, at },
         Command::Submit { review } => {

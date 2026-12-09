@@ -4,19 +4,27 @@
 
 use std::fmt::Write;
 
+use lightbox_core::display::Language;
 use lightbox_core::view::{Receipt, ReceiptImage, batch_page};
 use lightbox_core::{Delivery, Geometry, State, Verdict};
 pub use lightbox_service::receipt::receipt;
 
-use super::{badge, deliver_again, escape, time};
+use super::{badge, badged, deliver_again, escape, fill, say, time};
 
 /// The dialog the script shows receipts in.
-pub const DIALOG: &str = "<dialog class=receipts aria-labelledby=receipts-title>\
-                          <header><h2 id=receipts-title>What you submitted</h2>\
-                          <form method=dialog><button>Close</button></form></header><div class=body></div></dialog>";
+pub fn dialog(language: Language) -> String {
+    format!(
+        "<dialog class=receipts aria-labelledby=receipts-title>\
+         <header><h2 id=receipts-title>{title}</h2>\
+         <form method=dialog><button>{close}</button></form></header><div class=body></div></dialog>",
+        title = say(language, "What you submitted"),
+        close = say(language, "Close"),
+    )
+}
 
-/// The receipt `view`, drawn.
-pub fn drawn(view: &Receipt) -> String {
+/// The receipt `view`, drawn in `language`.
+pub fn drawn(view: &Receipt, language: Language) -> String {
+    let say = |text| say(language, text);
     let mut receipt = String::new();
     let out = &mut receipt;
     let review = &view.review;
@@ -26,52 +34,73 @@ pub fn drawn(view: &Receipt) -> String {
         (Delivery::Delivered { issue: Some(issue) }, Some(filed)) => {
             let _ = write!(
                 out,
-                "<p class=went><span class=\"badge delivered\">Filed as an issue</span></p>\
+                "<p class=went>{went}</p>\
                  <h3><b class=issue>{issue}</b> {title}</h3>",
+                went = badged("delivered", say("Filed as an issue")),
                 issue = escape(issue),
                 title = escape(&filed.title),
             );
         }
-        (Delivery::Delivered { .. }, _) => out.push_str(
-            "<p class=went><span class=\"badge delivered\">The agent has it</span></p>\
-             <h3>Taken by the agent that was waiting for this review</h3>",
-        ),
+        (Delivery::Delivered { .. }, _) => {
+            let _ = write!(
+                out,
+                "<p class=went>{went}</p><h3>{by}</h3>",
+                went = badged("delivered", say("The agent has it")),
+                by = say("Taken by the agent that was waiting for this review"),
+            );
+        }
         (Delivery::Undelivered { reason }, _) => {
             let _ = write!(
                 out,
-                "<p class=went><span class=\"badge undelivered\">Not delivered</span> No agent has this review yet.</p>\
+                "<p class=went>{went} {none}</p>\
                  <p class=reason>{reason}</p><p>{again}</p>",
+                went = badged("undelivered", say("Not delivered")),
+                none = say("No agent has this review yet."),
                 reason = escape(reason),
-                again = deliver_again(review.id),
+                again = deliver_again(language, review.id),
             );
         }
-        (Delivery::NothingToActOn, _) => out.push_str(
-            "<p class=went><span class=\"badge nothing_to_act_on\">Nothing to act on</span> It only passes: no issue is filed.</p>",
-        ),
-        (Delivery::Pending, _) => out.push_str(
-            "<p class=went><span class=\"badge undelivered\">Not delivered yet</span></p>",
-        ),
+        (Delivery::NothingToActOn, _) => {
+            let _ = write!(
+                out,
+                "<p class=went>{went} {why}</p>",
+                went = badged("nothing_to_act_on", say("Nothing to act on")),
+                why = say("It only passes: no issue is filed."),
+            );
+        }
+        (Delivery::Pending, _) => {
+            let _ = write!(
+                out,
+                "<p class=went>{}</p>",
+                badged("undelivered", say("Not delivered yet"))
+            );
+        }
     }
+    let (id, time) = (review.id.to_string(), time(review.submitted_at));
     let of = match view.batch {
-        Some(batch) => format!(" of <a href=\"{}\">batch #{batch}</a>", batch_page(batch)),
-        None => String::new(),
+        Some(batch) => {
+            let said = fill(language, "batch #{batch}", &[("batch", &batch.to_string())]);
+            let batch = format!("<a href=\"{}\">{said}</a>", batch_page(batch));
+            let holds = [("id", id.as_str()), ("batch", &batch), ("time", &time)];
+            fill(language, "Review #{id} of {batch}, {time}", &holds)
+        }
+        None => fill(
+            language,
+            "Review #{id}, {time}",
+            &[("id", &id), ("time", &time)],
+        ),
     };
-    let _ = write!(
-        out,
-        "<p class=quiet>Review #{id}{of}, {time}</p>",
-        id = review.id,
-        time = time(review.submitted_at),
-    );
+    let _ = write!(out, "<p class=quiet>{of}</p>");
     if !review.summary.trim().is_empty() {
         let _ = write!(
             out,
             "<div class=summary><p class=words>{summary}</p>{progress}</div>",
             summary = escape(&review.summary),
-            progress = progress(view.summary_state, view.summary_note.as_deref()),
+            progress = progress(language, view.summary_state, view.summary_note.as_deref()),
         );
     }
     for image in &view.images {
-        pictured(out, image);
+        pictured(out, language, image);
     }
     for text in &view.texts {
         let _ = write!(
@@ -79,16 +108,17 @@ pub fn drawn(view: &Receipt) -> String {
             "<section><h4>{title} {verdict}</h4>\
              <p class=words>{note}</p>{progress}</section>",
             title = escape(&text.title),
-            verdict = badge(text.verdict.as_str()),
+            verdict = badge(language, text.verdict.as_str()),
             note = escape(&text.note),
-            progress = progress(text.state, text.done_note.as_deref()),
+            progress = progress(language, text.state, text.done_note.as_deref()),
         );
     }
     if let Some(filed) = &view.filed {
         let _ = write!(
             out,
-            "<details><summary>The issue's text</summary><div class=filed>{}</div></details>",
-            escape(&filed.body)
+            "<details><summary>{named}</summary><div class=filed>{body}</div></details>",
+            named = say("The issue's text"),
+            body = escape(&filed.body)
         );
     }
     out.push_str("</article>");
@@ -97,14 +127,14 @@ pub fn drawn(view: &Receipt) -> String {
 
 /// A version in the receipt: its name and verdict, and each comment beside
 /// a crop around its mark; with no comment, the whole picture.
-fn pictured(out: &mut String, image: &ReceiptImage) {
+fn pictured(out: &mut String, language: Language, image: &ReceiptImage) {
     let _ = write!(
         out,
         "<section><h4>{title} v{seq} {verdict}</h4><p class=path>{path}</p>",
         seq = image.version,
         title = escape(&image.title),
         path = escape(&image.path),
-        verdict = verdict(image.verdict),
+        verdict = verdict(language, image.verdict),
     );
     if image.comments.is_empty() {
         out.push_str(&crop(image, None));
@@ -116,7 +146,7 @@ fn pictured(out: &mut String, image: &ReceiptImage) {
                 "<li class=record>{crop}<div><p class=words>{text}</p>{progress}</div></li>",
                 crop = crop(image, Some(comment.geometry)),
                 text = escape(&comment.text),
-                progress = progress(comment.state, comment.note.as_deref()),
+                progress = progress(language, comment.state, comment.note.as_deref()),
             );
         }
         out.push_str("</ol>");
@@ -126,10 +156,10 @@ fn pictured(out: &mut String, image: &ReceiptImage) {
 
 /// A verdict a review gave, as a badge, "Passed" as the desk says it;
 /// nothing for none.
-fn verdict(verdict: Option<Verdict>) -> String {
+fn verdict(language: Language, verdict: Option<Verdict>) -> String {
     match verdict {
-        Some(Verdict::Pass) => String::from("<span class=\"badge pass\">Passed</span> "),
-        Some(verdict) => format!("{} ", badge(verdict.as_str())),
+        Some(Verdict::Pass) => format!("{} ", badged("pass", say(language, "Passed"))),
+        Some(verdict) => format!("{} ", badge(language, verdict.as_str())),
         None => String::new(),
     }
 }
@@ -151,10 +181,16 @@ fn crop(image: &ReceiptImage, geometry: Option<Geometry>) -> String {
 
 /// How far the agent is with a comment, a summary or a text verdict, and
 /// its note.
-fn progress(state: State, note: Option<&str>) -> String {
+fn progress(language: Language, state: State, note: Option<&str>) -> String {
     let note = match note {
-        Some(note) => format!(" <span class=note>Agent: {}</span>", escape(note)),
+        Some(note) => format!(
+            " <span class=note>{}</span>",
+            fill(language, "Agent: {note}", &[("note", &escape(note))])
+        ),
         None => String::new(),
     };
-    format!("<p class=progress>{}{note}</p>", badge(state.as_str()))
+    format!(
+        "<p class=progress>{}{note}</p>",
+        badge(language, state.as_str())
+    )
 }

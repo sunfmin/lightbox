@@ -310,7 +310,8 @@ article.receipt + article.receipt { margin-top: var(--space-5); padding-top: var
 .switcher .which b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .switcher .elsewhere { flex: none; width: var(--dot); height: var(--dot); border-radius: 50%; background: var(--pencil); }
 .switcher .which kbd { margin: 0; }
-.switcher .theme { flex: none; font-size: var(--size-section); }
+.switcher .language, .switcher .theme { flex: none; }
+.switcher .theme { font-size: var(--size-section); }
 .switcher output { flex-basis: 100%; }
 .switcher output:empty { display: none; }
 #projects { position: absolute; top: 100%; left: var(--space-2); width: var(--projects); max-width: calc(100vw - 2 * var(--space-2)); max-height: var(--projects-height); overflow-y: auto; padding: var(--space-2); background: var(--sheet); border: var(--hairline) solid var(--quiet); border-radius: var(--radius); }

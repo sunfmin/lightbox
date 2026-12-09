@@ -23,7 +23,7 @@ A 4 px step. The page takes the full window. A picture lies on the table as a pr
 
 ## Layout
 
-The desk is of one project (ADR 0021, 0026, 0028). Its list is on the sheet: the switcher, which stays in place, the theme button by it (ADR 0030), what is asked of the person, the cards by group, the aligned, the deleted and the clashes folded; each a crop of what put it there, with its steps' dots. Beside it the card's steps, a strip of numbered pictures, over its picture as wide as fits; its baseline beside it is a mode (ADR 0023). The switches are at the top right. Buttons name their keys.
+The desk is of one project (ADR 0021, 0026, 0028). Its list is on the sheet: the switcher, fixed, the language and theme by it (ADR 0030, 0031), what is asked of the person, the cards by group, the aligned, the deleted and the clashes folded; each a crop of what put it there, with its steps' dots. Beside it the card's steps, a strip of numbered pictures, over its picture as wide as fits; its baseline beside it is a mode (ADR 0023). The switches are at the top right. Buttons name their keys.
 
 Over the picture: what changed, in words (ADR 0029). Beside it, in order: its level and what that rests on, hold to see before, the description, what was said, the states, the variants, the versions.
 

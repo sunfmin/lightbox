@@ -1,0 +1,21 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "desk-in-chinese",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "The desk's own words switch to Chinese and back at the step open, kept on reload; what agents wrote and the pictures stay",
+  "seen": "They do",
+  "repro": [
+    "press 中文 beside the project's name, then reload",
+    "press English"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-09",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

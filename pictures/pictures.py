@@ -452,6 +452,8 @@ esac
             ("desk", "every-group", "/", None, None),
             ("desk", "unfolded", f"/?project={pilot_id}", None, "unfold"),
             ("desk", "switcher", "/", None, "switch"),
+            ("desk", "in-chinese", desk(pilot_id, "flow:Share a chart", 2), None, None),
+            ("receipt", "in-chinese", desk(harbor_id, tide, 2), many, "submit"),
             # Each level, then both marks; "versions" is a picture commented on.
             ("desk", "never-looked-at", desk(pilot_id, "flow:Mark a buoy", 2), None, None),
             ("desk", "looked-at", desk(pilot_id, "flow:Mark a buoy", 1), None, None),
@@ -722,7 +724,7 @@ def picture(browser, fixture: Fixture, still: Fixture, pages: list, out: Path) -
                                                  ("desk", "empty", "/", None, None)]:
             fixture.run(["languages", *CHOSEN.get(state, ["--every"])])
             shown, shade = SWITCHED.get(state, ("wide", "light"))
-            fixture.run(["display", "--width", shown, "--appearance", shade])
+            fixture.run(["display", "--width", shown, "--appearance", shade, "--language", "zh" if state == "in-chinese" else "en"])
             url = elsewhere.get(state, served).url + path
             for width, pixels in WIDTHS.items():
                 for appearance in APPEARANCES:

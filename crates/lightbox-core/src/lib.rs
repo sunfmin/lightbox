@@ -381,6 +381,10 @@ pub const STEPS: &[&str] = &[
     // The desk's own theme (ADR 0030), the system's until the person chooses.
     "ALTER TABLE settings ADD COLUMN theme TEXT NOT NULL DEFAULT 'system'
          CHECK (theme IN ('system', 'light', 'dark'));",
+    // The language of the desk's own words (ADR 0031), English until the
+    // person chooses.
+    "ALTER TABLE settings ADD COLUMN desk_language TEXT NOT NULL DEFAULT 'en'
+         CHECK (desk_language IN ('en', 'zh'));",
 ];
 
 /// The store's tables, as `doctor` counts them.
@@ -446,9 +450,10 @@ pub enum Request {
     /// none of them for every language.
     Languages { choose: Option<Vec<String>> },
     /// `lightbox display [--width <width>] [--appearance <appearance>]
-    /// [--theme <theme>]`: the width and the appearance the person looks at
-    /// the pictures in (ADR 0025) and the desk's own theme (ADR 0030), each
-    /// set when given, a write then.
+    /// [--theme <theme>] [--language <language>]`: the width and the
+    /// appearance the person looks at the pictures in (ADR 0025) and the
+    /// desk's own theme (ADR 0030) and language (ADR 0031), each set when
+    /// given, a write then.
     Display {
         #[serde(default)]
         width: Option<display::Width>,
@@ -456,6 +461,8 @@ pub enum Request {
         appearance: Option<display::Appearance>,
         #[serde(default)]
         theme: Option<display::Theme>,
+        #[serde(default)]
+        language: Option<display::Language>,
     },
     /// `lightbox look <image> --version <n>`: the person looked at a version
     /// (ADR 0026), at `at` in seconds since the epoch, now without one, a

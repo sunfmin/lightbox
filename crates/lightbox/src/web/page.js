@@ -1,20 +1,34 @@
-// Each time in the reader's own zone; one in a cell marked `ago` as how
-// long ago it was, by the reader's clock, the time itself its title.
-const ago = (seconds) => {
-  const units = [["day", 86400], ["hour", 3600], ["minute", 60]];
-  for (const [unit, size] of units) {
-    const count = Math.floor(seconds / size);
-    if (count >= 1) return `${count} ${unit}${count === 1 ? "" : "s"}`;
-  }
-  return "under a minute";
+// The page's own words, in the language it was drawn in (ADR 0031): written
+// here in English, and said by what web/words.rs gave of them, nothing in
+// English. Each `{name}` in `text` is what `holds` has by that name: `say`
+// answers a string, `saying` its parts, for one that holds elements.
+const worded = JSON.parse(document.getElementById("words")?.textContent ?? "{}");
+const saying = (text, holds = {}) => (worded[text] ?? text).split(/\{(\w+)\}/).map((part, at) => (at % 2 ? holds[part] : part));
+const say = (text, holds) => saying(text, holds).join("");
+// `count` of `one`, its English plural an added s.
+const counted = (count, one) => {
+  const text = `{count} ${one}`;
+  return say(text in worded || count === 1 ? text : `${text}s`, { count });
 };
+
+// Each time in the reader's own zone, and in English as their browser
+// writes one; one in a cell marked `ago` as how long ago it was, by the
+// reader's clock, the time itself its title.
+const ago = (seconds) => {
+  const [days, hours, minutes] = [86400, 3600, 60].map((size) => Math.floor(seconds / size));
+  if (days) return counted(days, "day");
+  if (hours) return counted(hours, "hour");
+  return minutes ? counted(minutes, "minute") : say("under a minute");
+};
+const { lang } = document.documentElement;
+const written = (at) => at.toLocaleString(lang === "en" ? undefined : lang);
 const times = (root) => {
   for (const time of root.querySelectorAll("time[data-epoch]")) {
     const at = new Date(Number(time.dataset.epoch) * 1000);
     if (time.closest(".ago")) {
-      time.title = at.toLocaleString();
+      time.title = written(at);
       time.textContent = ago(Math.max(0, (Date.now() - at) / 1000));
-    } else time.textContent = at.toLocaleString();
+    } else time.textContent = written(at);
   }
 };
 
@@ -30,7 +44,7 @@ const post = async (path, request, said, failed, done = () => {}) => {
     });
     const answer = await response.json();
     if (!response.ok) {
-      said.textContent = answer.error || `refused: ${response.status}`;
+      said.textContent = answer.error || say("refused: {status}", { status: response.status });
       return false;
     }
     done(answer);
@@ -135,7 +149,7 @@ const part = async (path, selector) => {
 // A review's receipt; one that cannot be read says so in its place.
 const receipt = (review) =>
   part(`/receipts/${review}`, "article.receipt").catch((error) =>
-    element("article", "receipt", `Review #${review} is submitted, but what it holds could not be read: ${error.message}`),
+    element("article", "receipt", say("Review #{review} is submitted, but what it holds could not be read: {why}", { review, why: error.message })),
   );
 // The reviews this page lists, read anew in place: the page is not
 // reloaded. Not reached, the list stays as it was.
@@ -179,15 +193,15 @@ receipts.addEventListener("click", (event) => {
 const deliver = async (button) => {
   const said = button.nextElementSibling;
   const { review } = button.dataset;
-  said.textContent = "Delivering…";
+  said.textContent = say("Delivering…");
   button.disabled = true;
-  const taken = await post("/api/deliver", { command: "deliver", review: Number(review) }, said, "not delivered");
+  const taken = await post("/api/deliver", { command: "deliver", review: Number(review) }, said, say("not delivered"));
   button.disabled = false;
   if (!taken) return;
   const shown = button.closest("article.receipt");
   await Promise.all([relist(), shown && receipt(review).then((now) => shown.replaceWith(now))]);
   const still = document.querySelectorAll(`button.deliver[data-review="${review}"] + output`);
-  for (const one of still) one.textContent = "Still not delivered.";
+  for (const one of still) one.textContent = say("Still not delivered.");
   // Gone from a list of those not delivered: its receipt says where it went.
   if (!shown && !document.querySelector(`#reviews .submitted[data-review="${review}"]`)) await showReceipts([review]);
 };
@@ -205,7 +219,7 @@ if (languages) {
     event.preventDefault();
     const choose = new FormData(languages).getAll("language");
     const said = languages.querySelector("output");
-    await post("/api/languages", { command: "languages", choose }, said, "not chosen", () => location.reload());
+    await post("/api/languages", { command: "languages", choose }, said, say("not chosen"), () => location.reload());
   });
 }
 
@@ -245,7 +259,7 @@ const DRAFT = "lightbox-draft-";
 const drafted = (project, name) => {
   const draft = kept.get(DRAFT + project) ?? {};
   draft.project = project;
-  draft.name = name ?? draft.name ?? `project ${project}`;
+  draft.name = name ?? draft.name ?? say("project {project}", { project });
   draft.summary ??= "";
   draft.images ??= {};
   draft.texts ??= {};
@@ -269,16 +283,13 @@ const tally = (draft) => {
   const texts = Object.values(draft.texts).filter((one) => one.verdict || one.note).length;
   return { comments, verdicts, texts, total: comments + verdicts + texts };
 };
-const counted = (count, one) => `${count} ${one}${count === 1 ? "" : "s"}`;
 const words = ({ comments, verdicts, texts }) => {
   const parts = [
-    [comments, "comment"],
-    [verdicts, "verdict"],
-    [texts, "text item"],
-  ]
-    .filter(([count]) => count)
-    .map(([count, one]) => counted(count, one));
-  return parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
+    comments && counted(comments, "comment"),
+    verdicts && counted(verdicts, "verdict"),
+    texts && counted(texts, "text item"),
+  ].filter(Boolean);
+  return parts.length < 2 ? parts.join("") : say("{some} and {last}", { some: parts.slice(0, -1).join(say(", ")), last: parts.at(-1) });
 };
 
 // A version's key in a draft.
@@ -295,8 +306,8 @@ const writer = ({ className, text, label, placeholder = "", keep, leave, extra =
   field.placeholder = placeholder;
   field.setAttribute("aria-label", label);
   const actions = element("p");
-  const cancel = button("Cancel");
-  actions.append(button("Save", "submit"), cancel, ...extra);
+  const cancel = button(say("Cancel"));
+  actions.append(button(say("Save"), "submit"), cancel, ...extra);
   form.append(field, actions);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -400,7 +411,7 @@ const annotate = (area, { comments, add, saved }) => {
     const text = index === null ? "" : comments()[index].text;
     const extra = [];
     if (index !== null) {
-      const remove = button("Remove");
+      const remove = button(say("Remove"));
       remove.addEventListener("click", () => {
         comments().splice(index, 1);
         close();
@@ -408,7 +419,7 @@ const annotate = (area, { comments, add, saved }) => {
       });
       extra.push(remove);
     }
-    const placeholder = geometry.shape === "point" ? "A comment on this point" : "A comment on this region";
+    const placeholder = geometry.shape === "point" ? say("A comment on this point") : say("A comment on this region");
     const { form, field } = writer({ className: "composer", text, label: placeholder, placeholder, keep: commit, leave: close, extra });
     area.append(form);
     open = { form, geometry, index, text, live };
@@ -481,7 +492,7 @@ const annotate = (area, { comments, add, saved }) => {
       place(mark, geometry);
       const tag = button(`+${index + 1}`);
       tag.className = "tag";
-      tag.setAttribute("aria-label", `Edit comment ${index + 1}`);
+      tag.setAttribute("aria-label", say("Edit comment {number}", { number: index + 1 }));
       tag.addEventListener("click", () => compose(geometry, index));
       mark.append(tag);
       area.append(mark);
@@ -493,7 +504,8 @@ const annotate = (area, { comments, add, saved }) => {
 const notSent = ({ batch, what, why }) => {
   const shown = element("article", "receipt unsent");
   const went = element("p", "went");
-  went.append(element("span", "badge undelivered", "Not sent"), ` ${what}${batch === null ? "" : ` on batch #${batch}`}, still in your review.`);
+  const still = batch === null ? say("{what}, still in your review.", { what }) : say("{what} on batch #{batch}, still in your review.", { what, batch });
+  went.append(element("span", "badge undelivered", say("Not sent")), ` ${still}`);
   shown.append(went, element("p", "reason", why));
   return shown;
 };
@@ -528,9 +540,9 @@ const sendDraft = async (draft, batch, alone) => {
     const items = batch === null ? texts : [];
     if (items.length) review.texts = items.map(({ text, verdict, note }) => ({ text, verdict, note }));
     const why = {};
-    const taken = await post("/api/submit", { command: "submit", review }, why, "not submitted", (answer) => sent.push(answer));
+    const taken = await post("/api/submit", { command: "submit", review }, why, say("not submitted"), (answer) => sent.push(answer));
     if (!taken) {
-      unsent.push({ batch, what: words(tally({ images: judged, texts: items })) || "the summary", why: why.textContent });
+      unsent.push({ batch, what: words(tally({ images: judged, texts: items })) || say("the summary"), why: why.textContent });
       continue;
     }
     done.images.push(...judged);
@@ -548,7 +560,7 @@ const sendDraft = async (draft, batch, alone) => {
 };
 
 // The verdicts' names, as their buttons say them.
-const verdictSaid = { pass: "Pass", needs_change: "Needs change", accept: "Accept", ignore: "Ignore" };
+const verdictSaid = { pass: say("Pass"), needs_change: say("Needs change"), accept: say("Accept"), ignore: say("Ignore") };
 // The one a text item's record offers in its verdict's place.
 const instead = { accept: "ignore", ignore: "accept" };
 // A text item's record, named as a version's are: `comment <version> <n>`
@@ -590,7 +602,7 @@ const reviewing = ({ names, title, aim, reread, home, redraw, sent }) => {
 
   const column = element("aside");
   column.id = "review";
-  column.setAttribute("aria-label", "Your review");
+  column.setAttribute("aria-label", say("Your review"));
   column.hidden = true;
   // What is not sent, counted: on a narrow window, where the column is a
   // bar at the foot, it opens the sheet.
@@ -609,8 +621,8 @@ const reviewing = ({ names, title, aim, reread, home, redraw, sent }) => {
   const folding = (folded) => {
     document.body.classList.toggle("folded", folded);
     fold.setAttribute("aria-expanded", String(!folded));
-    fold.setAttribute("aria-label", folded ? "Unfold the review" : "Fold the review");
-    fold.textContent = folded ? "Unfold" : "Fold";
+    fold.setAttribute("aria-label", folded ? say("Unfold the review") : say("Fold the review"));
+    fold.textContent = folded ? say("Unfold") : say("Fold");
   };
   folding(kept.get(FOLDED) === true);
   fold.addEventListener("click", () => {
@@ -624,7 +636,7 @@ const reviewing = ({ names, title, aim, reread, home, redraw, sent }) => {
   heading.append(unsent);
   header.append(heading, fold);
   const records = element("div", "records");
-  const sendButton = button("Send");
+  const sendButton = button(say("Send"));
   sendButton.className = "submit";
   const said = element("output", "said");
   const foot = element("footer");
@@ -638,11 +650,11 @@ const reviewing = ({ names, title, aim, reread, home, redraw, sent }) => {
     const total = { comments: 0, verdicts: 0, texts: 0 };
     const all = shown();
     for (const one of all.map(tally)) for (const name of Object.keys(total)) total[name] += one[name];
-    const what = words(total) || (all.length > 1 ? "the summaries" : "the summary");
-    unsent.textContent = `${what[0].toUpperCase()}${what.slice(1)}, not sent yet`;
+    const what = words(total) || (all.length > 1 ? say("the summaries") : say("the summary"));
+    unsent.textContent = say("{what}, not sent yet", { what: `${what[0].toUpperCase()}${what.slice(1)}` });
     // What it sends, which the bar at a narrow window's foot leaves to the
     // count beside it.
-    sendButton.replaceChildren("Send ", element("span", "what", what));
+    sendButton.replaceChildren(...saying("Send {what}", { what: element("span", "what", what) }));
   };
 
   const acting = (text, act) => {
@@ -673,43 +685,43 @@ const reviewing = ({ names, title, aim, reread, home, redraw, sent }) => {
   const edit = (words, done) => {
     const end = () => form.replaceWith(words);
     const keep = (text) => (text ? done(text) : end());
-    const { form, field } = writer({ className: "edit", text: words.textContent, label: "The comment", keep, leave: end });
+    const { form, field } = writer({ className: "edit", text: words.textContent, label: say("The comment"), keep, leave: end });
     words.replaceWith(form);
     field.focus();
   };
   const imageRecords = (draft, one) => {
-    const name = title(one) ?? one.title ?? one.path ?? `image ${one.image}`;
+    const name = title(one) ?? one.title ?? one.path ?? say("image {image}", { image: one.image });
     const id = draftKey(one);
     const made = one.comments.map((comment, index) => {
       const number = index + 1;
       const key = `comment ${id} ${number}`;
       const said = element("p", "words", comment.text);
-      const change = acting("Edit", () =>
+      const change = acting(say("Edit"), () =>
         edit(said, (text) => {
           comment.text = text;
           changed(draft, key);
         }),
       );
-      const remove = acting("Remove", () => {
+      const remove = acting(say("Remove"), () => {
         one.comments.splice(index, 1);
         changed(draft);
       });
       const shows = [crop(one, comment.geometry), element("span", "number", `+${number}`)];
-      return record(key, back(shows, `Go to comment +${number} on ${name}`, () => aim(one, number)), said, name, [change, remove]);
+      return record(key, back(shows, say("Go to comment +{number} on {name}", { number, name }), () => aim(one, number)), said, name, [change, remove]);
     });
     // A comment is sent as needs change: only a pass beside one is said.
     if (one.verdict && (!made.length || one.verdict === "pass"))
       made.push(
-        record(`verdict ${id}`, back([crop(one, null)], `Go to ${name}`, () => aim(one, 0)), judgedAs(one), name, judging(draft, one, `verdict ${id}`, () => (one.verdict = null))),
+        record(`verdict ${id}`, back([crop(one, null)], say("Go to {name}", { name }), () => aim(one, 0)), judgedAs(one), name, judging(draft, one, `verdict ${id}`, () => (one.verdict = null))),
       );
     return made;
   };
   const textRecord = (draft, one) => {
     const said = judgedAs(one);
     said.append(" ", one.note);
-    if (one.verdict === "ignore" && !one.note.trim()) said.append(element("span", "reason", "Say why: an ignore needs it"));
+    if (one.verdict === "ignore" && !one.note.trim()) said.append(element("span", "reason", say("Say why: an ignore needs it")));
     const key = textKey(one.text);
-    const shows = back([one.title ?? `text item #${one.text}`], null, () => reread(draft, one));
+    const shows = back([one.title ?? say("text item #{text}", { text: one.text })], null, () => reread(draft, one));
     const made = record(key, shows, said, "", judging(draft, one, key, () => delete draft.texts[one.text]));
     made.classList.add("text");
     return made;
@@ -730,7 +742,7 @@ const reviewing = ({ names, title, aim, reread, home, redraw, sent }) => {
       remove();
       changed(draft);
     };
-    return [...(other ? [acting(`${verdictSaid[other]} instead`, turn)] : []), acting("Remove", gone)];
+    return [...(other ? [acting(say("{verdict} instead", { verdict: verdictSaid[other] }), turn)] : []), acting(say("Remove"), gone)];
   };
   const drafting = (draft) => {
     const section = element("section", "drafted");
@@ -740,7 +752,7 @@ const reviewing = ({ names, title, aim, reread, home, redraw, sent }) => {
     const named = element("h3");
     named.append(link);
     section.append(named);
-    for (const why of failed.get(draft.project) ?? []) section.append(element("p", "reason", `Not sent: ${why}`));
+    for (const why of failed.get(draft.project) ?? []) section.append(element("p", "reason", say("Not sent: {why}", { why })));
     const list = element("ol");
     list.append(
       ...Object.values(draft.images).flatMap((one) => imageRecords(draft, one)),
@@ -749,8 +761,8 @@ const reviewing = ({ names, title, aim, reread, home, redraw, sent }) => {
     const folded = element("details", "summary");
     folded.open = Boolean(draft.summary.trim()) || draft.project === starting;
     const field = element("textarea");
-    Object.assign(field, { name: "summary", rows: 3, value: draft.summary, placeholder: `What ${draft.name} should know of it all` });
-    field.setAttribute("aria-label", `${draft.name}'s summary`);
+    Object.assign(field, { name: "summary", rows: 3, value: draft.summary, placeholder: say("What {name} should know of it all", { name: draft.name }) });
+    field.setAttribute("aria-label", say("{name}'s summary", { name: draft.name }));
     field.addEventListener("input", () => {
       draft.summary = field.value;
       // The batch it is of, should it be sent alone.
@@ -764,7 +776,7 @@ const reviewing = ({ names, title, aim, reread, home, redraw, sent }) => {
       starting = null;
       if (!shown().length) redraw(gather());
     });
-    folded.append(element("summary", "", "Add a summary"), field);
+    folded.append(element("summary", "", say("Add a summary")), field);
     section.append(list, folded);
     return section;
   };
@@ -800,7 +812,7 @@ const reviewing = ({ names, title, aim, reread, home, redraw, sent }) => {
   // sent open over the page.
   const send = async (all, batch = null) => {
     sendButton.disabled = true;
-    said.textContent = "Sending…";
+    said.textContent = say("Sending…");
     const reviews = [];
     const left = [];
     failed.clear();
@@ -808,13 +820,13 @@ const reviewing = ({ names, title, aim, reread, home, redraw, sent }) => {
       for (const one of Object.values(draft.images)) if (one.comments.length && !one.verdict) one.verdict = "needs_change";
       const done = await sendDraft(draft, batch ?? draft.batch ?? home(draft.project), batch !== null);
       reviews.push(...done.sent.map(({ review }) => review));
-      left.push(...done.unsent.map((one) => ({ ...one, what: `${one.what} of ${draft.name}` })));
+      left.push(...done.unsent.map((one) => ({ ...one, what: say("{what} of {name}", { what: one.what, name: draft.name }) })));
       if (done.unsent.length) failed.set(draft.project, done.unsent.map(({ why }) => why));
       sent(done);
     }
     starting = null;
     sendButton.disabled = false;
-    said.textContent = left.length ? `${counted(left.length, "review")} not sent, still here.` : "";
+    said.textContent = left.length ? say("{reviews} not sent, still here.", { reviews: counted(left.length, "review") }) : "";
     redraw(gather());
     if (!reviews.length) return;
     relist();

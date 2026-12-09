@@ -32,7 +32,7 @@ pub struct Desk {
     #[serde(default, skip_serializing_if = "Languages::is_empty")]
     pub languages: Languages,
     /// The width and the appearance shown (ADR 0025), and the desk's own
-    /// theme (ADR 0030).
+    /// theme (ADR 0030) and language (ADR 0031).
     pub display: Display,
     /// The words of each level and mark of an alignment ([`said`]).
     pub said: BTreeMap<String, String>,
@@ -402,18 +402,25 @@ pub struct Telling {
     pub area: Option<Area>,
 }
 
+/// What the card of the pictures at the repo's root is called.
+pub const ROOT: &str = "(the repo's root)";
+
+/// What a card that is no flow is described as: a screen's, a directory's.
+pub const SCREEN: &str = "A screen in no flow";
+pub const DIRECTORY: &str = "Pictures no manifest named";
+
 /// A card's kind (`flow`, `screen`, `directory`), name and description.
 fn named(gathers: &Gathers) -> (&'static str, &str, &str) {
     match gathers {
         Gathers::Flow { flow } => ("flow", &flow.name, &flow.description),
-        Gathers::Screen { screen } => ("screen", &screen.screen, "A screen in no flow"),
+        Gathers::Screen { screen } => ("screen", &screen.screen, SCREEN),
         Gathers::Directory { directory } => (
             "directory",
             match directory.directory.as_str() {
-                "" => "(the repo's root)",
+                "" => ROOT,
                 name => name,
             },
-            "Pictures no manifest named",
+            DIRECTORY,
         ),
     }
 }
