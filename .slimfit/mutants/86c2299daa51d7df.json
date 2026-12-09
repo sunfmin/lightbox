@@ -1,0 +1,40 @@
+{
+  "tree": "6abd032de6cd5c7348076d047a0968117a8f9ff7+a4daf1fe7857f495",
+  "picker": "codex:01a2586e-9455-7ae0-b9da-1f64b6aaa77d:default",
+  "author": "claude-code:8a884da5-bbf1-5728-8a4d-54316ddc4630:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox-core/src/described.rs:39:26: replace || with && in Told::parse",
+        "why": "The trailer tests use nonempty targets and descriptions, so a trailer with exactly one blank field could slip through.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-core/src/described.rs:104:31: replace match guard previous < at with true in since",
+        "why": "The history test only follows decreasing version numbers, so it would miss a self-referential predecessor that makes the comparison hang.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-service/src/described.rs:32:24: delete ! in describe",
+        "why": "The tests check that new pictures need no description, but never verify that a matching trailer on the first add is stored.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-service/src/lib.rs:576:33: replace != with == in persist",
+        "why": "The export assertions read stored text, so they may miss change records misclassifying newly created versions and reused versions that gain a description.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/alignment.rs:133:13: delete field width from struct Version expression in beside",
+        "why": "The undescribed fixtures keep the same dimensions, so they would miss a width-only resize being compared with the baseline width on both sides.",
+        "outcome": "survived",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 333
+}
