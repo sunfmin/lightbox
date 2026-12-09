@@ -394,7 +394,7 @@ check = ["test no-pass, no-verdict-unasked"]
 name = "a-review-that-only-passes-files-no-issue"
 says = "A review that only passes files no issue."
 source = "docs/adr/0026-the-desk-shows-alignment.md:12"
-check = ["test a_review_that_only_passes_files_no_issue_and_has_nothing_to_deliver_again"]
+check = ["test a_review_is_one_issue_on_its_checkout_past_a_maybe_duplicate_else_undelivered_until_delivered_again_and_none_when_it_only_passes"]
 
 [[promise]]
 name = "alignment-answers-every-variant"
