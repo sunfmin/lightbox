@@ -4,6 +4,7 @@
 //! a new issue; either only the commands that print the feedback and mark it
 //! done. What the store keeps of it, and what the desk shows.
 
+use agent_cli_runtime::Undo;
 use serde::{Deserialize, Serialize};
 
 use crate::agent::TRACKER;
@@ -241,7 +242,8 @@ pub fn added(checkout: &str, answer: &serde_json::Value, said: &str) -> Delivery
 }
 
 /// `deliver`'s answer: the review, where it went, and whether this run
-/// changed that; a review already delivered is left as it is.
+/// changed that; a review already delivered is left as it is. A delivery
+/// that changed is not undone: `"undo": null`, `irreversible` saying why.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
@@ -249,4 +251,36 @@ pub struct Redelivered {
     pub review: i64,
     pub delivery: Delivery,
     pub changed: bool,
+    #[serde(default, skip_serializing_if = "Undo::is_unchanged")]
+    pub undo: Undo,
+    /// Why it cannot be undone, when it changed something.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub irreversible: Option<String>,
+}
+
+impl Redelivered {
+    /// The answer of a run that left `review`'s delivery at `delivery`, which
+    /// `was` before it.
+    pub fn of(review: i64, delivery: Delivery, was: &Delivery) -> Redelivered {
+        let changed = delivery != *was;
+        let irreversible = changed.then(|| match &delivery {
+            Delivery::Delivered {
+                issue: Some(issue), ..
+            } => format!(
+                "the review went to {issue} on factorium's tracker, which {BINARY} cannot take back"
+            ),
+            _ => format!("a review's delivery only moves on: no command of {BINARY} sets it back"),
+        });
+        Redelivered {
+            review,
+            delivery,
+            changed,
+            undo: if changed {
+                Undo::Irreversible
+            } else {
+                Undo::Unchanged
+            },
+            irreversible,
+        }
+    }
 }

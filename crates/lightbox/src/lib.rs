@@ -367,7 +367,7 @@ enum Command {
     },
     /// Delivers a submitted review again that was not delivered: a write. The desk offers it beside an undelivered review's reason.
     ///
-    /// It delivers the review as `lightbox submit` does, on the machine `handle` runs on, and answers `{"review": <id>, "delivery": <delivery>, "changed": <bool>}`, `<delivery>` as `submit` answers it and `changed` whether it differs from what it was. A review already delivered is left as it is, `changed` false: run again, it files no second issue and makes no second comment; nor does one with nothing to act on file any.
+    /// It delivers the review as `lightbox submit` does, on the machine `handle` runs on, and answers `{"review": <id>, "delivery": <delivery>, "changed": <bool>}`, `<delivery>` as `submit` answers it and `changed` whether it differs from what it was. One that changed cannot be undone, as nothing sent to factorium's tracker is taken back and no command sets a delivery back: it answers `"undo": null` beside `changed`, and `irreversible` saying why. A review already delivered is left as it is, `changed` false: run again, it files no second issue and makes no second comment; nor does one with nothing to act on file any.
     ///
     /// It refuses a review the store does not hold or holds unsubmitted (`not_found`).
     #[command(next_help_heading = "Run by the desk", verbatim_doc_comment)]

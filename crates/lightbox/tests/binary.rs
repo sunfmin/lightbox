@@ -3182,9 +3182,11 @@ fn a_review_is_one_issue_on_its_checkout_past_a_maybe_duplicate_else_undelivered
         serde_json::json!({"command": "deliver", "review": again}),
     );
     let expected = serde_json::json!({"state": "delivered", "joined": false, "issue": "shots#43"});
+    let why = "the review went to shots#43 on factorium's tracker, which lightbox cannot take back";
     assert_eq!(
         redelivered,
-        serde_json::json!({"review": again, "delivery": expected, "changed": true})
+        serde_json::json!({"review": again, "delivery": expected, "changed": true,
+            "undo": null, "irreversible": why})
     );
     let unchanged = serde_json::json!({"review": again, "delivery": expected, "changed": false});
     assert_eq!(deliver(&again), (unchanged, 0));

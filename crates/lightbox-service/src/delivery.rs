@@ -47,12 +47,7 @@ pub fn deliver(process: &Process, review: i64) -> Result<Option<Redelivered>, Re
     };
     let routed = match (&was, &project) {
         (Delivery::Delivered { .. }, _) => {
-            let delivery = was.clone();
-            return Ok(Some(Redelivered {
-                review,
-                delivery,
-                changed: false,
-            }));
+            return Ok(Some(Redelivered::of(review, was.clone(), &was)));
         }
         (_, Some(_)) if asks && !awaited => match checkouts() {
             Ok(checkouts) => route(project.as_deref(), awaited, asks, &checkouts),
@@ -80,12 +75,7 @@ pub fn deliver(process: &Process, review: i64) -> Result<Option<Redelivered>, Re
         }
     };
     keep(store.connection(), review, &delivery, asked.as_deref())?;
-    let changed = delivery != was;
-    Ok(Some(Redelivered {
-        review,
-        delivery,
-        changed,
-    }))
+    Ok(Some(Redelivered::of(review, delivery, &was)))
 }
 
 /// The turn to deliver, held until it is dropped or its process ends:
