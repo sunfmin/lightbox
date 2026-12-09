@@ -18,6 +18,7 @@ mod changed;
 mod delivery;
 mod described;
 mod difference;
+mod gap;
 pub mod inbox;
 mod landed;
 mod language;
@@ -97,6 +98,7 @@ pub fn handle(
         Request::Alignment(asked) => {
             alignment::alignment(process, asked).map_or_else(Answer::from, Answer::Alignment)
         }
+        Request::Next(asked) => gap::next(process, &asked).map_or_else(Answer::from, Answer::Next),
         Request::Deleted { project } => match browse::deleted::of(process, &project) {
             Ok(Some(deleted)) => Answer::Deleted(deleted),
             Ok(None) => Answer::refused(vec![Fault::not_found(&format!("project {project}"))]),
@@ -304,6 +306,7 @@ fn add(process: &Process, batch: Batch, dry_run: bool) -> Result<Answer, Refusal
     let blobs = blobs(process)?;
     let mut store = Store::open(BINARY, process.db.as_deref(), STEPS)?;
     let agreed = alignment::agreed(process, store.connection(), &project, &read)?;
+    let gaps = gap::gaps(store.connection(), &project, &batch)?;
     let mut transaction = write(&mut store, dry_run)?;
     let id: i64 = transaction
         .query_row("SELECT coalesce(max(id), 0) + 1 FROM batches", [], |row| {
@@ -380,6 +383,7 @@ fn add(process: &Process, batch: Batch, dry_run: bool) -> Result<Answer, Refusal
         images: seen,
         aligned,
         undescribed,
+        gaps,
     }))
 }
 
@@ -498,7 +502,7 @@ fn persist(
     let told: BTreeSet<&str> = batch.told.iter().map(|one| one.commit.as_str()).collect();
     // The flows as the repo declared them, as a JSON array; null without a
     // flow file.
-    let flows = (batch.flows.as_ref())
+    let flows = (batch.declared.flows.as_ref())
         .map(serde_json::to_string)
         .transpose()
         .map_err(|error| Refusal::Store {

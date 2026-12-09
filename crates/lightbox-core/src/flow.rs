@@ -6,21 +6,44 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{BINARY, Fault, Refusal};
+use crate::language::is_tag;
+use crate::{BINARY, Excuses, Fault, Refusal};
 
 /// The flow file's name, at the root of the repo's worktree.
 pub const FLOWS: &str = "lightbox.flows.json";
 
+#[doc = include_str!("flows.md")]
+#[derive(agent_help::Topic)]
+#[topic(name = "flows")]
+pub struct Method;
+
 /// The flow file's `kind`.
 pub const KIND: &str = "lightbox.flows";
 
-/// The flow file: its kind and version, and the app's flows in order.
+/// The flow file: its kind and version, the language its labels, the names
+/// and descriptions, are written in, and the app's flows in order.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FlowFile {
     pub kind: String,
     pub version: u32,
+    #[serde(default)]
+    pub language: Option<String>,
     pub flows: Vec<Flow>,
+}
+
+/// What an app's repo declares, as `add` and `next` read it there: its
+/// flows, which may be no flow, none without a flow file; the language of
+/// their labels; and what it excuses (ADR 0031).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+pub struct Declared {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flows: Option<Vec<Flow>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    #[serde(default)]
+    pub excuses: Excuses,
 }
 
 /// One flow: what a user does, in the app's own words, and the screen
@@ -48,7 +71,7 @@ pub struct Step {
 
 impl FlowFile {
     /// What is wrong with it, the flow file at `file`: a kind or version
-    /// lightbox does not read; a flow named twice, with no step, or with a
+    /// lightbox does not read; a language that is no tag; a flow named twice, with no step, or with a
     /// name or description empty or of more than one line; a step with its
     /// name, description, screen or state so.
     pub fn faults(&self, file: &str) -> Vec<Fault> {
@@ -57,6 +80,12 @@ impl FlowFile {
             let message = format!(
                 "{file} is of the kind `{}`, version {}: lightbox reads `{KIND}`, version 1",
                 self.kind, self.version
+            );
+            faults.push(Fault::bad_flows(message));
+        }
+        if let Some(language) = self.language.as_deref().filter(|tag| !is_tag(tag)) {
+            let message = format!(
+                "{file} is in the language `{language}`, no language tag, such as `en` or `zh-Hans`"
             );
             faults.push(Fault::bad_flows(message));
         }
