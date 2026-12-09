@@ -1,4 +1,4 @@
-# 0029. The desk has a theme of its own, switched beside the project's name
+# 0030. The desk has a theme of its own, switched beside the project's name
 
 Status: accepted, 2026-12-09. Amends ADR 0025, whose switches stay the pictures' alone.
 

@@ -59,6 +59,10 @@ pub struct Version {
     pub height: u32,
     /// The pixels it was rendered at to a point, as its manifest said.
     pub scale: u32,
+    /// What the commits say changed in it (ADR 0029), empty while none does;
+    /// none for one nothing is asked of: new, a clash, or stored before.
+    #[serde(default)]
+    pub texts: Option<Vec<crate::described::Said>>,
 }
 
 impl Version {

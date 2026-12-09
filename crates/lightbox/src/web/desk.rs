@@ -67,7 +67,7 @@ pub(super) fn page(out: &mut String, view: &Desk) -> String {
 /// The switcher over the list: the project open, `shown`, as the button
 /// that opens it, marked when another has something new; then a field to
 /// find one by name, and `projects`, each with what is new in it. Beside the
-/// name, the button of the desk's theme (ADR 0029): the script says which it
+/// name, the button of the desk's theme (ADR 0030): the script says which it
 /// turns to, since only the browser knows the system's.
 fn switcher(out: &mut String, shown: &Switched, projects: &[Switched]) {
     let others = |one: &Switched| one.project.id != shown.project.id && one.news.any();

@@ -83,7 +83,7 @@ def check(fixture: Fixture) -> list:
     draft = f"lightbox-draft-{project}"
     checked = []
     with Served(fixture, fixture.env) as served:
-        context = fixture.browser.new_context(viewport={"width": 1920, "height": 1080})
+        context = fixture.browser.new_context(viewport={"width": 1920, "height": 1140})
         context.add_init_script("window.prompt = () => { window.prompted = true; throw new Error('prompt'); };")
         page = context.new_page()
         page.goto(f"{served.url}/?project={project}")

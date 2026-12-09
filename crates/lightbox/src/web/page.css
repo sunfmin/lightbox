@@ -61,6 +61,8 @@
   --foot: 0px;
   --desk-list: 288px;
   --desk-side: 248px;
+  /* The longest line of what changed, over the picture. */
+  --measure: 640px;
   --desk-step: 88px;
   --desk-crop: 64px;
   --version: 40px;
@@ -69,7 +71,7 @@
   --projects: 440px;
   --projects-height: 72vh;
 }
-/* The theme chosen (ADR 0029); `system` is as `:root` has it. */
+/* The theme chosen (ADR 0030); `system` is as `:root` has it. */
 :root[data-theme=light] { color-scheme: light; }
 :root[data-theme=dark] { color-scheme: dark; }
 /* A width a custom property cannot hold: where the gutter widens. */
@@ -382,12 +384,16 @@ article.receipt + article.receipt { margin-top: var(--space-5); padding-top: var
 .desk button[aria-pressed=true] kbd, .desk .holding button.hold kbd { color: inherit; border-color: currentColor; }
 .desk .steps { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-5) var(--space-3); border-bottom: var(--hairline) solid var(--rule); }
 .desk .steps > .by { flex: none; display: grid; grid-template-columns: auto auto; gap: var(--space-2); margin-left: auto; }
-.desk .run { display: flex; gap: var(--space-3); overflow-x: auto; list-style: none; margin: 0; padding: var(--space-1); flex: 0 1 auto; }
+/* Its padding is the room of the rings round a step, which it would clip. */
+.desk .run { display: flex; gap: var(--space-3); overflow-x: auto; list-style: none; margin: calc(-1 * var(--space-1)); padding: var(--space-2); flex: 0 1 auto; }
 .desk .run button { display: block; border: 0; padding: 0; text-align: left; }
 .desk .run .frame { position: relative; display: block; }
 .desk .run img { display: block; height: var(--desk-step); width: auto; outline: var(--hairline) solid var(--rule); }
-.desk .run [aria-current] img, .desk .run [aria-current] .gap { outline: var(--stroke) solid var(--ink); }
-.desk .run .gap { display: grid; place-items: center; height: var(--desk-step); width: calc(var(--desk-step) / 2); border: var(--hairline) dashed var(--rule); font-size: var(--size-small); color: var(--quiet); text-align: center; }
+/* The step chosen: a ring in ink, the table seen between it and the picture,
+   so it stands off a picture of any colour; focus goes round it. */
+.desk .run [aria-current] img, .desk .run [aria-current] .frame .gap { outline: var(--stroke) solid var(--ink); outline-offset: var(--stroke); }
+.desk .run [aria-current]:focus-visible { outline-offset: calc(2 * var(--stroke)); }
+.desk .run .frame .gap { display: grid; place-items: center; height: var(--desk-step); width: calc(var(--desk-step) / 2); border: var(--hairline) dashed var(--rule); font-size: var(--size-small); color: var(--quiet); text-align: center; }
 /* How a picture stands: a ring, half and full for its level, a hue each for what asks for a look. */
 .desk .dot { display: inline-block; flex: none; width: var(--dot); height: var(--dot); border-radius: 50%; border: var(--hairline) solid var(--hue, var(--quiet)); vertical-align: var(--dot-lift); }
 .desk .dot.looked { --hue: var(--pass); background: linear-gradient(90deg, var(--hue) 50%, transparent 50%); }
@@ -442,6 +448,11 @@ article.receipt + article.receipt { margin-top: var(--space-5); padding-top: var
 .desk .close .crop-mark { border: 0; outline: var(--hairline) dashed var(--pencil); outline-offset: var(--space-1); }
 .desk .about .path { margin-top: var(--space-4); }
 .desk .about .hint { font-size: var(--size-small); margin-top: var(--space-2); }
+/* What changed, in the agent's words, over the picture. */
+.desk .shown { min-width: 0; }
+.desk .changes:not(:empty) { max-width: var(--measure); margin-bottom: var(--space-4); overflow-wrap: anywhere; }
+.desk .changes h3 { font-size: var(--size-small); color: var(--quiet); margin: 0 0 var(--space-1); }
+.desk .changes p { margin: 0 0 var(--space-1); }
 .desk .view { display: flex; gap: var(--space-5); justify-content: center; align-items: flex-start; min-width: 0; }
 .desk .view figcaption { margin: 0 0 var(--space-1); color: var(--quiet); }
 .desk .view .fit { position: relative; display: block; }

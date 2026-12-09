@@ -2,7 +2,7 @@
 //! 0025): one of each, for every project. A picture's own are its variant's
 //! dimensions `width` and `appearance`; one that names neither value of a
 //! dimension is in whichever is chosen. And the theme of the desk itself (ADR
-//! 0029), which chooses no picture.
+//! 0030), which chooses no picture.
 
 use std::collections::BTreeMap;
 
@@ -66,7 +66,7 @@ impl Appearance {
 }
 
 /// Whether the desk itself is light or dark, whatever its pictures are (ADR
-/// 0029): as the system is until the person chooses.
+/// 0030): as the system is until the person chooses.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]

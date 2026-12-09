@@ -5297,6 +5297,11 @@ fn the_desk_reads_a_picture_s_past_once_opened_and_lists_the_reviews_not_deliver
     let mut batch = serde_json::Value::Null;
     for round in 1..=3 {
         let file = write(&dir, "a.png", &png(4, 3, &format!("{name}{round}")));
+        commit(
+            &scratch,
+            &dir,
+            &format!("Round\n\nScreen-Change: a.png: Round {round}"),
+        );
         batch = on_server(&["add", file.to_str().unwrap()])["batch"].clone();
     }
     let open = || served.json("/")["open"].clone();
@@ -5309,6 +5314,12 @@ fn the_desk_reads_a_picture_s_past_once_opened_and_lists_the_reviews_not_deliver
     };
     assert_eq!(seqs(&past(3)), [3, 2, 1]);
     assert_eq!(past(3)["said"], serde_json::json!([]));
+    assert_eq!(
+        past(3)["changes"],
+        serde_json::json!({"2": ["Round 3"], "1": ["Round 3", "Round 2"]})
+    );
+    let changes = &open()["changes"];
+    assert_eq!(changes[image.to_string()], serde_json::json!(["Round 3"]));
     // None newer than the one shown.
     assert_eq!(seqs(&past(2)), [2, 1]);
     for nothing in ["versions/9/past", "versions/x/past"] {
@@ -5588,4 +5599,85 @@ fn add_names_an_aligned_picture_it_changed_visibly_and_no_other() {
     assert_eq!(added(&[]).get("aligned"), None);
     draw([100, 124, 100, 200, 200]);
     assert_eq!(added(&[]).get("aligned"), None);
+}
+
+#[test]
+fn add_names_each_screen_state_changed_visibly_until_a_commit_says_what_changed() {
+    let scratch = Scratch::new("described");
+    let name = unique("described");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    let shots = ["en", "de"].map(|one| (format!("{one}.png"), "people", "list", one));
+    manifest(&dir, &shots);
+    // Two variants of one state, one picture no eye finds changed, and one no
+    // manifest names.
+    let draw = |shades: [u8; 4]| {
+        for (file, shade) in ["en.png", "de.png", "faint.png", "loose.png"]
+            .iter()
+            .zip(shades)
+        {
+            write(&dir, file, &grey(shade));
+        }
+    };
+    let undescribed = |flags: &[&str]| {
+        let (answer, code) = add(&scratch, &[&dir], flags);
+        assert_eq!(code, 0, "{answer}");
+        answer.get("undescribed").cloned().unwrap_or_default()
+    };
+    let none = serde_json::Value::Null;
+    let texts = |path: &str| -> Vec<Vec<String>> {
+        let exported = export(&scratch);
+        let image = image_id(&exported, &origin, path);
+        let versions = rows(&exported, "versions").iter();
+        let read = |row: &serde_json::Value| -> Vec<String> {
+            let texts = row["texts"].as_str().unwrap_or("[]");
+            let texts: Vec<serde_json::Value> = serde_json::from_str(texts).unwrap();
+            let texts = texts.iter().map(|one| one["text"].as_str().unwrap());
+            texts.map(str::to_owned).collect()
+        };
+        versions
+            .filter(|row| row["image"] == image)
+            .map(read)
+            .collect()
+    };
+    draw([100; 4]);
+    assert_eq!(undescribed(&[]), none, "new pictures need no text");
+    draw([200, 200, 124, 200]);
+    let both = serde_json::json!(["loose.png", "people/list"]);
+    assert_eq!(undescribed(&["--dry-run"]), both);
+    assert_eq!(undescribed(&[]), both);
+    // Drawn again as it is, it is still asked for, until a commit says it.
+    assert_eq!(undescribed(&[]), both);
+    commit(
+        &scratch,
+        &dir,
+        "Rows\n\nScreen-Change: people/list: 每行更亮:\n  一眼能读\nScreen-Change: people/other: Not this\nCo-Authored-By: a <a@example.test>",
+    );
+    assert_eq!(
+        undescribed(&["--dry-run"]),
+        serde_json::json!(["loose.png"])
+    );
+    assert_eq!(undescribed(&[]), serde_json::json!(["loose.png"]));
+    commit(
+        &scratch,
+        &dir,
+        "Loose\n\nScreen-Change: loose.png: Brighter",
+    );
+    assert_eq!(undescribed(&[]), none);
+    let said = vec!["每行更亮: 一眼能读".to_owned()];
+    assert_eq!(texts("de.png"), [vec![], said.clone()]);
+    // What was said of one change says nothing of the next.
+    draw([50, 200, 124, 200]);
+    assert_eq!(undescribed(&[]), serde_json::json!(["people/list"]));
+    commit(&scratch, &dir, "Dark\n\nScreen-Change: people: Darker");
+    assert_eq!(undescribed(&[]), none);
+    assert_eq!(
+        texts("en.png"),
+        [vec![], said.clone(), vec!["Darker".to_owned()]]
+    );
+    assert_eq!(
+        texts("de.png"),
+        [vec![], said],
+        "its picture did not change"
+    );
 }

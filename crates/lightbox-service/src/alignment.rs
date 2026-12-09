@@ -118,20 +118,25 @@ pub(crate) fn redrawn<'a>(
         let before = versions
             .map(|(_, version)| version)
             .filter(|version| Some(version.seq) == seen.against || version.seq == looked);
-        let beside = before.map(|before| Compared {
-            version: Version {
-                seq: seen.version,
-                sha256: image.sha256.clone(),
-                width: image.width,
-                height: image.height,
-                ..before.clone()
-            },
-            baseline: Some(before),
-            difference: None,
-        });
+        let beside = before.map(|before| beside(before, image, seen.version));
         all.push((image, beside.collect()));
     }
     Ok(all)
+}
+
+/// `image`, drawn as its version `seq`, beside the version `before`.
+pub(crate) fn beside(before: Version, image: &Read<'_>, seq: i64) -> Compared {
+    Compared {
+        version: Version {
+            seq,
+            sha256: image.sha256.clone(),
+            width: image.width,
+            height: image.height,
+            ..before.clone()
+        },
+        baseline: Some(before),
+        difference: None,
+    }
 }
 
 /// The paths of those of `redrawn` the batch changed visibly: to the eye

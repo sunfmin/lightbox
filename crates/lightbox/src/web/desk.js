@@ -762,6 +762,20 @@
   };
   const CLOSE = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--close-up"));
 
+  // What the commits say changed (ADR 0029) since what `pic` is compared with,
+  // over it: the page holds it of its baseline, so that the picture never
+  // moves once it is drawn; its past, read by then, of a version chosen.
+  const changes = (pic) => {
+    const made = element("section", "changes");
+    const other = before(pic);
+    const since = other === pic?.baseline;
+    if (!other || (since && pic.unseen)) return made;
+    const texts = (since ? project.changes?.[pic.image] : pasts.get(picKey(pic))?.changes[other.seq]) ?? [];
+    made.append(element("h3", "", `What changed since v${other.seq}`), ...texts.map((text) => element("p", "", text)));
+    if (!texts.length) made.append(element("p", "quiet", "No agent said what changed."));
+    return made;
+  };
+
   // The picture: this version as wide as fits, however tall (ADR 0024), the
   // change outlined; side by side, the baseline beside it where the eye sees
   // a change, the version chosen in its place always, as beside a clash. The close-up lies beside them in the
@@ -919,7 +933,10 @@
     // Less the room kept for its scrollbar.
     const { clientWidth: wide, clientHeight: tall } = stage;
     const across = narrow.matches ? wide : wide - side.getBoundingClientRect().width - GAP;
-    stage.append(picture({ width: Math.max(across - 2 * GAP, 120), height: Math.max(tall - 2 * GAP, 192) }, side));
+    const shown = element("div", "shown");
+    const room = { width: Math.max(across - 2 * GAP, 120), height: Math.max(tall - 2 * GAP, 192) };
+    shown.append(...(here().card.kind === "gone" ? [] : [changes(here().pic)]), picture(room, side));
+    stage.append(shown);
     work.querySelector(".run [aria-current]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   };
 
@@ -1028,7 +1045,7 @@
       location.reload();
     });
   });
-  // The desk's own theme (ADR 0029), turned by the button beside the
+  // The desk's own theme (ADR 0030), turned by the button beside the
   // project's name to the other of what is on the screen, in place.
   const theme = list.querySelector("button.theme");
   if (theme) {

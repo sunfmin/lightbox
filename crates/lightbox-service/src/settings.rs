@@ -45,7 +45,7 @@ pub fn change(store: &mut Store, edit: impl FnOnce(&mut Settings)) -> Result<(),
 }
 
 /// `display`: the width and the appearance chosen (ADR 0025), and the desk's
-/// theme (ADR 0029), each set first when given.
+/// theme (ADR 0030), each set first when given.
 pub fn display(
     process: &Process,
     width: Option<Width>,

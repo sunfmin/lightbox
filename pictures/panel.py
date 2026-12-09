@@ -9,7 +9,7 @@ whether the whole of it or one batch is open, and no browser dialog.
     uv run pictures/panel.py [--binary target/debug/lightbox]
 
 It adds two versions of one tall picture to a store of its own, serves it,
-and checks, in a window 1440 px wide and 640 tall unless it says:
+and checks, in a window 1440 px wide and 700 tall unless it says:
 
 - on the desk at the project there is no column until a box drawn and its comment saved appears as a record in it
   in view, no scroll, marked in the pencil, the button that sends it in view
@@ -62,7 +62,7 @@ def check(fixture: Fixture) -> list:
     draft_key = f"lightbox-draft-{project}"
     checked = []
     with Served(fixture, fixture.env) as served:
-        context = fixture.browser.new_context(viewport={"width": 1440, "height": 640})
+        context = fixture.browser.new_context(viewport={"width": 1440, "height": 700})
         context.add_init_script(DIALOGS)
         page = context.new_page()
 
@@ -76,7 +76,7 @@ def check(fixture: Fixture) -> list:
         # A box saved with the whole project open.
         load(f"/?project={project}")
         box = page.locator(".annotate img").bounding_box()
-        assert box["height"] > 640, f"the picture is not taller than the window: {box}"
+        assert box["height"] > 700, f"the picture is not taller than the window: {box}"
         scrolled = page.evaluate(SCROLLED)
         assert page.locator("aside#review").is_hidden(), "a column with nothing to send"
         drag(page, finish=True, save=True, comment="The tide times are too small", down=0.05)

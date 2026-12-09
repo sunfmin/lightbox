@@ -1,6 +1,6 @@
 # 0025. The desk shows one width and one appearance, chosen at its top
 
-Status: accepted, 2026-12-08; amended the same day by ADR 0028 (one batch alone follows them too), and 2026-12-09 by ADR 0029 (the desk's own theme, a button apart). Amends ADR 0012 (what waits), ADR 0018 (what a press passes) and ADR 0021 (the variants beside a picture, and which cards are laid).
+Status: accepted, 2026-12-08; amended the same day by ADR 0028 (one batch alone follows them too), and 2026-12-09 by ADR 0030 (the desk's own theme, a button apart). Amends ADR 0012 (what waits), ADR 0018 (what a press passes) and ADR 0021 (the variants beside a picture, and which cards are laid).
 
 ## Decision
 
