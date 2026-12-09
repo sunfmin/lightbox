@@ -1,0 +1,22 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "desk-theme",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "The button beside the project's name turns the whole desk light or dark, in place and whatever the system is; it is kept on reload and in another browser, and the pictures shown stay",
+  "seen": "It does",
+  "repro": [
+    "open a project on a system in the dark",
+    "press Light desk",
+    "reload"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-09",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

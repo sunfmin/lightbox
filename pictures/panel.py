@@ -29,7 +29,7 @@ pictures.py it is not in `./gate.sh`: a browser is too slow for the fast
 gate.
 """
 
-from annotate import run, tall
+from annotate import colour, run, tall
 from pictures import Fixture, Served, drag, summarize
 from pictures import submit as submit_draft
 
@@ -87,8 +87,8 @@ def check(fixture: Fixture) -> list:
         assert in_view(page, "aside#review button.submit"), "the submit button is out of view"
         assert page.locator(f"{record}.fresh").count() == 1, "the new record is not marked"
         fresh = page.evaluate(f"getComputedStyle(document.querySelector('{record}')).borderTopColor")
-        pencil = page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--pencil').trim()")
-        assert fresh == rgb(pencil), f"the new record is marked in {fresh}, not the pencil"
+        pencil = colour(page, "pencil")
+        assert fresh == pencil, f"the new record is marked in {fresh}, not the pencil"
         submit = page.locator("aside#review button.submit").inner_text()
         assert submit == "Send 1 comment", f"the button says {submit!r}"
         unsent = page.locator("aside#review button.unsent").inner_text()
@@ -179,12 +179,6 @@ def check(fixture: Fixture) -> list:
         checked.append("no prompt, confirm, alert or beforeunload")
         context.close()
     return checked
-
-
-def rgb(hex_colour: str) -> str:
-    """`#rrggbb` as the browser computes it."""
-    red, green, blue = (int(hex_colour[at:at + 2], 16) for at in (1, 3, 5))
-    return f"rgb({red}, {green}, {blue})"
 
 
 if __name__ == "__main__":

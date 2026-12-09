@@ -31,7 +31,8 @@ pub struct Desk {
     /// left out when none names one.
     #[serde(default, skip_serializing_if = "Languages::is_empty")]
     pub languages: Languages,
-    /// The width and the appearance shown (ADR 0025).
+    /// The width and the appearance shown (ADR 0025), and the desk's own
+    /// theme (ADR 0029).
     pub display: Display,
     /// The words of each level and mark of an alignment ([`said`]).
     pub said: BTreeMap<String, String>,

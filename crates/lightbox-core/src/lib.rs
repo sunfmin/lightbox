@@ -371,6 +371,9 @@ pub const STEPS: &[&str] = &[
      ALTER TABLE comments ADD COLUMN done_looks INTEGER;
      ALTER TABLE verdicts ADD COLUMN done_at INTEGER;
      ALTER TABLE verdicts ADD COLUMN done_looks INTEGER;",
+    // The desk's own theme (ADR 0029), the system's until the person chooses.
+    "ALTER TABLE settings ADD COLUMN theme TEXT NOT NULL DEFAULT 'system'
+         CHECK (theme IN ('system', 'light', 'dark'));",
 ];
 
 /// The store's tables, as `doctor` counts them.
@@ -435,14 +438,17 @@ pub enum Request {
     /// reads the desk in (ADR 0012), set to `choose` when given, a write,
     /// none of them for every language.
     Languages { choose: Option<Vec<String>> },
-    /// `lightbox display [--width <width>] [--appearance <appearance>]`: the
-    /// width and the appearance the person looks at the pictures in (ADR
-    /// 0025), each set when given, a write then.
+    /// `lightbox display [--width <width>] [--appearance <appearance>]
+    /// [--theme <theme>]`: the width and the appearance the person looks at
+    /// the pictures in (ADR 0025) and the desk's own theme (ADR 0029), each
+    /// set when given, a write then.
     Display {
         #[serde(default)]
         width: Option<display::Width>,
         #[serde(default)]
         appearance: Option<display::Appearance>,
+        #[serde(default)]
+        theme: Option<display::Theme>,
     },
     /// `lightbox look <image> --version <n>`: the person looked at a version
     /// (ADR 0026), at `at` in seconds since the epoch, now without one, a

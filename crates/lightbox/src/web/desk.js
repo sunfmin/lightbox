@@ -1028,6 +1028,31 @@
       location.reload();
     });
   });
+  // The desk's own theme (ADR 0029), turned by the button beside the
+  // project's name to the other of what is on the screen, in place.
+  const theme = list.querySelector("button.theme");
+  if (theme) {
+    const root = document.documentElement;
+    const system = matchMedia("(prefers-color-scheme: dark)");
+    const other = () => ((root.dataset.theme === "system" ? system.matches : root.dataset.theme === "dark") ? "light" : "dark");
+    const label = () => {
+      const light = other() === "light";
+      // As text, never an emoji.
+      theme.textContent = light ? "\u2600\ufe0e" : "\u263e\ufe0e";
+      theme.title = light ? "Light desk" : "Dark desk";
+      theme.setAttribute("aria-label", theme.title);
+    };
+    label();
+    system.addEventListener("change", label);
+    theme.addEventListener("click", async () => {
+      const said = theme.nextElementSibling;
+      await post("/api/display", { command: "display", theme: other() }, said, "not chosen", (chosen) => {
+        said.textContent = "";
+        root.dataset.theme = chosen.theme;
+        label();
+      });
+    });
+  }
   // The list's links open their card here.
   list.addEventListener("click", (event) => {
     const link = event.target.closest("a.listed");

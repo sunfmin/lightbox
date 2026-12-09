@@ -102,9 +102,12 @@ pub fn handle(
         Request::Languages { choose } => {
             language::languages(process, choose).unwrap_or_else(Answer::from)
         }
-        Request::Display { width, appearance } => {
-            settings::display(process, width, appearance).map_or_else(Answer::from, Answer::Display)
-        }
+        Request::Display {
+            width,
+            appearance,
+            theme,
+        } => settings::display(process, width, appearance, theme)
+            .map_or_else(Answer::from, Answer::Display),
         Request::Look { image, version, at } => {
             look::look(process, image, version, at).unwrap_or_else(Answer::from)
         }

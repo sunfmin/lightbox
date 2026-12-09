@@ -212,12 +212,13 @@ fn page(view: &Desk) -> String {
     let mut body = String::new();
     let title = desk::page(&mut body, view);
     format!(
-        "<!doctype html><html lang=en data-thumbnails=\"{widths}\"><head><meta charset=utf-8>\
+        "<!doctype html><html lang=en data-theme={theme} data-thumbnails=\"{widths}\"><head><meta charset=utf-8>\
          <meta name=viewport content=\"width=device-width, initial-scale=1\">\
          <title>{title} · lightbox</title><link rel=stylesheet href=/page.css></head>\
          <body><main>{body}</main>{dialog}<script src=/page.js></script>\
          <script src=/places.js></script><script src=/desk.js></script></body></html>",
         title = escape(&title),
+        theme = view.display.theme.name(),
         widths = widths(" "),
         dialog = receipt::DIALOG,
     )
