@@ -26,7 +26,7 @@ Besides:
 - A commit's `Screen-Change:` trailer says what changed in a picture, shown over it; `add` names each changed state without one (ADR 0029).
 - `lightbox alignment` tells an agent which pictures the person agrees with; `add` names those it changed (ADR 0027).
 - `lightbox deleted <project>`: what its tests no longer draw (ADR 0016).
-- `lightbox languages zh en` chooses the languages shown, the others folded (ADR 0012); `lightbox display`, the width and appearance (ADR 0025), and the desk's own theme (ADR 0030).
+- `lightbox languages zh en` chooses the languages shown, the others folded (ADR 0012); `lightbox display`, the width and appearance (ADR 0025), and the desk's theme (ADR 0030).
 - `lightbox install` keeps `serve` running as the LaunchAgent `orca-studio.lightbox` (`--off` removes it), restarted on its own when an upgrade replaces its binary (ADR 0008), and `lightbox open` shows the desk in Orca, else answers their address.
 
 An agent learns from [the skill](skills/lightbox/SKILL.md) when to `add` and go on, when to `review` and wait, and how to act on feedback.
