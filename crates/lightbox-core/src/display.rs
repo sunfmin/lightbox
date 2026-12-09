@@ -1,7 +1,8 @@
 //! The width and the appearance the person looks at the pictures in (ADR
 //! 0025): one of each, for every project. A picture's own are its variant's
 //! dimensions `width` and `appearance`; one that names neither value of a
-//! dimension is in whichever is chosen.
+//! dimension is in whichever is chosen. And the theme of the desk itself (ADR
+//! 0030), which chooses no picture.
 
 use std::collections::BTreeMap;
 
@@ -64,14 +65,46 @@ impl Appearance {
     }
 }
 
-/// The width and the appearance chosen, wide and light until one is:
-/// `display`'s answer, and what the desk shows.
+/// Whether the desk itself is light or dark, whatever its pictures are (ADR
+/// 0030): as the system is until the person chooses.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum Theme {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl Theme {
+    /// Each, the one before any choice first.
+    pub const ALL: [Theme; 3] = [Theme::System, Theme::Light, Theme::Dark];
+
+    /// Its name, as the store and the page have it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Theme::System => "system",
+            Theme::Light => "light",
+            Theme::Dark => "dark",
+        }
+    }
+
+    /// The one `name` names; none for another value.
+    pub fn named(name: &str) -> Option<Theme> {
+        Theme::ALL.into_iter().find(|one| one.name() == name)
+    }
+}
+
+/// The width and the appearance chosen, wide and light until one is, and the
+/// desk's theme: `display`'s answer, and what the desk shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct Display {
     pub width: Width,
     pub appearance: Appearance,
+    pub theme: Theme,
 }
 
 /// What a picture is in that is not chosen, none of either for a picture in

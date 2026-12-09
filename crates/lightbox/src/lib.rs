@@ -23,7 +23,7 @@ use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, error::ErrorKind}
 // Apart from the imports above, so its place does not hang on the name.
 #[cfg(feature = "remote")]
 use lightbox_core::SERVER;
-use lightbox_core::display::{Appearance, Width};
+use lightbox_core::display::{Appearance, Theme, Width};
 use lightbox_core::{Answer, Doable, Refusal, Request, VERSION};
 #[cfg(feature = "local")]
 use lightbox_service as service;
@@ -297,13 +297,15 @@ enum Command {
         #[arg(long, conflicts_with = "languages", verbatim_doc_comment)]
         every: bool,
     },
-    /// Answers the width and the appearance the person looks at the pictures in, and sets each when given: a write then.
+    /// Answers the width and the appearance the person looks at the pictures in, and the desk's own theme, and sets each when given: a write then.
     ///
-    /// The desk shows every project's pictures in one width, `wide` or `narrow`, and one appearance, `light` or `dark`; `wide` and `light` until the person chooses. A picture's are the dimensions `width` and `appearance` of its variant, as its manifest says (`lightbox add --help`); one that does not name a dimension, or names another value of it, is shown whatever is chosen. A picture not in what is chosen is not on the desk, is not looked at there and does not count in the inbox (`lightbox inbox --help`) until its width and appearance are chosen. A screen state with no picture in what is chosen shows, and counts by, those nearest to it, the width chosen before the appearance, marked "Only in dark". One batch, `/?batch=<id>`, is narrowed the same way. The colours of the desk itself never follow the choice.
+    /// The desk shows every project's pictures in one width, `wide` or `narrow`, and one appearance, `light` or `dark`; `wide` and `light` until the person chooses. A picture's are the dimensions `width` and `appearance` of its variant, as its manifest says (`lightbox add --help`); one that does not name a dimension, or names another value of it, is shown whatever is chosen. A picture not in what is chosen is not on the desk, is not looked at there and does not count in the inbox (`lightbox inbox --help`) until its width and appearance are chosen. A screen state with no picture in what is chosen shows, and counts by, those nearest to it, the width chosen before the appearance, marked "Only in dark". One batch, `/?batch=<id>`, is narrowed the same way.
     ///
-    /// `lightbox display --width narrow` chooses that and leaves the appearance as it is. The person chooses the same at the top of the desk. With neither it only reads.
+    /// The theme is the desk's own, whatever its pictures' appearance, and chooses no picture: `light`, `dark`, or `system`, as the system is, until the person chooses.
     ///
-    /// It answers `{"width": "wide" | "narrow", "appearance": "light" | "dark"}`, as chosen now. It refuses any other value (`usage`). It reads and writes the store of the machine `handle` runs on.
+    /// `lightbox display --width narrow` chooses that and leaves the rest as it is. The person chooses the width and the appearance at the top of the desk, and turns the desk light or dark by the button beside the project's name; only `--theme system` has it follow the system again. With none it only reads.
+    ///
+    /// It answers `{"width": "wide" | "narrow", "appearance": "light" | "dark", "theme": "system" | "light" | "dark"}`, as chosen now. It refuses any other value (`usage`). It reads and writes the store of the machine `handle` runs on.
     #[command(next_help_heading = "Run by the operator", verbatim_doc_comment)]
     Display {
         /// The width to show: `wide` or `narrow`.
@@ -312,6 +314,9 @@ enum Command {
         /// The appearance to show: `light` or `dark`.
         #[arg(long, value_parser = one_of(Appearance::ALL.map(Appearance::name), Appearance::named), verbatim_doc_comment)]
         appearance: Option<Appearance>,
+        /// The theme of the desk itself: `system`, `light` or `dark`.
+        #[arg(long, value_parser = one_of(Theme::ALL.map(Theme::name), Theme::named), verbatim_doc_comment)]
+        theme: Option<Theme>,
     },
     /// Submits a review a person made on the desk: a write. The desk calls it.
     ///
@@ -378,7 +383,7 @@ enum Command {
     ///
     /// How much a picture differs from its baseline is in the desk's view once it is measured: `said` in words, "2.8% changed", "Changed size" or "No visible change"; `outline`, the box `{"x", "y", "width", "height"}` in the version's pixels that holds every pixel that differs visibly, some channel by more than {const:VISIBLE} of 255, left out when it covers most of the picture; and `unseen`, true when none does. The desk outlines that box over the picture, dashed. `serve` measures it apart once the desk shows the picture, and keeps it in `differences/` beside the store, a cache: delete it at any time.
     ///
-    /// The desk shows the languages the person chose, under `"languages"` as `lightbox languages` answers them, `offered` the project's own, left out when no picture names one; and one width and one appearance, under `"display"` as `lightbox display` answers them.
+    /// The desk shows the languages the person chose, under `"languages"` as `lightbox languages` answers them, `offered` the project's own, left out when no picture names one; and one width and one appearance, with the desk's own theme, under `"display"` as `lightbox display` answers them.
     ///
     /// Anything else is a command: each `POST` of a command's `Request` to its path is answered with its `Answer`, and `lightbox help api` lists the paths. A client names its release in the header `{const:VERSION_HEADER}`, as `--server` sends it: a command from a client newer than this `serve` is refused `server_outdated`, status 409, naming both releases, never answered by its older rules; one that names none is answered.
     ///
@@ -695,7 +700,15 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
         Command::Languages { languages, every } => Request::Languages {
             choose: (every || !languages.is_empty()).then_some(languages),
         },
-        Command::Display { width, appearance } => Request::Display { width, appearance },
+        Command::Display {
+            width,
+            appearance,
+            theme,
+        } => Request::Display {
+            width,
+            appearance,
+            theme,
+        },
         Command::Look { image, version, at } => Request::Look { image, version, at },
         Command::Submit { review } => {
             match agent_cli_runtime::input::read::<lightbox_core::Review>(&review) {
@@ -717,8 +730,8 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
 
 /// Reads a flag's value as the one of `names` it is, by `named`, and lists
 /// them when it is none.
-fn one_of<T: Clone + Send + Sync + 'static>(
-    names: [&'static str; 2],
+fn one_of<T: Clone + Send + Sync + 'static, const N: usize>(
+    names: [&'static str; N],
     named: fn(&str) -> Option<T>,
 ) -> impl clap::builder::TypedValueParser<Value = T> {
     use clap::builder::TypedValueParser;

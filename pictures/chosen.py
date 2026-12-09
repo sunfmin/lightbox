@@ -24,7 +24,7 @@ from itertools import groupby
 
 from PIL import Image, ImageColor
 
-from annotate import run
+from annotate import colour, run
 from pictures import APPEARANCES, Fixture, Served, loaded
 
 # The pictures: the darkest and the lightest, the ink of each appearance, a
@@ -43,8 +43,8 @@ def check(fixture: Fixture) -> list:
     repo = fixture.repo("colours", "https://example.test/fixtures/colours")
     shots = repo / "shots"
     shots.mkdir()
-    for n, colour in enumerate(COLOURS):
-        Image.new("RGB", (400, 300), colour).save(shots / f"{n}.png")
+    for n, drawn in enumerate(COLOURS):
+        Image.new("RGB", (400, 300), drawn).save(shots / f"{n}.png")
     fixture.run(["add", "--submitter", "chosen test", str(shots)], cwd=repo)
     (project,) = fixture.project_ids().values()
     checked = []
@@ -55,14 +55,13 @@ def check(fixture: Fixture) -> list:
             steps = page.locator(".desk .run button")
             steps.first.wait_for()
             assert steps.count() == len(COLOURS), f"{steps.count()} steps of {len(COLOURS)} pictures"
-            ink, pencil = (ImageColor.getrgb(page.evaluate(
-                f"getComputedStyle(document.documentElement).getPropertyValue('--{name}').trim()")) for name in ("ink", "pencil"))
-            for n, colour in enumerate(COLOURS):
+            ink, pencil = (ImageColor.getrgb(colour(page, token)) for token in ("ink", "pencil"))
+            for n, drawn in enumerate(COLOURS):
                 steps.nth(n).click()
                 page.mouse.move(0, 0)
                 loaded(page)
                 for side, bands in around(page).items():
-                    where = f"{colour} on the {appearance} desk, {side}: {bands}"
+                    where = f"{drawn} on the {appearance} desk, {side}: {bands}"
                     assert ink in bands[1:-1], f"no ring apart from the picture: {where}"
                     at = bands.index(ink, 1)
                     least = min(contrast(ink, bands[at - 1]), contrast(ink, bands[at + 1]))
@@ -73,7 +72,7 @@ def check(fixture: Fixture) -> list:
                 page.keyboard.press("Shift+Tab")
                 for side, bands in around(page).items():
                     assert ink in bands[1:] and pencil in bands[1:], \
-                        f"focused, not both rings: {colour} on the {appearance} desk, {side}: {bands}"
+                        f"focused, not both rings: {drawn} on the {appearance} desk, {side}: {bands}"
             page.close()
             checked.append(f"{len(COLOURS)} colours on the {appearance} desk")
     return checked

@@ -1,19 +1,19 @@
 /* The light table (docs/design.md): every colour and size is a token here,
-   its dark appearance below; no rule writes one of its own. */
+   a colour its light and its dark value; no rule writes one of its own. */
 :root {
   color-scheme: light dark;
-  --table: #e3e5e8;
-  --sheet: #f4f5f7;
-  --ink: #1c2025;
-  --quiet: #5a626c;
-  --rule: #c5cbd2;
-  --pencil: #cf3426;
-  --pencil-wash: #cf342622;
-  --fresh: #2763b0;
-  --pass: #2b7445;
-  --caution: #a35f00;
-  --other: #6a46bd;
-  --on-hue: #ffffff;
+  --table: light-dark(#e3e5e8, #202327);
+  --sheet: light-dark(#f4f5f7, #2b2f34);
+  --ink: light-dark(#1c2025, #e7e9ec);
+  --quiet: light-dark(#5a626c, #9ca4ae);
+  --rule: light-dark(#c5cbd2, #3e444b);
+  --pencil: light-dark(#cf3426, #ff6a5a);
+  --pencil-wash: light-dark(#cf342622, #ff6a5a2b);
+  --fresh: light-dark(#2763b0, #74aef5);
+  --pass: light-dark(#2b7445, #63c78c);
+  --caution: light-dark(#a35f00, #e7a440);
+  --other: light-dark(#6a46bd, #ab8ff2);
+  --on-hue: light-dark(#ffffff, var(--table));
   --check: #8882;
   --veil: #1c202599;
 
@@ -71,22 +71,9 @@
   --projects: 440px;
   --projects-height: 72vh;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --table: #202327;
-    --sheet: #2b2f34;
-    --ink: #e7e9ec;
-    --quiet: #9ca4ae;
-    --rule: #3e444b;
-    --pencil: #ff6a5a;
-    --pencil-wash: #ff6a5a2b;
-    --fresh: #74aef5;
-    --pass: #63c78c;
-    --caution: #e7a440;
-    --other: #ab8ff2;
-    --on-hue: var(--table);
-  }
-}
+/* The theme chosen (ADR 0030); `system` is as `:root` has it. */
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
 /* A width a custom property cannot hold: where the gutter widens. */
 @media (min-width: 720px) {
   :root { --gutter: var(--space-6); }
@@ -318,11 +305,14 @@ article.receipt + article.receipt { margin-top: var(--space-5); padding-top: var
 .desk .list h2, .desk .list summary, .desk .list p.awaited, .desk .list > p { padding: 0 var(--space-4); }
 /* The switcher: the project's name over the list, in place while the list
    scrolls; open, every project over the desk, what is new at the right. */
-.switcher { position: sticky; top: 0; z-index: 1; padding: var(--space-2); background: var(--sheet); border-bottom: var(--hairline) solid var(--rule); margin-bottom: var(--space-2); }
-.switcher .which { display: flex; align-items: center; gap: var(--space-2); width: 100%; text-align: left; font-size: var(--size-section); background: var(--table); }
+.switcher { display: flex; flex-wrap: wrap; gap: var(--space-2); position: sticky; top: 0; z-index: 1; padding: var(--space-2); background: var(--sheet); border-bottom: var(--hairline) solid var(--rule); margin-bottom: var(--space-2); }
+.switcher .which { display: flex; align-items: center; gap: var(--space-2); flex: 1; min-width: 0; text-align: left; font-size: var(--size-section); background: var(--table); }
 .switcher .which b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .switcher .elsewhere { flex: none; width: var(--dot); height: var(--dot); border-radius: 50%; background: var(--pencil); }
 .switcher .which kbd { margin: 0; }
+.switcher .theme { flex: none; font-size: var(--size-section); }
+.switcher output { flex-basis: 100%; }
+.switcher output:empty { display: none; }
 #projects { position: absolute; top: 100%; left: var(--space-2); width: var(--projects); max-width: calc(100vw - 2 * var(--space-2)); max-height: var(--projects-height); overflow-y: auto; padding: var(--space-2); background: var(--sheet); border: var(--hairline) solid var(--quiet); border-radius: var(--radius); }
 #projects[hidden] { display: none; }
 #projects ul { list-style: none; margin: var(--space-2) 0 0; padding: 0; }

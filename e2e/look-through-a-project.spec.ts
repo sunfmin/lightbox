@@ -342,7 +342,7 @@ const log = async (page: Page, name: string) => {
 
 // The choice is the store's, so each test begins and ends as before any.
 test.afterEach(async ({ request }) => {
-  await request.post('/api/display', { data: { command: 'display', width: 'wide', appearance: 'light' } });
+  await request.post('/api/display', { data: { command: 'display', width: 'wide', appearance: 'light', theme: 'system' } });
 });
 
 test('[finding:switch-keeps-place] wide and light first; switched to Narrow, then Dark, the same step and state in each, and no list of the combinations', async ({ page }) => {
@@ -367,6 +367,26 @@ test('[finding:switch-remembered] what is chosen is kept on reload, and in anoth
   const second = await other.newPage();
   await log(second, 'Front page');
   await expect(path(second)).toHaveText('render/narrow-light/front-latest.png');
+  await other.close();
+});
+
+test("[finding:desk-theme] on a system in the dark the desk is turned light in place by the button beside the project's name, kept on reload and in another browser, its pictures the same", async ({ page, browser, baseURL }) => {
+  const ground = (page: Page) => page.locator('body');
+  const [light, dark] = ['rgb(227, 229, 232)', 'rgb(32, 35, 39)'];
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await log(page, 'Archive');
+  await expect(ground(page)).toHaveCSS('background-color', dark);
+  await page.getByRole('button', { name: 'Light desk' }).click();
+  await expect(ground(page)).toHaveCSS('background-color', light);
+  await expect(path(page)).toHaveText('render/wide-light/archive-years.png');
+  await page.reload();
+  await expect(ground(page)).toHaveCSS('background-color', light);
+  const other = await browser.newContext({ ...reader, baseURL, colorScheme: 'dark' });
+  const second = await other.newPage();
+  await log(second, 'Archive');
+  await expect(ground(second)).toHaveCSS('background-color', light);
+  await second.getByRole('button', { name: 'Dark desk' }).click();
+  await expect(ground(second)).toHaveCSS('background-color', dark);
   await other.close();
 });
 

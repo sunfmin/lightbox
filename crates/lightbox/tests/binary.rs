@@ -4392,7 +4392,7 @@ fn the_desk_shows_the_width_and_appearance_chosen_wide_and_light_until_one_is() 
 
     // None chosen: wide and light. The state only in the dark shows, marked,
     // at the width chosen; what names another width always does.
-    let chosen = |width: &str, appearance: &str| serde_json::json!({"width": width, "appearance": appearance});
+    let chosen = |width: &str, appearance: &str| serde_json::json!({"width": width, "appearance": appearance, "theme": "system"});
     assert_eq!(local(&["display"]), (chosen("wide", "light"), 0));
     assert_eq!(served.json("/")["display"], chosen("wide", "light"));
     let wide = [
@@ -4463,6 +4463,49 @@ fn the_desk_shows_the_width_and_appearance_chosen_wide_and_light_until_one_is() 
     assert_eq!(local(&["display"]).0, chosen("narrow", "dark"));
     local(&["languages", "en"]);
     assert_eq!(local(&["display"]).0, chosen("narrow", "dark"));
+}
+
+#[cfg(feature = "serve")]
+#[test]
+fn the_desk_is_in_the_theme_chosen_the_systems_until_one_is() {
+    let scratch = Scratch::new("theme");
+    let name = unique("theme");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    // In this test's own store: the choice is the store's.
+    let local = |args: &[&str]| {
+        let mut command = binary(&scratch, args);
+        command.env_remove(SERVER);
+        run(command)
+    };
+    write(&dir, "out/start.png", &png(4, 4, &name));
+    let (added, code) = local(&["add", dir.join("out").to_str().unwrap()]);
+    assert_eq!(code, 0, "{added}");
+    let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
+    let page = || served.page("/?project=first");
+    let html = page();
+    assert!(html.contains("data-theme=system"), "{html}");
+    assert!(html.contains("<button type=button class=theme"), "{html}");
+
+    // Chosen on the desk, as its script posts it: the pictures' own
+    // appearance stays.
+    let body = r#"{"command": "display", "theme": "dark"}"#;
+    let (status, _, answer) = served.call("POST", "/api/display", body);
+    let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
+    let dark = serde_json::json!({"width": "wide", "appearance": "light", "theme": "dark"});
+    assert_eq!((status, &answer), (200, &dark));
+    assert_eq!(local(&["display"]), (dark.clone(), 0));
+    assert!(page().contains("data-theme=dark"));
+
+    // Another value is refused, and changes nothing; the pictures' choice
+    // leaves the theme, and the system's is had again.
+    let (refused, code) = local(&["display", "--theme", "sepia"]);
+    assert_eq!(code, 2, "{refused}");
+    local(&["display", "--appearance", "dark"]);
+    assert!(page().contains("data-theme=dark"));
+    let (answer, _) = local(&["display", "--theme", "system"]);
+    assert_eq!(answer["theme"], "system", "{answer}");
+    assert!(page().contains("data-theme=system"));
 }
 
 #[cfg(feature = "serve")]
