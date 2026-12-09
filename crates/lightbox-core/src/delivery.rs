@@ -6,6 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::agent::TRACKER;
 use crate::{BINARY, project};
 
 /// Where a review went: not yet anywhere, to an agent, nowhere and why, or
@@ -219,6 +220,24 @@ pub fn duplicates(answer: &serde_json::Value, checkout: &str) -> Vec<u64> {
         }
     }
     listed
+}
+
+/// Where `factorium issue add <checkout>` filed a review, from what it
+/// answered on stdout, `answer` as JSON and `said` as text: the issue its
+/// `number` names; else undelivered, the reason quoting what it said.
+pub fn added(checkout: &str, answer: &serde_json::Value, said: &str) -> Delivery {
+    match answer["number"].as_i64() {
+        Some(number) => Delivery::Delivered {
+            issue: Some(format!("{checkout}#{number}")),
+            joined: false,
+        },
+        None => Delivery::Undelivered {
+            reason: format!(
+                "`{TRACKER} issue add {checkout}` answered no number: {}",
+                said.trim()
+            ),
+        },
+    }
 }
 
 /// `deliver`'s answer: the review, where it went, and whether this run

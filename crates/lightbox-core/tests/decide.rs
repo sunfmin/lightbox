@@ -409,6 +409,30 @@ fn a_review_goes_to_the_first_checkout_of_its_project_else_nowhere_with_why() {
 }
 
 #[test]
+fn an_issue_add_answered_without_a_number_leaves_the_review_undelivered_quoting_it() {
+    use lightbox_core::Delivery;
+    use lightbox_core::delivery::added;
+    let filed = added("todo", &serde_json::json!({"number": 7}), "{\"number\":7}");
+    let issue = Some(String::from("todo#7"));
+    assert_eq!(
+        filed,
+        Delivery::Delivered {
+            issue,
+            joined: false
+        }
+    );
+    let said = "  {\"title\":\"t\"}\n";
+    let Delivery::Undelivered { reason } = added("todo", &serde_json::json!({"title": "t"}), said)
+    else {
+        panic!("an answer without a number names no issue");
+    };
+    assert_eq!(
+        reason,
+        "`factorium issue add todo` answered no number: {\"title\":\"t\"}"
+    );
+}
+
+#[test]
 fn a_manifest_of_another_kind_or_with_a_blank_screen_is_faulted_once_each() {
     let manifest: lightbox_core::Manifest = serde_json::from_str(
         r#"{"kind": "x", "version": 2, "images": {"a.png": {"screen": " ", "state": "s"},

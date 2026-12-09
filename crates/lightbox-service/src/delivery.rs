@@ -14,7 +14,8 @@ use agent_cli_runtime::changes::Log;
 use lightbox_core::Delivery;
 use lightbox_core::agent::TRACKER;
 use lightbox_core::delivery::{
-    Checkout, Issue, Redelivered, Route, comment, duplicates, issue, joinable, route, takes_no_work,
+    Checkout, Issue, Redelivered, Route, added, comment, duplicates, issue, joinable, route,
+    takes_no_work,
 };
 use rusqlite::TransactionBehavior::Immediate;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -325,22 +326,12 @@ fn filed(checkout: &str, review: i64, issue: &Issue) -> Delivery {
         }
         spawn(TRACKER, &again, Some(body))
     };
-    let number = answered
-        .and_then(|output| checked(&shown(TRACKER, &args), output))
-        .and_then(|output| {
-            answer(&output)["number"].as_i64().ok_or_else(|| {
-                let said = String::from_utf8_lossy(&output.stdout);
-                format!(
-                    "`factorium issue add {checkout}` answered no number: {}",
-                    said.trim()
-                )
-            })
-        });
-    match number {
-        Ok(number) => Delivery::Delivered {
-            issue: Some(format!("{checkout}#{number}")),
-            joined: false,
-        },
+    match answered.and_then(|output| checked(&shown(TRACKER, &args), output)) {
+        Ok(output) => added(
+            checkout,
+            &answer(&output),
+            &String::from_utf8_lossy(&output.stdout),
+        ),
         Err(reason) => Delivery::Undelivered { reason },
     }
 }
