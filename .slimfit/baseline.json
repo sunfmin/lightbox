@@ -220,6 +220,14 @@
       "reason": "equivalent: what beside answers is read only by difference::measure_now and alignment::differs, which read the two versions' sha256, width and height, never seq; the field is kept so that the Version names the version drawn, not the one before it"
     }
   ],
+  "kept_levels": [
+    {
+      "suite": "rust",
+      "metric": "uncovered_lines",
+      "level": 198.0,
+      "reason": "The reference is the skeleton's first day (58 to 203 lines); since, the tool grew the desk, alignment, delivery to factorium, deleted pictures and flows. The 249 are 103 spans of 1.5 lines on average, nearly all a store's or the host's refusal (a map_err closure) on those paths; each comes back as its own uncovered task, taken one by one (five of them here, by tests or by one home for a copy)."
+    }
+  ],
   "measured": {
     "rust": {
       "uncovered_lines": 198,
