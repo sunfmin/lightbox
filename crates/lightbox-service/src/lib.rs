@@ -221,13 +221,14 @@ fn report(process: &Process, store: &mut Store) -> Result<StoreReport, Refusal> 
 
 /// Each image whose variant sets, as its latest [`RECENT`] batches a
 /// manifest named it in recorded them, alternate (ADR 0010): a finding
-/// naming its project, its path and those sets.
+/// naming its project, its path and those sets. One deleted (ADR 0016) is
+/// left out; no batch is marked landed, as `doctor` changes nothing.
 ///
 /// [`RECENT`]: lightbox_core::RECENT
 fn alternating(connection: &rusqlite::Connection) -> Result<Vec<Finding>, Refusal> {
     let mut statement = connection
         .prepare(
-            "SELECT p.origin, i.path, bi.variants FROM (SELECT image, batch, variants,
+            "SELECT p.origin, i.path, p.id, i.id, bi.variants FROM (SELECT image, batch, variants,
                      row_number() OVER (PARTITION BY image ORDER BY batch DESC) AS latest
                  FROM batch_images WHERE variants IS NOT NULL) bi
              JOIN images i ON i.id = bi.image JOIN projects p ON p.id = i.project
@@ -236,19 +237,23 @@ fn alternating(connection: &rusqlite::Connection) -> Result<Vec<Finding>, Refusa
         .map_err(failed)?;
     let rows = statement
         .query_map([lightbox_core::RECENT], |row| {
-            Ok(((row.get(0)?, row.get(1)?), row.get(2)?))
+            let image = (row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?);
+            Ok((image, row.get(4)?))
         })
         .map_err(failed)?;
-    let mut sets: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+    let mut sets: BTreeMap<(String, String, i64, i64), Vec<String>> = BTreeMap::new();
     for row in rows {
         let (image, set) = row.map_err(failed)?;
         sets.entry(image).or_default().push(set);
     }
-    let alternating = sets
-        .into_iter()
-        .filter(|(_, sets)| lightbox_core::alternates(sets));
-    Ok(alternating
-        .map(|((project, path), sets)| Finding::alternating(&project, &path, &sets))
+    sets.retain(|_, sets| lightbox_core::alternates(sets));
+    let owners: BTreeSet<i64> = sets.keys().map(|(_, _, owner, _)| *owner).collect();
+    for owner in owners {
+        let gone = browse::deleted::gone(connection, owner, &landed::landing(connection, owner)?)?;
+        sets.retain(|(_, _, _, image), _| !gone.images.contains_key(image));
+    }
+    Ok((sets.iter())
+        .map(|((project, path, _, _), sets)| Finding::alternating(project, path, sets))
         .collect())
 }
 
