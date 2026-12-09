@@ -34,7 +34,7 @@ pub struct FlowFile {
 
 /// What an app's repo declares, as `add` and `next` read it there: its
 /// flows, which may be no flow, none without a flow file; the language of
-/// their labels; and what it excuses (ADR 0031).
+/// their labels; and what it excuses (ADR 0032).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 pub struct Declared {

@@ -1,4 +1,4 @@
-//! What an app's repo says is no gap (ADR 0031), each with its reason, in a
+//! What an app's repo says is no gap (ADR 0032), each with its reason, in a
 //! file of its own beside the flow file, which a tool may write.
 
 use agent_help::Topic;

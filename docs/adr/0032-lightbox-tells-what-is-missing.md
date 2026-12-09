@@ -1,4 +1,4 @@
-# 0031. lightbox tells what is missing of a project
+# 0032. lightbox tells what is missing of a project
 
 Status: accepted, 2026-12-09. Builds on ADR 0007, 0009, 0012 and 0016; keeps ADR 0011's rule that acceptance holds no landing.
 

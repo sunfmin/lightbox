@@ -1,4 +1,4 @@
-//! What is missing of a project (ADR 0031), at `gap`'s public functions:
+//! What is missing of a project (ADR 0032), at `gap`'s public functions:
 //! each gap, each excuse, and the language the labels are wanted in.
 
 use std::collections::BTreeMap;

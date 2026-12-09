@@ -1,4 +1,4 @@
-//! Which names of screens and states look like a variant's (ADR 0031): they
+//! Which names of screens and states look like a variant's (ADR 0032): they
 //! hold a word for a language, an appearance, a size or a text size, and the
 //! project's pictures differ by that. Such a picture is another variant of a
 //! state, not a state of its own.

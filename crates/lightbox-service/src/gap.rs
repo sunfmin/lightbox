@@ -1,4 +1,4 @@
-//! What is missing of a project (ADR 0031): the pictures it draws now read
+//! What is missing of a project (ADR 0032): the pictures it draws now read
 //! from the store, and `lightbox_core::gap` decides.
 
 use std::collections::{BTreeMap, BTreeSet};

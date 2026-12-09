@@ -55,7 +55,7 @@ pub fn is_tag(language: &str) -> bool {
         .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_alphanumeric()))
 }
 
-/// The language agents write in for the person (ADR 0031): the first they
+/// The language agents write in for the person (ADR 0032): the first they
 /// chose, English with none.
 pub fn wanted(chosen: &[String]) -> &str {
     chosen.first().map_or("en", String::as_str)

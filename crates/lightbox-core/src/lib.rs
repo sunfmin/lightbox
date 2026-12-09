@@ -442,7 +442,7 @@ pub enum Request {
     /// `lightbox alignment [<path>…]`: how a project's pictures stand with
     /// the person (ADR 0027).
     Alignment(alignment::Asked),
-    /// `lightbox next [--all]`: a project's gaps as tasks (ADR 0031).
+    /// `lightbox next [--all]`: a project's gaps as tasks (ADR 0032).
     Next(gap::Asked),
     /// `lightbox deleted <project>`: what a project's tests no longer draw
     /// (ADR 0016).
@@ -702,7 +702,7 @@ pub struct Added {
     /// no commit says how (ADR 0029); left out for none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub undescribed: Vec<String>,
-    /// What is missing of the project once the batch lands (ADR 0031); left
+    /// What is missing of the project once the batch lands (ADR 0032); left
     /// out for none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gaps: Vec<gap::Gap>,
