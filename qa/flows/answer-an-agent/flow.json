@@ -2,33 +2,33 @@
   "kind": "trot-cli.flow",
   "version": 1,
   "name": "answer-an-agent",
-  "title": "Answer an agent that waits",
-  "description": "A person answers the review an agent waits on",
+  "title": "答复在等的 agent",
+  "description": "有 agent 在等一次评审，你给它答复",
   "order": 3,
   "engine": "playwright",
   "script": "e2e/answer-an-agent.spec.ts",
   "steps": [
     {
-      "name": "Open lightbox",
-      "description": "The project an agent waits on, its review at the top",
+      "name": "打开 lightbox",
+      "description": "有 agent 在等的项目，它等的评审在最上面",
       "screen": "desk",
       "state": "every-group"
     },
     {
-      "name": "Open what an agent waits on",
-      "description": "Only the pictures it asks about",
+      "name": "打开 agent 在等的评审",
+      "description": "只有它问的画面",
       "screen": "desk",
       "state": "batch-awaited"
     },
     {
-      "name": "Judge each picture it asks about",
-      "description": "A verdict or a comment on each",
+      "name": "判定它问的每张画面",
+      "description": "每张给一个判定，或写一条评论",
       "screen": "desk",
       "state": "batch-judged"
     },
     {
-      "name": "Submit the review it waits on",
-      "description": "The agent has it at once",
+      "name": "提交它在等的评审",
+      "description": "agent 马上收到",
       "screen": "receipt",
       "state": "awaited"
     }

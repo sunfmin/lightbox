@@ -12,7 +12,7 @@ test('[finding:judged-text-read] the text items judged are folded under their ro
   await expect(judged.locator('li')).toHaveCount(0);
   await judged.locator('summary').click();
   await expect(judged.locator('li')).toHaveText([/A tide is told by a bell.*Ignore.*A harbour is loud enough/s]);
-  await picture(page, '[step:Read what was judged]');
+  await picture(page, '[step:读已判定的文本]');
 });
 
 test('[finding:texts-judged] text items are read and judged on the desk, sent as one review, and their row is ticked', async ({ page }) => {
@@ -22,16 +22,16 @@ test('[finding:texts-judged] text items are read and judged on the desk, sent as
   await row.click();
   const item = (text: string) => page.locator('.work article', { hasText: text });
   await expect(item('The tides say which harbour')).toContainText('the list names no harbour');
-  await picture(page, '[step:Read the text to agree on]');
+  await picture(page, '[step:读待确认的文本]');
   await item('The tides say which harbour').getByRole('button', { name: 'Accept' }).click();
   await item('An alert can be turned off').getByRole('button', { name: 'Ignore' }).click();
   await expect(panel(page)).toContainText('an ignore needs it');
   await page.keyboard.type('Alerts end by themselves');
   await expect(panel(page).locator('.record.text')).toHaveText([/Accept/, /Ignore.*Alerts end by themselves/s]);
-  await picture(page, '[step:Accept one, ignore another]');
+  await picture(page, '[step:接受一条，忽略另一条]');
   await panel(page).getByRole('button', { name: /^Send/ }).click();
   await receipt(page).waitFor();
-  await picture(page, '[step:Send what you decided]');
+  await picture(page, '[step:发送你的决定]');
   await page.keyboard.press('Escape');
   await expect(row).toHaveClass(/judged/);
   await page.reload();

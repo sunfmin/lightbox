@@ -1,79 +1,79 @@
 {
   "kind": "trot-cli.replay",
   "version": 1,
-  "commit": "2cfbf88bc6dfbd6bcf2dc8dea5e18c7b7bd5c417",
+  "commit": "cd384abfc187038233653edf288da703e5552be4",
   "verdict": "green",
   "findings": [
     {
       "id": "acted-then-looked",
       "result": "passed",
-      "commit": "2cfbf88bc6dfbd6bcf2dc8dea5e18c7b7bd5c417",
-      "red": null
-    },
-    {
-      "id": "an-issue-a-batch",
-      "result": "passed",
-      "commit": "2cfbf88bc6dfbd6bcf2dc8dea5e18c7b7bd5c417",
+      "commit": "cd384abfc187038233653edf288da703e5552be4",
       "red": null
     },
     {
       "id": "comments-gathered",
       "result": "passed",
-      "commit": "2cfbf88bc6dfbd6bcf2dc8dea5e18c7b7bd5c417",
+      "commit": "cd384abfc187038233653edf288da703e5552be4",
       "red": null
     },
     {
       "id": "deliver-from-the-desk",
       "result": "passed",
-      "commit": "2cfbf88bc6dfbd6bcf2dc8dea5e18c7b7bd5c417",
+      "commit": "cd384abfc187038233653edf288da703e5552be4",
       "red": null
     },
     {
       "id": "draft-found-again",
       "result": "passed",
-      "commit": "2cfbf88bc6dfbd6bcf2dc8dea5e18c7b7bd5c417",
+      "commit": "cd384abfc187038233653edf288da703e5552be4",
       "red": null
     },
     {
       "id": "draft-sent-once",
       "result": "passed",
-      "commit": "2cfbf88bc6dfbd6bcf2dc8dea5e18c7b7bd5c417",
+      "commit": "cd384abfc187038233653edf288da703e5552be4",
       "red": null
     },
     {
       "id": "failed-send-stays",
       "result": "passed",
-      "commit": "2cfbf88bc6dfbd6bcf2dc8dea5e18c7b7bd5c417",
+      "commit": "cd384abfc187038233653edf288da703e5552be4",
       "red": null
     },
     {
       "id": "fold-keeps-the-count",
       "result": "passed",
-      "commit": "2cfbf88bc6dfbd6bcf2dc8dea5e18c7b7bd5c417",
+      "commit": "cd384abfc187038233653edf288da703e5552be4",
+      "red": null
+    },
+    {
+      "id": "one-issue-for-two-batches",
+      "result": "passed",
+      "commit": "cd384abfc187038233653edf288da703e5552be4",
       "red": null
     },
     {
       "id": "read-what-was-said",
       "result": "passed",
-      "commit": "2cfbf88bc6dfbd6bcf2dc8dea5e18c7b7bd5c417",
+      "commit": "cd384abfc187038233653edf288da703e5552be4",
       "red": null
     },
     {
       "id": "receipt-says-why",
       "result": "passed",
-      "commit": "2cfbf88bc6dfbd6bcf2dc8dea5e18c7b7bd5c417",
+      "commit": "cd384abfc187038233653edf288da703e5552be4",
       "red": null
     },
     {
       "id": "scroll-kept",
       "result": "passed",
-      "commit": "2cfbf88bc6dfbd6bcf2dc8dea5e18c7b7bd5c417",
+      "commit": "cd384abfc187038233653edf288da703e5552be4",
       "red": null
     },
     {
       "id": "sheet-opens",
       "result": "passed",
-      "commit": "2cfbf88bc6dfbd6bcf2dc8dea5e18c7b7bd5c417",
+      "commit": "cd384abfc187038233653edf288da703e5552be4",
       "red": null
     }
   ],

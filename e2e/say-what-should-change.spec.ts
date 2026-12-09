@@ -36,7 +36,7 @@ test('[finding:acted-then-looked] a comment acted on leads the list, and once it
   await expect(page.locator('.work .level .mark-said')).toHaveText(/acted on/);
   await expect(said(page)).toContainText('It names the mate it was sent to');
   await loaded(page);
-  await picture(page, '[step:Find it acted on]');
+  await picture(page, '[step:找到已处理的评论]');
   await page.clock.runFor(2000);
   await expect.poll(() => looks.length).toBe(1);
   await page.reload();
@@ -45,7 +45,7 @@ test('[finding:acted-then-looked] a comment acted on leads the list, and once it
   await page.locator('.work .run button', { hasText: 'Chart sent' }).click();
   await expect(page.locator('.work .level .mark-said')).toHaveCount(0);
   await loaded(page);
-  await picture(page, '[step:Look again]');
+  await picture(page, '[step:再看一眼]');
 });
 
 const HARBOR = 'Name the harbour in full';
@@ -58,7 +58,7 @@ const both = async (page: Page) => {
   await listed(page, "Check today's tide").click();
   await page.locator('.work .run button', { hasText: 'Signed in' }).click();
   await comment(page, HARBOR);
-  await picture(page, '[step:Comment on a picture]');
+  await picture(page, '[step:评论一张画面]');
   await desk(page, 'lantern');
   await comment(page, LANTERN);
 };
@@ -82,7 +82,7 @@ test('[finding:comments-gathered] comments on two projects are kept, and one sen
   await both(page);
   await page.reload();
   await expect(panel(page).locator('.record')).toHaveText([new RegExp(HARBOR), new RegExp(LANTERN)]);
-  await picture(page, '[step:Comment on another project]');
+  await picture(page, '[step:再评论另一个项目]');
   await expect(listed(page, 'Read the log')).toContainText('1 comment not sent');
   // The batch each commented picture was drawn in, as the drafts hold them.
   const batches: number[] = await page.evaluate(() =>
@@ -97,7 +97,7 @@ test('[finding:comments-gathered] comments on two projects are kept, and one sen
   await panel(page).getByRole('button', { name: /^Send/ }).click();
   await expect(receipt(page).locator('article.receipt')).toHaveCount(2);
   await expect(receipt(page).getByRole('heading', { name: /^harbor#\d+ Act on lightbox review/ })).toBeVisible();
-  await picture(page, '[step:Send it all]');
+  await picture(page, '[step:全部发送]');
   const sent = await Promise.all(reviews.map(async (review) => (await page.request.get(`/api/reviews/${review}`)).json()));
   expect(sent.map((one) => one.batch).sort()).toEqual(batches.sort());
   expect(sent.flatMap((one) => one.images.map((image: { verdict: string }) => image.verdict))).toEqual(['needs_change', 'needs_change']);

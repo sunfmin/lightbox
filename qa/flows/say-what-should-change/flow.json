@@ -2,39 +2,39 @@
   "kind": "trot-cli.flow",
   "version": 1,
   "name": "say-what-should-change",
-  "title": "Say what should change and see it done",
-  "description": "A person comments on pictures, sends it all, and looks at what was done",
+  "title": "说出要改什么，再看它改好",
+  "description": "在画面上评论，一次全部发送，再看 agent 做了什么",
   "order": 2,
   "engine": "playwright",
   "script": "e2e/say-what-should-change.spec.ts",
   "steps": [
     {
-      "name": "Comment on a picture",
-      "description": "The comment on its place, and in the review beside the desk",
+      "name": "评论一张画面",
+      "description": "评论标在它的位置上，也列在桌面旁边的评审里",
       "screen": "desk",
       "state": "commented"
     },
     {
-      "name": "Comment on another project",
-      "description": "The review holds every project's, until it is sent",
+      "name": "再评论另一个项目",
+      "description": "发送之前，评审里收着每个项目的评论",
       "screen": "desk",
       "state": "unsent"
     },
     {
-      "name": "Send it all",
-      "description": "The issue each review is in, everything its agent will read",
+      "name": "全部发送",
+      "description": "每次评审进了哪个 issue，以及 agent 会读到的全部内容",
       "screen": "receipt",
       "state": "desk"
     },
     {
-      "name": "Find it acted on",
-      "description": "The picture leads the list, the agent's note beside it",
+      "name": "找到已处理的评论",
+      "description": "这张画面排在列表最前，旁边是 agent 的说明",
       "screen": "desk",
       "state": "acted-on"
     },
     {
-      "name": "Look again",
-      "description": "Looked at since, it asks for nothing",
+      "name": "再看一眼",
+      "description": "看过之后，它不再需要你做什么",
       "screen": "desk",
       "state": "looked-again"
     }

@@ -66,11 +66,11 @@ test('[finding:review-ends] a review an agent waits on is opened from the list, 
 test('[finding:awaited-first] lightbox opens the project an agent waits on, the review it waits for at the top, which leads to its batch', async ({ page }) => {
   await open(page, '/');
   await page.locator('.work .head h1').waitFor();
-  await picture(page, '[step:Open lightbox]');
+  await picture(page, '[step:打开 lightbox]');
   await expect(page.locator('.switcher .which b')).toHaveText('pilot');
   await page.locator('.switcher + .awaited a', { hasText: 'An agent waits' }).click();
   await expect(asks(page)).toContainText('An agent waits: only what it asks about');
-  await picture(page, '[step:Open what an agent waits on]');
+  await picture(page, '[step:打开 agent 在等的评审]');
 });
 
 test('[finding:batch-alone] the list holds the pictures the batch changed, the unchanged asked for, and the whole project is one press away', async ({ page }) => {
@@ -93,9 +93,9 @@ test('[finding:awaited-judged] each picture of the batch an agent waits on takes
   await open(page, '/?batch=13');
   await about(page).getByRole('button', { name: 'Pass', exact: true }).click();
   await expect(panel(page).locator('.record')).toContainText('Pass');
-  await picture(page, '[step:Judge each picture it asks about]');
+  await picture(page, '[step:判定它问的每张画面]');
   await submit(page);
-  await picture(page, '[step:Submit the review it waits on]');
+  await picture(page, '[step:提交它在等的评审]');
   await expect(receipt(page)).toContainText('Taken by the agent that was waiting for this review');
   await page.keyboard.press('Escape');
   await expect(about(page).getByRole('button', { name: 'Pass', exact: true })).toHaveCount(0);

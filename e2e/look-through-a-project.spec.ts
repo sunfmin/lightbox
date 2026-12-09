@@ -43,7 +43,7 @@ test('[finding:switcher-lists-all] the switcher has every project, in the order 
   await desk(page, 'harbor');
   await expect(which(page).getByRole('img', { name: 'Another project has something new' })).toBeVisible();
   await page.keyboard.press('g');
-  await picture(page, '[step:Open the switcher]');
+  await picture(page, '[step:打开项目列表]');
   await expect(projects(page)).toHaveText([
     /pilot\s*An agent waits · 1 text item · 1 acted on · 1 changed/,
     /compass\s*An agent waits$/,
@@ -130,13 +130,13 @@ const LIST = [
 
 test('[finding:list-by-group] the list has what is asked first, then each card in its group, the aligned folded, the deleted and the clashes last', async ({ page }) => {
   await desk(page, 'pilot');
-  await picture(page, '[step:Open a project]');
+  await picture(page, '[step:打开一个项目]');
   expect(await order(page)).toEqual(LIST);
   await expect(listed(page, 'Plot a course')).toBeHidden();
   await expect(listed(page, 'Two pictures at one path')).toBeHidden();
   await aligned(page).locator('summary').click();
   await expect(listed(page, 'Plot a course')).toContainText('2 steps, 2 aligned');
-  await picture(page, '[step:Unfold the aligned]');
+  await picture(page, '[step:展开已对齐的]');
 });
 
 test('[finding:opens-on-its-step] each card opens on the step that put it in its group, by its row, by J, and by its own address', async ({ page }) => {
@@ -179,11 +179,11 @@ test('[finding:walk-by-keys] from the first page, by keys alone, a flow is walke
   await page.keyboard.press('ArrowRight');
   await expect(step(page)).toHaveText('Signed in');
   await expect(page.locator('.work .view figcaption')).toHaveText([/^This version, v3/]);
-  await picture(page, '[step:Walk to a changed step]');
+  await picture(page, '[step:走到有改动的一步]');
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowDown');
   await expect(step(page)).toHaveText('Empty');
-  await picture(page, "[step:Look at a step's other state]");
+  await picture(page, '[step:看这一步的其他状态]');
   await page.keyboard.press('j');
   await expect(named(page)).toHaveText('Set an alert');
   await expect(listed(page, 'Set an alert')).toHaveAttribute('aria-current', 'true');
@@ -217,7 +217,7 @@ test('[finding:side-by-side-kept] a change shows this version only, until B or i
   await page.keyboard.press('b');
   await expect(captions).toHaveText([/^Baseline, v1/, /^This version, v2/]);
   await expect(mode).toHaveAttribute('aria-pressed', 'true');
-  await picture(page, '[step:Set the baseline beside it]');
+  await picture(page, '[step:把基线并排放在旁边]');
   await page.reload();
   await expect(captions).toHaveText([/^Baseline, v1/, /^This version, v2/]);
   await mode.click();
@@ -248,7 +248,7 @@ test("[finding:hold-before] holding H or its button shows the baseline in this v
   const { now, before } = await both(page);
   await page.keyboard.down('h');
   expect(await lies(page)).toEqual(before);
-  await picture(page, '[step:Hold to see before]');
+  await picture(page, '[step:按住看之前]');
   await page.keyboard.up('h');
   expect(await lies(page)).toEqual(now);
   await page.keyboard.down('h');
@@ -355,7 +355,7 @@ test('[finding:switch-keeps-place] wide and light first; switched to Narrow, the
   await expect(step(page)).toHaveText('Archive');
   await expect(path(page)).toHaveText('render/narrow-dark/archive-years.png');
   await expect(page.locator('.work .about')).not.toContainText('Also drawn in');
-  await picture(page, '[step:Switch to dark]');
+  await picture(page, '[step:换成深色]');
 });
 
 test('[finding:switch-remembered] what is chosen is kept on reload, and in another browser', async ({ page, browser, baseURL }) => {
@@ -400,7 +400,7 @@ test("[finding:desk-in-chinese] the desk is turned to Chinese at the step open b
   await expect(named(page)).toHaveText('Share a chart');
   const [left, shown] = [page.url(), await path(page).textContent()];
   await turn('中文', 'English');
-  await picture(page, '[step:Read the desk in Chinese]');
+  await picture(page, '[step:把桌面换成中文]');
   await page.reload();
   await expect(page).toHaveURL(left);
   await expect(path(page)).toHaveText(shown!);
@@ -441,7 +441,7 @@ test('[finding:deleted-in-the-list] what no test draws any more is folded at the
   await expect(named(page)).toHaveText('listing-2.png');
   const drawn = page.locator('.work .view img, .list details.gone a[aria-current] img');
   await expect.poll(() => drawn.evaluateAll((all) => all.map((one) => (one as HTMLImageElement).naturalWidth > 0))).toEqual([true, true]);
-  await picture(page, '[step:Look at what was deleted]');
+  await picture(page, '[step:看已删除的画面]');
   await expect(page.locator('.work .about')).toContainText('No test draws it any more');
   await expect(page.locator('.work .about')).toContainText(/Last drawn .* by batch #8.*Dropped .* by batch #9/s);
   await expect(page.locator('.work .annotate, .work .about .level, .work .run .dot')).toHaveCount(0);
@@ -488,7 +488,7 @@ test('[finding:clash-says-fix] the clashes are one folded row, last, and open as
   await expect(page.locator('.work .head')).toContainText('Give each variant set a path of its own');
   await expect(page.locator('.work .about')).toContainText(/Rendered .*, measured against /);
   await expect(page.locator('.work .verdicts')).toHaveCount(0);
-  await picture(page, '[step:Look at a clash]');
+  await picture(page, '[step:看一处冲突]');
 });
 
 // What counts as a look.
@@ -588,7 +588,7 @@ test('[finding:look-counted] a picture open 2 seconds is looked at once, 10 minu
   await loaded(page);
   await page.clock.runFor(2 * SECOND);
   await expect.poll(() => looks.map((one) => one.looks)).toEqual([1]);
-  await picture(page, '[step:Look at a picture]');
+  await picture(page, '[step:看一张画面]');
   await page.clock.runFor(10 * MINUTE);
   await again(page);
   await page.clock.runFor(2 * SECOND);
@@ -637,7 +637,7 @@ test('[finding:changed-stays] a picture changed since the last look is compared 
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.clock.runFor(SECOND);
   await marked();
-  await picture(page, '[step:A picture changed since you looked]');
+  await picture(page, '[step:看一张你看过后有改动的画面]');
   const aligned = async () => {
     await expect(level.locator('b')).toHaveText('Aligned');
     await expect(level.locator('.rests')).toHaveText('looked at 4 times');

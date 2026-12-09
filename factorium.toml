@@ -25,8 +25,9 @@ formula = "sunfmin/tap/lightbox"
 limit = 2700
 
 # What finds debt, not regressions: each fit files its tasks as issues here,
-# and agent-cli the tool's drift from the rules.
+# agent-cli the tool's drift from the rules, and lightbox the gaps of its own
+# pictures and flows.
 [idle]
-tasks = "slimfit --version && truefit --version && docfit --version && agent-cli --version && slimfit next --all && truefit next --all && docfit next --all && agent-cli next --all"
+tasks = "slimfit --version && truefit --version && docfit --version && agent-cli --version && lightbox --version && slimfit next --all && truefit next --all && docfit next --all && agent-cli next --all && lightbox next --all"
 every = 86400
 limit = 3600
