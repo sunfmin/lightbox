@@ -1,0 +1,21 @@
+{
+  "tip": "98cf10628f727f2c845e327663a7213357c15ac4",
+  "from": "6ffe8e37bb7b59593c3f607bf8e9bce2a3359b9d",
+  "pool": 3,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox-service/src/lib.rs:229:5: replace alternating -> Result<Vec<Finding>, Refusal> with Ok(vec![])",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/lib.rs:253:43: delete ! in alternating",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/lib.rs:229:5: replace alternating -> Result<Vec<Finding>, Refusal> with Ok(vec![Default::default()])",
+        "outcome": "unviable"
+      }
+    ]
+  }
+}
