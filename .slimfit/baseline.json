@@ -161,6 +161,15 @@
       "seconds": 1.0739999999999998,
       "suite_seconds": 37.329,
       "reason": "Its time is about twenty runs of the real binary: alignment run from a directory below the worktree's root, finding the repo and its project from git as an agent's shell would; feedback and done in processes of their own moving a comment from unread to read to done in the store the next run reads; and the refusal's exit code in no repo. In-process it would no longer check the working directory, git or the exit codes."
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::binary::the_desk_opens_one_project_and_its_switcher_lists_every_one_an_awaited_review_first",
+      "kind": "slow-test",
+      "hash": "568d4bfca28da1f6",
+      "seconds": 0.7090000000000001,
+      "suite_seconds": 37.329,
+      "reason": "A second of it is a real review --timeout 1s run out, whose exit code 3 and the review it leaves awaited put that project first in the switcher; the rest is three repos' adds and the page's submits through the real binary and a served desk, the order of projects only many projects and a real wait can show."
     }
   ],
   "kept_files": [
