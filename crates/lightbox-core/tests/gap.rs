@@ -3,8 +3,9 @@
 
 use std::collections::BTreeMap;
 
-use lightbox_core::gap::{Asked, Drawn, Gap, Kind, gaps, next};
-use lightbox_core::{Declared, Excuse, Excuses, Flow, Step};
+use agent_cli_runtime::File;
+use lightbox_core::gap::{Asked, Drawn, Gap, Kind, gaps, next, once_landed};
+use lightbox_core::{Batch, Declared, Excuse, Excuses, Flow, Image, Step};
 
 /// A picture of `screen` in `state`, rendered in `variant`.
 fn shot(screen: &str, state: &str, variant: &[(&str, &str)]) -> Drawn {
@@ -129,6 +130,44 @@ fn pictures_with_no_flow_file_are_one_gap_and_those_no_manifest_names_another() 
 }
 
 #[test]
+fn a_batch_replaces_what_it_draws_and_its_directories_and_leaves_the_rest() {
+    let at = |path: &str| Drawn::new(path, None);
+    let image = |path: &str| Image {
+        path: path.to_owned(),
+        file: File {
+            part: String::from("image"),
+            name: path.to_owned(),
+            content_type: String::from("image/png"),
+            bytes: Vec::new(),
+        },
+        shot: None,
+    };
+    let batch = Batch {
+        worktree: String::from("/w"),
+        origin: String::from("https://example.test/t.git"),
+        branch: None,
+        commit: None,
+        ancestors: Vec::new(),
+        told: Vec::new(),
+        dirty: false,
+        directories: vec![String::from("shots")],
+        submitter: String::from("t"),
+        images: vec![image("shots/new.png"), image("web/again.png")],
+        declared: Declared::default(),
+    };
+    let mut landed = vec![at("shots/old.png"), at("web/again.png")];
+    landed.push(Drawn {
+        path: String::from("web/home.png"),
+        ..shot("home", "open", &[("appearance", "dark")])
+    });
+    let kept = landed[2].clone();
+    assert_eq!(
+        once_landed(landed, &batch),
+        [kept, at("shots/new.png"), at("web/again.png")]
+    );
+}
+
+#[test]
 fn a_name_that_differs_from_another_by_a_variant_s_word_looks_like_one() {
     let light = &[("appearance", "light"), ("size", "402x874")][..];
     let small = &[("appearance", "light"), ("size", "320x850")][..];
@@ -144,8 +183,10 @@ fn a_name_that_differs_from_another_by_a_variant_s_word_looks_like_one() {
         shot("game", "playing-dark", light),
         shot("about", "largeText", light),
         shot("about", "a11y3", light),
+        shot("about", "small-phone", light),
         // A number is a size only where it is the picture's own width.
         shot("board", "320", small),
+        shot("board", "on-375x667", light),
         shot("people", "150", light),
         shot("ipad", "home-landscape", light),
         // Words that are tags too, and others that hold one.
@@ -158,7 +199,9 @@ fn a_name_that_differs_from_another_by_a_variant_s_word_looks_like_one() {
         [
             "about/a11y3",
             "about/largeText",
+            "about/small-phone",
             "board/320",
+            "board/on-375x667",
             "game/in-german",
             "game/playing-dark",
             "ipad",
@@ -174,6 +217,8 @@ fn a_word_the_pictures_do_not_differ_by_is_a_name_like_any_other() {
     let pictures = [
         shot("lamp", "light", &[]),
         shot("menu", "french", &[]),
+        // A language no picture is rendered in, whichever others are.
+        shot("radio", "german-songs", &[]),
         shot("call", "no-answer", &[]),
         shot("call", "it-rings", &[]),
     ];
@@ -240,6 +285,14 @@ fn an_excuse_with_its_reason_closes_its_gap_and_one_without_or_of_what_is_gone_i
         told(&gaps(&pictures, &declared, &[])),
         [(Kind::BadExcuse, bad.to_vec())]
     );
+    let asked = Asked {
+        project: String::from("example.test/t"),
+        declared,
+        all: true,
+    };
+    let tasks = next(&asked, &pictures, &[]).tasks;
+    let files: Vec<_> = tasks.iter().map(|task| &task.files[..]).collect();
+    assert_eq!(files, [["lightbox.excuses.json"]]);
 }
 
 #[test]

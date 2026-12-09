@@ -1,0 +1,40 @@
+{
+  "tree": "e52e31ef242278fbd333cab2304d805ceeaeac5f+96bf9f5bb328cdab",
+  "picker": "codex:01a2587c-6103-7ff2-bd72-0fef95152ba8:default",
+  "author": "claude-code:2dccbc54-be19-5353-a569-45702fd5bce9:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox-core/src/gap.rs:49:20: delete ! in once_landed",
+        "why": "The landing test redraws the same directory, leaving open whether a batch preserves landed pictures from another directory.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-core/src/gap.rs:331:9: delete match arm Kind::BadExcuse in task",
+        "why": "The tests check bad-excuse evidence without checking that the resulting task points to lightbox.excuses.json.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-core/src/lookalike.rs:119:5: replace measures -> bool with false",
+        "why": "The size fixture puts a bare width in a state name and full dimensions in variant metadata, leaving full dimensions in names untested.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-core/src/lookalike.rs:149:13: delete match arm Some(\"phone\" | \"screen\") in says",
+        "why": "The compound-name fixture covers largeText, leaving size phrases such as small-phone untested.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-core/src/lookalike.rs:187:5: replace alone -> &str with \"\"",
+        "why": "The language fixtures leave open whether an unrelated language in a name stays unflagged when another language appears in variant metadata.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 820
+}

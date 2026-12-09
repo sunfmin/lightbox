@@ -1,0 +1,29 @@
+{
+  "tip": "e52e31ef242278fbd333cab2304d805ceeaeac5f",
+  "from": "894733f36cf62b57903b81b879f58b81dffbe9e8",
+  "pool": 160,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox-core/src/excuse.rs:59:46: replace != with == in ExcuseFile::faults",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-core/src/excuse.rs:85:5: replace excused -> bool with true",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-core/src/language.rs:81:5: replace speaks -> bool with false",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-core/src/gap.rs:182:21: replace || with && in gaps",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-core/src/gap.rs:234:5: replace stale -> Option<Gap> with None",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
