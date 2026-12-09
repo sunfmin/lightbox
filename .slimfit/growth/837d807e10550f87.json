@@ -1,0 +1,10 @@
+{
+  "tree": "36d1077919f7187e3e72f6eeb3b828cfa5bdb49b+b4a4e4f026e85e10",
+  "lines": 232,
+  "serves": "lightbox#150",
+  "considered": "the against lookup, versions_of, the aligned check's comparison and the ancestors walk: all reused now; a describe command and a strict flag on add, not built",
+  "reviewer": "codex:01a2584f-3b54-7a00-8e15-096914a2d8f3:default",
+  "author": "claude-code:865243e2-dee3-508f-96df-4ee011a5ccb9:opus",
+  "cut": "In crates/lightbox-service/src/lib.rs and described.rs, return the measured batch’s trailer commits with the existing `against` lookup and fetch the reused version’s texts and predecessor together, removing the duplicate baseline query, the separate `silent` query, and `unsaid`’s full version scan. In crates/lightbox-service/src/browse.rs, inbox.rs, and described.rs, project texts through the existing `versions` and `versions_of` reads and derive the comparison histories from their predecessor fields. In crates/lightbox/src/submit.rs, collect ancestor SHAs and parsed trailers from the same bounded Git walk.",
+  "answer": "Done: against answers the measured batch's trailer commits and whether the version is undescribed, so the second baseline query and silent are gone; versions_of carries the texts and since walks those versions, so the histories query and its types are gone; one git log answers ancestors and trailers. Kept: unsaid reads one image's versions, only for a changed picture no commit describes, as the aligned check does, for the whole Version that the comparison needs."
+}

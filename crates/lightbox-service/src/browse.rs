@@ -23,7 +23,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::look::said;
 use crate::review::geometry_at;
-use crate::{Process, blobs, changed, delivery, described, failed, io};
+use crate::{Process, blobs, changed, delivery, failed, io};
 
 /// The store, opened and migrated.
 pub(crate) fn open(process: &Process) -> Result<Store, Refusal> {
@@ -148,11 +148,11 @@ pub(crate) fn shown_flows(
                         let mut shown = shown.iter().filter_map(|at| variants.get(*at)).cloned();
                         match shown.next() {
                             Some(variant) => Picture::Latest {
-                                latest: Latest {
+                                latest: Box::new(Latest {
                                     batch,
                                     variant,
                                     beside: shown.collect(),
-                                },
+                                }),
                             },
                             None => Picture::Gap,
                         }
@@ -286,10 +286,10 @@ pub fn past(process: &Process, id: i64, seq: i64) -> Result<Option<Past>, Refusa
         return Ok(None);
     }
     versions.reverse();
-    let history = described::histories(connection, Some(id), None)?.remove(&id);
-    let history = history.unwrap_or_default();
     let before = versions.iter().skip(1).map(|one| one.seq);
-    let changes = before.map(|one| (one, since(&history, seq, one))).collect();
+    let changes = before
+        .map(|one| (one, since(&versions, seq, one)))
+        .collect();
     let look = changed::read::<Look>(connection, id)?;
     Ok(Some(Past {
         image: id,
@@ -533,7 +533,8 @@ pub(crate) fn versions_of(
             "SELECT v.seq, v.sha256, v.width, v.height, b.id, b.created_at,
                     (SELECT vd.verdict FROM verdicts vd WHERE vd.version = v.id
                      ORDER BY vd.review DESC LIMIT 1),
-                    a.seq, v.image, i.project, i.path, v.scale
+                    a.seq, v.image, i.project, i.path, v.scale,
+                    coalesce(v.texts, '[]')
              FROM versions v JOIN images i ON i.id = v.image
              JOIN batch_images bi ON bi.version = v.id
              JOIN batches b ON b.id = bi.batch
@@ -554,7 +555,12 @@ pub(crate) fn versions_of(
 /// A row of `versions`, read.
 fn version(row: &Row<'_>) -> rusqlite::Result<Version> {
     let verdict: Option<String> = row.get(6)?;
+    let texts: String = row.get(12)?;
+    let texts = serde_json::from_str(&texts).map_err(|error| {
+        rusqlite::Error::FromSqlConversionFailure(12, rusqlite::types::Type::Text, error.into())
+    })?;
     Ok(Version {
+        texts,
         verdict: verdict.as_deref().and_then(Verdict::parse),
         seq: row.get(0)?,
         sha256: row.get(1)?,

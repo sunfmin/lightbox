@@ -310,7 +310,7 @@ fn add(process: &Process, batch: Batch, dry_run: bool) -> Result<Answer, Refusal
     let mut commits = batch.ancestors.clone();
     commits.extend(batch.commit.clone());
     let commits = serde_json::Value::from(commits).to_string();
-    let mut seen = Vec::new();
+    let (mut seen, mut texts, mut unsaid) = (Vec::new(), Vec::new(), Vec::new());
     for image in &read {
         let measured = against(&transaction, &project, &image.path, &commits, &batch, id)?;
         let last = measured.as_ref().map_or(0, |measured| measured.last);
@@ -337,23 +337,35 @@ fn add(process: &Process, batch: Batch, dry_run: bool) -> Result<Answer, Refusal
             }),
             _ => None,
         };
-        seen.push(Seen {
+        let said = described::describe(&batch.told, image, outcome, measured.as_ref())?;
+        let one = Seen {
             path: image.path.clone(),
             outcome,
             version,
-            against: measured.map(|measured| measured.seq),
+            against: measured.as_ref().map(|measured| measured.seq),
             sha256: image.sha256.clone(),
             width: image.width,
             height: image.height,
             clash,
-        });
+        };
+        if let (Some([]), Some(measured)) = (said.as_deref(), &measured) {
+            let compared = described::unsaid(&transaction, image, &one, measured)?;
+            unsaid.extend(compared.map(|compared| (image, compared)));
+        }
+        seen.push(one);
+        texts.push(said);
     }
     let redrawn = alignment::redrawn(&transaction, &agreed, &read, &seen)?;
-    let of = (project.as_str(), commits.as_str());
-    let texts = described::describe(&transaction, of, &batch, &read, &seen)?;
-    let unsaid = described::unsaid(&transaction, &project, &read, &seen, &texts)?;
     if !dry_run {
-        let edits = persist(&transaction, &blobs, id, of, &batch, &read, (&seen, &texts))?;
+        let edits = persist(
+            &transaction,
+            &blobs,
+            id,
+            (&project, &commits),
+            &batch,
+            &read,
+            (&seen, &texts),
+        )?;
         transaction.append(&edits)?;
         transaction.commit().map_err(failed)?;
     }
@@ -376,6 +388,12 @@ struct Measured {
     rendered: Option<String>,
     /// The image's latest version's `seq`.
     last: i64,
+    /// The image's id.
+    image: i64,
+    /// The commits whose trailers the batch that saw it came after, a JSON
+    /// array; and whether it was changed and no commit said how (ADR 0029).
+    told: String,
+    silent: bool,
 }
 
 /// The variant set the version `against` (an SQL expression of its row's
@@ -419,16 +437,20 @@ fn against(
     transaction
         .query_row(
             &format!(
-                "SELECT coalesce(s.seq, v.seq), coalesce(s.sha256, v.sha256), {}, v.seq
+                "SELECT m.seq, m.sha256, {}, v.seq, i.id, m.texts IS '[]',
+                 (SELECT b.told FROM batch_images bi JOIN batches b ON b.id = bi.batch
+                  WHERE bi.version = m.id AND b.id = coalesce(s.batch, b.id)
+                  ORDER BY b.id DESC LIMIT 1)
              FROM versions v
              JOIN images i ON i.id = v.image JOIN projects p ON p.id = i.project
-             LEFT JOIN versions s ON s.id = (SELECT bi.version FROM batch_images bi
-                 JOIN batches b ON b.id = bi.batch WHERE bi.image = i.id
+             LEFT JOIN batch_images s ON s.image = i.id AND s.batch = (SELECT b.id
+                 FROM batch_images bi JOIN batches b ON b.id = bi.batch WHERE bi.image = i.id
                  AND {DESCENDS}
                  ORDER BY b.commit_sha IN (SELECT value FROM json_each(?3)) DESC, b.id DESC
                  LIMIT 1)
+             JOIN versions m ON m.id = coalesce(s.version, v.id)
              WHERE p.origin = ?1 AND i.path = ?2 ORDER BY v.seq DESC LIMIT 1",
-                rendered_in("coalesce(s.id, v.id)", "?6")
+                rendered_in("m.id", "?6")
             ),
             rusqlite::params![project, path, commits, batch.worktree, batch.branch, id],
             |row| {
@@ -437,6 +459,9 @@ fn against(
                     sha256: row.get(1)?,
                     rendered: row.get(2)?,
                     last: row.get(3)?,
+                    image: row.get(4)?,
+                    silent: row.get(5)?,
+                    told: row.get(6)?,
                 })
             },
         )

@@ -27,7 +27,6 @@ use crate::browse::{
     Found, Of, Pictured, batch_images, declared, listed, open, project, show, shown_flows,
     undelivered, used, versions, versions_of,
 };
-use crate::described::histories;
 use crate::landed::settle;
 use crate::language::{chosen, offered};
 use crate::look::{looks, remarks};
@@ -236,7 +235,7 @@ fn batched(
         texts: Vec::new(),
         judged: 0,
         clashes: clashes(connection, &counted)?,
-        changes: changes(connection, project, &counted)?,
+        changes: changes(&counted),
         deleted: Count::default(),
     }))
 }
@@ -271,6 +270,7 @@ fn in_batch(
         look: None,
         clash: (row.outcome == Change::Clash).then_some(batch.created_at),
         chosen: true,
+        changes: before.map_or_else(Vec::new, |before| since(&all, row.seq, before)),
         compared: Compared {
             baseline: all.into_iter().find(|one| Some(one.seq) == before),
             version,
@@ -308,25 +308,16 @@ fn desked(
         texts: text::shown(connection, id, true)?,
         judged: text::judged(connection, id)?,
         clashes: clashes(connection, &counted)?,
-        changes: changes(connection, id, &counted)?,
+        changes: changes(&counted),
         deleted: gone(connection, id, landing)?.count(),
     })
 }
 
-/// What the commits say changed in each of `counted`, of `project`, since its
-/// baseline (ADR 0029), by image; one they say nothing of left out.
-fn changes(
-    connection: &Connection,
-    project: i64,
-    counted: &[Counted],
-) -> Result<BTreeMap<i64, Vec<String>>, Refusal> {
-    let histories = histories(connection, None, Some(project))?;
-    let said = counted.iter().filter_map(|one| {
-        let before = one.compared.baseline.as_ref()?.seq;
-        let history = histories.get(&one.image)?;
-        Some((one.image, since(history, one.compared.version.seq, before)))
-    });
-    Ok(said.filter(|(_, texts)| !texts.is_empty()).collect())
+/// What the commits say changed in each of `counted` since its baseline, by
+/// image; one they say nothing of left out.
+fn changes(counted: &[Counted]) -> BTreeMap<i64, Vec<String>> {
+    let said = counted.iter().filter(|one| !one.changes.is_empty());
+    said.map(|one| (one.image, one.changes.clone())).collect()
 }
 
 /// The clashes of `counted`, the first first.
@@ -410,6 +401,8 @@ pub(crate) struct Counted {
     chosen: bool,
     /// Its latest version beside its baseline ([`against`]).
     pub compared: Compared,
+    /// What the commits say changed between the two (ADR 0029).
+    changes: Vec<String>,
     /// Its alignment (ADR 0026), and what it is once looked at now.
     pub stand: Stand,
 }
@@ -510,6 +503,7 @@ fn drawn(
             project: owner,
             clash,
             chosen: true,
+            changes: before.map_or_else(Vec::new, |before| since(&versions, latest.seq, before)),
             compared: Compared {
                 baseline: (versions.iter().find(|one| Some(one.seq) == before)).cloned(),
                 version: latest,

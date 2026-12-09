@@ -265,7 +265,7 @@ pub enum Picture {
     Rendered { rendered: ScreenState },
     /// Of a flow deleted, the picture of it the latest batch that rendered
     /// it drew, the one [`shown`].
-    Latest { latest: Latest },
+    Latest { latest: Box<Latest> },
     /// No batch rendered it.
     Gap,
 }
@@ -358,6 +358,10 @@ pub struct Version {
     pub previous: Option<i64>,
     /// Its verdict in the latest review that judged it; none if none did.
     pub verdict: Option<Verdict>,
+    /// What the commits say changed in it: what [`crate::described::since`]
+    /// reads.
+    #[serde(skip)]
+    pub texts: Vec<crate::described::Said>,
 }
 
 /// A version beside its baseline.

@@ -2,12 +2,11 @@
 //! [`TRAILER`], each naming the screen, the screen state or the path it is
 //! of, then what changed there, in words the person understands.
 
-use std::collections::BTreeMap;
-
 use serde::{Deserialize, Serialize};
 
 use crate::Shot;
 use crate::deleted::under;
+use crate::view::Version;
 
 /// The trailer's key in a commit's message.
 pub const TRAILER: &str = "Screen-Change";
@@ -82,26 +81,16 @@ pub fn news(told: &[Told], known: &[String], path: &str, shot: Option<&Shot>) ->
     news
 }
 
-/// A version of an image: the one it was made from, by its number, none for
-/// the first; and what the commits say changed in it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Link {
-    pub previous: Option<i64>,
-    pub texts: Vec<Said>,
-}
-
-/// An image's versions, by their numbers.
-pub type History = BTreeMap<i64, Link>;
-
-/// What the commits say changed from the version `before` to `version`, the
-/// latest first, each text once: in every version between, as each was made
-/// from the one before; in `version` alone where that does not lead to
-/// `before`, a version of another branch.
-pub fn since(history: &History, version: i64, before: i64) -> Vec<String> {
+/// What the commits say changed from the version `before` to `version`, both
+/// of `versions`, an image's, by their numbers: the latest first, each text
+/// once, in every version between, as each was made from the one before; in
+/// `version` alone where that does not lead to `before`, a version of another
+/// branch.
+pub fn since(versions: &[Version], version: i64, before: i64) -> Vec<String> {
     let (mut between, mut own) = (Vec::new(), Vec::new());
     let mut at = version;
-    while let Some(link) = history.get(&at) {
-        for said in &link.texts {
+    while let Some(made) = versions.iter().find(|one| one.seq == at) {
+        for said in &made.texts {
             if !between.contains(&said.text) {
                 between.push(said.text.clone());
             }
@@ -109,7 +98,7 @@ pub fn since(history: &History, version: i64, before: i64) -> Vec<String> {
         if at == version {
             own = between.clone();
         }
-        match link.previous {
+        match made.previous {
             Some(previous) if previous == before => return between,
             // A version is made from one numbered before it.
             Some(previous) if previous < at => at = previous,

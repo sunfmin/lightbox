@@ -460,6 +460,7 @@ fn a_flow_s_common_variant_is_the_one_most_steps_have_then_the_most_used_and_eac
                     created_at: 0,
                     previous: None,
                     verdict: None,
+                    texts: Vec::new(),
                 },
                 baseline: None,
                 difference: None,
@@ -528,6 +529,7 @@ fn version(
         created_at: at,
         previous,
         verdict,
+        texts: Vec::new(),
     }
 }
 
@@ -1020,6 +1022,7 @@ fn desk_shown(
         created_at: seq,
         previous: None,
         verdict: None,
+        texts: Vec::new(),
     };
     let (baseline, difference) = match change {
         Some((pixels, area)) => (Some(made(1)), Some(Difference::Seen { pixels, area })),
@@ -1603,6 +1606,7 @@ fn a_version_is_compared_with_the_one_last_looked_at_and_differs_when_an_eye_see
         created_at: seq,
         previous: (seq > 1).then_some(seq - 1),
         verdict: None,
+        texts: Vec::new(),
     };
     assert_eq!(against(&version(4), Some(1)), Some(1));
     assert_eq!(against(&version(4), None), Some(3));
@@ -1626,9 +1630,17 @@ fn a_version_is_compared_with_the_one_last_looked_at_and_differs_when_an_eye_see
 
 #[test]
 fn what_changed_is_said_of_each_version_between_two_and_never_of_another_branch_s() {
-    use lightbox_core::described::{History, Link, Said, since};
-    let link = |previous: Option<i64>, texts: &[&str]| Link {
+    use lightbox_core::described::{Said, since};
+    let version = |seq: i64, previous: Option<i64>, texts: &[&str]| lightbox_core::view::Version {
+        seq,
+        sha256: format!("{seq}"),
+        width: 10,
+        height: 10,
+        scale: 1,
+        batch: seq,
+        created_at: seq,
         previous,
+        verdict: None,
         texts: (texts.iter())
             .map(|text| Said {
                 commit: String::from("c"),
@@ -1637,19 +1649,14 @@ fn what_changed_is_said_of_each_version_between_two_and_never_of_another_branch_
             .collect(),
     };
     // 3 is another branch's, made from 1 as 2 was.
-    let history = History::from([
-        (1, link(None, &["first"])),
-        (2, link(Some(1), &["larger"])),
-        (3, link(Some(1), &["elsewhere"])),
-        (4, link(Some(2), &["red", "larger"])),
-    ]);
-    assert_eq!(since(&history, 4, 1), ["red", "larger"]);
-    assert_eq!(since(&history, 2, 1), ["larger"]);
-    assert_eq!(since(&history, 3, 2), ["elsewhere"]);
-    let apart = History::from([
-        (1, link(None, &[])),
-        (2, link(Some(1), &["larger"])),
-        (4, link(Some(2), &["red"])),
-    ]);
-    assert_eq!(since(&apart, 4, 3), ["red"], "its own alone");
+    let versions = [
+        version(1, None, &["first"]),
+        version(2, Some(1), &["larger"]),
+        version(3, Some(1), &["elsewhere"]),
+        version(4, Some(2), &["red", "larger"]),
+        version(5, Some(4), &["blue"]),
+    ];
+    assert_eq!(since(&versions, 5, 1), ["blue", "red", "larger"]);
+    assert_eq!(since(&versions, 2, 1), ["larger"]);
+    assert_eq!(since(&versions, 5, 3), ["blue"], "its own alone");
 }
