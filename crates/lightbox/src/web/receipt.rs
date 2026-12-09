@@ -1,5 +1,5 @@
 //! A submitted review's receipt as HTML: where it went, then everything the
-//! agent reads of it, then the issue's body, folded. The script reads it at
+//! agent reads of it, then the issue's body or the comment on it, folded. The script reads it at
 //! `/receipts/<id>`, and lays it in a dialog over the desk.
 
 use std::fmt::Write;
@@ -31,12 +31,32 @@ pub fn drawn(view: &Receipt, language: Language) -> String {
     let state = review.delivery.parts().0;
     let _ = write!(out, "<article class=\"receipt {state}\">");
     match (&review.delivery, &view.filed) {
-        (Delivery::Delivered { issue: Some(issue) }, Some(filed)) => {
+        (
+            Delivery::Delivered {
+                issue: Some(issue),
+                joined: true,
+            },
+            _,
+        ) => {
+            let _ = write!(
+                out,
+                "<p class=went>{went}</p><h3><b class=issue>{issue}</b> {under_way}</h3>",
+                went = badged("delivered", say("Joined to an issue")),
+                issue = escape(issue),
+                under_way = say("being worked on"),
+            );
+        }
+        (
+            Delivery::Delivered {
+                issue: Some(issue), ..
+            },
+            Some(filed),
+        ) => {
             let _ = write!(
                 out,
                 "<p class=went>{went}</p>\
                  <h3><b class=issue>{issue}</b> {title}</h3>",
-                went = badged("delivered", say("Filed as an issue")),
+                went = badged("delivered", say("Filed as a new issue")),
                 issue = escape(issue),
                 title = escape(&filed.title),
             );
@@ -113,13 +133,18 @@ pub fn drawn(view: &Receipt, language: Language) -> String {
             progress = progress(language, text.state, text.done_note.as_deref()),
         );
     }
-    if let Some(filed) = &view.filed {
-        let _ = write!(
-            out,
-            "<details><summary>{named}</summary><div class=filed>{body}</div></details>",
-            named = say("The issue's text"),
-            body = escape(&filed.body)
-        );
+    let issue = view.filed.as_ref().map(|filed| &filed.body);
+    for (named, text) in [
+        (say("The issue's text"), issue),
+        (say("The comment's text"), view.comment.as_ref()),
+    ] {
+        if let Some(text) = text {
+            let _ = write!(
+                out,
+                "<details><summary>{named}</summary><div class=filed>{text}</div></details>",
+                text = escape(text)
+            );
+        }
     }
     out.push_str("</article>");
     receipt

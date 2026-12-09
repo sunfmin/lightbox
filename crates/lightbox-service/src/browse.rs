@@ -387,17 +387,19 @@ pub(crate) fn reviews(
 ) -> Result<Vec<ReviewRow>, Refusal> {
     let mut statement = connection
         .prepare(&format!(
-            "SELECT r.id, r.summary, r.submitted_at, r.delivery, r.issue, r.reason
+            "SELECT r.id, r.summary, r.submitted_at, r.delivery, r.issue, r.reason,
+                    r.asked IS NOT NULL
              FROM reviews r WHERE r.submitted_at IS NOT NULL AND ({filter}) ORDER BY r.id"
         ))
         .map_err(failed)?;
     let rows = statement
         .query_map(values, |row| {
             let state: String = row.get(3)?;
-            let delivery = Delivery::of(&state, row.get(4)?, row.get(5)?).ok_or_else(|| {
-                let message = format!("a review's delivery, `{state}`");
-                rusqlite::Error::InvalidColumnType(3, message, rusqlite::types::Type::Text)
-            })?;
+            let delivery =
+                Delivery::of(&state, row.get(4)?, row.get(5)?, row.get(6)?).ok_or_else(|| {
+                    let message = format!("a review's delivery, `{state}`");
+                    rusqlite::Error::InvalidColumnType(3, message, rusqlite::types::Type::Text)
+                })?;
             Ok(ReviewRow {
                 id: row.get(0)?,
                 summary: row.get(1)?,

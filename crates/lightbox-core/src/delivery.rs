@@ -1,7 +1,8 @@
 //! How a submitted review reaches an agent without one waiting for it
-//! (ADR 0001): as one factorium issue on the checkout whose origin is the
-//! review's project, its body only the commands that print the feedback
-//! and mark it done. What the store keeps of it, and what the desk shows.
+//! (ADR 0033): on the checkout whose origin is the review's project, as a
+//! comment on the issue of an earlier review that still takes work, else as
+//! a new issue; either only the commands that print the feedback and mark it
+//! done. What the store keeps of it, and what the desk shows.
 
 use serde::{Deserialize, Serialize};
 
@@ -15,9 +16,10 @@ use crate::{BINARY, project};
 pub enum Delivery {
     /// Submitted, not yet delivered.
     Pending,
-    /// Delivered: as the factorium issue `issue` (`<checkout>#<n>`), or,
+    /// Delivered: to the factorium issue `issue` (`<checkout>#<n>`), as a
+    /// comment when it `joined` an earlier review's, else filed as it; or,
     /// with none, to the `lightbox review` that waited for it.
-    Delivered { issue: Option<String> },
+    Delivered { issue: Option<String>, joined: bool },
     /// Not delivered, `reason` saying why.
     Undelivered { reason: String },
     /// It only passes: no agent has anything to do, so none is told (ADR
@@ -30,17 +32,27 @@ impl Delivery {
     pub fn parts(&self) -> (&'static str, Option<&str>, Option<&str>) {
         match self {
             Delivery::Pending => ("pending", None, None),
-            Delivery::Delivered { issue } => ("delivered", issue.as_deref(), None),
+            Delivery::Delivered { issue, .. } => ("delivered", issue.as_deref(), None),
             Delivery::Undelivered { reason } => ("undelivered", None, Some(reason.as_str())),
             Delivery::NothingToActOn => ("nothing_to_act_on", None, None),
         }
     }
 
-    /// What the store wrote, read back; none for a state it does not know.
-    pub fn of(state: &str, issue: Option<String>, reason: Option<String>) -> Option<Delivery> {
+    /// What the store wrote, read back, `asked` whether it holds an issue
+    /// the review was sent to as a comment; none for a state it does not
+    /// know.
+    pub fn of(
+        state: &str,
+        issue: Option<String>,
+        reason: Option<String>,
+        asked: bool,
+    ) -> Option<Delivery> {
         match state {
             "pending" => Some(Delivery::Pending),
-            "delivered" => Some(Delivery::Delivered { issue }),
+            "delivered" => Some(Delivery::Delivered {
+                issue,
+                joined: asked,
+            }),
             "undelivered" => Some(Delivery::Undelivered {
                 reason: reason.unwrap_or_default(),
             }),
@@ -76,7 +88,7 @@ pub enum Route {
     Awaited,
     /// Nowhere: it only passes.
     Nothing,
-    /// As an issue on the checkout named.
+    /// To an issue on the checkout named, an earlier review's or a new one.
     Issue { checkout: String },
     /// Nowhere, the reason said.
     Undelivered { reason: String },
@@ -120,7 +132,28 @@ pub fn issue(review: i64, project: &str) -> Issue {
     let title = format!("Act on lightbox review {review} of {project}'s screenshots");
     let body = format!(
         "A person reviewed screenshots in lightbox; review {review} holds what they said.\n\n\
-         1. Run `{BINARY} feedback {review}`: it prints each comment of the review not read yet \
+         {steps}\n\nAcceptance: {acceptance}",
+        steps = steps(review),
+        acceptance = acceptance(review),
+    );
+    Issue { title, body }
+}
+
+/// The comment review `review` joins an earlier review's issue as, and as
+/// its receipt shows it: what to run, as the issue's body says it.
+pub fn comment(review: i64) -> String {
+    format!(
+        "The person sent another lightbox review, {review}: act on it in this issue too.\n\n\
+         {steps}\n\nThis issue's acceptance now covers review {review} too: {acceptance}",
+        steps = steps(review),
+        acceptance = acceptance(review),
+    )
+}
+
+/// What an agent does with review `review`.
+fn steps(review: i64) -> String {
+    format!(
+        "1. Run `{BINARY} feedback {review}`: it prints each comment of the review not read yet \
          (its image, version, place, text and verdict), and the review's summary, what the person \
          said of the whole review, if not read yet, and each text item's verdict, accept or \
          ignore with the person's note, and marks them read. A review may have a summary and no \
@@ -129,11 +162,42 @@ pub fn issue(review: i64, project: &str) -> Issue {
          baseline of yours.\n\
          3. For each comment, run `{BINARY} done <id> --note \"<what you did>\"`, `<id>` the \
          comment's `id`; for the summary, `{BINARY} done --summary {review} --note \"<what you did>\"`; \
-         for each text item, `{BINARY} done --text <text> --note \"<what you did>\"`.\n\n\
-         Acceptance: every comment, the summary and each text verdict `{BINARY} feedback {review}` \
-         printed are marked done with their notes."
-    );
-    Issue { title, body }
+         for each text item, `{BINARY} done --text <text> --note \"<what you did>\"`."
+    )
+}
+
+/// When review `review` is acted on.
+fn acceptance(review: i64) -> String {
+    format!(
+        "every comment, the summary and each text verdict `{BINARY} feedback {review}` printed \
+         are marked done with their notes."
+    )
+}
+
+/// The numbers of `checkout`'s issues a review may join, the newest first:
+/// those of `reviews`, the issues earlier reviews of its project went to
+/// (`<checkout>#<n>`), that `open`, what `factorium issue list <checkout>`
+/// answered, holds. Whether one still takes work is factorium's to say,
+/// when the comment is made ([`takes_no_work`]).
+pub fn joinable(checkout: &str, reviews: &[String], open: &serde_json::Value) -> Vec<u64> {
+    let mut numbers = Vec::new();
+    for row in open.as_array().into_iter().flatten() {
+        if let Some(number) = row["number"].as_u64()
+            && reviews.contains(&format!("{checkout}#{number}"))
+        {
+            numbers.push(number);
+        }
+    }
+    numbers.sort_unstable_by(|a, b| b.cmp(a));
+    numbers
+}
+
+/// Whether `answer`, what `factorium issue comment --unless-landing`
+/// answered, refuses the comment, recording none, since the issue takes no
+/// more work.
+pub fn takes_no_work(answer: &serde_json::Value) -> bool {
+    let code = answer["error"]["code"].as_str();
+    matches!(code, Some("landing" | "closed" | "waiting_for_human"))
 }
 
 /// The issues of `checkout` factorium's refusal `maybe_duplicate` lists,

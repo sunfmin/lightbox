@@ -19,7 +19,7 @@ Besides:
 - Its records are in a database `lightbox db export` writes, each version's bytes once in `blobs/`.
 - `lightbox serve` listens on loopback only, at `DEV_PORT_BASE` plus 95 unless `--port` says: in a browser it shows the desk, its one page (ADR 0028): a project's pictures, what changed in each and every version; to clients, the commands. Its client build, `--no-default-features --features remote`, keeps no store.
 - There the person comments on a point or region of an image and submits the review with a summary; a verdict only where an agent waits for one.
-- Each review that does more than pass becomes one factorium issue on the checkout of its project's origin, which only points at `lightbox feedback`; `lightbox deliver <review>` retries one. A submit opens its receipt: all the agent reads.
+- Each review that does more than pass joins the review issue under way on its project's factorium checkout, else is filed as one (ADR 0033); `lightbox deliver <review>` retries one. A submit opens its receipt: all the agent reads.
 - `lightbox review <file|dir…>` adds a batch, opens the desk at it, waits for the person's review and prints its feedback.
 - `lightbox feedback [<review>]` prints what no agent has read yet, and marks it read; `lightbox done` marks each done with a note, which the person sees beside the picture.
 - `lightbox inbox` answers per project what is there for the person: pictures by their alignment, worked out from looks and comments, and `lightbox add-text`'s expectations (ADR 0013). The desk shows one project at a time (ADR 0026).

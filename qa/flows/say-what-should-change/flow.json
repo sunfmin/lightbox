@@ -22,7 +22,7 @@
     },
     {
       "name": "Send it all",
-      "description": "An issue for each batch, everything its agent will read",
+      "description": "The issue each review is in, everything its agent will read",
       "screen": "receipt",
       "state": "desk"
     },

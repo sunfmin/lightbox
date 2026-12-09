@@ -17,6 +17,12 @@
       "at": "2026-12-07",
       "issue": null,
       "reason": null
+    },
+    {
+      "status": "withdrawn",
+      "at": "2026-12-09",
+      "issue": null,
+      "reason": "A review joins the review issue under way (ADR 0033), so two batches sent together are in one issue: one-issue-for-two-batches"
     }
   ]
 }

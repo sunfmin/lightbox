@@ -436,7 +436,7 @@ pub struct ReviewRow {
 }
 
 /// A submitted review's receipt: all an agent reads of it, as the store
-/// holds it, and the issue it was filed as. Reading it marks nothing read.
+/// holds it, and the issue it was filed as or joined. Reading it marks nothing read.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Receipt {
     #[serde(flatten)]
@@ -449,6 +449,10 @@ pub struct Receipt {
     /// The issue's title and body; left out when it was filed as none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub filed: Option<crate::delivery::Issue>,
+    /// The comment it joined an earlier review's issue as; left out when it
+    /// joined none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comment: Option<String>,
     /// Each version judged or commented on, by path.
     pub images: Vec<ReceiptImage>,
     /// Each text item judged (ADR 0013), the first first.

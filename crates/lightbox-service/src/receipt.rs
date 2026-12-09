@@ -1,10 +1,11 @@
 //! A submitted review's receipt: what the store holds of it, all an agent
-//! reads, and the issue it was filed as. It only reads: `feedback` alone
+//! reads, and the issue it was filed as or joined. It only reads: `feedback` alone
 //! marks a comment read.
 
 use agent_cli_runtime::Refusal;
+use lightbox_core::delivery::{comment, issue};
 use lightbox_core::view::{Receipt, ReceiptImage, ReceiptText};
-use lightbox_core::{Delivery, State, Verdict, delivery::issue};
+use lightbox_core::{Delivery, State, Verdict};
 use rusqlite::{Connection, params};
 
 use crate::browse::{comments, open, reviews, state_at, titled};
@@ -19,12 +20,13 @@ pub fn receipt(process: &Process, id: i64) -> Result<Option<Receipt>, Refusal> {
     let Some(review) = reviews(connection, "r.id = ?1", [id])?.pop() else {
         return Ok(None);
     };
-    let filed = match &review.delivery {
-        Delivery::Delivered { issue: Some(_) } => {
+    let (filed, comment) = match &review.delivery {
+        Delivery::Delivered { joined: true, .. } => (None, Some(comment(id))),
+        Delivery::Delivered { issue: Some(_), .. } => {
             let project = delivery::read(connection, id)?.and_then(|read| read.project);
-            Some(issue(id, &project.unwrap_or_default()))
+            (Some(issue(id, &project.unwrap_or_default())), None)
         }
-        _ => None,
+        _ => (None, None),
     };
     let (batch, summary_state, summary_note): (Option<i64>, State, Option<String>) = connection
         .query_row(
@@ -39,6 +41,7 @@ pub fn receipt(process: &Process, id: i64) -> Result<Option<Receipt>, Refusal> {
         summary_state,
         summary_note,
         filed,
+        comment,
         images: images(connection, id)?,
         texts: texts(connection, id)?,
     }))
