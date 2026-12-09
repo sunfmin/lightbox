@@ -68,6 +68,90 @@
       "test": "lightbox::binary::the_desk_opens_one_project_and_its_switcher_lists_every_one_an_awaited_review_first",
       "hash": "568d4bfca28da1f6",
       "reason": "Its assertions are of the switcher across three projects (its order with an awaited review first, then by name; the desk opened at no or an unknown project; another project's news marked elsewhere), the empty desk's page and a new picture's crop: the inbox test holds one project and asserts none of them. A merge would build both setups into one test and hide which behaviour failed."
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-core::decide::a_changed_corner_gives_its_box_and_share",
+      "hash": "792b1e08f1a95edd",
+      "reason": "A pure test of milliseconds: the corner's box and share with its last pixel off in alpha alone, 1.0% said and the outline; the binary test asserts a change's word and outline on one picture, none of these bounds"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-core::decide::a_comment_holds_a_picture_until_its_change_lands_and_its_looks_count_from_there",
+      "hash": "eceba3d1fef3e02c",
+      "reason": "A pure test of milliseconds: every combination of an open, done, done-and-landed comment with changed or not, a verdict alone no comment, and looks counted after landing; the alignment binary test asserts one commented picture only"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-core::decide::a_comment_is_on_the_image_only_on_its_pixels",
+      "hash": "f534acbbc5c1dde1",
+      "reason": "A pure test of milliseconds: the pixel bounds of points and regions, a region of no rows and one past u32::MAX; the binary test submits one point inside"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-core::decide::a_look_within_half_an_hour_of_the_one_last_counted_is_not_counted_but_moves_the_version",
+      "hash": "8d6ba1159ff97ea8",
+      "reason": "A pure test of milliseconds: the half-hour window counted from the one counted, a new version moving it, and a clock set back; the binary test asserts one look counted once"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-core::decide::a_new_version_only_when_the_content_differs_from_the_one_measured_against",
+      "hash": "f92de66784433c8e",
+      "reason": "A pure test of milliseconds: unchanged and changed against an earlier version than the latest, and no next past i64::MAX; the binary test asserts one sibling batch"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-core::decide::a_new_version_of_another_variant_set_is_a_clash_and_only_one_named_by_two_manifests",
+      "hash": "fe42158b5fb7e8bb",
+      "reason": "A pure test of milliseconds: apart for each side with and without a manifest, and the same content unchanged though another set; the binary clash test asserts one clash"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-core::decide::a_path_is_under_a_directory_by_whole_parts_and_every_path_under_the_root",
+      "hash": "77737bc82667fd2d",
+      "reason": "A pure test of milliseconds: under by whole parts (out-mac is not under out), a file under itself and every path under the root; the binary test takes one file"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-core::decide::a_picture_is_aligned_from_its_third_look_until_it_changes_visibly",
+      "hash": "fd95fda5bf52afcc",
+      "reason": "A pure test of milliseconds: the levels at one, two, three and six looks, lapsed only once aligned; the comment test it overlaps asserts comments, not these counts"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-core::decide::a_picture_scaled_down_keeps_its_ratio_and_is_never_enlarged",
+      "hash": "cc5cc1c9973ca560",
+      "reason": "A pure test of milliseconds: the rounding of 1217.5, never no height, never enlarged at equal width, and the widths refused; the binary thumbnail test serves 560 of one ratio"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-core::decide::a_review_that_times_out_names_itself_and_exits_with_its_own_code",
+      "hash": "3705585cefd0cc15",
+      "reason": "A pure test of milliseconds: the timed-out answer's message, fix and exit code 3 as built; the binary test asserts the exit code of a real wait"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-core::decide::a_state_s_pictures_follow_its_chosen_order_and_a_tie_in_change_tells_the_card_by_the_first",
+      "hash": "12756cc64b1cdfd1",
+      "reason": "A pure test of milliseconds: a state's pictures in the order chosen beside its representative, and a tie in change told by the first; the card test has no tie and no beside order"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-core::decide::an_image_is_unjudged_since_the_first_version_after_the_latest_one_judged",
+      "hash": "27be628d721687fa",
+      "reason": "A pure test of milliseconds: unjudged with none, never judged, and since the first version after a pass or a needs change; the binary test reads one review later"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-core::decide::equal_pictures_but_for_one_faint_pixel_are_no_visible_change",
+      "hash": "84b30794b10dd2ea",
+      "reason": "A pure test of milliseconds: one faint pixel and equal pictures unseen, said and outlined as none; the binary test asserts a seen change"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-core::decide::the_port_is_dev_port_base_plus_95_and_none_without_a_base",
+      "hash": "f9c574e3a246ef9c",
+      "reason": "A pure test of milliseconds: the base with whitespace, past the last port and not a number; the binary test serves one base"
     }
   ],
   "kept_files": [
