@@ -1,0 +1,7 @@
+{
+  "tree": "6c57d0648ede8b2aeb4c7fceeeb0e579b5eb6fcc+d1fba762150c532c",
+  "picker": "codex:01a25ac7-4056-7f00-9324-303954ed7323:default",
+  "author": "claude-code:5885b6c9-07d4-54c1-9253-5af7d3364a8a:opus",
+  "none": "Both arithmetic mutants alter the existing SAME_LOOK conversion, and replacing the entire help builder would already fail the new help test if it compiled.",
+  "added_lines": 2
+}
