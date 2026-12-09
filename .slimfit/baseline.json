@@ -152,6 +152,15 @@
       "test": "lightbox-core::decide::the_port_is_dev_port_base_plus_95_and_none_without_a_base",
       "hash": "f9c574e3a246ef9c",
       "reason": "A pure test of milliseconds: the base with whitespace, past the last port and not a number; the binary test serves one base"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::binary::alignment_answers_each_picture_s_level_and_what_was_said_and_marks_nothing_read",
+      "kind": "slow-test",
+      "hash": "6148d448dc9179a1",
+      "seconds": 1.0739999999999998,
+      "suite_seconds": 37.329,
+      "reason": "Its time is about twenty runs of the real binary: alignment run from a directory below the worktree's root, finding the repo and its project from git as an agent's shell would; feedback and done in processes of their own moving a comment from unread to read to done in the store the next run reads; and the refusal's exit code in no repo. In-process it would no longer check the working directory, git or the exit codes."
     }
   ],
   "kept_files": [
