@@ -214,6 +214,14 @@
       "commits_90d": 54,
       "commits_total": 54,
       "reason": "Deep enough: it is the binary's one interface, main(args) to an exit code and one JSON object, holding the clap commands whose doc comments are the help (the tool's manual) and the effects only the shell has (port, install, open, the server's client). Its churn is each new command's arguments and help; what a command decides is in lightbox-core and lightbox-service, the pages in web/."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-service/src/lib.rs",
+      "prod_lines": 596,
+      "commits_90d": 45,
+      "commits_total": 45,
+      "reason": "Deep enough: its interface is handle and answer, one function every command and the served pages run through, behind which the store, blobs and host sit; with it, add, the write every batch takes, and doctor. Its churn is each new command's arm in handle; the rest of the service is already in its modules (browse, inbox, delivery, alignment, ...)."
     }
   ],
   "kept_mutants": [
