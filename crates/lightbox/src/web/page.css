@@ -61,6 +61,8 @@
   --foot: 0px;
   --desk-list: 288px;
   --desk-side: 248px;
+  /* The longest line of what changed, over the picture. */
+  --measure: 640px;
   --desk-step: 88px;
   --desk-crop: 64px;
   --version: 40px;
@@ -452,6 +454,11 @@ article.receipt + article.receipt { margin-top: var(--space-5); padding-top: var
 .desk .close .crop-mark { border: 0; outline: var(--hairline) dashed var(--pencil); outline-offset: var(--space-1); }
 .desk .about .path { margin-top: var(--space-4); }
 .desk .about .hint { font-size: var(--size-small); margin-top: var(--space-2); }
+/* What changed, in the agent's words, over the picture. */
+.desk .shown { min-width: 0; }
+.desk .changes:not(:empty) { max-width: var(--measure); margin-bottom: var(--space-4); overflow-wrap: anywhere; }
+.desk .changes h3 { font-size: var(--size-small); color: var(--quiet); margin: 0 0 var(--space-1); }
+.desk .changes p { margin: 0 0 var(--space-1); }
 .desk .view { display: flex; gap: var(--space-5); justify-content: center; align-items: flex-start; min-width: 0; }
 .desk .view figcaption { margin: 0 0 var(--space-1); color: var(--quiet); }
 .desk .view .fit { position: relative; display: block; }

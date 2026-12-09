@@ -137,6 +137,10 @@ pub struct Desked {
     /// The pictures that are a clash (ADR 0010), the first first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub clashes: Vec<Clashing>,
+    /// What the commits say changed in a picture since its baseline (ADR
+    /// 0029), by its image; one they say nothing of left out.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub changes: BTreeMap<i64, Vec<String>>,
     /// How much of it is deleted ([`went`]).
     pub deleted: Count,
 }

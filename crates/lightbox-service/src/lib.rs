@@ -6,7 +6,7 @@
 //! by `lightbox_core::STEPS` each time it opens it, and each image's bytes
 //! in `blobs/` beside it, a file named by their sha256.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, Write};
 
 use std::path::{Path, PathBuf};
@@ -16,6 +16,7 @@ mod alignment;
 pub mod browse;
 mod changed;
 mod delivery;
+mod described;
 mod difference;
 pub mod inbox;
 mod landed;
@@ -36,6 +37,8 @@ use rusqlite::TransactionBehavior::{Deferred, Immediate};
 use sha2::{Digest, Sha256};
 
 // Apart from the imports above, so its place does not hang on the name.
+use crate::changed::Tracked;
+use lightbox_core::described::Said;
 use lightbox_core::{
     Added, BINARY, Batch, Clash, Fault, Finding, STEPS, Seen, StoreReport, TABLES,
 };
@@ -346,25 +349,22 @@ fn add(process: &Process, batch: Batch, dry_run: bool) -> Result<Answer, Refusal
         });
     }
     let redrawn = alignment::redrawn(&transaction, &agreed, &read, &seen)?;
+    let of = (project.as_str(), commits.as_str());
+    let texts = described::describe(&transaction, of, &batch, &read, &seen)?;
+    let unsaid = described::unsaid(&transaction, &project, &read, &seen, &texts)?;
     if !dry_run {
-        let edits = persist(
-            &transaction,
-            &blobs,
-            id,
-            (&project, &commits),
-            &batch,
-            &read,
-            &seen,
-        )?;
+        let edits = persist(&transaction, &blobs, id, of, &batch, &read, (&seen, &texts))?;
         transaction.append(&edits)?;
         transaction.commit().map_err(failed)?;
     }
     let aligned = alignment::visibly(process, redrawn)?;
+    let undescribed = described::undescribed(process, unsaid)?;
     Ok(Answer::Added(Added {
         batch: id,
         project,
         images: seen,
         aligned,
+        undescribed,
     }))
 }
 
@@ -451,8 +451,9 @@ const DESCENDS: &str = "(b.commit_sha IN (SELECT value FROM json_each(?3))
                       OR (b.worktree = ?4 AND b.branch IS ?5))";
 
 /// Writes batch `id` of `project`, at `commits`, a JSON array: its row, each new version's blob, then
-/// each image's rows, in `transaction`, which the caller commits. Its
-/// changes: the batch created, and each version it made.
+/// each image's rows, its version's `texts` where it has new ones, in
+/// `transaction`, which the caller commits. Its changes: the batch created,
+/// each version it made, and each it described.
 fn persist(
     transaction: &rusqlite::Transaction<'_>,
     blobs: &Path,
@@ -460,10 +461,13 @@ fn persist(
     (project, commits): (&str, &str),
     batch: &Batch,
     read: &[Read<'_>],
-    seen: &[Seen],
+    (seen, texts): (&[Seen], &[Option<Vec<Said>>]),
 ) -> Result<Vec<Edit>, Refusal> {
     let created_at = now();
     let mut versions = Vec::new();
+    let mut described = Vec::new();
+    // The commits whose trailers it comes after.
+    let told: BTreeSet<&str> = batch.told.iter().map(|one| one.commit.as_str()).collect();
     // The flows as the repo declared them, as a JSON array; null without a
     // flow file.
     let flows = (batch.flows.as_ref())
@@ -482,8 +486,8 @@ fn persist(
         .execute(
             &format!(
                 "INSERT INTO batches (id, worktree, branch, commit_sha, created_at, submitter,
-                                      flows, dirty, directories, descends)
-                 VALUES (?1, ?4, ?5, ?2, ?6, ?7, ?8, ?9, ?10,
+                                      flows, dirty, directories, told, descends)
+                 VALUES (?1, ?4, ?5, ?2, ?6, ?7, ?8, ?9, ?10, ?11,
                          (SELECT json_group_array(b.id) FROM batches b WHERE {DESCENDS}))"
             ),
             rusqlite::params![
@@ -497,10 +501,11 @@ fn persist(
                 flows,
                 batch.dirty,
                 serde_json::Value::from(batch.directories.clone()).to_string(),
+                serde_json::Value::from_iter(told).to_string(),
             ],
         )
         .map_err(failed)?;
-    for (image, seen) in read.iter().zip(seen) {
+    for ((image, seen), texts) in read.iter().zip(seen).zip(texts) {
         if seen.outcome != lightbox_core::Change::Unchanged {
             stored(blobs, &image.sha256, image.bytes)?;
         }
@@ -533,15 +538,27 @@ fn persist(
                 ],
             )
             .map_err(failed)?;
-        if seen.outcome != lightbox_core::Change::Unchanged {
-            let version: i64 = transaction
-                .query_row(
-                    "SELECT id FROM versions WHERE image = ?1 AND seq = ?2",
-                    rusqlite::params![image_id, seen.version],
-                    |row| row.get(0),
+        let version: i64 = transaction
+            .query_row(
+                "SELECT id FROM versions WHERE image = ?1 AND seq = ?2",
+                rusqlite::params![image_id, seen.version],
+                |row| row.get(0),
+            )
+            .map_err(failed)?;
+        let made = seen.outcome != lightbox_core::Change::Unchanged;
+        let before = Tracked::<lightbox_core::changed::Version>::before(transaction, version)?;
+        if let Some(texts) = texts {
+            transaction
+                .execute(
+                    "UPDATE versions SET texts = ?2 WHERE id = ?1",
+                    rusqlite::params![version, described::written(texts)?],
                 )
                 .map_err(failed)?;
+        }
+        if made {
             versions.push(version);
+        } else {
+            described.extend(before.after(transaction)?);
         }
         transaction
             .execute(
@@ -579,6 +596,7 @@ fn persist(
             version,
         )?);
     }
+    edits.extend(described);
     Ok(edits)
 }
 

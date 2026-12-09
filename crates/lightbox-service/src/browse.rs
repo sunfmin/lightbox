@@ -12,6 +12,7 @@ use agent_cli_runtime::Refusal;
 use agent_cli_runtime::db::Store;
 use lightbox_core::card::title;
 use lightbox_core::changed::Look;
+use lightbox_core::described::since;
 use lightbox_core::desk::short;
 use lightbox_core::view::{
     self, Comment, Compared, FlowShown, Latest, Past, Picture, Project, ReviewRow, ScreenState,
@@ -22,7 +23,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::look::said;
 use crate::review::geometry_at;
-use crate::{Process, blobs, changed, delivery, failed, io};
+use crate::{Process, blobs, changed, delivery, described, failed, io};
 
 /// The store, opened and migrated.
 pub(crate) fn open(process: &Process) -> Result<Store, Refusal> {
@@ -285,10 +286,15 @@ pub fn past(process: &Process, id: i64, seq: i64) -> Result<Option<Past>, Refusa
         return Ok(None);
     }
     versions.reverse();
+    let history = described::histories(connection, Some(id), None)?.remove(&id);
+    let history = history.unwrap_or_default();
+    let before = versions.iter().skip(1).map(|one| one.seq);
+    let changes = before.map(|one| (one, since(&history, seq, one))).collect();
     let look = changed::read::<Look>(connection, id)?;
     Ok(Some(Past {
         image: id,
         versions,
+        changes,
         said: said(connection, id, look.as_ref())?,
     }))
 }

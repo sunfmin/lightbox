@@ -1623,3 +1623,33 @@ fn a_version_is_compared_with_the_one_last_looked_at_and_differs_when_an_eye_see
     assert!(!compared(Some(version(2)), None));
     assert!(!compared(None, None));
 }
+
+#[test]
+fn what_changed_is_said_of_each_version_between_two_and_never_of_another_branch_s() {
+    use lightbox_core::described::{History, Link, Said, since};
+    let link = |previous: Option<i64>, texts: &[&str]| Link {
+        previous,
+        texts: (texts.iter())
+            .map(|text| Said {
+                commit: String::from("c"),
+                text: (*text).to_owned(),
+            })
+            .collect(),
+    };
+    // 3 is another branch's, made from 1 as 2 was.
+    let history = History::from([
+        (1, link(None, &["first"])),
+        (2, link(Some(1), &["larger"])),
+        (3, link(Some(1), &["elsewhere"])),
+        (4, link(Some(2), &["red", "larger"])),
+    ]);
+    assert_eq!(since(&history, 4, 1), ["red", "larger"]);
+    assert_eq!(since(&history, 2, 1), ["larger"]);
+    assert_eq!(since(&history, 3, 2), ["elsewhere"]);
+    let apart = History::from([
+        (1, link(None, &[])),
+        (2, link(Some(1), &["larger"])),
+        (4, link(Some(2), &["red"])),
+    ]);
+    assert_eq!(since(&apart, 4, 3), ["red"], "its own alone");
+}

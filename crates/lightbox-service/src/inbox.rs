@@ -9,6 +9,7 @@ use lightbox_core::alignment::{against, aligned, differs, looked};
 use lightbox_core::card::{Home, home};
 use lightbox_core::changed::Look;
 use lightbox_core::deleted::{Count, kept};
+use lightbox_core::described::since;
 use lightbox_core::desk::{
     Batched, Clashing, Desk, Desked, Laid, News, Stand, Switched, clashing, laid, narrowed, said,
     switched,
@@ -26,6 +27,7 @@ use crate::browse::{
     Found, Of, Pictured, batch_images, declared, listed, open, project, show, shown_flows,
     undelivered, used, versions, versions_of,
 };
+use crate::described::histories;
 use crate::landed::settle;
 use crate::language::{chosen, offered};
 use crate::look::{looks, remarks};
@@ -234,6 +236,7 @@ fn batched(
         texts: Vec::new(),
         judged: 0,
         clashes: clashes(connection, &counted)?,
+        changes: changes(connection, project, &counted)?,
         deleted: Count::default(),
     }))
 }
@@ -305,8 +308,25 @@ fn desked(
         texts: text::shown(connection, id, true)?,
         judged: text::judged(connection, id)?,
         clashes: clashes(connection, &counted)?,
+        changes: changes(connection, id, &counted)?,
         deleted: gone(connection, id, landing)?.count(),
     })
+}
+
+/// What the commits say changed in each of `counted`, of `project`, since its
+/// baseline (ADR 0029), by image; one they say nothing of left out.
+fn changes(
+    connection: &Connection,
+    project: i64,
+    counted: &[Counted],
+) -> Result<BTreeMap<i64, Vec<String>>, Refusal> {
+    let histories = histories(connection, None, Some(project))?;
+    let said = counted.iter().filter_map(|one| {
+        let before = one.compared.baseline.as_ref()?.seq;
+        let history = histories.get(&one.image)?;
+        Some((one.image, since(history, one.compared.version.seq, before)))
+    });
+    Ok(said.filter(|(_, texts)| !texts.is_empty()).collect())
 }
 
 /// The clashes of `counted`, the first first.

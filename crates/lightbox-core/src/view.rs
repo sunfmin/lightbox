@@ -394,6 +394,9 @@ pub struct Comment {
 pub struct Past {
     pub image: i64,
     pub versions: Vec<Version>,
+    /// What the commits say changed since each before it, by its number
+    /// (ADR 0029).
+    pub changes: BTreeMap<i64, Vec<String>>,
     pub said: Vec<Remarked>,
 }
 

@@ -23,6 +23,7 @@ pub mod card;
 pub mod changed;
 pub mod deleted;
 pub mod delivery;
+pub mod described;
 pub mod desk;
 pub mod difference;
 pub mod display;
@@ -371,6 +372,12 @@ pub const STEPS: &[&str] = &[
      ALTER TABLE comments ADD COLUMN done_looks INTEGER;
      ALTER TABLE verdicts ADD COLUMN done_at INTEGER;
      ALTER TABLE verdicts ADD COLUMN done_looks INTEGER;",
+    // What the commits say changed in a version (ADR 0029), a JSON array of
+    // `described::Said`, empty while none does; null for one nothing is asked
+    // of, each stored before this step among them. And the commits with such
+    // a trailer each batch comes after, a JSON array.
+    "ALTER TABLE versions ADD COLUMN texts TEXT;
+     ALTER TABLE batches ADD COLUMN told TEXT NOT NULL DEFAULT '[]';",
 ];
 
 /// The store's tables, as `doctor` counts them.
@@ -476,6 +483,10 @@ pub struct Batch {
     /// sends none.
     #[serde(default)]
     pub ancestors: Vec<String>,
+    /// What those commits say changed in the pictures (ADR 0029), the latest
+    /// first. None from a client that sends none.
+    #[serde(default)]
+    pub told: Vec<described::Told>,
     /// Whether its worktree had changes not committed, the images `add`
     /// was given and what is under the paths it was given aside: such a
     /// batch never lands (ADR 0011). False from a client that sends none.
@@ -672,6 +683,10 @@ pub struct Added {
     /// 0027); left out for none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aligned: Vec<String>,
+    /// Each screen state, or path no manifest names, that changed visibly and
+    /// no commit says how (ADR 0029); left out for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub undescribed: Vec<String>,
 }
 
 /// One image of a batch, as the store took it.
