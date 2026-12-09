@@ -1,0 +1,21 @@
+{
+  "tip": "6c57d0648ede8b2aeb4c7fceeeb0e579b5eb6fcc",
+  "from": "753de727e58fc29bc47569adae37f2da02d30583",
+  "pool": 3,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox/src/lib.rs:488:5: replace help -> Help with Default::default()",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox/src/lib.rs:498:68: replace / with % in help",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/lib.rs:498:68: replace / with * in help",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
