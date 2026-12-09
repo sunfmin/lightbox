@@ -1,0 +1,10 @@
+{
+  "tree": "da68c3fef55d4f5db969c7738ad7aa69516c6ce5+d1fba762150c532c",
+  "lines": 765,
+  "serves": "lightbox#157",
+  "considered": "the desk's reading of the latest landed batch and of deleted pictures (reused), the flow file's reader (made generic for the excuse file), language matching of the desk (shared as within)",
+  "reviewer": "codex:01a25872-c30e-7680-8b71-300e217ec0ad:default",
+  "author": "claude-code:4e9cd821-daeb-52fa-8083-5ded3d51d811:opus",
+  "cut": "In crates/lightbox/src/submit.rs, have project and declaring share project-name derivation from the root and origin returned by repo, and call read_as directly from manifest discovery. In crates/lightbox-core/src/gap.rs, have Gap::new append evidence names only when present and reuse it for NoFlowFile and LabelLanguage. In crates/lightbox-core/src/lookalike.rs, compute each name’s stem when building Named, then reuse that key and borrow its parts in differing instead of rebuilding stems and cloning parts.",
+  "answer": "All three made: project and declaring share rooted, and the manifest is read by read_as directly; Gap::new names its evidence only when there is some and makes NoFlowFile and LabelLanguage too; a name's stem is made once in Named and differing borrows the parts"
+}

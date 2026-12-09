@@ -48,16 +48,25 @@ impl Languages {
     }
 }
 
+/// Whether `language` is written as a language tag: letters and digits, `-`
+/// between its parts.
+pub fn is_tag(language: &str) -> bool {
+    (language.split('-'))
+        .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_alphanumeric()))
+}
+
+/// The language agents write in for the person (ADR 0032): the first they
+/// chose, English with none.
+pub fn wanted(chosen: &[String]) -> &str {
+    chosen.first().map_or("en", String::as_str)
+}
+
 /// `languages` as the store keeps a choice: each once, the first first;
-/// the first that is no language tag (letters and digits, `-` between its
-/// parts) when one is not.
+/// the first that is no language tag when one is not.
 pub fn choice(languages: Vec<String>) -> Result<Vec<String>, String> {
     let mut chosen: Vec<String> = Vec::new();
     for language in languages {
-        let tag = language
-            .split('-')
-            .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_alphanumeric()));
-        if !tag {
+        if !is_tag(&language) {
             return Err(language);
         }
         if !chosen.iter().any(|one| one.eq_ignore_ascii_case(&language)) {
@@ -67,12 +76,14 @@ pub fn choice(languages: Vec<String>) -> Result<Vec<String>, String> {
     Ok(chosen)
 }
 
-/// Whether a picture rendered in `variant` is in `language`: its own is
-/// that tag, or a narrower one, as `zh-Hans` is of `zh`.
+/// Whether a picture rendered in `variant` is in `language`.
 pub fn speaks(variant: &BTreeMap<String, String>, language: &str) -> bool {
-    let Some(own) = variant.get(DIMENSION) else {
-        return false;
-    };
+    (variant.get(DIMENSION)).is_some_and(|own| within(own, language))
+}
+
+/// Whether the tag `own` is of `language`: that tag, or a narrower one, as
+/// `zh-Hans` is of `zh`.
+pub fn within(own: &str, language: &str) -> bool {
     let starts = own
         .get(..language.len())
         .is_some_and(|start| start.eq_ignore_ascii_case(language));

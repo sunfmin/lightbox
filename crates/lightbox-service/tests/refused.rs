@@ -78,7 +78,7 @@ fn batch(images: &[(&str, &[u8])]) -> Batch {
         directories: Vec::new(),
         submitter: "t".into(),
         images: images.iter().map(image).collect(),
-        flows: None,
+        declared: lightbox_core::Declared::default(),
     }
 }
 

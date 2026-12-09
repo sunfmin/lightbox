@@ -2028,6 +2028,215 @@ fn a_flow_file_add_cannot_read_is_refused_naming_it() {
 }
 
 #[test]
+fn a_flow_file_s_language_is_a_tag_and_an_excuse_file_lightbox_cannot_read_is_refused() {
+    let scratch = Scratch::new("badexcuses");
+    let name = unique("badexcuses");
+    let origin = format!("https://example.test/t/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    write(&dir, "a.png", &png(4, 4, &format!("{name}-a")));
+    let next = || {
+        let mut command = binary(&scratch, &["next", "--all"]);
+        command.current_dir(&dir);
+        run(command)
+    };
+    let refused = |code: &str| {
+        for (answer, exit) in [add(&scratch, &[&dir], &[]), next()] {
+            assert_eq!(exit, 1, "{answer}");
+            assert_eq!(answer["faults"][0]["code"], code, "{answer}");
+        }
+    };
+    let flows = |language: &str| {
+        let flows = format!(
+            r#"{{"kind": "lightbox.flows", "version": 1, "language": "{language}", "flows": []}}"#
+        );
+        write(&dir, "lightbox.flows.json", flows.as_bytes());
+    };
+    flows("simplified chinese");
+    refused("bad_flows");
+    flows("zh-Hans");
+    for excuses in [
+        r#"{"kind": "lightbox.excuses", "version": 2}"#,
+        r#"{"kind": "lightbox.excuses", "version": 1, "no_flow": [{"screen": "a", "state": "b", "reason": "c"}]}"#,
+        r#"{"kind": "lightbox.excuses", "version": 1, "excused": []}"#,
+    ] {
+        write(&dir, "lightbox.excuses.json", excuses.as_bytes());
+        refused("bad_excuses");
+    }
+    write(
+        &dir,
+        "lightbox.excuses.json",
+        br#"{"kind": "lightbox.excuses", "version": 1}"#,
+    );
+    assert_eq!(next().1, 0);
+    assert_eq!(add(&scratch, &[&dir], &[]).1, 0);
+}
+
+/// The kinds of `gaps`, a list of `add`'s or of `next`'s.
+#[cfg(feature = "serve")]
+fn kinds(gaps: &serde_json::Value) -> Vec<&str> {
+    let all = gaps.as_array().into_iter().flatten();
+    all.map(|gap| gap["kind"].as_str().unwrap()).collect()
+}
+
+#[cfg(feature = "serve")]
+#[test]
+fn add_tells_the_gaps_once_its_batch_lands_and_next_those_of_what_landed() {
+    let scratch = Scratch::new("gaps");
+    let name = unique("gaps");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    let checkouts = serde_json::json!([
+        {"name": "shots", "path": dir, "base": "main", "proving": "proving"},
+    ]);
+    let bin = tracker(&scratch, &checkouts);
+    let mut serve = binary(&scratch, &["serve", "--port", "0"]);
+    serve
+        .env_remove(SERVER)
+        .env("PATH", format!("{}:/usr/bin:/bin", bin.display()));
+    let served = Served::spawn(serve).expect("it serves");
+    let here = |args: &[&str]| {
+        let mut command = binary(&scratch, args);
+        command.args(["--server", &served.url]).current_dir(&dir);
+        let (answer, code) = run(command);
+        assert_eq!(code, 0, "{answer}");
+        answer
+    };
+    let land = || {
+        let args = ["update-ref", "refs/remotes/origin/proving", "HEAD"];
+        git(&scratch, &dir, &args);
+    };
+    land();
+    // `shots/` as a run leaves it: each of `drawn` a state of its screen, and
+    // a picture no manifest names.
+    let draw = |drawn: &[(&str, &str)]| {
+        let _ = std::fs::remove_dir_all(dir.join("shots"));
+        let files = drawn.iter().map(|(screen, state)| {
+            let file = format!("{screen}-{state}.png");
+            write(&dir, &format!("shots/{file}"), &png(4, 3, &file));
+            (file, *screen, *state, "en")
+        });
+        let files: Vec<_> = files.collect();
+        manifest(&dir.join("shots"), &files);
+    };
+    let flows = |language: &str| {
+        let step = |screen: &str, state: &str| serde_json::json!({"name": "s", "description": "d", "screen": screen, "state": state});
+        let steps = [step("search", "results"), step("book", "chosen")];
+        let flows = serde_json::json!({
+            "kind": "lightbox.flows", "version": 1, "language": language,
+            "flows": [{"name": "f", "description": "d", "steps": steps}],
+        });
+        write(&dir, "lightbox.flows.json", flows.to_string().as_bytes());
+    };
+
+    draw(&[("search", "results"), ("paywall", "offered")]);
+    write(&dir, "shots/loose.png", &png(4, 3, "loose"));
+    // Once, by itself: nothing says a test still draws it.
+    write(&dir, "once.png", &png(4, 3, "once"));
+    assert_eq!(
+        kinds(&here(&["add", "once.png"])["gaps"]),
+        ["unnamed-pictures", "no-flow-file"]
+    );
+    flows("en");
+    git(&scratch, &dir, &["add", "-A"]);
+    commit(&scratch, &dir, "drawn");
+    let expected = [
+        "unnamed-pictures",
+        "screen-in-no-flow",
+        "step-without-picture",
+    ];
+    assert_eq!(
+        kinds(&here(&["add", "--dry-run", "shots"])["gaps"]),
+        expected
+    );
+    let added = here(&["add", "shots"]);
+    assert_eq!(kinds(&added["gaps"]), expected);
+    assert_eq!(
+        added["gaps"][0]["of"],
+        serde_json::json!({"shots": ["loose.png"]})
+    );
+
+    // Nothing landed: each step lacks its picture, and no picture is there to
+    // place or name.
+    let next = here(&["next", "--all"]);
+    assert_eq!(next["project"], added["project"]);
+    assert_eq!(kinds(&next["tasks"]), ["step-without-picture"]);
+    assert_eq!(next["counts"]["step-without-picture"], 2);
+    land();
+    let next = here(&["next", "--all"]);
+    assert_eq!(kinds(&next["tasks"]), expected);
+    assert_eq!(
+        next["tasks"][2]["evidence"],
+        serde_json::json!({"book": ["chosen"]})
+    );
+    assert_eq!(kinds(&here(&["next"])["tasks"]), expected[..1]);
+
+    // A run that draws the step and no longer the others closes them all: what
+    // the tests no longer draw is no gap. Until it lands `next` keeps them.
+    draw(&[("search", "results"), ("book", "chosen")]);
+    git(&scratch, &dir, &["add", "-A"]);
+    commit(&scratch, &dir, "drawn again");
+    assert_eq!(here(&["add", "shots"]).get("gaps"), None);
+    assert_eq!(kinds(&here(&["next", "--all"])["tasks"]), expected);
+    land();
+    assert_eq!(here(&["next", "--all"])["tasks"], serde_json::json!([]));
+
+    // The labels follow the first language the person chose.
+    here(&["languages", "zh", "en"]);
+    let wrong = ["label-language"];
+    assert_eq!(kinds(&here(&["next", "--all"])["tasks"]), wrong);
+    assert_eq!(kinds(&here(&["add", "--dry-run", "shots"])["gaps"]), wrong);
+    flows("zh-Hans");
+    assert_eq!(here(&["next", "--all"])["tasks"], serde_json::json!([]));
+}
+
+/// The example the manual works out whole is one lightbox takes: each file it
+/// shows reads, and only the pictures it leaves out are missing.
+#[test]
+fn the_flows_topic_s_example_is_taken_as_written() {
+    let output = Command::new(BINARY)
+        .args(["help", "flows"])
+        .output()
+        .unwrap();
+    let help = String::from_utf8(output.stdout).unwrap();
+    let scratch = Scratch::new("example");
+    let origin = format!("https://example.test/lightbox-tests/{}", unique("example"));
+    let dir = repo(&scratch, "repo", Some(&origin));
+    let mut written = Vec::new();
+    for block in help.split("```json\n").skip(1) {
+        let block = block.split("```").next().unwrap();
+        let file: serde_json::Value = serde_json::from_str(block).unwrap();
+        let name = match file["kind"].as_str().unwrap() {
+            "lightbox.manifest" => "lightbox.json".to_owned(),
+            kind => format!("{kind}.json"),
+        };
+        for path in file["images"].as_object().into_iter().flatten() {
+            write(&dir, path.0, &png(4, 3, path.0));
+        }
+        write(&dir, &name, block.as_bytes());
+        written.push(name);
+    }
+    written.sort();
+    let names = [
+        "lightbox.excuses.json",
+        "lightbox.flows.json",
+        "lightbox.json",
+    ];
+    assert_eq!(written, names);
+    let (answer, code) = add(&scratch, &[&dir], &[]);
+    assert_eq!(code, 0, "{answer}");
+    let gaps = answer["gaps"].as_array().unwrap().iter();
+    // A server's store is shared: another test may choose its languages. The
+    // excuse of a lamp is another product's.
+    let gaps: Vec<_> = gaps.filter(|gap| gap["kind"] != "label-language").collect();
+    let kinds: Vec<_> = gaps
+        .iter()
+        .map(|gap| gap["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds, ["step-without-picture", "bad-excuse"], "{answer}");
+    assert_eq!(gaps[1]["of"], serde_json::json!({"lamp": ["light"]}));
+}
+
+#[test]
 fn add_s_help_describes_the_manifest() {
     let output = Command::new(BINARY)
         .args(["add", "--help"])

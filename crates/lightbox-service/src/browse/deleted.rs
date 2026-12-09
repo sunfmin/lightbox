@@ -105,7 +105,7 @@ fn runs(connection: &Connection, id: i64, landed: bool) -> Result<Vec<Run>, Refu
 }
 
 /// What batch `batch` recorded as `json`, read.
-fn parsed<T: DeserializeOwned>(batch: i64, json: &str) -> Result<T, Refusal> {
+pub(crate) fn parsed<T: DeserializeOwned>(batch: i64, json: &str) -> Result<T, Refusal> {
     serde_json::from_str(json).map_err(|error| Refusal::Store {
         message: format!("batch {batch} recorded `{json}`, which does not parse: {error}"),
     })

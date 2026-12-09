@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 use agent_cli_runtime::File;
 use lightbox_core::deleted::under;
 use lightbox_core::{
-    About, Answer, Batch, FLOWS, Fault, Flow, FlowFile, IMAGE_LIMIT, IMAGE_PART, Image, MANIFEST,
-    Manifest, Shot, Text, is_image,
+    About, Answer, Batch, Declared, EXCUSES, ExcuseFile, FLOWS, Fault, FlowFile, IMAGE_LIMIT,
+    IMAGE_PART, Image, MANIFEST, Manifest, Shot, Text, is_image,
 };
 
 /// The batch of the images under `paths`, submitted by `submitter`, which
@@ -68,7 +68,7 @@ pub fn batch(paths: &[PathBuf], submitter: String, partial: bool) -> Result<Batc
             shot,
         });
     }
-    let flows = flows(&root.join(FLOWS), &mut manifests.faults);
+    let declared = declared(&root, &mut manifests.faults);
     if !manifests.faults.is_empty() {
         return Err(Answer::refused(manifests.faults));
     }
@@ -104,7 +104,7 @@ pub fn batch(paths: &[PathBuf], submitter: String, partial: bool) -> Result<Batc
         directories: directories.into_iter().collect(),
         submitter,
         images,
-        flows,
+        declared,
     })
 }
 
@@ -132,11 +132,31 @@ pub fn text(
 /// The project of the worktree `dir` is in, as `add` answers it; or the
 /// refusal saying why it has none.
 pub fn project(dir: &Path) -> Result<String, Answer> {
+    rooted(dir).map(|(_, project)| project)
+}
+
+/// The project of the worktree `dir` is in, and what its repo declares there;
+/// or the refusal.
+pub fn declaring(dir: &Path) -> Result<(String, Declared), Answer> {
+    let (root, project) = rooted(dir)?;
+    let mut faults = Vec::new();
+    let declared = declared(&root, &mut faults);
+    match faults.is_empty() {
+        true => Ok((project, declared)),
+        false => Err(Answer::refused(faults)),
+    }
+}
+
+/// The root of the worktree `dir` is in, and its project; or the refusal.
+fn rooted(dir: &Path) -> Result<(PathBuf, String), Answer> {
     let (root, origin) = repo(dir)?;
-    lightbox_core::project(&origin).ok_or_else(|| {
-        let root = shown(&root);
-        Answer::refused(vec![Fault::no_origin(&root, &root)])
-    })
+    match lightbox_core::project(&origin) {
+        Some(project) => Ok((root, project)),
+        None => {
+            let root = shown(&root);
+            Err(Answer::refused(vec![Fault::no_origin(&root, &root)]))
+        }
+    }
 }
 
 /// The root and the origin of the worktree `dir` is in; or the refusal.
@@ -203,51 +223,55 @@ impl Manifests {
     fn manifest(&mut self, dir: &Path) -> Option<&Manifest> {
         let faults = &mut self.faults;
         let read = self.read.entry(dir.to_path_buf());
-        read.or_insert_with(|| parsed(&dir.join(MANIFEST), faults))
-            .as_ref()
+        read.or_insert_with(|| {
+            read_as(
+                &dir.join(MANIFEST),
+                faults,
+                Manifest::faults,
+                Fault::bad_manifest,
+            )
+        })
+        .as_ref()
     }
 }
 
-/// The manifest at `file`; none when there is none. One that cannot be
-/// read, does not parse or is wrong is a fault.
-fn parsed(file: &Path, faults: &mut Vec<Fault>) -> Option<Manifest> {
+/// What the repo at `root` declares in its flow file and its excuse file,
+/// each none when it is not there; what is wrong with them is a fault.
+fn declared(root: &Path, faults: &mut Vec<Fault>) -> Declared {
+    let flows = &root.join(FLOWS);
+    let flows = read_as(flows, faults, FlowFile::faults, Fault::bad_flows);
+    let excuses = &root.join(EXCUSES);
+    let excuses = read_as(excuses, faults, ExcuseFile::faults, Fault::bad_excuses);
+    let (flows, language) = flows.map(|file| (file.flows, file.language)).unzip();
+    Declared {
+        flows,
+        language: language.flatten(),
+        excuses: excuses.map(ExcuseFile::excuses).unwrap_or_default(),
+    }
+}
+
+/// The JSON file at `file`; none when there is none. One that cannot be read
+/// or does not parse is the fault `bad` makes of why, and one that is wrong
+/// those `wrong` finds in it.
+fn read_as<T: serde::de::DeserializeOwned>(
+    file: &Path,
+    faults: &mut Vec<Fault>,
+    wrong: fn(&T, &str) -> Vec<Fault>,
+    bad: fn(String) -> Fault,
+) -> Option<T> {
     let bytes = match std::fs::read(file) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
         bytes => bytes.map_err(|error| error.to_string()),
     };
-    let manifest = bytes.and_then(|bytes| {
-        serde_json::from_slice::<Manifest>(&bytes).map_err(|error| error.to_string())
-    });
-    let wrong = match &manifest {
-        Ok(manifest) => manifest.faults(&shown(file)),
-        Err(error) => vec![Fault::bad_manifest(format!("{}: {error}", shown(file)))],
+    let read =
+        bytes.and_then(|bytes| serde_json::from_slice(&bytes).map_err(|error| error.to_string()));
+    let found = match &read {
+        Ok(read) => wrong(read, &shown(file)),
+        Err(error) => vec![bad(format!("{}: {error}", shown(file)))],
     };
-    let right = wrong.is_empty();
-    faults.extend(wrong);
-    manifest.ok().filter(|_| right)
-}
-
-/// The flows the flow file at `file` declares; none when there is none.
-/// One that cannot be read, does not parse or is wrong is a fault.
-fn flows(file: &Path, faults: &mut Vec<Fault>) -> Option<Vec<Flow>> {
-    let bytes = match std::fs::read(file) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
-        bytes => bytes.map_err(|error| error.to_string()),
-    };
-    let read = bytes.and_then(|bytes| {
-        serde_json::from_slice::<FlowFile>(&bytes).map_err(|error| error.to_string())
-    });
-    match read {
-        // A fault refuses the batch before it is sent.
-        Ok(read) => {
-            faults.extend(read.faults(&shown(file)));
-            Some(read.flows)
-        }
-        Err(error) => {
-            faults.push(Fault::bad_flows(format!("{}: {error}", shown(file))));
-            None
-        }
-    }
+    let right = found.is_empty();
+    faults.extend(found);
+    read.ok().filter(|_| right)
 }
 
 /// Adds the image files at `path` to `files`, each by its whole path:

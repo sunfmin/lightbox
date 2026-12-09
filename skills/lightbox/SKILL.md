@@ -1,6 +1,6 @@
 ---
 name: lightbox
-description: Use when a task changes a screen or renders screenshots for a person to review, or acts on their review: `lightbox add` records them, every version of each, by repo and path, and the person's feedback comes back later as a factorium issue; `lightbox review` waits until the person reviews them and prints what they said; `lightbox alignment` says which screens they agree with, before you change one; `lightbox add-text` adds an expectation for them to accept or ignore; `lightbox feedback` and `lightbox done` read and close what the person said.
+description: Use when a task changes a screen or renders screenshots for a person to review, works out a product's flows, or acts on their review: `lightbox add` records them, every version of each, by repo and path, and the person's feedback comes back later as a factorium issue; `lightbox review` waits for their review and prints it; `lightbox alignment` says which screens they agree with, before you change one; `lightbox add-text` adds an expectation for them to accept or ignore; `lightbox feedback` and `lightbox done` read and close what the person said.
 ---
 
 # lightbox
@@ -15,11 +15,17 @@ Run `lightbox alignment --screen <name>` (or give paths) from inside the repo's 
 
 Run `lightbox add <out dir>` from inside the repo's worktree, and go on with your task: it does not wait. Commit your change first: the person's desk shows only pictures whose commit landed on the project's proving branch, and a batch from a worktree with changes not committed never does (`lightbox inbox --help`). They look at it in their browser when they choose, with no verdict to give: comments they send become one factorium issue a batch on this repo's checkout, whose body says to run `lightbox feedback <review>`. That issue, not your task, is where the feedback is acted on.
 
-Say what changed in the commit that changes a screen: a trailer `Screen-Change: <screen>/<state>: <text>`, which the person reads over the picture, in their language and in what they see, not in code. When the answer has `undescribed`, you are not done: commit a trailer for each state it names and add again (`lightbox add --help`).
+Say what changed in the commit that changes a screen: a trailer `Screen-Change: <screen>/<state>: <text>`, which the person reads over the picture, in the language `lightbox add --help` says and in what they see, not in code. When the answer has `undescribed`, you are not done: commit a trailer for each state it names and add again (`lightbox add --help`).
 
 Give the directory one suite writes, whole: a picture it no longer holds is listed as deleted once the batch lands (`lightbox deleted --help`), so a run that drew only part of the suite adds `--partial`.
 
 When the answer has `aligned`, your change visibly altered pictures the person agreed with: if your task did not ask for it, undo it or say so in your issue. It never holds back your landing.
+
+When the answer has `gaps`, close those your change made, as each one's `fix` says: a new screen gets its place in a flow in the same change.
+
+## When you work out a product's flows
+
+Before you write or change `lightbox.flows.json`, or name the screens and states of a render test, read `lightbox help flows`: how to find the flows, what is a screen, a state or a variant, and what may be excused. `lightbox next --all` lists what is missing of the project.
 
 ## When you must wait for the person
 

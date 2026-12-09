@@ -11,7 +11,7 @@ default = ["local"]
 local = ["dep:lightbox-service"]
 # `lightbox serve`: serves the `handle` in this process over HTTP, and the
 # desk.
-serve = ["local", "agent-cli-runtime/serve", "dep:serde", "dep:signal-hook"]
+serve = ["local", "agent-cli-runtime/serve", "dep:signal-hook"]
 # The transport: each command carried over HTTP to the server `--server`
 # names. Alone, `--no-default-features --features remote`, it is the client
 # build, which has no `handle` and no store.
@@ -23,8 +23,8 @@ clap.workspace = true
 serde_json.workspace = true
 lightbox-core = { path = "../lightbox-core" }
 lightbox-service = { path = "../lightbox-service", optional = true }
-# A page's view, as JSON.
-serde = { workspace = true, optional = true }
+# A page's view, as JSON, and the files `add` reads beside the images.
+serde.workspace = true
 # `serve` sends itself SIGTERM, the runtime's drain, once its binary is
 # replaced: the runtime's, at its version.
 signal-hook = { version = "0.3", optional = true }

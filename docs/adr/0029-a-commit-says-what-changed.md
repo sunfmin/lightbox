@@ -1,10 +1,10 @@
 # 0029. A commit says what changed in a picture
 
-Status: accepted, 2026-12-09. Builds on ADR 0006 and 0020; keeps ADR 0011's rule that acceptance holds no landing.
+Status: accepted, 2026-12-09; amended the same day by ADR 0032 (the language of a text). Builds on ADR 0006 and 0020; keeps ADR 0011's rule that acceptance holds no landing.
 
 ## Decision
 
-- An agent describes a change of a screen in its commit, a trailer `Screen-Change: <of>: <text>`, `<of>` a screen state, a screen or a path. One text serves every variant of a state.
+- An agent describes a change of a screen in its commit, a trailer `Screen-Change: <of>: <text>`, `<of>` a screen state, a screen or a path. One text serves every variant of a state. A new text is in the language a flow's labels are wanted in (ADR 0032); those already committed stay.
 - `add` reads the trailers of the commits its HEAD descends from. A changed version keeps those the batch it is measured against did not come after, so a text is of one change, never of the next. A version no commit described takes its text from the first later batch that has one: the agent may draw first and commit after.
 - `add` names under `undescribed` each state that changed visibly and has no text, in every batch that draws it, until a commit describes it. New pictures, clashes and versions stored before need none.
 - `add` keeps the pictures all the same and exits 0. What forces the text is a repo's gate failing on `undescribed`: the landing goes back to the agent that made the change.

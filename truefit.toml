@@ -418,3 +418,21 @@ name = "inbox-counts-no-picture-for-a-verdict"
 says = "`lightbox inbox` counts by alignment, text items and awaited reviews only: no picture waits for a verdict."
 source = "docs/adr/0028-the-desk-is-the-only-page.md:15"
 check = ["test inbox_lists_each_project_with_pictures_to_look_at_folded_across_batches_and_the_reviews_awaited"]
+
+[[promise]]
+name = "what-is-no-longer-drawn-is-no-gap"
+says = "What the tests no longer draw (ADR 0016) counts for none; nor does an unnamed file given alone once."
+source = "docs/adr/0032-lightbox-tells-what-is-missing.md:9"
+check = ["test add_tells_the_gaps_once_its_batch_lands_and_next_those_of_what_landed"]
+
+[[promise]]
+name = "no-gap-holds-a-landing"
+says = "Neither holds a landing."
+source = "docs/adr/0032-lightbox-tells-what-is-missing.md:11"
+check = ["test add_tells_the_gaps_once_its_batch_lands_and_next_those_of_what_landed"]
+
+[[promise]]
+name = "a-bad-excuse-is-a-gap"
+says = "One without a reason, or of what is gone, is a gap."
+source = "docs/adr/0032-lightbox-tells-what-is-missing.md:13"
+check = ["test an_excuse_with_its_reason_closes_its_gap_and_one_without_or_of_what_is_gone_is_a_gap"]

@@ -27,9 +27,12 @@ pub mod described;
 pub mod desk;
 pub mod difference;
 pub mod display;
+pub mod excuse;
 pub mod flow;
+pub mod gap;
 mod image;
 pub mod language;
+mod lookalike;
 pub mod review;
 pub mod shot;
 pub mod text;
@@ -39,7 +42,8 @@ pub mod view;
 pub use agent::AgentReport;
 pub use delivery::Delivery;
 pub use display::Display;
-pub use flow::{FLOWS, Flow, FlowFile, Step};
+pub use excuse::{EXCUSES, Excuse, ExcuseFile, Excuses};
+pub use flow::{Declared, FLOWS, Flow, FlowFile, Step};
 pub use image::{dimensions, is_image, media_type};
 pub use language::Languages;
 pub use review::{
@@ -442,6 +446,8 @@ pub enum Request {
     /// `lightbox alignment [<path>…]`: how a project's pictures stand with
     /// the person (ADR 0027).
     Alignment(alignment::Asked),
+    /// `lightbox next [--all]`: a project's gaps as tasks (ADR 0032).
+    Next(gap::Asked),
     /// `lightbox deleted <project>`: what a project's tests no longer draw
     /// (ADR 0016).
     Deleted { project: String },
@@ -515,10 +521,11 @@ pub struct Batch {
     pub submitter: String,
     /// Each image, by its path in the worktree.
     pub images: Vec<Image>,
-    /// The app's flows, as its repo's flow file declares them, which may
-    /// be no flow; none without one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub flows: Option<Vec<Flow>>,
+    /// What its repo declares: its flows, which the store keeps with the
+    /// batch, and what its gaps are told by. Nothing from a client that
+    /// sends none.
+    #[serde(flatten)]
+    pub declared: Declared,
 }
 
 /// One image of a batch.
@@ -557,7 +564,7 @@ pub enum Answer {
     /// `changes`'s answer: the changes after its cursor, and the next one.
     Changes(changes::Page),
     /// `add`'s answer.
-    Added(Added),
+    Added(Box<Added>),
     /// `submit`'s answer.
     Submitted(Submitted),
     /// `feedback`'s answer: each comment that was unread, each review's
@@ -584,6 +591,8 @@ pub enum Answer {
     Inbox(view::Inbox),
     /// `alignment`'s answer.
     Alignment(alignment::Pictures),
+    /// `next`'s answer.
+    Next(Box<gap::Next>),
     /// `deleted`'s answer.
     Deleted(deleted::Deleted),
     /// `languages`' answer.
@@ -700,6 +709,10 @@ pub struct Added {
     /// no commit says how (ADR 0029); left out for none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub undescribed: Vec<String>,
+    /// What is missing of the project once the batch lands (ADR 0032); left
+    /// out for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gaps: Vec<gap::Gap>,
 }
 
 /// One image of a batch, as the store took it.
@@ -937,8 +950,10 @@ pub enum Refusal {
     BadImage,
     /// A manifest beside the images (`lightbox.json`) is not one `add` reads: it does not parse, is of another kind or version, leaves a screen, state or variant empty, gives a scale of 0, or names an image another manifest names too. Write it as `lightbox add --help` describes it.
     BadManifest,
-    /// The flow file at the repo's root (`lightbox.flows.json`) is not one `add` reads: it does not parse, is of another kind or version, names a flow twice, has a flow with no step, or leaves a name, description, screen or state empty or of more than one line. Write it as `lightbox add --help` describes it.
+    /// The flow file at the repo's root (`lightbox.flows.json`) is not one `add` reads: it does not parse, is of another kind or version, has a `language` that is no language tag, names a flow twice, has a flow with no step, or leaves a name, description, screen or state empty or of more than one line. Write it as `lightbox add --help` describes it.
     BadFlows,
+    /// The excuse file at the repo's root (`lightbox.excuses.json`) is not one lightbox reads: it does not parse, is of another kind or version, or names a state under `no_flow`. Write it as `lightbox help flows` describes it.
+    BadExcuses,
     /// `serve` was given no `--port`, or `install` or `open` ran, and `DEV_PORT_BASE` holds no port base: `serve` listens on the base plus 95. Set `DEV_PORT_BASE`, or give `serve` `--port <n>`.
     NoPort,
     /// A project, review, comment, batch or image version named is not in the store: name one `lightbox serve` shows, or one `lightbox add` or `lightbox feedback` printed.
@@ -972,6 +987,7 @@ impl Refusal {
             | Refusal::BadImage
             | Refusal::BadManifest
             | Refusal::BadFlows
+            | Refusal::BadExcuses
             | Refusal::NotFound
             | Refusal::BadReview
             | Refusal::BadText
