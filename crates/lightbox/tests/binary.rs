@@ -1524,17 +1524,54 @@ fn two_variant_sets_at_one_path_are_a_clash_not_a_change_shown_apart_and_named_b
     assert!(html.contains(&row), "{row}: {html}");
 
     // doctor names the path whose recent versions alternate variant sets.
-    let mut command = binary(&scratch, &["doctor"]);
-    command.env_remove(SERVER);
-    let (doctor, code) = run(command);
-    assert_eq!(code, 0, "{doctor}");
-    let findings = doctor["findings"].as_array().unwrap();
-    assert_eq!(findings.len(), 1, "{doctor}");
-    let finding = findings[0]["finding"].as_str().unwrap();
-    assert!(
-        finding.contains(path) && finding.contains("device"),
-        "{doctor}"
-    );
+    let checkouts = serde_json::json!([
+        {"name": "out", "path": dir, "base": "main", "proving": "proving"},
+    ]);
+    let tools = format!("{}:/usr/bin:/bin", tracker(&scratch, &checkouts).display());
+    let here = |args: &[&str]| {
+        let mut command = binary(&scratch, args);
+        command.env_remove(SERVER).env("PATH", &tools);
+        let (answer, code) = run(command);
+        assert_eq!(code, 0, "{answer}");
+        answer
+    };
+    let named = || {
+        let doctor = here(&["doctor"]);
+        let findings = doctor["findings"].as_array().unwrap();
+        assert!(findings.len() <= 1, "{doctor}");
+        findings.first().is_some_and(|one| {
+            let finding = one["finding"].as_str().unwrap();
+            assert!(
+                finding.contains(path) && finding.contains("device"),
+                "{doctor}"
+            );
+            true
+        })
+    };
+    // `deleted` marks the batches proving reaches landed; doctor marks none.
+    let project = origin.trim_start_matches("https://");
+    let land = || {
+        let proving = ["update-ref", "refs/remotes/origin/proving", "HEAD"];
+        git(&scratch, &dir, &proving);
+        here(&["deleted", project]);
+    };
+    land();
+    assert!(named());
+
+    // A later run of its directory lacks it: once that lands it is deleted,
+    // and no finding; drawn again, it is one again.
+    commit(&scratch, &dir, "no longer drawn");
+    std::fs::remove_file(out.join("home-edit.png")).unwrap();
+    std::fs::remove_file(out.join("lightbox.json")).unwrap();
+    write(&out, "other.png", &png(4, 4, &format!("{name}-other")));
+    here(&["add", out.to_str().unwrap()]);
+    assert!(named(), "not landed yet");
+    land();
+    assert!(!named(), "deleted");
+    commit(&scratch, &dir, "drawn again");
+    local("b", "b");
+    land();
+    assert!(named(), "drawn again");
 }
 
 #[cfg(feature = "serve")]
