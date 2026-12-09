@@ -23,7 +23,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::look::said;
 use crate::review::geometry_at;
-use crate::{Process, blobs, changed, delivery, failed, io};
+use crate::{Process, blobs, changed, delivery, failed, io, variant_set};
 
 /// The store, opened and migrated.
 pub(crate) fn open(process: &Process) -> Result<Store, Refusal> {
@@ -62,22 +62,23 @@ fn variants(
 ) -> Result<Vec<Variant>, Refusal> {
     let mut variants = Vec::new();
     for (variant, row) in rows {
-        let variant = serde_json::from_str(&variant).map_err(|error| Refusal::Store {
-            message: format!(
-                "batch {id} recorded the variant `{variant}` of {}: {error}",
-                row.path
-            ),
-        })?;
+        let variant = variant_set(&variant, id, &row.path)?;
         if let Some(shown) = shown(connection, row)? {
             variants.push(Variant { variant, shown });
         }
     }
+    ordered(&mut variants);
+    Ok(variants)
+}
+
+/// Orders a state's `variants` as every view shows them: by variant, then
+/// by path.
+pub(crate) fn ordered(variants: &mut [Variant]) {
     variants.sort_by(|a, b| {
         a.variant
             .cmp(&b.variant)
             .then(a.shown.path.cmp(&b.shown.path))
     });
-    Ok(variants)
 }
 
 /// The flows batch `id` declared; none when its repo declared none.

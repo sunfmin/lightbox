@@ -409,6 +409,70 @@ fn a_review_goes_to_the_first_checkout_of_its_project_else_nowhere_with_why() {
 }
 
 #[test]
+fn an_issue_add_answered_without_a_number_leaves_the_review_undelivered_quoting_it() {
+    use lightbox_core::Delivery;
+    use lightbox_core::delivery::added;
+    let filed = added("todo", &serde_json::json!({"number": 7}), "{\"number\":7}");
+    let issue = Some(String::from("todo#7"));
+    assert_eq!(
+        filed,
+        Delivery::Delivered {
+            issue,
+            joined: false
+        }
+    );
+    let said = "  {\"title\":\"t\"}\n";
+    let Delivery::Undelivered { reason } = added("todo", &serde_json::json!({"title": "t"}), said)
+    else {
+        panic!("an answer without a number names no issue");
+    };
+    assert_eq!(
+        reason,
+        "`factorium issue add todo` answered no number: {\"title\":\"t\"}"
+    );
+}
+
+#[test]
+fn a_delivery_that_changed_answers_it_cannot_be_undone_and_why_and_one_that_did_not_no_undo() {
+    use agent_cli_runtime::Undo;
+    use lightbox_core::Delivery;
+    use lightbox_core::delivery::Redelivered;
+    let filed = Delivery::Delivered {
+        issue: Some(String::from("todo#7")),
+        joined: false,
+    };
+    let sent = Redelivered::of(3, filed.clone(), &Delivery::Pending);
+    assert!(sent.changed);
+    assert_eq!(sent.undo, Undo::Irreversible);
+    let why = sent.irreversible.unwrap_or_default();
+    assert!(why.contains("todo#7"), "{why}");
+    let printed = serde_json::to_value(Redelivered::of(3, filed.clone(), &Delivery::Pending));
+    let printed = printed.unwrap();
+    assert!(
+        printed["undo"].is_null() && printed.get("undo").is_some(),
+        "{printed}"
+    );
+    // Only the store moved: still no command sets a delivery back.
+    let reason = String::from("no checkout");
+    let undelivered = Redelivered::of(3, Delivery::Undelivered { reason }, &Delivery::Pending);
+    assert_eq!(undelivered.undo, Undo::Irreversible);
+    let why = undelivered.irreversible.unwrap_or_default();
+    assert!(why.contains("sets it back"), "{why}");
+    // Already delivered: nothing changed, no undo printed.
+    let again = Redelivered::of(3, filed.clone(), &filed);
+    assert!(!again.changed);
+    assert_eq!(
+        (again.undo.clone(), again.irreversible.clone()),
+        (Undo::Unchanged, None)
+    );
+    let printed = serde_json::to_value(&again).unwrap();
+    assert_eq!(
+        printed,
+        serde_json::json!({"review": 3, "delivery": serde_json::to_value(&filed).unwrap(), "changed": false})
+    );
+}
+
+#[test]
 fn a_manifest_of_another_kind_or_with_a_blank_screen_is_faulted_once_each() {
     let manifest: lightbox_core::Manifest = serde_json::from_str(
         r#"{"kind": "x", "version": 2, "images": {"a.png": {"screen": " ", "state": "s"},

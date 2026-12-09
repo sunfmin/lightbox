@@ -24,7 +24,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::browse::deleted::gone;
 use crate::browse::{
-    Found, Of, Pictured, batch_images, declared, listed, open, project, show, shown_flows,
+    Found, Of, Pictured, batch_images, declared, listed, open, ordered, project, show, shown_flows,
     undelivered, used, versions, versions_of,
 };
 use crate::landed::settle;
@@ -680,11 +680,7 @@ impl Dealer<'_> {
                 shown: shown(counted),
             })
             .collect();
-        variants.sort_by(|a, b| {
-            a.variant
-                .cmp(&b.variant)
-                .then(a.shown.path.cmp(&b.shown.path))
-        });
+        ordered(&mut variants);
         let folded = (variants.iter().enumerate())
             .filter(|(_, variant)| folds(&variant.variant, self.chosen))
             .map(|(at, _)| at)

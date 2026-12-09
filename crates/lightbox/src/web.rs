@@ -285,6 +285,19 @@ fn escape(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    /// A store that cannot be read is the server's fault, answered as the
+    /// runtime writes a refusal, never as a page or a picture.
+    #[test]
+    fn a_store_that_refuses_is_answered_500_with_its_refusal() {
+        let process = lightbox_service::Process {
+            db: Some(std::path::PathBuf::from("/")),
+        };
+        let (status, media, body) = super::answered(&process, "GET", "/blobs/0");
+        let refusal: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!((status, media), (500, "application/json"), "{refusal}");
+        assert_eq!(refusal["faults"][0]["code"], "store", "{refusal}");
+    }
+
     /// The desk never asks in a browser dialog, on leaving either: what is
     /// written is kept as a draft (ADR 0014).
     #[test]
