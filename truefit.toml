@@ -100,7 +100,7 @@ check = ["test a_manifest_add_cannot_read_is_refused_naming_it"]
 name = "a-picture-is-drawn-at-its-screen-s-size"
 says = "a picture is drawn at the size it has on its screen"
 source = "docs/adr/0007-a-manifest-says-what-each-picture-shows.md:12"
-check = ["test a_picture_keeps_the_scale_its_manifest_renders_it_at_and_one_below_1_is_refused, full-width"]
+check = ["test a_batch_with_a_manifest_is_grouped_by_screen_then_state_one_variant_shown_each_picture_at_its_scale, a_manifest_add_cannot_read_is_refused_naming_it, full-width"]
 
 [[promise]]
 name = "serve-watches-its-binary"
