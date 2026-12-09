@@ -691,12 +691,11 @@
   // Beside the picture: the step's name, its alignment, its description,
   // what was said of it, its other states, the variants it is also drawn in
   // and its versions.
-  const ONLY = { wide: say("wide"), narrow: say("narrow"), light: say("light"), dark: say("dark") };
   const about = () => {
     const { card, step: one, state: shown, pic } = here();
     const side = element("div", "about");
     side.append(element("h2", "", shown && at.x ? shown.state : one.name), card.kind === "gone" ? went(card, pic) : level(pic));
-    if (shown?.only) side.append(element("p", "badge other", say("Only in {what}", { what: shown.only.split(", ").map((one) => ONLY[one]).join(say(", ")) })));
+    if (shown?.only) side.append(element("p", "badge other", say("Only in {what}", { what: shown.only.split(", ").map((one) => say(one)).join(say(", ")) })));
     if (before(pic)) side.append(holder());
     if (one.description) side.append(element("p", "", one.description));
     if (card.kind === "clashes") side.append(clash(pic));

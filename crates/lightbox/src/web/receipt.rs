@@ -9,7 +9,7 @@ use lightbox_core::view::{Receipt, ReceiptImage, batch_page};
 use lightbox_core::{Delivery, Geometry, State, Verdict};
 pub use lightbox_service::receipt::receipt;
 
-use super::{badge, deliver_again, escape, fill, say, time};
+use super::{badge, badged, deliver_again, escape, fill, say, time};
 
 /// The dialog the script shows receipts in.
 pub fn dialog(language: Language) -> String {
@@ -34,9 +34,9 @@ pub fn drawn(view: &Receipt, language: Language) -> String {
         (Delivery::Delivered { issue: Some(issue) }, Some(filed)) => {
             let _ = write!(
                 out,
-                "<p class=went><span class=\"badge delivered\">{went}</span></p>\
+                "<p class=went>{went}</p>\
                  <h3><b class=issue>{issue}</b> {title}</h3>",
-                went = say("Filed as an issue"),
+                went = badged("delivered", say("Filed as an issue")),
                 issue = escape(issue),
                 title = escape(&filed.title),
             );
@@ -44,17 +44,17 @@ pub fn drawn(view: &Receipt, language: Language) -> String {
         (Delivery::Delivered { .. }, _) => {
             let _ = write!(
                 out,
-                "<p class=went><span class=\"badge delivered\">{went}</span></p><h3>{by}</h3>",
-                went = say("The agent has it"),
+                "<p class=went>{went}</p><h3>{by}</h3>",
+                went = badged("delivered", say("The agent has it")),
                 by = say("Taken by the agent that was waiting for this review"),
             );
         }
         (Delivery::Undelivered { reason }, _) => {
             let _ = write!(
                 out,
-                "<p class=went><span class=\"badge undelivered\">{went}</span> {none}</p>\
+                "<p class=went>{went} {none}</p>\
                  <p class=reason>{reason}</p><p>{again}</p>",
-                went = say("Not delivered"),
+                went = badged("undelivered", say("Not delivered")),
                 none = say("No agent has this review yet."),
                 reason = escape(reason),
                 again = deliver_again(language, review.id),
@@ -63,16 +63,16 @@ pub fn drawn(view: &Receipt, language: Language) -> String {
         (Delivery::NothingToActOn, _) => {
             let _ = write!(
                 out,
-                "<p class=went><span class=\"badge nothing_to_act_on\">{went}</span> {why}</p>",
-                went = say("Nothing to act on"),
+                "<p class=went>{went} {why}</p>",
+                went = badged("nothing_to_act_on", say("Nothing to act on")),
                 why = say("It only passes: no issue is filed."),
             );
         }
         (Delivery::Pending, _) => {
             let _ = write!(
                 out,
-                "<p class=went><span class=\"badge undelivered\">{}</span></p>",
-                say("Not delivered yet")
+                "<p class=went>{}</p>",
+                badged("undelivered", say("Not delivered yet"))
             );
         }
     }
@@ -158,10 +158,7 @@ fn pictured(out: &mut String, language: Language, image: &ReceiptImage) {
 /// nothing for none.
 fn verdict(language: Language, verdict: Option<Verdict>) -> String {
     match verdict {
-        Some(Verdict::Pass) => format!(
-            "<span class=\"badge pass\">{}</span> ",
-            say(language, "Passed")
-        ),
+        Some(Verdict::Pass) => format!("{} ", badged("pass", say(language, "Passed"))),
         Some(verdict) => format!("{} ", badge(language, verdict.as_str())),
         None => String::new(),
     }

@@ -254,11 +254,12 @@ fn deliver_again(language: Language, review: i64) -> String {
 /// What the desk calls `word`, an outcome, a verdict or a state as the
 /// store writes it, in its hue: "Changed", "Needs change".
 fn badge(language: Language, word: &str) -> String {
-    let said = words(word);
-    format!(
-        "<span class=\"badge {word}\">{}</span>",
-        say(language, &said)
-    )
+    badged(word, say(language, &words(word)))
+}
+
+/// `said` in the hue of `word`.
+fn badged(word: &str, said: &str) -> String {
+    format!("<span class=\"badge {word}\">{said}</span>")
 }
 
 /// A time in seconds since the epoch, which the script writes in the
