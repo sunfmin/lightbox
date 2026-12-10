@@ -397,6 +397,13 @@ pub const STEPS: &[&str] = &[
     // written before `factorium issue add`: of one not delivered, the
     // tracker may hold the issue filed for it, its answer not had.
     "ALTER TABLE reviews ADD COLUMN filing TEXT;",
+    // The project a batch is of, its own: a batch that says its
+    // directories are empty holds no picture to tell it by (ADR 0016).
+    // Each stored before is of its pictures' project.
+    "ALTER TABLE batches ADD COLUMN project INTEGER REFERENCES projects (id);
+     UPDATE batches SET project = (SELECT i.project FROM batch_images bi
+         JOIN images i ON i.id = bi.image WHERE bi.batch = batches.id LIMIT 1);
+     CREATE INDEX batches_project ON batches (project, id);",
 ];
 
 /// The store's tables, as `doctor` counts them.

@@ -31,8 +31,7 @@ impl Row for Batch {
             'awaited', json(iif(b.awaited, 'true', 'false')),
             'dirty', json(iif(b.dirty, 'true', 'false')),
             'landed', json(iif(b.landed, 'true', 'false')))
-         FROM batches b JOIN projects p ON p.id = (SELECT i.project FROM batch_images bi
-             JOIN images i ON i.id = bi.image WHERE bi.batch = b.id LIMIT 1)
+         FROM batches b JOIN projects p ON p.id = b.project
          WHERE b.id = ?1";
 }
 

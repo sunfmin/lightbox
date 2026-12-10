@@ -526,9 +526,10 @@ fn persist(
         .execute(
             &format!(
                 "INSERT INTO batches (id, worktree, branch, commit_sha, created_at, submitter,
-                                      flows, dirty, directories, told, descends)
+                                      flows, dirty, directories, told, descends, project)
                  VALUES (?1, ?4, ?5, ?2, ?6, ?7, ?8, ?9, ?10, ?11,
-                         (SELECT json_group_array(b.id) FROM batches b WHERE {DESCENDS}))"
+                         (SELECT json_group_array(b.id) FROM batches b WHERE {DESCENDS}),
+                         (SELECT id FROM projects WHERE origin = ?12))"
             ),
             rusqlite::params![
                 id,
@@ -542,6 +543,7 @@ fn persist(
                 batch.dirty,
                 serde_json::Value::from(batch.directories.clone()).to_string(),
                 serde_json::Value::from_iter(told).to_string(),
+                project,
             ],
         )
         .map_err(failed)?;

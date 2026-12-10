@@ -734,8 +734,7 @@ fn declared_flows(
     let batch: Option<i64> = connection
         .query_row(
             "SELECT b.id FROM batches b WHERE b.flows IS NOT NULL AND (b.landed = 1 OR NOT ?2)
-             AND EXISTS (SELECT 1 FROM batch_images bi JOIN images i ON i.id = bi.image
-                         WHERE bi.batch = b.id AND i.project = ?1)
+             AND b.project = ?1
              ORDER BY b.id DESC LIMIT 1",
             params![project, landing.contains(&project)],
             |row| row.get(0),

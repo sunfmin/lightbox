@@ -110,6 +110,8 @@ enum Command {
     ///
     /// A directory given is a whole run of it: the batch speaks for every picture known under it, at any depth, and one the batch lacks is deleted as of it, once the batch lands (`lightbox deleted --help`). So give the directory one suite writes, never one it shares with another, and empty it before the run. A file given alone speaks only for itself and deletes nothing. A run that drew only part of its suite says so with `--partial`, and deletes nothing.
     ///
+    /// A directory no run draws any more, because its suite moved or was dropped, is retired with `--empty`: given only directories that hold no image, or are not there at all, the batch holds no picture and speaks for each of them whole, so once it lands every picture known under them is deleted, as a run that drew none would delete them. Run it from the commit that moved or dropped the suite, such as `lightbox add --empty App/out/ar`. With `--empty` a file, or a directory that holds an image, is refused (`usage`); without it, paths that hold no image are refused (`no_images`).
+    ///
     /// What each picture shows its renderer says in a manifest, a file `lightbox.json` in the images' directory or in one above it up to the repo's root, which the render test writes from its own declarations of what it renders, never by hand: `{"kind": "lightbox.manifest", "version": 1, "images": {"<path from the manifest's directory>": {"screen": "<name>", "state": "<name>", "variants": {"<dimension>": "<value>", …}, "scale": <n>}}}`. `screen` is the screen the picture shows, such as `people`; `state` that screen's state, such as `failed-move-out`; `variants` each dimension it was rendered in, by name, such as `{"language": "ar", "size": "smallest", "appearance": "dark", "text": "ax5"}`, left out or empty for none; `width` as `wide` or `narrow` and `appearance` as `light` or `dark` are what the person switches between (`lightbox display --help`). `scale` is the pixels it was rendered at to a point, the device scale factor, such as `3` for an iPhone's or `2` for a Retina Mac's, a whole number of 1 or more, 1 when left out; the desk draws the picture at its pixels over its scale, the size it has on its screen. A manifest names an image by its path from the manifest's own directory, `/` between its parts (`ar/people-failed-move-out.png`); an image is named by one manifest at most, and a name of an image not added is left alone. `add` sends each image's screen, state and variant with it, and the store records them; the desk lays those pictures out by flow and screen, then state (`lightbox serve --help`), and an image no manifest names is recorded and laid out by its directory. What is a screen, a state or a variant: [how to work out a product's flows](help:flows).
     ///
     /// The app's business flows, the screens a user walks through in order, its repo declares in one file, `lightbox.flows.json` at the root of the worktree, which `add` reads, never writes: `{"kind": "lightbox.flows", "version": 1, "language": "<tag>", "flows": [{"name": "<flow>", "description": "<one line>", "steps": [{"name": "<step>", "description": "<one line>", "screen": "<name>", "state": "<name>"}, …]}, …]}`. Each flow is what a user does, in the app's own words, such as `{"name": "Move out", "description": "A tenant gives notice and leaves the flat"}`; its `steps`, at least one, in the order the user meets them, each a screen state as the manifests name it (`screen` and `state` above), with a name and a one-line description of its own. A step may name a screen state no test renders yet. `language` is the tag of the one language those names and descriptions are written in, such as `zh-Hans`; a file without it is read too, and is a gap (below). Flows are listed in the order the desk shows them, each by a name of its own; every name, description, screen and state is one line, not empty. `add` sends the flows with the batch, and the store keeps them as of that batch; a repo without the file sends none, and its pictures are laid out by screen alone. Each flow is a card on the desk (`lightbox serve --help`). How to find the flows, which language to write them in, and the excuse file beside it, which `add` reads too: [how to work out a product's flows](help:flows).
@@ -137,6 +139,9 @@ enum Command {
         submitter: Option<String>,
         #[command(flatten)]
         partial: Partial,
+        /// The directories hold no image any more, or are not there: the batch deletes every picture known under them once it lands.
+        #[arg(long, conflicts_with = "partial", verbatim_doc_comment)]
+        empty: bool,
         #[command(flatten)]
         dry_run: agent_help::DryRun,
     },
@@ -292,7 +297,7 @@ enum Command {
     },
     /// Answers what a project's tests no longer draw: its flows, steps and pictures deleted, each with its last picture.
     ///
-    /// A picture is deleted when a later run of its own directory lacks it. A batch that was given a directory speaks for all of it (`lightbox add --help`): a picture known under it and absent from the batch is deleted as of that batch. Only a landed batch does, as `lightbox inbox --help` says what lands and which projects have no landing to wait for, and only of what its code had seen: the batch that last drew the picture is at a commit its own descends from, or of its worktree and branch, so a run at an older commit deletes nothing newer. A partial run, files given alone and a run of another directory delete nothing. A flow, known by its name, or a step, by its flow, screen and state, is deleted when a later landed flow file lacks it; a repo without the file declares nothing and deletes nothing, so to delete the last flow keep the file with `"flows": []`.
+    /// A picture is deleted when a later run of its own directory lacks it; a directory no run draws any more is retired by a run that says it is empty, `lightbox add --empty <dir>`. A batch that was given a directory speaks for all of it (`lightbox add --help`): a picture known under it and absent from the batch is deleted as of that batch. Only a landed batch does, as `lightbox inbox --help` says what lands and which projects have no landing to wait for, and only of what its code had seen: the batch that last drew the picture is at a commit its own descends from, or of its worktree and branch, so a run at an older commit deletes nothing newer. A partial run, files given alone and a run of another directory delete nothing. A flow, known by its name, or a step, by its flow, screen and state, is deleted when a later landed flow file lacks it; a repo without the file declares nothing and deletes nothing, so to delete the last flow keep the file with `"flows": []`.
     ///
     /// What is deleted leaves the inbox and the project's cards, and is listed here and, folded, at the foot of the project's list on the desk. Nothing is removed from the store: it is read from the batches each time, and a picture or flow a landed batch holds again is back, with its history and its verdicts. A batch stored before lightbox recorded the directories speaks for the one that holds its pictures only where that is certain: its submitter drew the very same pictures again later, and no later batch drew one known there that it lacks.
     ///
@@ -649,8 +654,9 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
             paths,
             submitter,
             partial: Partial { partial },
+            empty,
             dry_run: agent_help::DryRun { dry_run },
-        } => match submit::batch(&paths, submitter_or_user(submitter), partial) {
+        } => match submit::batch(&paths, submitter_or_user(submitter), drew(partial, empty)) {
             Ok(batch) => Request::Add { batch, dry_run },
             Err(refused) => return Printed::Answer(refused),
         },
@@ -691,10 +697,11 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
                 Ok(pages) => pages,
                 Err(refused) => return Printed::Answer(refused),
             };
-            let batch = match submit::batch(&paths, submitter_or_user(submitter), partial) {
-                Ok(batch) => batch,
-                Err(refused) => return Printed::Answer(refused),
-            };
+            let batch =
+                match submit::batch(&paths, submitter_or_user(submitter), drew(partial, false)) {
+                    Ok(batch) => batch,
+                    Err(refused) => return Printed::Answer(refused),
+                };
             let answer = review::wait(&transport, batch, &pages, (&timeout, seconds));
             return Printed::Answer(answer);
         }
@@ -784,6 +791,15 @@ fn one_of<T: Clone + Send + Sync + 'static, const N: usize>(
     use clap::builder::TypedValueParser;
     clap::builder::PossibleValuesParser::new(names)
         .try_map(move |name| named(&name).ok_or("no such value"))
+}
+
+/// What a run drew, as `--partial` and `--empty` say.
+fn drew(partial: bool, empty: bool) -> submit::Run {
+    match (partial, empty) {
+        (_, true) => submit::Run::Empty,
+        (true, false) => submit::Run::Partial,
+        (false, false) => submit::Run::Whole,
+    }
 }
 
 /// Who submits a batch: `--submitter`, else the user's name.
