@@ -224,6 +224,24 @@
       "test": "lightbox::tests::the_command_tree_is_well_formed",
       "hash": "c363e9f8e0606702",
       "reason": "It asserts clap's debug_assert on the command tree, which no other test calls; the manual test renders help but never runs clap's own consistency checks"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-core::gap::a_batch_replaces_what_it_draws_and_its_directories_and_leaves_the_rest",
+      "hash": "667acfb2289d595d",
+      "reason": "A fast unit test at gap's public functions asserting what a batch replaces and leaves; the look-counting binary test only runs these lines and asserts none of it"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-core::gap::a_step_no_picture_shows_and_a_screen_in_no_flow_are_gaps",
+      "hash": "7c3e63219a3f5922",
+      "reason": "It asserts the exact gaps (screen in no flow, steps without a picture, by name) gap computes; the binary test asserts add's answer for other inputs, through a process spawn, and does not map these cases"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-core::gap::pictures_with_no_flow_file_are_one_gap_and_those_no_manifest_names_another",
+      "hash": "08f2af6a82cc8b78",
+      "reason": "It asserts no flow file and unnamed pictures are two separate gaps; the binary test reaches these lines (share 0) without asserting that split, and is a slow process spawn"
     }
   ],
   "kept_files": [
