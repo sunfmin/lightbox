@@ -611,4 +611,15 @@ mod tests {
         assert!(drawn(&desk(one)).contains(">An agent waits<"));
         assert!(drawn(&desk(three)).contains(">3 agents wait<"));
     }
+
+    #[test]
+    fn the_judged_text_items_fold_under_their_count_only_when_there_are_any() {
+        let mut view = desk(News::default());
+        assert!(!drawn(&view).contains("class=judged"));
+        view.open.as_mut().unwrap().judged = 4;
+        let page = drawn(&view);
+        let opens = "<details class=judged data-opens=/api/projects/1/judged>";
+        assert!(page.contains(opens), "{page}");
+        assert!(page.contains("Judged <span class=quiet>4</span>"), "{page}");
+    }
 }
