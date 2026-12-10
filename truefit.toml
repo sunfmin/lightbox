@@ -446,7 +446,7 @@ name = "delivery"
 spec = "models/Delivery.tla"
 config = "models/Delivery.cfg"
 limit = 60
-commit = "d3060807b9a3acc0d73f91d56f6ff3c60a1a23cd"
+commit = "b4887c3a84e5372212432ab94c68fd78a3950d0f"
 covers = [
   { action = "Read", file = "crates/lightbox-service/src/delivery.rs", function = "deliver, read, turn" },
   { action = "Look", file = "crates/lightbox-service/src/delivery.rs", function = "placed, holds" },
