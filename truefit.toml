@@ -55,9 +55,9 @@ why_until = "2027-06-05"
 name = "no-row-without-its-blob"
 says = "a row never points at a missing blob, while a blob no row points at (a write that failed after it) is allowed until a gc exists."
 source = "docs/adr/0003-ingest-reads-on-the-client.md:12"
-check = ["test a_blob_the_file_system_refuses_is_told_by_its_path_and_records_nothing, every_write_appends_its_change_a_dry_run_writes_nothing_and_changes_since_the_export_s_cursor_answers_them"]
+check = ["test a_blob_the_file_system_refuses_is_told_by_its_path_and_records_nothing, every_write_appends_its_change_a_dry_run_writes_nothing_and_changes_since_the_export_s_cursor_answers_them", "model blobs"]
 concurrent = true
-why = "one add writes each blob (a dot name flushed, renamed, its directory flushed) before the transaction holding its rows commits, both in the one handle call, under the store's write lock; a crash between leaves only an orphan blob, which the promise allows. Nothing deletes a blob until a gc exists, the one step that could race it; the gc needs sim and model"
+why = "the model blobs checks the order of adds at once under a power failure between any two steps; no simulation runs adds against a file system that fails, and nothing deletes a blob until a gc exists, the one step that could race it; the gc needs a sim and its own step in the model"
 why_until = "2027-06-05"
 
 [[promise]]
@@ -516,3 +516,24 @@ name = "the-comment-only-points-and-widens-the-acceptance"
 says = "The comment only points, as an issue's body does, and widens the issue's acceptance to this review."
 source = "docs/adr/0033-a-review-joins-the-issue-under-way.md:10"
 check = ["test a_review_joins_the_newest_review_issue_of_its_project_that_takes_work_else_is_filed"]
+
+# The order of an add's writes, blob before rows, under adds at once and a
+# power failure between any two steps (no-row-without-its-blob).
+[[model]]
+name = "blobs"
+spec = "models/Blobs.tla"
+config = "models/Blobs.cfg"
+limit = 60
+commit = "381bef88b4f81d1de5c8fcb825061a6636229eaf"
+covers = [
+  { action = "Write", file = "crates/lightbox-service/src/lib.rs", function = "stored" },
+  { action = "Rename", file = "crates/lightbox-service/src/lib.rs", function = "stored" },
+  { action = "Flush", file = "crates/lightbox-service/src/lib.rs", function = "named" },
+  { action = "Commit", file = "crates/lightbox-service/src/lib.rs", function = "add" },
+]
+
+[model.trace]
+pc = "r.pc"
+named = "r.named"
+durable = "r.durable"
+row = "r.row"

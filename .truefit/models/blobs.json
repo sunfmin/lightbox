@@ -1,0 +1,24 @@
+{
+  "commit": "381bef88b4f81d1de5c8fcb825061a6636229eaf",
+  "date": "2026-12-10",
+  "inputs": "d6330b42e8be533a393de882f84d50ddd940dda52eb2d5e1f4aa33b242167a53",
+  "result": "passes",
+  "traces": {
+    "accept": [
+      {
+        "breaks": null,
+        "file": ".truefit/traces/blobs/accept/two-adds-and-a-power-failure.jsonl",
+        "result": "allowed",
+        "step": null
+      }
+    ],
+    "reject": [
+      {
+        "breaks": "NoRowWithoutItsBlob",
+        "file": ".truefit/traces/blobs/reject/rows-committed-before-the-flush.jsonl",
+        "result": "disallowed",
+        "step": "one commits unflushed"
+      }
+    ]
+  }
+}
