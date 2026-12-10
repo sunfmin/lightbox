@@ -1,0 +1,46 @@
+{
+  "tree": "c2e866062761a51c6bb827d1b77c6c12332ef70b+d1fba762150c532c",
+  "picker": "codex:01a260cc-4053-7ca2-adc1-2c9b1aa87f62:default",
+  "author": "claude-code:e58dd1e4-c9dd-5a53-920f-f118db9f04ef:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox-service/src/lib.rs:666:5: replace named -> Result<(), Refusal> with Ok(())",
+        "why": "Skipping the directory flush leaves blobs readable in normal runs, and the model assumes that the Rust flush happens.",
+        "outcome": "survived",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-core/src/display.rs:64:9: replace Appearance::named -> Option<Appearance> with None",
+        "why": "The merged test ignores the result of `display --appearance dark`, so rejecting it can still leave the asserted desk theme dark.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/text.rs:96:5: replace judged -> Result<u32, Refusal> with Ok(0)",
+        "why": "The new renderer test supplies its own judged count, so it can pass even if the store always reports zero.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/browse/deleted.rs:32:9: replace Found::count -> Count with Default::default()",
+        "why": "The new deletion test checks ordered paths, which can remain correct while the desk's deletion totals are zeroed.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/difference.rs:65:5: replace known -> Option<(String, String)> with None",
+        "why": "The new claim tests call `measured` directly, so they can pass even if the desk stops finding cached comparisons.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/lightbox/tests/binary.rs:4931: the_desk_is_in_the_theme_chosen_the_systems_until_one_is",
+      "crates/lightbox/tests/binary.rs:4974: the_desk_s_own_words_are_in_the_language_chosen"
+    ]
+  },
+  "added_lines": 0
+}
