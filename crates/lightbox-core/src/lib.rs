@@ -514,6 +514,11 @@ pub struct Batch {
     /// first. None from a client that sends none.
     #[serde(default)]
     pub told: Vec<described::Told>,
+    /// The lines [`described::TRAILER`] of those commits that git does not
+    /// read as trailers, being outside a message's last paragraph: none of
+    /// them is read. None from a client that sends none.
+    #[serde(default)]
+    pub misplaced: Vec<described::Told>,
     /// Whether its worktree had changes not committed, the images `add`
     /// was given and what is under the paths it was given aside: such a
     /// batch never lands (ADR 0011). False from a client that sends none.
@@ -717,6 +722,11 @@ pub struct Added {
     /// no commit says how (ADR 0029); left out for none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub undescribed: Vec<String>,
+    /// Each line [`described::TRAILER`] a commit holds outside its message's
+    /// last paragraph, so not read as a trailer, that names one of
+    /// `undescribed`; left out for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub misplaced: Vec<described::Told>,
     /// What is missing of the project once the batch lands (ADR 0032); left
     /// out for none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

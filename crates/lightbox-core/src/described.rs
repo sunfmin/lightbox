@@ -47,13 +47,39 @@ impl Told {
     }
 
     /// Whether it is of the picture at `path`, which shows `shot`.
-    fn names(&self, path: &str, shot: Option<&Shot>) -> bool {
+    pub fn names(&self, path: &str, shot: Option<&Shot>) -> bool {
         let shown = match shot {
             Some(shot) => self.of == shot.screen || self.of == name(path, Some(shot)),
             None => false,
         };
         shown || under(path, &self.of)
     }
+}
+
+/// The lines [`TRAILER`] of `commit`'s message `message` that git does not
+/// read as its trailers, `read`: written outside the message's last
+/// paragraph, such as before a blank line and `Co-Authored-By`. Each is one
+/// whose `<of>` none of `read` of that commit names.
+pub fn misplaced(commit: &str, message: &str, read: &[Told]) -> Vec<Told> {
+    let mut misplaced = Vec::new();
+    for line in message.lines() {
+        let Some((key, value)) = line.split_once(':') else {
+            continue;
+        };
+        if !key.trim_end().eq_ignore_ascii_case(TRAILER) {
+            continue;
+        }
+        let Some(told) = Told::parse(commit, value) else {
+            continue;
+        };
+        let known = read
+            .iter()
+            .any(|one| one.commit == told.commit && one.of == told.of);
+        if !known && !misplaced.contains(&told) {
+            misplaced.push(told);
+        }
+    }
+    misplaced
 }
 
 /// What a trailer calls the picture at `path`, which shows `shot`: its

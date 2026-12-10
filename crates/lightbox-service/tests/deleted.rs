@@ -32,6 +32,7 @@ fn run(paths: &[&str]) -> Request {
         commit: None,
         ancestors: Vec::new(),
         told: Vec::new(),
+        misplaced: Vec::new(),
         dirty: false,
         directories: vec!["out".into()],
         submitter: "t".into(),

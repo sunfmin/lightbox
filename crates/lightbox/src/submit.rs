@@ -90,7 +90,7 @@ pub fn batch(paths: &[PathBuf], submitter: String, partial: bool) -> Result<Batc
         }
         given.push(from_root);
     }
-    let (ancestors, told) = git::ancestors(&root);
+    let (ancestors, told, misplaced) = git::ancestors(&root);
     Ok(Batch {
         worktree: shown(&root),
         origin: origin.unwrap_or_default(),
@@ -98,6 +98,7 @@ pub fn batch(paths: &[PathBuf], submitter: String, partial: bool) -> Result<Batc
         commit: git::commit(&root),
         ancestors,
         told,
+        misplaced,
         dirty: git::changed(&root)
             .iter()
             .any(|path| !given.iter().any(|given| under(path, given))),
@@ -341,7 +342,7 @@ mod git {
     use std::path::{Path, PathBuf};
     use std::process::Command;
 
-    use lightbox_core::described::{TRAILER, Told};
+    use lightbox_core::described::{TRAILER, Told, misplaced as misplaced_in};
 
     /// What `git -C <dir> <args>` printed, as it printed it.
     fn printed(dir: &Path, args: &[&str]) -> Option<String> {
@@ -407,20 +408,31 @@ mod git {
     }
 
     /// The commits HEAD descends from in `root`, its own first, at most
-    /// [`lightbox_core::ANCESTORS`], none before the first; and what they say
-    /// changed in the pictures, their trailers [`TRAILER`], each on one line.
-    pub fn ancestors(root: &Path) -> (Vec<String>, Vec<Told>) {
+    /// [`lightbox_core::ANCESTORS`], none before the first; what they say
+    /// changed in the pictures, their trailers [`TRAILER`], each on one line;
+    /// and the lines [`TRAILER`] their messages hold that git does not read
+    /// as trailers ([`lightbox_core::described::misplaced`]).
+    pub fn ancestors(root: &Path) -> (Vec<String>, Vec<Told>, Vec<Told>) {
         let most = format!("--max-count={}", lightbox_core::ANCESTORS);
-        let format =
-            format!("--format=%H%x1f%(trailers:key={TRAILER},valueonly,unfold,separator=%x1f)%x1e");
+        let format = format!(
+            "--format=%H%x1d%(trailers:key={TRAILER},valueonly,unfold,separator=%x1f)%x1d%B%x1e"
+        );
         let listed = git(root, &["log", &most, &format, "HEAD"]).unwrap_or_default();
-        let (mut commits, mut told) = (Vec::new(), Vec::new());
+        let (mut commits, mut told, mut misplaced) = (Vec::new(), Vec::new(), Vec::new());
         for commit in listed.split_terminator('\x1e') {
-            let mut parts = commit.trim().split('\x1f');
+            let mut parts = commit.trim_start().splitn(3, '\x1d');
             let sha = parts.next().unwrap_or_default();
+            let read: Vec<Told> = parts
+                .next()
+                .unwrap_or_default()
+                .split('\x1f')
+                .filter_map(|value| Told::parse(sha, value))
+                .collect();
+            let message = parts.next().unwrap_or_default();
+            misplaced.extend(misplaced_in(sha, message, &read));
             commits.push(sha.to_owned());
-            told.extend(parts.filter_map(|value| Told::parse(sha, value)));
+            told.extend(read);
         }
-        (commits, told)
+        (commits, told, misplaced)
     }
 }
