@@ -1,0 +1,8 @@
+{"step": "one writes", "pc": {"one": "written", "two": "start"}, "named": false, "durable": false, "row": false}
+{"step": "one renames", "pc": {"one": "named", "two": "start"}, "named": true, "durable": false, "row": false}
+{"step": "two finds it there", "pc": {"one": "named", "two": "named"}, "named": true, "durable": false, "row": false}
+{"step": "power fails", "pc": {"one": "start", "two": "start"}, "named": false, "durable": false, "row": false}
+{"step": "two writes", "pc": {"one": "start", "two": "written"}, "named": false, "durable": false, "row": false}
+{"step": "two renames", "pc": {"one": "start", "two": "named"}, "named": true, "durable": false, "row": false}
+{"step": "two flushes", "pc": {"one": "start", "two": "flushed"}, "named": true, "durable": true, "row": false}
+{"step": "two commits", "pc": {"one": "start", "two": "committed"}, "named": true, "durable": true, "row": true}

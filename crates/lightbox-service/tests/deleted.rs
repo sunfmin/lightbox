@@ -72,3 +72,29 @@ fn a_picture_no_manifest_names_is_deleted_under_its_directory() {
         .collect();
     assert_eq!(directories, [("out", vec!["out/b.gif"])]);
 }
+
+#[test]
+fn the_pictures_dropped_last_are_listed_first_and_those_dropped_together_by_path() {
+    let name = format!("{}-dropped-{}", env!("CARGO_PKG_NAME"), std::process::id());
+    let dir = std::env::temp_dir().join(name);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let process = Process {
+        db: Some(dir.join("lightbox.db")),
+    };
+    let all = &["out/a.gif", "out/b.gif", "out/d.gif", "out/c.gif"][..];
+    for paths in [all, &["out/a.gif", "out/b.gif"], &["out/a.gif"]] {
+        let added = answer(&process, run(paths));
+        assert!(matches!(added, Answer::Added(_)), "{added:?}");
+    }
+    let project = String::from("example.test/app");
+    let deleted = answer(&process, Request::Deleted { project });
+    let _ = std::fs::remove_dir_all(&dir);
+    let Answer::Deleted(deleted) = deleted else {
+        panic!("deleted answers what is deleted: {deleted:?}");
+    };
+    let paths: Vec<&str> = (deleted.directories.iter())
+        .flat_map(|group| group.pictures.iter().map(|picture| picture.path.as_str()))
+        .collect();
+    assert_eq!(paths, ["out/b.gif", "out/c.gif", "out/d.gif"]);
+}

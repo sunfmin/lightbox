@@ -55,9 +55,9 @@ why_until = "2027-06-05"
 name = "no-row-without-its-blob"
 says = "a row never points at a missing blob, while a blob no row points at (a write that failed after it) is allowed until a gc exists."
 source = "docs/adr/0003-ingest-reads-on-the-client.md:12"
-check = ["test a_blob_the_file_system_refuses_is_told_by_its_path_and_records_nothing, every_write_appends_its_change_a_dry_run_writes_nothing_and_changes_since_the_export_s_cursor_answers_them"]
+check = ["test a_blob_the_file_system_refuses_is_told_by_its_path_and_records_nothing, every_write_appends_its_change_a_dry_run_writes_nothing_and_changes_since_the_export_s_cursor_answers_them", "model blobs"]
 concurrent = true
-why = "one add writes each blob (a dot name flushed, renamed, its directory flushed) before the transaction holding its rows commits, both in the one handle call, under the store's write lock; a crash between leaves only an orphan blob, which the promise allows. Nothing deletes a blob until a gc exists, the one step that could race it; the gc needs sim and model"
+why = "the model blobs checks the order of adds at once under a power failure between any two steps; no simulation runs adds against a file system that fails, and nothing deletes a blob until a gc exists, the one step that could race it; the gc needs a sim and its own step in the model"
 why_until = "2027-06-05"
 
 [[promise]]
@@ -438,6 +438,105 @@ name = "a-bad-excuse-is-a-gap"
 says = "One without a reason, or of what is gone, is a gap."
 source = "docs/adr/0032-lightbox-tells-what-is-missing.md:13"
 check = ["test an_excuse_with_its_reason_closes_its_gap_and_one_without_or_of_what_is_gone_is_a_gap"]
+
+[[promise]]
+name = "the-feedback-lives-in-the-store"
+says = "which only points at `lightbox feedback <review-id>`; the feedback lives in the db"
+source = "docs/adr/0001-lightbox-design.md:18"
+check = ["test a_review_joins_the_newest_review_issue_of_its_project_that_takes_work_else_is_filed, a_review_is_one_issue_on_its_checkout_past_a_maybe_duplicate_else_undelivered_until_delivered_again_and_none_when_it_only_passes"]
+
+[[promise]]
+name = "one-text-serves-every-variant-of-a-state"
+says = "One text serves every variant of a state."
+source = "docs/adr/0029-a-commit-says-what-changed.md:7"
+check = ["test add_names_each_screen_state_changed_visibly_until_a_commit_says_what_changed"]
+
+[[promise]]
+name = "a-text-is-of-one-change-never-of-the-next"
+says = "A changed version keeps those the batch it is measured against did not come after, so a text is of one change, never of the next."
+source = "docs/adr/0029-a-commit-says-what-changed.md:8"
+check = ["test add_names_each_screen_state_changed_visibly_until_a_commit_says_what_changed"]
+
+[[promise]]
+name = "add-names-each-undescribed-change-until-a-commit-describes-it"
+says = "`add` names under `undescribed` each state that changed visibly and has no text, in every batch that draws it, until a commit describes it."
+source = "docs/adr/0029-a-commit-says-what-changed.md:9"
+check = ["test add_names_each_screen_state_changed_visibly_until_a_commit_says_what_changed"]
+
+[[promise]]
+name = "the-desk-shows-the-texts-from-the-version-compared-to-the-one-shown"
+says = "The desk shows the texts over the picture: of every version from the one it is compared with to the one shown."
+source = "docs/adr/0029-a-commit-says-what-changed.md:11"
+check = ["test what_changed_is_said_of_each_version_between_two_and_never_of_another_branch_s, the_desk_reads_a_picture_s_past_once_opened_and_lists_the_reviews_not_delivered"]
+
+[[promise]]
+name = "no-text-is-made-up"
+says = "It never makes one up from the pixels or a commit's subject."
+source = "docs/adr/0029-a-commit-says-what-changed.md:11"
+check = ["test add_names_each_screen_state_changed_visibly_until_a_commit_says_what_changed"]
+
+[[promise]]
+name = "the-theme-button-writes-only-light-or-dark"
+says = "The button writes only `light` or `dark`, the other of what is on the screen; `lightbox display --theme system` follows the system again."
+source = "docs/adr/0030-the-desk-has-a-theme-of-its-own.md:8"
+check = ["test desk-theme, the_desk_s_own_words_are_in_the_language_chosen_and_it_is_in_the_theme_chosen_the_systems_until_one_is"]
+
+[[promise]]
+name = "the-theme-never-changes-the-pictures-shown"
+says = "It never changes which pictures are shown, nor do the pictures' Light and Dark change it."
+source = "docs/adr/0030-the-desk-has-a-theme-of-its-own.md:9"
+check = ["test desk-theme, the_desk_s_own_words_are_in_the_language_chosen_and_it_is_in_the_theme_chosen_the_systems_until_one_is"]
+
+[[promise]]
+name = "one-desk-language-english-until-chosen"
+says = "The language is `en` or `zh`, one for every project, in the store's row of `settings`, written by `lightbox display --language`. English until the person chooses."
+source = "docs/adr/0031-the-desk-has-a-language-of-its-own.md:8"
+check = ["test the_desk_s_own_words_are_in_the_language_chosen_and_it_is_in_the_theme_chosen_the_systems_until_one_is, desk-in-chinese"]
+
+[[promise]]
+name = "the-desk-language-never-changes-the-pictures-shown"
+says = "It never changes which pictures are shown: a Chinese desk may show English pictures."
+source = "docs/adr/0031-the-desk-has-a-language-of-its-own.md:9"
+check = ["test desk-in-chinese, the_desk_s_own_words_are_in_the_language_chosen_and_it_is_in_the_theme_chosen_the_systems_until_one_is"]
+
+[[promise]]
+name = "an-excuse-with-its-reason-closes-its-gap"
+says = "An excuse, with its reason, closes a screen in no flow or a name that only looks like a variant."
+source = "docs/adr/0032-lightbox-tells-what-is-missing.md:13"
+check = ["test an_excuse_with_its_reason_closes_its_gap_and_one_without_or_of_what_is_gone_is_a_gap"]
+
+[[promise]]
+name = "only-an-issue-a-review-went-to-is-joined"
+says = "Only an issue an earlier review of the same project went to is joined, found in the store, never by title; one no worker has started too."
+source = "docs/adr/0033-a-review-joins-the-issue-under-way.md:8"
+check = ["test a_review_joins_the_newest_review_issue_of_its_project_that_takes_work_else_is_filed"]
+
+[[promise]]
+name = "the-comment-only-points-and-widens-the-acceptance"
+says = "The comment only points, as an issue's body does, and widens the issue's acceptance to this review."
+source = "docs/adr/0033-a-review-joins-the-issue-under-way.md:10"
+check = ["test a_review_joins_the_newest_review_issue_of_its_project_that_takes_work_else_is_filed"]
+
+# The order of an add's writes, blob before rows, under adds at once and a
+# power failure between any two steps (no-row-without-its-blob).
+[[model]]
+name = "blobs"
+spec = "models/Blobs.tla"
+config = "models/Blobs.cfg"
+limit = 60
+commit = "381bef88b4f81d1de5c8fcb825061a6636229eaf"
+covers = [
+  { action = "Write", file = "crates/lightbox-service/src/lib.rs", function = "stored" },
+  { action = "Rename", file = "crates/lightbox-service/src/lib.rs", function = "stored" },
+  { action = "Flush", file = "crates/lightbox-service/src/lib.rs", function = "named" },
+  { action = "Commit", file = "crates/lightbox-service/src/lib.rs", function = "add" },
+]
+
+[model.trace]
+pc = "r.pc"
+named = "r.named"
+durable = "r.durable"
+row = "r.row"
 
 # One review's delivery, killed between any two of its steps: ADR 0033's
 # "A review has one home" (a-review-joins-the-issue-under-way).

@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Each colour token of page.css holds both its values, `light-dark(…)`; the theme only sets the page's `color-scheme`.",
+  "source": "docs/adr/0030-the-desk-has-a-theme-of-its-own.md:10",
+  "why": "How page.css is written, a code convention; what a person sees of the theme is held by desk-theme's colours"
+}

@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "Non-blocking: each review joins the review issue under way on the checkout whose origin matches the project, else becomes a new one (ADR 0033), which only points at `lightbox feedback <review-id>`; the feedback lives in the db.",
+  "source": "docs/adr/0001-lightbox-design.md:18"
+}

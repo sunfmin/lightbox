@@ -1,0 +1,4 @@
+{"step": "one writes", "pc": {"one": "written", "two": "start"}, "named": false, "durable": false, "row": false}
+{"step": "one renames", "pc": {"one": "named", "two": "start"}, "named": true, "durable": false, "row": false}
+{"step": "one commits unflushed", "pc": {"one": "committed", "two": "start"}, "named": true, "durable": false, "row": true}
+{"step": "power fails", "pc": {"one": "committed", "two": "start"}, "named": false, "durable": false, "row": true}

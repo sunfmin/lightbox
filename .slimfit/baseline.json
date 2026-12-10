@@ -2,11 +2,11 @@
   "suites": {
     "rust": {
       "prod_lines": 10648,
-      "test_lines": 7984,
-      "tests": 136,
+      "test_lines": 8109,
+      "tests": 141,
       "failures": 0,
       "test_seconds": 0.197,
-      "covered_lines": 6590,
+      "covered_lines": 6619,
       "uncovered_lines": 58
     }
   },
@@ -155,24 +155,6 @@
     },
     {
       "suite": "rust",
-      "test": "lightbox::binary::alignment_answers_each_picture_s_level_and_what_was_said_and_marks_nothing_read",
-      "kind": "slow-test",
-      "hash": "6148d448dc9179a1",
-      "seconds": 1.0739999999999998,
-      "suite_seconds": 37.329,
-      "reason": "Its time is about twenty runs of the real binary: alignment run from a directory below the worktree's root, finding the repo and its project from git as an agent's shell would; feedback and done in processes of their own moving a comment from unread to read to done in the store the next run reads; and the refusal's exit code in no repo. In-process it would no longer check the working directory, git or the exit codes."
-    },
-    {
-      "suite": "rust",
-      "test": "lightbox::binary::the_desk_opens_one_project_and_its_switcher_lists_every_one_an_awaited_review_first",
-      "kind": "slow-test",
-      "hash": "568d4bfca28da1f6",
-      "seconds": 0.7090000000000001,
-      "suite_seconds": 37.329,
-      "reason": "A second of it is a real review --timeout 1s run out, whose exit code 3 and the review it leaves awaited put that project first in the switcher; the rest is three repos' adds and the page's submits through the real binary and a served desk, the order of projects only many projects and a real wait can show."
-    },
-    {
-      "suite": "rust",
       "test": "lightbox::binary::the_desk_shows_the_width_and_appearance_chosen_wide_and_light_until_one_is",
       "kind": "slow-test",
       "hash": "e0e907ea1dd58d57",
@@ -188,6 +170,102 @@
       "seconds": 0.612,
       "suite_seconds": 36.077,
       "reason": "Its time is the real binary's runs beside a served desk: languages chosen from the page's POST and read back by the command in another process, one change of the store seen by changes --since, the usage refusal's exit code 2, and the inbox and pages folding what is not chosen; each is a process an agent or the page runs, which an in-process test would not check."
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::binary::a_batch_is_measured_against_the_version_its_commit_descends_from_not_a_sibling_s",
+      "hash": "f9b001b5f13e6c3c",
+      "reason": "Its assertions (which version each branch's batch is measured against, across sibling branches, a reset and a worktree off main) map to none of the worktrees test's, which asserts the shared history and what a batch records; folding them would change the history the worktrees test reads and hide which behaviour failed"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::binary::the_desk_shows_the_width_and_appearance_chosen_wide_and_light_until_one_is",
+      "hash": "e0e907ea1dd58d57",
+      "reason": "Its assertions (the width and appearance chosen, the state only in the dark marked, the narrowing of what waits, the buttons pressed) map to none of the cards test's; its manifest's variants would change the cards test's counts of states and pictures never looked at"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::binary::re_adding_unchanged_files_makes_no_version_and_a_changed_one_makes_version_2",
+      "hash": "82750d27eac188e7",
+      "reason": "Its assertions (an unchanged re-add makes no version, a non-image skipped, width and height answered, the batch's members each with its outcome) map to none of the worktrees test's; that test's history across two worktrees would change were this one's images and re-adds folded in"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::tests::the_manual_cites_no_decision_record",
+      "hash": "284068d800a66af1",
+      "reason": "It asserts no line of the manual cites an ADR; the binary's manual test asserts only words of add and flows, never what is absent, and is a slow process spawn where this is in-process"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::tests::the_manual_is_whole",
+      "hash": "f0c8eb438d7538c7",
+      "reason": "It asserts agent_help::check passes on the whole manual (every command documented); the ADR test only greps the manual's text and asserts nothing of its wholeness"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::tests::the_command_tree_is_well_formed",
+      "hash": "c363e9f8e0606702",
+      "reason": "It asserts clap's debug_assert on the command tree, which no other test calls; the manual test renders help but never runs clap's own consistency checks"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-core::gap::a_batch_replaces_what_it_draws_and_its_directories_and_leaves_the_rest",
+      "hash": "667acfb2289d595d",
+      "reason": "A fast unit test at gap's public functions asserting what a batch replaces and leaves; the look-counting binary test only runs these lines and asserts none of it"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-core::gap::a_step_no_picture_shows_and_a_screen_in_no_flow_are_gaps",
+      "hash": "7c3e63219a3f5922",
+      "reason": "It asserts the exact gaps (screen in no flow, steps without a picture, by name) gap computes; the binary test asserts add's answer for other inputs, through a process spawn, and does not map these cases"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-core::gap::pictures_with_no_flow_file_are_one_gap_and_those_no_manifest_names_another",
+      "hash": "08f2af6a82cc8b78",
+      "reason": "It asserts no flow file and unnamed pictures are two separate gaps; the binary test reaches these lines (share 0) without asserting that split, and is a slow process spawn"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-core::decide::a_delivery_that_changed_answers_it_cannot_be_undone_and_why_and_one_that_did_not_no_undo",
+      "hash": "d53d44ea73ae36ee",
+      "reason": "It asserts a changed delivery answers Undo::Irreversible with why naming the issue, printed as a null undo, and an unchanged one no undo; the binary join test asserts where reviews go, never the undo answer"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::binary::alignment_answers_each_picture_s_level_and_what_was_said_and_marks_nothing_read",
+      "kind": "slow-test",
+      "hash": "6148d448dc9179a1",
+      "seconds": 1.195,
+      "suite_seconds": 37.756,
+      "reason": "Its time is the real binary run as a process for each step a person and an agent take (add, looks, submit, feedback, done, alignment from below the worktree, refused outside a repo) against a real git repo; every spawn is an assertion of what that command answers"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::binary::inbox_lists_each_project_with_pictures_to_look_at_folded_across_batches_and_the_reviews_awaited",
+      "kind": "slow-test",
+      "hash": "e8173ecb5d1b04a5",
+      "seconds": 0.843,
+      "suite_seconds": 37.756,
+      "reason": "Its time is a real lightbox serve and the real binary as a client over HTTP, and a real lightbox review run to its 1s timeout; cheaper would not test the client-server inbox nor the timed-out review staying awaited"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::binary::a_batch_is_measured_against_the_version_its_commit_descends_from_not_a_sibling_s",
+      "kind": "slow-test",
+      "hash": "f9b001b5f13e6c3c",
+      "seconds": 1.333,
+      "suite_seconds": 37.756,
+      "reason": "Its time is real git (worktrees, sibling commits, a reset) and the real binary reading the commit's ancestry from it; each add asserts the version measured against, and a stand-in for git would not test reading the real ancestry"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::binary::the_desk_opens_one_project_and_its_switcher_lists_every_one_an_awaited_review_first",
+      "kind": "slow-test",
+      "hash": "568d4bfca28da1f6",
+      "seconds": 0.7949999999999999,
+      "suite_seconds": 37.756,
+      "reason": "Its time is a real lightbox serve, three real repos, and a real lightbox review run to its 1s timeout; the awaited review first in the switcher exists only once that real process times out"
     }
   ],
   "kept_files": [
@@ -222,6 +300,30 @@
       "commits_90d": 45,
       "commits_total": 45,
       "reason": "Deep enough: its interface is handle and answer, one function every command and the served pages run through, behind which the store, blobs and host sit; with it, add, the write every batch takes, and doctor. Its churn is each new command's arm in handle; the rest of the service is already in its modules (browse, inbox, delivery, alignment, ...)."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-service/src/browse.rs",
+      "prod_lines": 480,
+      "commits_90d": 40,
+      "commits_total": 40,
+      "reason": "The crate's one home of reads of the store: each function is one query a page or command needs, and its churn follows the features that add a read; a reader type over them would only move the same queries behind another name"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-core/src/view.rs",
+      "prod_lines": 402,
+      "commits_90d": 43,
+      "commits_total": 43,
+      "reason": "The data the desk and the commands answer, one struct per shape, the page's HTML and JSON drawn from the same values (ADR 0004); its churn is the view's shape growing with features, and splitting it would spread one concept over several files"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-service/src/inbox.rs",
+      "prod_lines": 747,
+      "commits_90d": 22,
+      "commits_total": 22,
+      "reason": "Already deep: two public functions, inbox and desk, worked out from one read of the store (gathered) so they agree; the dealing into cards behind them is the module's own work and would leak if split"
     }
   ],
   "kept_mutants": [
@@ -260,8 +362,8 @@
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 179,
-      "test_seconds": 34.233
+      "uncovered_lines": 150,
+      "test_seconds": 37.756
     }
   }
 }
