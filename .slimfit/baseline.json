@@ -248,6 +248,15 @@
       "seconds": 1.195,
       "suite_seconds": 37.756,
       "reason": "Its time is the real binary run as a process for each step a person and an agent take (add, looks, submit, feedback, done, alignment from below the worktree, refused outside a repo) against a real git repo; every spawn is an assertion of what that command answers"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::binary::inbox_lists_each_project_with_pictures_to_look_at_folded_across_batches_and_the_reviews_awaited",
+      "kind": "slow-test",
+      "hash": "e8173ecb5d1b04a5",
+      "seconds": 0.843,
+      "suite_seconds": 37.756,
+      "reason": "Its time is a real lightbox serve and the real binary as a client over HTTP, and a real lightbox review run to its 1s timeout; cheaper would not test the client-server inbox nor the timed-out review staying awaited"
     }
   ],
   "kept_files": [
