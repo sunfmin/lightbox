@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "An agent works a product's flows out from the product, by `lightbox help flows`. lightbox finds only the gaps it can compute: it guesses no flow and calls no model.",
+  "source": "docs/adr/0032-lightbox-tells-what-is-missing.md:7",
+  "why": "The scope of the design and advice to the agent who writes flows and excuses: lightbox cannot know which screen a user reaches, and has no code that guesses a flow or calls a model"
+}

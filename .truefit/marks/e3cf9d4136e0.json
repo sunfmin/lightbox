@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "The button writes only `light` or `dark`, the other of what is on the screen; `lightbox display --theme system` follows the system again.",
+  "source": "docs/adr/0030-the-desk-has-a-theme-of-its-own.md:8"
+}

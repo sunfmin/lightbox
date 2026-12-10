@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "A step without a picture gets a screenshot test; it is removed only when the product has no such step.",
+  "source": "docs/adr/0032-lightbox-tells-what-is-missing.md:14",
+  "why": "The scope of the design and advice to the agent who writes flows and excuses: lightbox cannot know which screen a user reaches, and has no code that guesses a flow or calls a model"
+}
