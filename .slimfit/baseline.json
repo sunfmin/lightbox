@@ -155,15 +155,6 @@
     },
     {
       "suite": "rust",
-      "test": "lightbox::binary::alignment_answers_each_picture_s_level_and_what_was_said_and_marks_nothing_read",
-      "kind": "slow-test",
-      "hash": "6148d448dc9179a1",
-      "seconds": 1.0739999999999998,
-      "suite_seconds": 37.329,
-      "reason": "Its time is about twenty runs of the real binary: alignment run from a directory below the worktree's root, finding the repo and its project from git as an agent's shell would; feedback and done in processes of their own moving a comment from unread to read to done in the store the next run reads; and the refusal's exit code in no repo. In-process it would no longer check the working directory, git or the exit codes."
-    },
-    {
-      "suite": "rust",
       "test": "lightbox::binary::the_desk_opens_one_project_and_its_switcher_lists_every_one_an_awaited_review_first",
       "kind": "slow-test",
       "hash": "568d4bfca28da1f6",
@@ -248,6 +239,15 @@
       "test": "lightbox-core::decide::a_delivery_that_changed_answers_it_cannot_be_undone_and_why_and_one_that_did_not_no_undo",
       "hash": "d53d44ea73ae36ee",
       "reason": "It asserts a changed delivery answers Undo::Irreversible with why naming the issue, printed as a null undo, and an unchanged one no undo; the binary join test asserts where reviews go, never the undo answer"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::binary::alignment_answers_each_picture_s_level_and_what_was_said_and_marks_nothing_read",
+      "kind": "slow-test",
+      "hash": "6148d448dc9179a1",
+      "seconds": 1.195,
+      "suite_seconds": 37.756,
+      "reason": "Its time is the real binary run as a process for each step a person and an agent take (add, looks, submit, feedback, done, alignment from below the worktree, refused outside a repo) against a real git repo; every spawn is an assertion of what that command answers"
     }
   ],
   "kept_files": [
