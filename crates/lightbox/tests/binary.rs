@@ -2798,12 +2798,16 @@ case "$1 $2" in
             exit 3
         fi
         echo ready > state-$((n + 40))
+        printf '%s' "$4" > title-$((n + 40))
+        if test -f killed; then kill -9 $PPID; exit 0; fi
         echo "{{\"number\": $((n + 40))}}" ;;
     "issue list")
         rows=
         for state in $(ls | grep '^state-'); do
-            if test "$(cat $state)" != closed; then
-                rows="$rows${{rows:+, }}{{\"number\": ${{state#state-}}}}"
+            n=${{state#state-}}
+            if test "$(cat $state)" != closed || test "$4" = --closed; then
+                title=$(cat title-$n 2>/dev/null)
+                rows="$rows${{rows:+, }}{{\"number\": $n, \"title\": \"$title\"}}"
             fi
         done
         echo "[$rows]" ;;
@@ -3229,6 +3233,39 @@ fn a_review_is_one_issue_on_its_checkout_past_a_maybe_duplicate_else_undelivered
         body.contains(&format!("`lightbox feedback {id}`")),
         "{body}"
     );
+
+    // Killed between its filing and the store's write of it: delivered
+    // again, it finds the issue filed for it, closed since, and files none.
+    std::fs::remove_file(scratch.0.join("duplicate.json")).unwrap();
+    stand(&scratch, 45, "closed");
+    std::fs::write(scratch.0.join("killed"), "").unwrap();
+    let killed = {
+        use std::io::Write;
+        let mut command = local(&["submit", "-"], &with_tracker);
+        command
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped());
+        let mut child = command.spawn().expect("the binary runs");
+        let review = serde_json::json!({"kind": "lightbox.review", "version": 1,
+            "batch": batches[0], "summary": "killed mid-filing", "images": []});
+        let mut stdin = child.stdin.take().unwrap();
+        stdin.write_all(review.to_string().as_bytes()).unwrap();
+        drop(stdin);
+        child.wait_with_output().unwrap()
+    };
+    assert_eq!(killed.status.code(), None, "{killed:?}");
+    std::fs::remove_file(scratch.0.join("killed")).unwrap();
+    assert_eq!(issues().len(), 6);
+    let review: i64 = issues()[5]
+        .strip_prefix("issue add shots Act on lightbox review ")
+        .and_then(|rest| rest.split(' ').next())
+        .and_then(|id| id.parse().ok())
+        .expect("the filing names its review");
+    stand(&scratch, 46, "closed");
+    let expected = serde_json::json!({"state": "delivered", "joined": false, "issue": "shots#46"});
+    let (found, code) = deliver(&review.into());
+    assert_eq!((&found["delivery"], code), (&expected, 0), "{found}");
+    assert_eq!(issues().len(), 6, "a review filed once is not filed again");
 
     // No tracker on this machine at all: undelivered, saying so.
     let (missing, code) = submit(

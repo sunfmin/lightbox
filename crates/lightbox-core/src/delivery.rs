@@ -223,6 +223,16 @@ pub fn duplicates(answer: &serde_json::Value, checkout: &str) -> Vec<u64> {
     listed
 }
 
+/// The number of the issue titled `title` in `listed`, what `factorium
+/// issue list <checkout> --closed` answered; none when it holds none.
+pub fn titled(listed: &serde_json::Value, title: &str) -> Option<u64> {
+    let rows = listed.as_array().into_iter().flatten();
+    let row = rows
+        .into_iter()
+        .find(|row| row["title"].as_str() == Some(title))?;
+    row["number"].as_u64()
+}
+
 /// Where `factorium issue add <checkout>` filed a review, from what it
 /// answered on stdout, `answer` as JSON and `said` as text: the issue its
 /// `number` names; else undelivered, the reason quoting what it said.

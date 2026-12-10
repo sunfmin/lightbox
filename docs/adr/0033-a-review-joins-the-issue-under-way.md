@@ -9,7 +9,7 @@ Status: accepted, 2026-12-09. Replaces ADR 0001's "each review becomes ONE facto
 - Whether an issue still takes work is factorium's answer to the comment itself (`factorium issue comment --unless-landing`): refused as landing, closed or waiting for a person, the next is tried.
 - The comment only points, as an issue's body does, and widens the issue's acceptance to this review.
 - One delivery to a store runs at a time, so reviews sent at once end in one issue.
-- A review has one home. The issue asked is stored before the comment is made; any failure but those refusals leaves the review undelivered, and the next delivery first looks for the comment on that issue.
+- A review has one home. The issue asked is stored before the comment is made, and the checkout filed on before the issue is filed; any failure but those refusals leaves the review undelivered, and the next delivery first looks for the comment on that issue, then for the issue titled for the review on that checkout, closed ones too.
 - The receipt says joined or filed. The submit step stays (ADR 0014), and nothing files a review apart.
 
 ## Why
