@@ -15,7 +15,7 @@ use lightbox_core::Delivery;
 use lightbox_core::agent::TRACKER;
 use lightbox_core::delivery::{
     Checkout, Issue, Redelivered, Route, added, comment, duplicates, issue, joinable, route,
-    takes_no_work,
+    takes_no_work, titled,
 };
 use rusqlite::TransactionBehavior::Immediate;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -41,6 +41,7 @@ pub fn deliver(process: &Process, review: i64) -> Result<Option<Redelivered>, Re
         asks,
         was,
         mut asked,
+        mut filing,
     }) = read
     else {
         return Ok(None);
@@ -71,10 +72,17 @@ pub fn deliver(process: &Process, review: i64) -> Result<Option<Redelivered>, Re
                 &project,
                 &was,
                 &mut asked,
+                &mut filing,
             )?
         }
     };
-    keep(store.connection(), review, &delivery, asked.as_deref())?;
+    keep(
+        store.connection(),
+        review,
+        &delivery,
+        asked.as_deref(),
+        filing.as_deref(),
+    )?;
     Ok(Some(Redelivered::of(review, delivery, &was)))
 }
 
@@ -90,23 +98,27 @@ fn turn(process: &Process) -> Result<File, Refusal> {
         .map_err(|error| io(&path, &error))
 }
 
-/// Writes where review `review` went, and `asked`, the issue it was sent to
-/// as a comment, with its change.
+/// Writes where review `review` went, `asked`, the issue it was sent to as
+/// a comment, and, while it is not delivered, `filing`, the checkout it was
+/// being filed on, with its change.
 fn keep(
     connection: &mut Connection,
     review: i64,
     delivery: &Delivery,
     asked: Option<&str>,
+    filing: Option<&str>,
 ) -> Result<(), Refusal> {
     let (state, issue, reason) = delivery.parts();
+    let filing = filing.filter(|_| !matches!(delivery, Delivery::Delivered { .. }));
     let mut transaction = connection
         .transaction_with_behavior(Immediate)
         .map_err(failed)?;
     let kept = Tracked::<lightbox_core::changed::Review>::before(&transaction, review)?;
     transaction
         .execute(
-            "UPDATE reviews SET delivery = ?2, issue = ?3, reason = ?4, asked = ?5 WHERE id = ?1",
-            params![review, state, issue, reason, asked],
+            "UPDATE reviews SET delivery = ?2, issue = ?3, reason = ?4, asked = ?5, filing = ?6
+             WHERE id = ?1",
+            params![review, state, issue, reason, asked, filing],
         )
         .map_err(failed)?;
     transaction.append(kept.after(&transaction)?.as_slice())?;
@@ -115,10 +127,11 @@ fn keep(
 
 /// Review `review` joined, as a comment, to the newest issue of `checkout`
 /// an earlier review of `project` went to that still takes work; filed as a
-/// new one when none does; or undelivered, with why. `asked`, the issue a comment was last made on, is in the store
-/// before the comment is made, beside where the review `was`: where its
-/// answer was not had, the next delivery looks there first, so the review
-/// never gets a second home.
+/// new one when none does; or undelivered, with why. `asked`, the issue a
+/// comment was last made on, and `filing`, the checkout an issue is filed
+/// on, are in the store before the comment is made or the issue filed,
+/// beside where the review `was`: where its answer was not had, the next
+/// delivery looks there first, so the review never gets a second home.
 fn placed(
     connection: &mut Connection,
     checkout: &str,
@@ -126,6 +139,7 @@ fn placed(
     project: &str,
     was: &Delivery,
     asked: &mut Option<String>,
+    filing: &mut Option<String>,
 ) -> Result<Delivery, Refusal> {
     let text = comment(review);
     let undelivered = |reason| Ok(Delivery::Undelivered { reason });
@@ -142,6 +156,24 @@ fn placed(
             Err(reason) => return undelivered(reason),
         }
     }
+    let new = issue(review, project);
+    if let Some(on) = filing.take() {
+        let args = ["issue", "list", on.as_str(), "--closed"];
+        match run(TRACKER, &args, None) {
+            Ok(listed) => {
+                if let Some(number) = titled(&answer(&listed), &new.title) {
+                    return Ok(Delivery::Delivered {
+                        issue: Some(format!("{on}#{number}")),
+                        joined: false,
+                    });
+                }
+            }
+            Err(reason) => {
+                *filing = Some(on);
+                return undelivered(reason);
+            }
+        }
+    }
     let reviews = issues(connection, project)?;
     let open = match run(TRACKER, &["issue", "list", checkout], None) {
         Ok(output) => answer(&output),
@@ -150,7 +182,7 @@ fn placed(
     for number in joinable(checkout, &reviews, &open) {
         let issue = format!("{checkout}#{number}");
         *asked = Some(issue.clone());
-        keep(connection, review, was, asked.as_deref())?;
+        keep(connection, review, was, asked.as_deref(), filing.as_deref())?;
         let number = number.to_string();
         let args = [
             "issue",
@@ -170,7 +202,9 @@ fn placed(
             }
         }
     }
-    Ok(filed(checkout, review, &issue(review, project)))
+    *filing = Some(checkout.to_owned());
+    keep(connection, review, was, asked.as_deref(), filing.as_deref())?;
+    Ok(filed(checkout, review, &new))
 }
 
 /// Whether `issue`, `<checkout>#<n>`, holds the comment `text`; or why that
@@ -226,6 +260,9 @@ pub(crate) struct Submitted {
     pub was: Delivery,
     /// The issue it was last sent to as a comment, unless that was refused.
     asked: Option<String>,
+    /// The checkout it was last being filed on as a new issue, unless it
+    /// was delivered since.
+    filing: Option<String>,
 }
 
 /// Submitted review `review`; none when the store holds no such review.
@@ -239,13 +276,14 @@ pub(crate) fn read(connection: &Connection, review: i64) -> Result<Option<Submit
                     EXISTS (SELECT 1 FROM comments WHERE review = r.id)
                     OR EXISTS (SELECT 1 FROM verdicts WHERE review = r.id AND verdict != 'pass')
                     OR EXISTS (SELECT 1 FROM text_verdicts WHERE review = r.id),
-                    r.asked
+                    r.asked, r.filing
              FROM reviews r WHERE r.id = ?1 AND r.submitted_at IS NOT NULL"
             ),
             [review],
             |row| {
                 let (project, awaited) = (row.get(0)?, row.get(1)?);
                 let asked: Option<String> = row.get(7)?;
+                let filing: Option<String> = row.get(8)?;
                 let state: String = row.get(2)?;
                 let was = Delivery::of(&state, row.get(3)?, row.get(4)?, asked.is_some());
                 let summary: String = row.get(5)?;
@@ -256,6 +294,7 @@ pub(crate) fn read(connection: &Connection, review: i64) -> Result<Option<Submit
                     asks,
                     was,
                     asked,
+                    filing,
                 }))
             },
         )

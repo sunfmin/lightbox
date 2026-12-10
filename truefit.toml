@@ -46,9 +46,9 @@ kept_until = "2027-03-05"
 name = "a-review-joins-the-issue-under-way"
 says = "A review that asks something goes to its project's checkout as a comment on the review issue under way there; only when none can take it is it filed as a new issue, which later reviews join."
 source = "docs/adr/0033-a-review-joins-the-issue-under-way.md:7"
-check = ["test a_review_joins_the_newest_review_issue_of_its_project_that_takes_work_else_is_filed, a_review_is_one_issue_on_its_checkout_past_a_maybe_duplicate_else_undelivered_until_delivered_again_and_none_when_it_only_passes"]
+check = ["test a_review_joins_the_newest_review_issue_of_its_project_that_takes_work_else_is_filed, a_review_is_one_issue_on_its_checkout_past_a_maybe_duplicate_else_undelivered_until_delivered_again_and_none_when_it_only_passes", "model delivery"]
 concurrent = true
-why = "one delivery to a store runs at a time, under an exclusive lock on delivery.lock held from its read of the review to its last write, which a crash lets go; the issue asked is committed before the comment is made, so a delivery after a crash looks for the comment there first. Whether an issue still takes work is decided by factorium as it records the comment. The test runs two at once and loses an answer; a kill between a filing and its write is not covered, and needs sim and model"
+why = "one delivery to a store runs at a time, under an exclusive lock on delivery.lock held from its read of the review to its last write, which a crash lets go; the issue asked is committed before the comment is made, and the checkout filed on before the issue is filed, so a delivery after a crash looks for the comment, then for the issue titled for the review, there first. Whether an issue still takes work is decided by factorium as it records the comment. The model delivery checks every order of a run's steps with a kill between any two; the tests run two at once, lose a comment's answer and kill the binary after its filing. A simulation of the delivery's own steps, the rung between, is left to the next change of delivery"
 why_until = "2027-06-05"
 
 [[promise]]
@@ -438,3 +438,30 @@ name = "a-bad-excuse-is-a-gap"
 says = "One without a reason, or of what is gone, is a gap."
 source = "docs/adr/0032-lightbox-tells-what-is-missing.md:13"
 check = ["test an_excuse_with_its_reason_closes_its_gap_and_one_without_or_of_what_is_gone_is_a_gap"]
+
+# One review's delivery, killed between any two of its steps: ADR 0033's
+# "A review has one home" (a-review-joins-the-issue-under-way).
+[[model]]
+name = "delivery"
+spec = "models/Delivery.tla"
+config = "models/Delivery.cfg"
+limit = 60
+commit = "d3060807b9a3acc0d73f91d56f6ff3c60a1a23cd"
+covers = [
+  { action = "Read", file = "crates/lightbox-service/src/delivery.rs", function = "deliver, read, turn" },
+  { action = "Look", file = "crates/lightbox-service/src/delivery.rs", function = "placed, holds" },
+  { action = "Ask", file = "crates/lightbox-service/src/delivery.rs", function = "placed" },
+  { action = "Comment", file = "crates/lightbox-service/src/delivery.rs", function = "placed" },
+  { action = "Intend", file = "crates/lightbox-service/src/delivery.rs", function = "placed" },
+  { action = "Add", file = "crates/lightbox-service/src/delivery.rs", function = "filed" },
+  { action = "Keep", file = "crates/lightbox-service/src/delivery.rs", function = "keep" },
+  { action = "Look", file = "crates/lightbox-core/src/delivery.rs", function = "titled" },
+]
+
+[model.trace]
+pc = "r.state.pc"
+delivery = "r.state.delivery"
+asked = "r.state.asked"
+filing = "r.state.filing"
+comments = "r.state.comments"
+filed = "r.state.filed"

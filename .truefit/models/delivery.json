@@ -1,0 +1,24 @@
+{
+  "commit": "d3060807b9a3acc0d73f91d56f6ff3c60a1a23cd",
+  "date": "2026-12-10",
+  "inputs": "d276943e0030b811f5e84af053780171a58b4169e3f3cf17301435512e19b4d1",
+  "result": "passes",
+  "traces": {
+    "accept": [
+      {
+        "breaks": null,
+        "file": ".truefit/traces/delivery/accept/killed-after-the-add-finds-its-issue.jsonl",
+        "result": "allowed",
+        "step": null
+      }
+    ],
+    "reject": [
+      {
+        "breaks": "AReviewJoinsTheIssueUnderWay",
+        "file": ".truefit/traces/delivery/reject/killed-after-the-add-files-again.jsonl",
+        "result": "disallowed",
+        "step": 3
+      }
+    ]
+  }
+}

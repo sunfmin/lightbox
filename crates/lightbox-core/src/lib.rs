@@ -393,6 +393,10 @@ pub const STEPS: &[&str] = &[
     // the comment is made: of a delivered review, the one it joined; of one
     // not delivered, one that may hold the comment, its answer not had.
     "ALTER TABLE reviews ADD COLUMN asked TEXT;",
+    // The checkout a review is being filed on as a new issue (ADR 0033),
+    // written before `factorium issue add`: of one not delivered, the
+    // tracker may hold the issue filed for it, its answer not had.
+    "ALTER TABLE reviews ADD COLUMN filing TEXT;",
 ];
 
 /// The store's tables, as `doctor` counts them.

@@ -1,0 +1,7 @@
+{"step": 1, "action": "Read", "state": {"pc": "look", "delivery": "pending", "asked": false, "filing": false, "comments": 0, "filed": 0}}
+{"step": 2, "action": "Look", "state": {"pc": "join", "delivery": "pending", "asked": false, "filing": false, "comments": 0, "filed": 0}}
+{"step": 3, "action": "Add", "state": {"pc": "keep", "delivery": "pending", "asked": false, "filing": false, "comments": 0, "filed": 1}}
+{"step": 4, "action": "Kill", "state": {"pc": "idle", "delivery": "pending", "asked": false, "filing": false, "comments": 0, "filed": 1}}
+{"step": 5, "action": "Read", "state": {"pc": "look", "delivery": "pending", "asked": false, "filing": false, "comments": 0, "filed": 1}}
+{"step": 6, "action": "Look", "state": {"pc": "join", "delivery": "pending", "asked": false, "filing": false, "comments": 0, "filed": 1}}
+{"step": 7, "action": "Add", "state": {"pc": "keep", "delivery": "pending", "asked": false, "filing": false, "comments": 0, "filed": 2}}

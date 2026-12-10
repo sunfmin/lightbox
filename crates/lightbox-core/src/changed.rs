@@ -89,6 +89,10 @@ pub struct Review {
     /// The issue it was sent to as a comment: the one it joined, or, not
     /// delivered, one that may hold the comment.
     pub asked: Option<String>,
+    /// Not delivered, the checkout it was being filed on as a new issue,
+    /// which may hold it.
+    #[serde(default)]
+    pub filing: Option<String>,
     /// Why it was not delivered.
     pub reason: Option<String>,
     pub summary_state: State,
