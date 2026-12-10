@@ -316,6 +316,14 @@
       "commits_90d": 43,
       "commits_total": 43,
       "reason": "The data the desk and the commands answer, one struct per shape, the page's HTML and JSON drawn from the same values (ADR 0004); its churn is the view's shape growing with features, and splitting it would spread one concept over several files"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-service/src/inbox.rs",
+      "prod_lines": 747,
+      "commits_90d": 22,
+      "commits_total": 22,
+      "reason": "Already deep: two public functions, inbox and desk, worked out from one read of the store (gathered) so they agree; the dealing into cards behind them is the module's own work and would leak if split"
     }
   ],
   "kept_mutants": [
