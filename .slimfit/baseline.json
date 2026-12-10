@@ -300,6 +300,14 @@
       "commits_90d": 45,
       "commits_total": 45,
       "reason": "Deep enough: its interface is handle and answer, one function every command and the served pages run through, behind which the store, blobs and host sit; with it, add, the write every batch takes, and doctor. Its churn is each new command's arm in handle; the rest of the service is already in its modules (browse, inbox, delivery, alignment, ...)."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-service/src/browse.rs",
+      "prod_lines": 480,
+      "commits_90d": 40,
+      "commits_total": 40,
+      "reason": "The crate's one home of reads of the store: each function is one query a page or command needs, and its churn follows the features that add a read; a reader type over them would only move the same queries behind another name"
     }
   ],
   "kept_mutants": [
