@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The text proves only that something was said, not that it is true or good: the person still looks.",
+  "source": "docs/adr/0029-a-commit-says-what-changed.md:19",
+  "why": "Why the decision was taken: its reasons and the owner's words, no behaviour of the system"
+}

@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "The language is `en` or `zh`, one for every project, in the store's row of `settings`, written by `lightbox display --language`. English until the person chooses.",
+  "source": "docs/adr/0031-the-desk-has-a-language-of-its-own.md:8"
+}

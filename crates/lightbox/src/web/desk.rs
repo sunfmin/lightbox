@@ -551,3 +551,100 @@ fn encoded(text: &str) -> String {
     }
     encoded
 }
+
+#[cfg(test)]
+mod tests {
+    use lightbox_core::Languages;
+    use lightbox_core::deleted::Count;
+    use lightbox_core::desk::{Desk, Desked, News, Switched};
+    use lightbox_core::display::Display;
+    use lightbox_core::view::Project;
+
+    /// The desk of one project, open, with `news` and nothing in it.
+    fn desk(news: News) -> Desk {
+        let project = Project {
+            id: 1,
+            project: "host/owner/app".to_owned(),
+        };
+        let name = "app".to_owned();
+        Desk {
+            projects: vec![Switched {
+                project,
+                name,
+                news,
+            }],
+            languages: Languages::default(),
+            display: Display::default(),
+            said: lightbox_core::desk::said(),
+            open: Some(Desked {
+                project: 1,
+                batch: None,
+                awaited: Vec::new(),
+                undelivered: Vec::new(),
+                cards: Vec::new(),
+                texts: Vec::new(),
+                judged: 0,
+                clashes: Vec::new(),
+                changes: std::collections::BTreeMap::new(),
+                deleted: Count::default(),
+            }),
+        }
+    }
+
+    /// The page `view` draws.
+    fn drawn(view: &Desk) -> String {
+        let mut out = String::new();
+        super::page(&mut out, view);
+        out
+    }
+
+    #[test]
+    fn the_switcher_counts_the_agents_that_wait_past_one() {
+        let one = News {
+            awaited: 1,
+            ..News::default()
+        };
+        let three = News {
+            awaited: 3,
+            ..News::default()
+        };
+        assert!(drawn(&desk(one)).contains(">An agent waits<"));
+        assert!(drawn(&desk(three)).contains(">3 agents wait<"));
+    }
+
+    #[test]
+    fn the_judged_text_items_fold_under_their_count_only_when_there_are_any() {
+        let mut view = desk(News::default());
+        assert!(!drawn(&view).contains("class=judged"));
+        view.open.as_mut().unwrap().judged = 4;
+        let page = drawn(&view);
+        let opens = "<details class=judged data-opens=/api/projects/1/judged>";
+        assert!(page.contains(opens), "{page}");
+        assert!(page.contains("Judged <span class=quiet>4</span>"), "{page}");
+    }
+
+    #[test]
+    fn a_batch_shown_whole_counts_what_it_left_unchanged_and_leads_back_to_its_changes() {
+        let mut view = desk(News::default());
+        let batch = lightbox_core::desk::Batched {
+            id: 7,
+            review: None,
+            submitter: "t".to_owned(),
+            branch: None,
+            commit: None,
+            created_at: 0,
+            unchanged: 2,
+            all: false,
+        };
+        view.open.as_mut().unwrap().batch = Some(batch.clone());
+        let narrow = drawn(&view);
+        let left =
+            "2 pictures it did not change left out. <a href=\"/?batch=7&amp;all=1\">Show them</a>";
+        assert!(narrow.contains(left), "{narrow}");
+        let all = lightbox_core::desk::Batched { all: true, ..batch };
+        view.open.as_mut().unwrap().batch = Some(all);
+        let whole = drawn(&view);
+        let back = "2 pictures of them unchanged. <a href=\"/?batch=7\">Only what it changed</a>";
+        assert!(whole.contains(back), "{whole}");
+    }
+}

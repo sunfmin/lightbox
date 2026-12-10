@@ -158,3 +158,39 @@ fn decoded(bytes: &[u8]) -> Option<Pixels> {
 
 /// What [`fill`] does to each comparison a view holds.
 pub(crate) type Each<'a> = &'a mut dyn FnMut(&mut Compared);
+
+#[cfg(test)]
+mod tests {
+    use std::time::SystemTime;
+
+    use super::{ABANDONED, measured, name};
+
+    /// Measures `pair` with a claim on it made `age` ago, in a directory of
+    /// its own: whether the pair was kept, and whether the claim is left.
+    fn measured_past(age: std::time::Duration, test: &str) -> (bool, bool) {
+        let root =
+            std::env::temp_dir().join(format!("lightbox-difference-{test}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (blobs, kept) = (root.join("blobs"), root.join("differences"));
+        std::fs::create_dir_all(&kept).unwrap();
+        let pair = ("aa".to_owned(), "bb".to_owned());
+        let claim = kept.join(format!(".{}.claim", name(&pair)));
+        let file = std::fs::File::create(&claim).unwrap();
+        file.set_modified(SystemTime::now() - age).unwrap();
+        measured(&blobs, &kept, &pair).unwrap();
+        let answer = (kept.join(name(&pair)).exists(), claim.exists());
+        std::fs::remove_dir_all(&root).unwrap();
+        answer
+    }
+
+    #[test]
+    fn a_pair_another_is_measuring_is_left_to_it() {
+        assert_eq!(measured_past(ABANDONED / 2, "live"), (false, true));
+    }
+
+    #[test]
+    fn a_claim_left_past_abandoned_is_taken_over_and_the_pair_kept() {
+        let past = ABANDONED + ABANDONED / 2;
+        assert_eq!(measured_past(past, "abandoned"), (true, false));
+    }
+}

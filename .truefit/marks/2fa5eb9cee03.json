@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Status: accepted, 2026-12-07; amended 2026-12-08 (one column, the desk's, on every page that judges) and by ADR 0022 (a text item and a clash judged on it) and ADR 0028 (the desk is the only page), and 2026-12-09 (why a comment is gathered).",
+  "source": "docs/adr/0014-the-review-is-a-panel-beside-the-pictures.md:3",
+  "why": "The ADR's status line: its history, not a behaviour"
+}

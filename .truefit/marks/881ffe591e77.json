@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "`add` names under `undescribed` each state that changed visibly and has no text, in every batch that draws it, until a commit describes it.",
+  "source": "docs/adr/0029-a-commit-says-what-changed.md:9"
+}

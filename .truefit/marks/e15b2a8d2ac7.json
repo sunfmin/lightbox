@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Their system is dark, so the desk always was, and Light at its top changed only the pictures.",
+  "source": "docs/adr/0030-the-desk-has-a-theme-of-its-own.md:14",
+  "why": "Why the decision was taken: its reasons and the owner's words, no behaviour of the system"
+}
