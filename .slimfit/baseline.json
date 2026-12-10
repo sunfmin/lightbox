@@ -188,6 +188,24 @@
       "seconds": 0.612,
       "suite_seconds": 36.077,
       "reason": "Its time is the real binary's runs beside a served desk: languages chosen from the page's POST and read back by the command in another process, one change of the store seen by changes --since, the usage refusal's exit code 2, and the inbox and pages folding what is not chosen; each is a process an agent or the page runs, which an in-process test would not check."
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::binary::a_batch_is_measured_against_the_version_its_commit_descends_from_not_a_sibling_s",
+      "hash": "f9b001b5f13e6c3c",
+      "reason": "Its assertions (which version each branch's batch is measured against, across sibling branches, a reset and a worktree off main) map to none of the worktrees test's, which asserts the shared history and what a batch records; folding them would change the history the worktrees test reads and hide which behaviour failed"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::binary::the_desk_shows_the_width_and_appearance_chosen_wide_and_light_until_one_is",
+      "hash": "e0e907ea1dd58d57",
+      "reason": "Its assertions (the width and appearance chosen, the state only in the dark marked, the narrowing of what waits, the buttons pressed) map to none of the cards test's; its manifest's variants would change the cards test's counts of states and pictures never looked at"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::binary::re_adding_unchanged_files_makes_no_version_and_a_changed_one_makes_version_2",
+      "hash": "82750d27eac188e7",
+      "reason": "Its assertions (an unchanged re-add makes no version, a non-image skipped, width and height answered, the batch's members each with its outcome) map to none of the worktrees test's; that test's history across two worktrees would change were this one's images and re-adds folded in"
     }
   ],
   "kept_files": [
