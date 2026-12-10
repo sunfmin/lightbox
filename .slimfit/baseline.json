@@ -24,6 +24,13 @@
       "from": 0.0,
       "to": 1.0,
       "reason": "deleting width in alignment::beside is equivalent: the sizes there only spare decoding two pictures of unlike size. Without it lightbox_core::difference::measure compares the decoded sizes and answers Resized too, and an undecodable picture answers none; differs, the only reader, counts both as a visible change"
+    },
+    {
+      "suite": "rust",
+      "metric": "survived_mutants",
+      "from": 0.0,
+      "to": 1.0,
+      "reason": "lib.rs named (the directory flush) cannot be told from Ok(()) without a power loss: the rename it makes durable is already visible to every reader, so no fast test can see it; its order (flush before the rows commit) is held by models/Blobs.tla, whose reject trace rows-committed-before-the-flush ties the model to it"
     }
   ],
   "kept": [
@@ -363,7 +370,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 150,
-      "test_seconds": 37.756
+      "test_seconds": 34.792
     }
   }
 }
