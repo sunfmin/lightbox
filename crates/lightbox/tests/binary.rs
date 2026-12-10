@@ -6250,3 +6250,56 @@ fn add_names_each_screen_state_changed_visibly_until_a_commit_says_what_changed(
         "its picture did not change"
     );
 }
+
+#[test]
+fn add_names_the_screen_change_lines_a_commit_holds_outside_its_trailers() {
+    let scratch = Scratch::new("misplaced");
+    let name = unique("misplaced");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    let shots = [("en.png".to_owned(), "people", "list", "en")];
+    manifest(&dir, &shots);
+    let added = |flags: &[&str]| {
+        let (answer, code) = add(&scratch, &[&dir], flags);
+        assert_eq!(code, 0, "{answer}");
+        answer
+    };
+    write(&dir, "en.png", &grey(100));
+    write(&dir, "loose.png", &grey(100));
+    commit(&scratch, &dir, "First");
+    assert_eq!(added(&[]).get("misplaced"), None);
+    // A blank line before `Co-Authored-By` leaves the lines out of the
+    // trailers git reads.
+    write(&dir, "en.png", &grey(200));
+    write(&dir, "loose.png", &grey(200));
+    commit(
+        &scratch,
+        &dir,
+        "Rows\n\nScreen-Change: people/list: Brighter\nScreen-Change: loose.png: Brighter too\n\nCo-Authored-By: a <a@example.test>",
+    );
+    let sha = git(&scratch, &dir, &["rev-parse", "HEAD"]);
+    let misplaced = serde_json::json!([
+        {"commit": sha, "of": "loose.png", "text": "Brighter too"},
+        {"commit": sha, "of": "people/list", "text": "Brighter"},
+    ]);
+    for flags in [&["--dry-run"][..], &[]] {
+        let answer = added(flags);
+        assert_eq!(answer["misplaced"], misplaced, "{answer}");
+        // Still not read: the gate that fails on it stays red.
+        assert_eq!(
+            answer["undescribed"],
+            serde_json::json!(["loose.png", "people/list"])
+        );
+    }
+    // In the last paragraph, they are read, and nothing is misplaced.
+    write(&dir, "en.png", &grey(50));
+    write(&dir, "loose.png", &grey(50));
+    commit(
+        &scratch,
+        &dir,
+        "Rows again\n\nScreen-Change: people/list: Darker\nScreen-Change: loose.png: Darker too\nCo-Authored-By: a <a@example.test>",
+    );
+    let answer = added(&[]);
+    assert_eq!(answer.get("misplaced"), None, "{answer}");
+    assert_eq!(answer.get("undescribed"), None, "{answer}");
+}

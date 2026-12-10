@@ -383,13 +383,14 @@ fn add(process: &Process, batch: Batch, dry_run: bool) -> Result<Answer, Refusal
         transaction.commit().map_err(failed)?;
     }
     let aligned = alignment::visibly(process, redrawn)?;
-    let undescribed = described::undescribed(process, unsaid)?;
+    let (undescribed, misplaced) = described::undescribed(process, unsaid, &batch.misplaced)?;
     Ok(Answer::Added(Box::new(Added {
         batch: id,
         project,
         images: seen,
         aligned,
         undescribed,
+        misplaced,
         gaps,
     })))
 }

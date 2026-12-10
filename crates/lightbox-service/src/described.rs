@@ -52,12 +52,16 @@ pub(crate) fn unsaid(
     Ok(before.map(|before| beside(before, image, seen.version)))
 }
 
-/// What a trailer calls each of `unsaid` that changed visibly, once each.
+/// What a trailer calls each of `unsaid` that changed visibly, once each;
+/// and each of `misplaced`, the lines git did not read as trailers, that
+/// names one of them, by what it is of.
 pub(crate) fn undescribed(
     process: &Process,
     unsaid: Vec<(&Read<'_>, Compared)>,
-) -> Result<Vec<String>, Refusal> {
+    misplaced: &[Told],
+) -> Result<(Vec<String>, Vec<Told>), Refusal> {
     let mut names = BTreeSet::new();
+    let mut named: Vec<Told> = Vec::new();
     for (image, mut compared) in unsaid {
         let name = name(&image.path, image.shot);
         // One variant that changed is enough to ask for its state's text.
@@ -67,9 +71,15 @@ pub(crate) fn undescribed(
         difference::measure_now(process, &mut compared, Some(image.bytes))?;
         if differs(&compared) {
             names.insert(name);
+            for one in misplaced {
+                if one.names(&image.path, image.shot) && !named.contains(one) {
+                    named.push(one.clone());
+                }
+            }
         }
     }
-    Ok(names.into_iter().collect())
+    named.sort_by(|a, b| (&a.of, &a.commit).cmp(&(&b.of, &b.commit)));
+    Ok((names.into_iter().collect(), named))
 }
 
 /// `texts` as the store writes them.

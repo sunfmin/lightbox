@@ -149,6 +149,7 @@ fn a_batch_replaces_what_it_draws_and_its_directories_and_leaves_the_rest() {
         commit: None,
         ancestors: Vec::new(),
         told: Vec::new(),
+        misplaced: Vec::new(),
         dirty: false,
         directories: vec![String::from("shots")],
         submitter: String::from("t"),
