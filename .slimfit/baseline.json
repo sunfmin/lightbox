@@ -155,15 +155,6 @@
     },
     {
       "suite": "rust",
-      "test": "lightbox::binary::the_desk_opens_one_project_and_its_switcher_lists_every_one_an_awaited_review_first",
-      "kind": "slow-test",
-      "hash": "568d4bfca28da1f6",
-      "seconds": 0.7090000000000001,
-      "suite_seconds": 37.329,
-      "reason": "A second of it is a real review --timeout 1s run out, whose exit code 3 and the review it leaves awaited put that project first in the switcher; the rest is three repos' adds and the page's submits through the real binary and a served desk, the order of projects only many projects and a real wait can show."
-    },
-    {
-      "suite": "rust",
       "test": "lightbox::binary::the_desk_shows_the_width_and_appearance_chosen_wide_and_light_until_one_is",
       "kind": "slow-test",
       "hash": "e0e907ea1dd58d57",
@@ -266,6 +257,15 @@
       "seconds": 1.333,
       "suite_seconds": 37.756,
       "reason": "Its time is real git (worktrees, sibling commits, a reset) and the real binary reading the commit's ancestry from it; each add asserts the version measured against, and a stand-in for git would not test reading the real ancestry"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::binary::the_desk_opens_one_project_and_its_switcher_lists_every_one_an_awaited_review_first",
+      "kind": "slow-test",
+      "hash": "568d4bfca28da1f6",
+      "seconds": 0.7949999999999999,
+      "suite_seconds": 37.756,
+      "reason": "Its time is a real lightbox serve, three real repos, and a real lightbox review run to its 1s timeout; the awaited review first in the switcher exists only once that real process times out"
     }
   ],
   "kept_files": [
