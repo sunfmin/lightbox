@@ -622,4 +622,29 @@ mod tests {
         assert!(page.contains(opens), "{page}");
         assert!(page.contains("Judged <span class=quiet>4</span>"), "{page}");
     }
+
+    #[test]
+    fn a_batch_shown_whole_counts_what_it_left_unchanged_and_leads_back_to_its_changes() {
+        let mut view = desk(News::default());
+        let batch = lightbox_core::desk::Batched {
+            id: 7,
+            review: None,
+            submitter: "t".to_owned(),
+            branch: None,
+            commit: None,
+            created_at: 0,
+            unchanged: 2,
+            all: false,
+        };
+        view.open.as_mut().unwrap().batch = Some(batch.clone());
+        let narrow = drawn(&view);
+        let left =
+            "2 pictures it did not change left out. <a href=\"/?batch=7&amp;all=1\">Show them</a>";
+        assert!(narrow.contains(left), "{narrow}");
+        let all = lightbox_core::desk::Batched { all: true, ..batch };
+        view.open.as_mut().unwrap().batch = Some(all);
+        let whole = drawn(&view);
+        let back = "2 pictures of them unchanged. <a href=\"/?batch=7\">Only what it changed</a>";
+        assert!(whole.contains(back), "{whole}");
+    }
 }
