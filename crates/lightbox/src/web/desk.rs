@@ -551,3 +551,64 @@ fn encoded(text: &str) -> String {
     }
     encoded
 }
+
+#[cfg(test)]
+mod tests {
+    use lightbox_core::Languages;
+    use lightbox_core::deleted::Count;
+    use lightbox_core::desk::{Desk, Desked, News, Switched};
+    use lightbox_core::display::Display;
+    use lightbox_core::view::Project;
+
+    /// The desk of one project, open, with `news` and nothing in it.
+    fn desk(news: News) -> Desk {
+        let project = Project {
+            id: 1,
+            project: "host/owner/app".to_owned(),
+        };
+        let name = "app".to_owned();
+        Desk {
+            projects: vec![Switched {
+                project,
+                name,
+                news,
+            }],
+            languages: Languages::default(),
+            display: Display::default(),
+            said: lightbox_core::desk::said(),
+            open: Some(Desked {
+                project: 1,
+                batch: None,
+                awaited: Vec::new(),
+                undelivered: Vec::new(),
+                cards: Vec::new(),
+                texts: Vec::new(),
+                judged: 0,
+                clashes: Vec::new(),
+                changes: std::collections::BTreeMap::new(),
+                deleted: Count::default(),
+            }),
+        }
+    }
+
+    /// The page `view` draws.
+    fn drawn(view: &Desk) -> String {
+        let mut out = String::new();
+        super::page(&mut out, view);
+        out
+    }
+
+    #[test]
+    fn the_switcher_counts_the_agents_that_wait_past_one() {
+        let one = News {
+            awaited: 1,
+            ..News::default()
+        };
+        let three = News {
+            awaited: 3,
+            ..News::default()
+        };
+        assert!(drawn(&desk(one)).contains(">An agent waits<"));
+        assert!(drawn(&desk(three)).contains(">3 agents wait<"));
+    }
+}
