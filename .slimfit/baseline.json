@@ -257,6 +257,15 @@
       "seconds": 0.843,
       "suite_seconds": 37.756,
       "reason": "Its time is a real lightbox serve and the real binary as a client over HTTP, and a real lightbox review run to its 1s timeout; cheaper would not test the client-server inbox nor the timed-out review staying awaited"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::binary::a_batch_is_measured_against_the_version_its_commit_descends_from_not_a_sibling_s",
+      "kind": "slow-test",
+      "hash": "f9b001b5f13e6c3c",
+      "seconds": 1.333,
+      "suite_seconds": 37.756,
+      "reason": "Its time is real git (worktrees, sibling commits, a reset) and the real binary reading the commit's ancestry from it; each add asserts the version measured against, and a stand-in for git would not test reading the real ancestry"
     }
   ],
   "kept_files": [
