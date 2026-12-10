@@ -242,6 +242,12 @@
       "test": "lightbox-core::gap::pictures_with_no_flow_file_are_one_gap_and_those_no_manifest_names_another",
       "hash": "08f2af6a82cc8b78",
       "reason": "It asserts no flow file and unnamed pictures are two separate gaps; the binary test reaches these lines (share 0) without asserting that split, and is a slow process spawn"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-core::decide::a_delivery_that_changed_answers_it_cannot_be_undone_and_why_and_one_that_did_not_no_undo",
+      "hash": "d53d44ea73ae36ee",
+      "reason": "It asserts a changed delivery answers Undo::Irreversible with why naming the issue, printed as a null undo, and an unchanged one no undo; the binary join test asserts where reviews go, never the undo answer"
     }
   ],
   "kept_files": [
