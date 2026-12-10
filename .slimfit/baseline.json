@@ -206,6 +206,24 @@
       "test": "lightbox::binary::re_adding_unchanged_files_makes_no_version_and_a_changed_one_makes_version_2",
       "hash": "82750d27eac188e7",
       "reason": "Its assertions (an unchanged re-add makes no version, a non-image skipped, width and height answered, the batch's members each with its outcome) map to none of the worktrees test's; that test's history across two worktrees would change were this one's images and re-adds folded in"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::tests::the_manual_cites_no_decision_record",
+      "hash": "284068d800a66af1",
+      "reason": "It asserts no line of the manual cites an ADR; the binary's manual test asserts only words of add and flows, never what is absent, and is a slow process spawn where this is in-process"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::tests::the_manual_is_whole",
+      "hash": "f0c8eb438d7538c7",
+      "reason": "It asserts agent_help::check passes on the whole manual (every command documented); the ADR test only greps the manual's text and asserts nothing of its wholeness"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::tests::the_command_tree_is_well_formed",
+      "hash": "c363e9f8e0606702",
+      "reason": "It asserts clap's debug_assert on the command tree, which no other test calls; the manual test renders help but never runs clap's own consistency checks"
     }
   ],
   "kept_files": [
