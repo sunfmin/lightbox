@@ -4928,50 +4928,8 @@ fn the_desk_shows_the_width_and_appearance_chosen_wide_and_light_until_one_is() 
 
 #[cfg(feature = "serve")]
 #[test]
-fn the_desk_is_in_the_theme_chosen_the_systems_until_one_is() {
-    let scratch = Scratch::new("theme");
-    let name = unique("theme");
-    let origin = format!("https://example.test/lightbox-tests/{name}");
-    let dir = repo(&scratch, "repo", Some(&origin));
-    // In this test's own store: the choice is the store's.
-    let local = |args: &[&str]| {
-        let mut command = binary(&scratch, args);
-        command.env_remove(SERVER);
-        run(command)
-    };
-    write(&dir, "out/start.png", &png(4, 4, &name));
-    let (added, code) = local(&["add", dir.join("out").to_str().unwrap()]);
-    assert_eq!(code, 0, "{added}");
-    let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
-    let page = || served.page("/?project=first");
-    let html = page();
-    assert!(html.contains("data-theme=system"), "{html}");
-    assert!(html.contains("<button type=button class=theme"), "{html}");
-
-    // Chosen on the desk, as its script posts it: the pictures' own
-    // appearance stays.
-    let body = r#"{"command": "display", "theme": "dark"}"#;
-    let (status, _, answer) = served.call("POST", "/api/display", body);
-    let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
-    let dark = serde_json::json!({"width": "wide", "appearance": "light", "theme": "dark", "language": "en"});
-    assert_eq!((status, &answer), (200, &dark));
-    assert_eq!(local(&["display"]), (dark.clone(), 0));
-    assert!(page().contains("data-theme=dark"));
-
-    // Another value is refused, and changes nothing; the pictures' choice
-    // leaves the theme, and the system's is had again.
-    let (refused, code) = local(&["display", "--theme", "sepia"]);
-    assert_eq!(code, 2, "{refused}");
-    local(&["display", "--appearance", "dark"]);
-    assert!(page().contains("data-theme=dark"));
-    let (answer, _) = local(&["display", "--theme", "system"]);
-    assert_eq!(answer["theme"], "system", "{answer}");
-    assert!(page().contains("data-theme=system"));
-}
-
-#[cfg(feature = "serve")]
-#[test]
-fn the_desk_s_own_words_are_in_the_language_chosen() {
+fn the_desk_s_own_words_are_in_the_language_chosen_and_it_is_in_the_theme_chosen_the_systems_until_one_is()
+ {
     let scratch = Scratch::new("language");
     let name = unique("language");
     let origin = format!("https://example.test/lightbox-tests/{name}");
@@ -4996,6 +4954,8 @@ fn the_desk_s_own_words_are_in_the_language_chosen() {
         "<html lang=en ",
         "class=language value=zh lang=zh-Hans>中文<",
         "Never looked at",
+        "data-theme=system",
+        "<button type=button class=theme",
     ] {
         assert!(html.contains(said), "{said}: {html}");
     }
@@ -5028,6 +4988,26 @@ fn the_desk_s_own_words_are_in_the_language_chosen() {
     let (refused, code) = local(&["display", "--language", "ja"]);
     assert_eq!(code, 2, "{refused}");
     assert_eq!(local(&["display"]).0, chosen("zh"));
+
+    // The theme chosen on the desk, as its script posts it: the pictures'
+    // own appearance stays.
+    let body = r#"{"command": "display", "theme": "dark"}"#;
+    let (status, _, answer) = served.call("POST", "/api/display", body);
+    let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
+    let dark = serde_json::json!({"width": "wide", "appearance": "light", "theme": "dark", "language": "zh"});
+    assert_eq!((status, &answer), (200, &dark));
+    assert_eq!(local(&["display"]), (dark.clone(), 0));
+    assert!(page().contains("data-theme=dark"));
+
+    // Another theme is refused, and changes nothing; the pictures' choice
+    // leaves the theme, and the system's is had again.
+    let (refused, code) = local(&["display", "--theme", "sepia"]);
+    assert_eq!(code, 2, "{refused}");
+    local(&["display", "--appearance", "dark"]);
+    assert!(page().contains("data-theme=dark"));
+    let (answer, _) = local(&["display", "--theme", "system"]);
+    assert_eq!(answer["theme"], "system", "{answer}");
+    assert!(page().contains("data-theme=system"));
 }
 
 #[cfg(feature = "serve")]
