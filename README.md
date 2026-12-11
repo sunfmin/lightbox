@@ -1,6 +1,6 @@
 # lightbox
 
-`lightbox` keeps the screenshots AI agents render, every version of each, for a person to review in their browser and hand feedback back to the agents. Its first reader is an AI agent. Its design is ADR 0001.
+`lightbox` keeps screenshots AI agents render, every version of each, for a person to review in a browser and send feedback back. Its first reader is an AI agent (ADR 0001).
 
 ## Install
 
@@ -10,7 +10,7 @@ brew install sunfmin/tap/lightbox
 
 ## Use
 
-`lightbox --help` is the manual, and its only copy: it lists every command, and `lightbox <command> --help` says what one reads, writes and answers. Every command answers one JSON object on stdout; `lightbox doctor` says whether this machine can run it.
+`lightbox --help` is the only manual: it lists every command, and `lightbox <command> --help` says what each reads, writes and answers. Every command prints one JSON object on stdout; `lightbox doctor` checks this machine.
 
 Besides:
 
@@ -26,7 +26,7 @@ Besides:
 - A commit's `Screen-Change:` trailer says what changed in a picture, shown over it; `add` names each changed state without one (ADR 0029).
 - `lightbox help flows` teaches how to work them out; `lightbox next --all` answers the gaps as tasks, `add` too (ADR 0032).
 - `lightbox alignment` tells an agent which pictures the person agrees with; `add` names those it changed (ADR 0027).
-- `lightbox deleted <project>`: what its tests no longer draw (ADR 0016).
+- `lightbox deleted <project>`: what its tests no longer draw; `lightbox add --empty <dir>` retires a moved or dropped directory (ADR 0016).
 - `lightbox languages zh en` chooses the languages shown, the others folded (ADR 0012); `lightbox display`, the width and appearance (ADR 0025), and the desk's theme and language (ADR 0030, 0031).
 - `lightbox install` keeps `serve` running as the LaunchAgent `orca-studio.lightbox` (`--off` removes it), restarted on its own when an upgrade replaces its binary (ADR 0008), and `lightbox open` shows the desk in Orca, else answers their address.
 
