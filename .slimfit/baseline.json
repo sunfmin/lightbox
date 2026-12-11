@@ -297,6 +297,12 @@
       "test": "lightbox-service::inbox::tests::counted_pairs_seq_and_batch_from_one_winning_row",
       "hash": "a08d7464289c3f55",
       "reason": "10ms in-memory SQLite unit test asserting counted() pairs winning seq=2 with its own batch=10 rather than max(batch)=11 carrying older seq=1; the binary alignment test never constructs an out-of-order higher batch with an older seq"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-service::thumbnail::tests::dimensions_matches_decoded_for_every_jpeg_exif_orientation",
+      "hash": "aff903bf7bc1f555",
+      "reason": "10ms unit test verifying lightbox_core::dimensions agrees with thumbnail::decoded (real JPEG decode + apply_orientation) for all EXIF orientations 1..=8 in LE and BE; lightbox-core has no image crate and its test only checks synthetic SOF0 bytes"
     }
   ],
   "kept_files": [
