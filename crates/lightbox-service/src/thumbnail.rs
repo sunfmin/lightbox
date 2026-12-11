@@ -69,3 +69,65 @@ pub(crate) fn decoded(bytes: &[u8]) -> ImageResult<(DynamicImage, Option<Vec<u8>
     picture.apply_orientation(upright);
     Ok((picture, colours))
 }
+
+#[cfg(test)]
+mod tests {
+    use std::io::Cursor;
+
+    use image::{GenericImageView, ImageFormat, Rgb, RgbImage};
+
+    use super::decoded;
+
+    fn jpeg_with_exif(width: u32, height: u32, little: bool, orientation: u16) -> Vec<u8> {
+        let img = RgbImage::from_pixel(width, height, Rgb([100, 150, 200]));
+        let mut raw = Cursor::new(Vec::new());
+        img.write_to(&mut raw, ImageFormat::Jpeg).unwrap();
+        let raw = raw.into_inner();
+        let u16_b = |v: u16| {
+            if little {
+                v.to_le_bytes()
+            } else {
+                v.to_be_bytes()
+            }
+        };
+        let u32_b = |v: u32| {
+            if little {
+                v.to_le_bytes()
+            } else {
+                v.to_be_bytes()
+            }
+        };
+        let mut payload = b"Exif\0\0".to_vec();
+        payload.extend_from_slice(if little { b"II" } else { b"MM" });
+        payload.extend_from_slice(&u16_b(42));
+        payload.extend_from_slice(&u32_b(8));
+        payload.extend_from_slice(&u16_b(1));
+        payload.extend_from_slice(&u16_b(0x0112));
+        payload.extend_from_slice(&u16_b(3));
+        payload.extend_from_slice(&u32_b(1));
+        payload.extend_from_slice(&u16_b(orientation));
+        payload.extend_from_slice(&[0, 0]);
+        let len = u16::try_from(payload.len() + 2).unwrap();
+        let mut out = raw[..2].to_vec();
+        out.extend_from_slice(&[0xff, 0xe1]);
+        out.extend_from_slice(&len.to_be_bytes());
+        out.extend_from_slice(&payload);
+        out.extend_from_slice(&raw[2..]);
+        out
+    }
+
+    #[test]
+    fn dimensions_matches_decoded_for_every_jpeg_exif_orientation() {
+        for little in [true, false] {
+            for orientation in 1u16..=8 {
+                let bytes = jpeg_with_exif(60, 40, little, orientation);
+                let (picture, _) = decoded(&bytes).unwrap();
+                assert_eq!(
+                    lightbox_core::dimensions(&bytes),
+                    Some(picture.dimensions()),
+                    "little={little} orientation={orientation}"
+                );
+            }
+        }
+    }
+}

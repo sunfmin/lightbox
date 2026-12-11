@@ -150,6 +150,137 @@ fn a_header_cut_short_or_of_another_format_has_no_size() {
 }
 
 #[test]
+fn a_zero_dimension_header_or_png_without_ihdr_has_no_size() {
+    let png = |chunk: &[u8; 4], w: u32, h: u32| {
+        let mut bytes = b"\x89PNG\r\n\x1a\n\0\0\0\x0d".to_vec();
+        bytes.extend_from_slice(chunk);
+        bytes.extend_from_slice(&w.to_be_bytes());
+        bytes.extend_from_slice(&h.to_be_bytes());
+        bytes
+    };
+    assert_eq!(dimensions(&png(b"IHDR", 0, 200)), None);
+    assert_eq!(dimensions(&png(b"IHDR", 300, 0)), None);
+    assert_eq!(dimensions(&png(b"IHDR", 0, 0)), None);
+    // Non-IHDR first chunk is refused even when bytes 16..24 are non-zero.
+    assert_eq!(dimensions(&png(b"tEXt", 300, 200)), None);
+    assert_eq!(dimensions(&png(b"IDAT", 300, 200)), None);
+
+    // GIF: 0 width or 0 height.
+    assert_eq!(dimensions(b"GIF89a\x00\x00\xc8\x00\x00\x00"), None);
+    assert_eq!(dimensions(b"GIF89a\x2c\x01\x00\x00\x00\x00"), None);
+    assert_eq!(dimensions(b"GIF87a\x00\x00\x00\x00\x00\x00"), None);
+
+    // JPEG SOF0: 0 width or 0 height (height at +3, width at +5).
+    assert_eq!(
+        dimensions(b"\xff\xd8\xff\xc0\x00\x11\x08\x00\x00\x01\x2c\x03"),
+        None
+    );
+    assert_eq!(
+        dimensions(b"\xff\xd8\xff\xc0\x00\x11\x08\x00\xc8\x00\x00\x03"),
+        None
+    );
+
+    // WebP VP8 (lossy): 0 width or 0 height.
+    let vp8 = |w: u16, h: u16| {
+        let mut bytes = b"RIFF\0\0\0\0WEBPVP8 \0\0\0\0\0\0\0\x9d\x01\x2a".to_vec();
+        bytes.extend_from_slice(&w.to_le_bytes());
+        bytes.extend_from_slice(&h.to_le_bytes());
+        bytes
+    };
+    assert_eq!(dimensions(&vp8(0, 200)), None);
+    assert_eq!(dimensions(&vp8(300, 0)), None);
+    assert_eq!(dimensions(&vp8(0, 0)), None);
+}
+
+#[test]
+fn jpeg_exif_orientation_swaps_dimensions_for_quarter_turns() {
+    let app1_exif = |little: bool, orientation: u16| -> Vec<u8> {
+        let u16_b = |v: u16| {
+            if little {
+                v.to_le_bytes()
+            } else {
+                v.to_be_bytes()
+            }
+        };
+        let u32_b = |v: u32| {
+            if little {
+                v.to_le_bytes()
+            } else {
+                v.to_be_bytes()
+            }
+        };
+        let mut tiff = Vec::new();
+        tiff.extend_from_slice(if little { b"II" } else { b"MM" });
+        tiff.extend_from_slice(&u16_b(42));
+        tiff.extend_from_slice(&u32_b(8)); // IFD0 immediately after 8-byte header
+        tiff.extend_from_slice(&u16_b(2)); // 2 entries
+        // Unrelated tag first (0x010f = Make, ASCII, count 1).
+        tiff.extend_from_slice(&u16_b(0x010f));
+        tiff.extend_from_slice(&u16_b(2));
+        tiff.extend_from_slice(&u32_b(1));
+        tiff.extend_from_slice(&[0, 0, 0, 0]);
+        // Orientation tag (0x0112, SHORT=3, count=1, value left-justified in bytes 8..10).
+        tiff.extend_from_slice(&u16_b(0x0112));
+        tiff.extend_from_slice(&u16_b(3));
+        tiff.extend_from_slice(&u32_b(1));
+        tiff.extend_from_slice(&u16_b(orientation));
+        tiff.extend_from_slice(&[0, 0]);
+
+        let mut payload = b"Exif\0\0".to_vec();
+        payload.extend_from_slice(&tiff);
+        let len = u16::try_from(payload.len() + 2).unwrap();
+        let mut seg = vec![0xff, 0xe1];
+        seg.extend_from_slice(&len.to_be_bytes());
+        seg.extend_from_slice(&payload);
+        seg
+    };
+
+    // Raw SOF0: height 200 (0x00c8), width 300 (0x012c).
+    let sof = b"\xff\xc0\x00\x11\x08\x00\xc8\x01\x2c\x03";
+    for little in [true, false] {
+        for orientation in 1u16..=8 {
+            let mut jpeg = b"\xff\xd8".to_vec();
+            jpeg.extend_from_slice(&app1_exif(little, orientation));
+            jpeg.extend_from_slice(sof);
+            let expected = match orientation {
+                5..=8 => Some((200, 300)),
+                _ => Some((300, 200)),
+            };
+            assert_eq!(
+                dimensions(&jpeg),
+                expected,
+                "little={little} orientation={orientation}"
+            );
+        }
+    }
+
+    // XMP APP1 before EXIF APP1 does not shadow EXIF orientation.
+    let xmp_payload = b"http://ns.adobe.com/xap/1.0/\0<x:xmpmeta/>";
+    let mut jpeg = b"\xff\xd8\xff\xe1".to_vec();
+    jpeg.extend_from_slice(&(u16::try_from(xmp_payload.len() + 2).unwrap()).to_be_bytes());
+    jpeg.extend_from_slice(xmp_payload);
+    jpeg.extend_from_slice(&app1_exif(true, 6));
+    jpeg.extend_from_slice(sof);
+    assert_eq!(dimensions(&jpeg), Some((200, 300)));
+
+    // Malformed EXIF APP1 (bad byte order, wrong TIFF magic, or no orientation
+    // tag) falls back to raw SOF dimensions; a segment shorter than 2 bytes is invalid.
+    for payload in [
+        &b"Exif\0\0bad!"[..],
+        &b"Exif\0\0II\x2b\x00\x08\x00\x00\x00"[..],
+        &b"Exif\0\0II\x2a\x00\x08\x00\x00\x00\x00\x00"[..],
+    ] {
+        let len = u16::try_from(payload.len() + 2).unwrap();
+        let mut jpeg = b"\xff\xd8\xff\xe1".to_vec();
+        jpeg.extend_from_slice(&len.to_be_bytes());
+        jpeg.extend_from_slice(payload);
+        jpeg.extend_from_slice(sof);
+        assert_eq!(dimensions(&jpeg), Some((300, 200)));
+    }
+    assert_eq!(dimensions(b"\xff\xd8\xff\xe0\x00\x01\xff\xc0"), None);
+}
+
+#[test]
 fn a_header_names_its_media_type() {
     assert_eq!(media_type(b"\x89PNG\r\n\x1a\n\0"), Some("image/png"));
     assert_eq!(media_type(b"GIF89a\x01"), Some("image/gif"));
