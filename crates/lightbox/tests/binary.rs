@@ -2793,7 +2793,8 @@ fn a_review_submitted_to_the_server_is_read_once_and_marked_done() {
 /// code of one `landing`, `closed` or `waiting_for_human`, else adds the
 /// text to `scratch/comments-<number>` as JSON, which `issue show` answers.
 /// While `scratch/lost` is there a comment is recorded and its answer lost;
-/// while `scratch/deaf` is, none is recorded and it fails. Answers its
+/// while `scratch/deaf` is, none is recorded and it fails; while
+/// `scratch/list-out` is, `issue list` prints it and exits 0. Answers its
 /// directory.
 #[cfg(feature = "serve")]
 fn tracker(scratch: &Scratch, checkouts: &serde_json::Value) -> PathBuf {
@@ -2825,6 +2826,7 @@ case "$1 $2" in
         if test -f killed; then kill -9 $PPID; exit 0; fi
         echo "{{\"number\": $((n + 40))}}" ;;
     "issue list")
+        if test -f list-out; then cat list-out; exit 0; fi
         rows=
         for state in $(ls | grep '^state-'); do
             n=${{state#state-}}
@@ -3285,10 +3287,97 @@ fn a_review_is_one_issue_on_its_checkout_past_a_maybe_duplicate_else_undelivered
         .and_then(|id| id.parse().ok())
         .expect("the filing names its review");
     stand(&scratch, 46, "closed");
+    // Malformed or non-array stdout from `issue list --closed` during filing
+    // recovery: undelivered, `filing` kept in SQLite, and no duplicate filed.
+    for (bad, expect) in [
+        ("not json", "answered no JSON"),
+        (r#"{"not":"a list"}"#, "answered no list"),
+    ] {
+        std::fs::write(scratch.0.join("list-out"), bad).unwrap();
+        let (undel, code) = deliver(&review.into());
+        assert_eq!(code, 0, "{undel}");
+        assert_eq!(undel["delivery"]["state"], "undelivered", "{undel}");
+        let reason = undel["delivery"]["reason"].as_str().unwrap();
+        assert!(reason.contains(expect), "{bad}: {reason}");
+        assert_eq!(issues().len(), 6, "no duplicate filed on {bad}");
+        let (export, code) = run(local(&["db", "export"], &with_tracker));
+        assert_eq!(code, 0, "{export}");
+        let row = rows(&export, "reviews")
+            .iter()
+            .find(|r| r["id"] == review)
+            .unwrap();
+        assert_eq!(row["filing"], "shots", "filing preserved on {bad}: {row}");
+    }
+    std::fs::remove_file(scratch.0.join("list-out")).unwrap();
     let expected = serde_json::json!({"state": "delivered", "joined": false, "issue": "shots#46"});
     let (found, code) = deliver(&review.into());
     assert_eq!((&found["delivery"], code), (&expected, 0), "{found}");
     assert_eq!(issues().len(), 6, "a review filed once is not filed again");
+
+    // Malformed or non-array stdout from `issue list <checkout>`: undelivered
+    // and no issue filed; once valid, it joins the open review issue.
+    stand(&scratch, 46, "working");
+    std::fs::write(scratch.0.join("list-out"), "not json").unwrap();
+    let (malformed, code) = submit(
+        local(&["submit", "-"], &with_tracker),
+        &serde_json::json!({"kind": "lightbox.review", "version": 1, "batch": batches[0],
+            "summary": "bad open list", "images": []}),
+    );
+    assert_eq!(code, 0, "{malformed}");
+    assert_eq!(malformed["delivery"]["state"], "undelivered", "{malformed}");
+    assert!(
+        malformed["delivery"]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("answered no JSON"),
+        "{malformed}"
+    );
+    assert_eq!(issues().len(), 6, "no issue filed on invalid JSON");
+    std::fs::write(scratch.0.join("list-out"), r#"{"not":"a list"}"#).unwrap();
+    let (malformed_again, code) = deliver(&malformed["review"]);
+    assert_eq!(code, 0, "{malformed_again}");
+    assert_eq!(
+        malformed_again["delivery"]["state"], "undelivered",
+        "{malformed_again}"
+    );
+    assert!(
+        malformed_again["delivery"]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("answered no list"),
+        "{malformed_again}"
+    );
+    assert_eq!(issues().len(), 6, "no issue filed on non-array JSON");
+    std::fs::remove_file(scratch.0.join("list-out")).unwrap();
+    let expected = serde_json::json!({"state": "delivered", "joined": true, "issue": "shots#46"});
+    let (joined, code) = deliver(&malformed["review"]);
+    assert_eq!((&joined["delivery"], code), (&expected, 0), "{joined}");
+    assert_eq!(issues().len(), 6, "joined instead of filing a duplicate");
+
+    // A summary-only review against an `--empty` batch resolves its project
+    // via `batches.project` and delivers normally.
+    stand(&scratch, 46, "closed");
+    let retired = dir.join("retired");
+    std::fs::create_dir_all(&retired).unwrap();
+    let (empty_added, code) = run({
+        let mut add = local(&["add", "--empty"], &with_tracker);
+        add.arg(&retired);
+        add
+    });
+    assert_eq!(code, 0, "{empty_added}");
+    let (empty_review, code) = submit(
+        local(&["submit", "-"], &with_tracker),
+        &serde_json::json!({"kind": "lightbox.review", "version": 1, "batch": empty_added["batch"],
+            "summary": "the retired suite is gone", "images": []}),
+    );
+    assert_eq!(code, 0, "{empty_review}");
+    let expected = serde_json::json!({"state": "delivered", "joined": false, "issue": "shots#47"});
+    assert_eq!(empty_review["delivery"], expected, "{empty_review}");
+    let filed = format!(
+        "issue add shots {} --body-file -",
+        title(&empty_review["review"])
+    );
+    assert_eq!(issues().last(), Some(&filed));
 
     // No tracker on this machine at all: undelivered, saying so.
     let (missing, code) = submit(
@@ -4628,6 +4717,89 @@ fn a_run_that_says_its_directory_is_empty_retires_every_picture_known_under_it()
         gone(),
         ["out/ar/c.png", "out/ar/deep/b.png", "out/mac/d.png"]
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn add_empty_refuses_unreadable_directory_or_subdirectory_without_recording_a_batch() {
+    use std::os::unix::fs::PermissionsExt;
+
+    struct Restore(PathBuf);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            let _ = std::fs::set_permissions(&self.0, std::fs::Permissions::from_mode(0o755));
+        }
+    }
+
+    let scratch = Scratch::new("empty-unreadable");
+    let name = unique("empty-unreadable");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let project = format!("example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+
+    let top = dir.join("out/top");
+    write(&top, "a.png", &png(4, 3, &format!("{name}-a")));
+    let nested = dir.join("out/nested");
+    let sub = nested.join("sub");
+    write(&sub, "b.png", &png(4, 3, &format!("{name}-b")));
+    git(&scratch, &dir, &["add", "."]);
+    commit(&scratch, &dir, "initial");
+
+    let (_, code) = add(&scratch, &[&top, &nested], &[]);
+    assert_eq!(code, 0);
+
+    let batches_of_project = || -> usize {
+        let exported = export(&scratch);
+        let Some(proj) = rows(&exported, "projects")
+            .iter()
+            .find(|row| row["origin"] == project)
+        else {
+            return 0;
+        };
+        let pid = &proj["id"];
+        rows(&exported, "batches")
+            .iter()
+            .filter(|row| &row["project"] == pid)
+            .count()
+    };
+    let before = batches_of_project();
+    assert_eq!(before, 1);
+
+    // Unreadable top-level existing directory (both 0o111 execute-only and 0o000)
+    // must be refused without recording a batch.
+    for mode in [0o111, 0o000] {
+        let _restore = Restore(top.clone());
+        std::fs::set_permissions(&top, std::fs::Permissions::from_mode(mode)).unwrap();
+        let (answer, code) = add(&scratch, &[&top], &["--empty"]);
+        assert_ne!(
+            code, 0,
+            "unreadable top-level dir (mode {mode:o}) must be refused: {answer}"
+        );
+        assert_eq!(batches_of_project(), before);
+    }
+
+    // Readable directory containing an unreadable subdirectory must be refused without recording a batch.
+    {
+        let _restore = Restore(sub.clone());
+        std::fs::set_permissions(&sub, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let (answer, code) = add(&scratch, &[&nested], &["--empty"]);
+        assert_ne!(
+            code, 0,
+            "dir with unreadable subdir must be refused: {answer}"
+        );
+        assert_eq!(batches_of_project(), before);
+    }
+
+    // Readable empty directory and missing directory are still accepted.
+    std::fs::remove_file(sub.join("b.png")).unwrap();
+    let (answer, code) = add(&scratch, &[&nested], &["--empty"]);
+    assert_eq!(code, 0, "readable empty dir must succeed: {answer}");
+    assert_eq!(batches_of_project(), before + 1);
+
+    std::fs::remove_dir_all(&top).unwrap();
+    let (answer, code) = add(&scratch, &[&top], &["--empty"]);
+    assert_eq!(code, 0, "missing dir must succeed: {answer}");
+    assert_eq!(batches_of_project(), before + 2);
 }
 
 #[cfg(feature = "serve")]
