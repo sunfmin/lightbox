@@ -107,9 +107,7 @@ fn an_out_of_order_older_commit_in_a_detached_worktree_does_not_delete_newer_pic
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let db = dir.join("lightbox.db");
-    let process = Process {
-        db: Some(db.clone()),
-    };
+    let process = Process::new(Some(db.clone()));
 
     let flow = lightbox_core::Flow {
         name: "onboarding".into(),

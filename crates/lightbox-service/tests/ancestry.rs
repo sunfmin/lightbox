@@ -23,9 +23,7 @@ impl Scratch {
     }
 
     fn process(&self) -> Process {
-        Process {
-            db: Some(self.db()),
-        }
+        Process::new(Some(self.db()))
     }
 }
 
