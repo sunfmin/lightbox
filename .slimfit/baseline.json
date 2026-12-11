@@ -333,6 +333,14 @@
       "commits_90d": 22,
       "commits_total": 22,
       "reason": "Deep enough: one entry, page(out, view), draws the whole desk as HTML from lightbox_core::desk's view; every decision (groups, telling, counts) is the core's, and the helpers here are private steps of that one drawing. Its churn is the desk gaining features (themes, languages, one batch, deleted and judged rows), each landing as its own rows in this one page; splitting it would spread one page's markup over modules that all change together."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-service/src/review.rs",
+      "prod_lines": 463,
+      "commits_90d": 20,
+      "commits_total": 20,
+      "reason": "Deep enough: four commands, submit, awaited, feedback and done, each one function over the store's review rows, with the readers geometry_at and text_verdict_at they share; delivery, the desk and the receipt are their own modules. Its churn is the review lifecycle gaining states (summaries, text verdicts, looked-through passes, the awaited review) which belong with the rows they mark; nothing here passes through or leaks another module's choices."
     }
   ],
   "kept_mutants": [
