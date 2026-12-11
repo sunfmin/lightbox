@@ -122,8 +122,13 @@ pub fn uninstall() -> Answer {
     if let Some(domain) = domain() {
         boot_out(&domain);
     }
-    let plist = plist();
-    match std::fs::remove_file(&plist) {
+    removed(&plist())
+}
+
+/// `uninstall`'s answer once `plist` is removed: not installed, a plist
+/// already gone among it; refused when it is there and stays.
+fn removed(plist: &Path) -> Answer {
+    match std::fs::remove_file(plist) {
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
             let what = format!("removing {}", plist.display());
             Answer::install_failed(&what, &error.to_string())
@@ -225,4 +230,38 @@ fn executable(file: &Path) -> bool {
 #[cfg(not(unix))]
 fn executable(file: &Path) -> bool {
     file.is_file()
+}
+
+#[cfg(test)]
+mod tests {
+    use lightbox_core::Answer;
+
+    #[test]
+    fn uninstall_is_refused_while_the_plist_stays_and_answers_none_installed_once_gone() {
+        let name = format!("{}-removed-{}", env!("CARGO_PKG_NAME"), std::process::id());
+        let dir = std::env::temp_dir().join(name);
+        let _ = std::fs::remove_dir_all(&dir);
+        // A directory where the plist goes: removing a file there fails.
+        let plist = dir.join("agent.plist");
+        std::fs::create_dir_all(&plist).unwrap();
+        let stays = super::removed(&plist);
+        std::fs::remove_dir(&plist).unwrap();
+        let gone = super::removed(&plist);
+        let _ = std::fs::remove_dir_all(&dir);
+        let Answer::Refused { faults, .. } = stays else {
+            panic!("a plist that stays is refused: {stays:?}");
+        };
+        let removing = format!("removing {}: ", plist.display());
+        assert!(faults[0].message.starts_with(&removing), "{faults:?}");
+        assert!(
+            matches!(
+                gone,
+                Answer::Installed {
+                    installed: false,
+                    ..
+                }
+            ),
+            "{gone:?}"
+        );
+    }
 }
