@@ -575,3 +575,34 @@ fn version(row: &Row<'_>) -> rusqlite::Result<Version> {
         previous: row.get(7)?,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use rusqlite::{Connection, Row};
+
+    /// What `at` reads of column 0 of a row holding `text`.
+    fn read<T>(text: &str, at: fn(&Row<'_>, usize) -> rusqlite::Result<T>) -> rusqlite::Result<T> {
+        let connection = Connection::open_in_memory().unwrap();
+        connection.query_row("SELECT ?1", [text], |row| at(row, 0))
+    }
+
+    /// The message of the error naming a column of text no parse reads.
+    fn refused<T: std::fmt::Debug>(read: rusqlite::Result<T>) -> String {
+        match read {
+            Err(rusqlite::Error::InvalidColumnType(0, message, rusqlite::types::Type::Text)) => {
+                message
+            }
+            other => panic!("not refused as column 0's text: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn an_outcome_the_store_never_writes_is_an_error_naming_it() {
+        assert_eq!(
+            read("changed", super::outcome_at).unwrap(),
+            lightbox_core::Change::Changed
+        );
+        let message = refused(read("moved", super::outcome_at));
+        assert_eq!(message, "an image's outcome, `moved`");
+    }
+}
