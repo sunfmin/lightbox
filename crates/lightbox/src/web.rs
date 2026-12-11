@@ -215,10 +215,8 @@ fn opened(
             Err(_) => None,
         },
         ["projects", project, "judged"] => match project.parse() {
-            Ok(project) => {
-                let texts = lightbox_service::text::read(process, project)?;
-                Some(serde_json::json!({ "texts": texts }))
-            }
+            Ok(project) => lightbox_service::text::read(process, project)?
+                .map(|texts| serde_json::json!({ "texts": texts })),
             Err(_) => None,
         },
         _ => None,
