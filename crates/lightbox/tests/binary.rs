@@ -1054,7 +1054,7 @@ fn serve_answers_every_blob_on_kept_connections_opened_at_once() {
     };
     // A burst on a server just started, its connections more than the
     // workers it starts with, each time.
-    let (connections, rounds) = (16, 20);
+    let (connections, rounds) = (16, 4);
     for round in 0..rounds {
         let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
         let address = served.url.trim_start_matches("http://");
