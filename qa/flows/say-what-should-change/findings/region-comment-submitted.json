@@ -1,0 +1,22 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "region-comment-submitted",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "Dragging across a picture drafts a region comment and submitting it records its region geometry in the receipt and review API",
+  "seen": "It records the dragged region geometry",
+  "repro": [
+    "open a harbor picture",
+    "drag across the picture to mark a region and save a comment",
+    "send the review and inspect the receipt and review JSON"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-11",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

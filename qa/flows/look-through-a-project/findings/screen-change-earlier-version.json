@@ -1,0 +1,21 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "screen-change-earlier-version",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "Switching a multi-version picture comparison to an earlier version renders all Screen-Change commit texts since that version",
+  "seen": "Comparing against v1 renders commit texts from v3 and v2",
+  "repro": [
+    "add three versions with Screen-Change trailers on v2 and v3",
+    "open batch 3 and switch comparison to v1"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-11",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

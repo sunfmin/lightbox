@@ -1,0 +1,21 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "waiting-fails-fast",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "waiting() rejects at once with exit code, stdout, and stderr when lightbox review fails to start or exits early before printing its waiting line",
+  "seen": "It rejects at once with diagnostics",
+  "repro": [
+    "start waiting() with a missing picture path",
+    "start waiting() with a missing binary"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-11",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}
