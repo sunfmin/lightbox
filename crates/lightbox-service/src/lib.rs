@@ -47,11 +47,39 @@ use lightbox_core::{Answer, Request};
 
 /// What the process that runs `handle` was given, on its own machine: where
 /// its store is (`--db`; else `lightbox`'s environment or XDG data
-/// directory, as the runtime finds it).
+/// directory, as the runtime finds it), and, in `serve`, the bounded
+/// background worker that measures picture differences.
 #[derive(Clone, Debug, Default)]
 pub struct Process {
     /// `--db`.
     pub db: Option<PathBuf>,
+    differences: Option<difference::Worker>,
+}
+
+impl Process {
+    /// A short-lived process using `db`: spawns no background worker, so
+    /// exiting never strands `.claim` files.
+    pub fn new(db: Option<PathBuf>) -> Self {
+        Process {
+            db,
+            differences: None,
+        }
+    }
+
+    /// Attaches a bounded background worker for measuring differences apart
+    /// from the pages in `serve`.
+    pub fn serving(mut self) -> Self {
+        self.differences = Some(difference::Worker::new());
+        self
+    }
+
+    /// Stops any background worker, discarding unstarted jobs and waiting
+    /// for an in-flight measurement to remove its claim before returning.
+    pub fn stop(&self) {
+        if let Some(worker) = &self.differences {
+            worker.stop();
+        }
+    }
 }
 
 /// Answers `request`: the one function every command runs through.

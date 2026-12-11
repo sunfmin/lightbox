@@ -19,9 +19,7 @@ impl Scratch {
     }
 
     fn process(&self) -> Process {
-        Process {
-            db: Some(self.0.join("lightbox.db")),
-        }
+        Process::new(Some(self.0.join("lightbox.db")))
     }
 
     /// `request`, answered on this store.
@@ -135,7 +133,35 @@ fn a_row_sqlite_refuses_is_told_in_its_words_and_records_nothing() {
 #[test]
 fn pictures_of_no_size_are_refused_each_named_and_none_beside_them_is_recorded() {
     let scratch = Scratch::new("bad");
-    let batch = batch(&[("a.gif", GIF), ("b.gif", b"GIF89a"), ("c.png", b"<svg/>")]);
+    let png = |chunk: &[u8; 4], w: u32, h: u32| {
+        let mut bytes = b"\x89PNG\r\n\x1a\n\0\0\0\x0d".to_vec();
+        bytes.extend_from_slice(chunk);
+        bytes.extend_from_slice(&w.to_be_bytes());
+        bytes.extend_from_slice(&h.to_be_bytes());
+        bytes
+    };
+    let vp8 = |w: u16, h: u16| {
+        let mut bytes = b"RIFF\0\0\0\0WEBPVP8 \0\0\0\0\0\0\0\x9d\x01\x2a".to_vec();
+        bytes.extend_from_slice(&w.to_le_bytes());
+        bytes.extend_from_slice(&h.to_le_bytes());
+        bytes
+    };
+    let zero_png = png(b"IHDR", 0, 20);
+    let bad_png = png(b"tEXt", 20, 20);
+    let zero_vp8 = vp8(20, 0);
+    let batch = batch(&[
+        ("a.gif", GIF),
+        ("b.gif", b"GIF89a"),
+        ("c.png", b"<svg/>"),
+        ("zero-w.png", &zero_png),
+        ("no-ihdr.png", &bad_png),
+        ("zero-h.gif", b"GIF89a\x04\0\0\0"),
+        (
+            "zero-w.jpg",
+            b"\xff\xd8\xff\xc0\x00\x11\x08\x00\x14\x00\x00\x03",
+        ),
+        ("zero-h.webp", &zero_vp8),
+    ]);
     let bad = |path: &str| {
         let message = format!("{path} is not a png, jpeg, webp or gif lightbox can read");
         fault("bad_image", &message)
@@ -151,7 +177,15 @@ fn pictures_of_no_size_are_refused_each_named_and_none_beside_them_is_recorded()
     ] {
         assert_eq!(
             faults(&scratch.answer(request)),
-            [bad("b.gif"), bad("c.png")]
+            [
+                bad("b.gif"),
+                bad("c.png"),
+                bad("zero-w.png"),
+                bad("no-ihdr.png"),
+                bad("zero-h.gif"),
+                bad("zero-w.jpg"),
+                bad("zero-h.webp"),
+            ]
         );
     }
     scratch.answer(Request::DbExport);

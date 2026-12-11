@@ -3,12 +3,17 @@
 //! blobs, apart from the page, and kept in `differences/` beside the
 //! store, a cache: deleted, it is measured again.
 //!
-//! A view carries what is kept. What is not yet kept is measured on a
-//! thread of its own after the view is read, so no page waits on it; a
-//! claim beside each pair being measured keeps a second view from
-//! measuring it too.
+//! A view carries what is kept. In `serve`, what is not yet kept is queued
+//! on a single bounded background worker after the view is read, so no page
+//! waits on it and concurrent requests never fan out; a claim beside each
+//! pair being measured keeps another process from measuring it too.
+//! Short-lived CLI processes attach no worker, so exiting never strands a
+//! claim.
 
+use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Condvar, Mutex};
+use std::thread::JoinHandle;
 use std::time::Duration;
 
 use agent_cli_runtime::Refusal;
@@ -21,9 +26,144 @@ use crate::{Process, beside, blobs, stored, thumbnail};
 /// measured in well under a second.
 const ABANDONED: Duration = Duration::from_secs(120);
 
+/// The most pairs queued for background measurement at once; any beyond it
+/// are queued when next shown.
+const QUEUE_LIMIT: usize = 4096;
+
+/// One pair queued for background measurement: its blobs dir, cache dir, and pair.
+type Job = (PathBuf, PathBuf, (String, String));
+
+/// What the worker thread and its callers share: FIFO queue, in-flight/queued
+/// set for deduplication, and whether the worker is closed.
+struct Queue {
+    state: Mutex<(VecDeque<Job>, HashSet<Job>, bool)>,
+    wake: Condvar,
+}
+
+/// Owns the one background worker thread and stops it cleanly on drop or
+/// [`Worker::stop`].
+struct WorkerInner {
+    queue: Arc<Queue>,
+    thread: Mutex<Option<JoinHandle<()>>>,
+}
+
+/// A bounded, single-thread background worker for measuring picture
+/// differences in `serve`. Clones share the same queue and thread.
+#[derive(Clone)]
+pub(crate) struct Worker(Arc<WorkerInner>);
+
+impl std::fmt::Debug for Worker {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Worker(..)")
+    }
+}
+
+impl Worker {
+    /// Starts one background worker thread that runs [`measured`] per pair.
+    pub(crate) fn new() -> Self {
+        Self::with(run_measured)
+    }
+
+    /// Starts one background worker thread running `measure` per pair.
+    fn with(measure: fn(&Path, &Path, &(String, String))) -> Self {
+        let queue = Arc::new(Queue {
+            state: Mutex::new((VecDeque::new(), HashSet::new(), false)),
+            wake: Condvar::new(),
+        });
+        let shared = Arc::clone(&queue);
+        let thread = std::thread::spawn(move || work(&shared, measure));
+        Worker(Arc::new(WorkerInner {
+            queue,
+            thread: Mutex::new(Some(thread)),
+        }))
+    }
+
+    /// Enqueues `pairs` for background measurement, skipping any already
+    /// queued, in-flight, or past [`QUEUE_LIMIT`].
+    fn enqueue(&self, blobs: PathBuf, kept: PathBuf, pairs: Vec<(String, String)>) {
+        let mut state = self.0.queue.state.lock().unwrap_or_else(|e| e.into_inner());
+        let (queue, pending, closed) = &mut *state;
+        if *closed {
+            return;
+        }
+        for pair in pairs {
+            if queue.len() >= QUEUE_LIMIT {
+                break;
+            }
+            let job = (blobs.clone(), kept.clone(), pair);
+            if pending.insert(job.clone()) {
+                queue.push_back(job);
+            }
+        }
+        self.0.queue.wake.notify_one();
+    }
+
+    /// Discards unstarted jobs, wakes the worker to exit, and waits for any
+    /// in-flight measurement to remove its claim.
+    pub(crate) fn stop(&self) {
+        self.0.shutdown(true);
+    }
+}
+
+impl WorkerInner {
+    /// Marks the queue closed, optionally discarding unstarted jobs, wakes
+    /// the worker thread, and joins it.
+    fn shutdown(&self, discard: bool) {
+        {
+            let mut state = self.queue.state.lock().unwrap_or_else(|e| e.into_inner());
+            let (queue, pending, closed) = &mut *state;
+            *closed = true;
+            if discard {
+                while let Some(job) = queue.pop_front() {
+                    pending.remove(&job);
+                }
+            }
+            self.queue.wake.notify_all();
+        }
+        let handle = self.thread.lock().unwrap_or_else(|e| e.into_inner()).take();
+        if let Some(handle) = handle {
+            let _ = handle.join();
+        }
+    }
+}
+
+impl Drop for WorkerInner {
+    fn drop(&mut self) {
+        self.shutdown(true);
+    }
+}
+
+/// Measures one queued pair, ignoring a storage error so it is retried next time.
+fn run_measured(blobs: &Path, kept: &Path, pair: &(String, String)) {
+    // Not measured (a full disk), it is when next shown.
+    let _ = measured(blobs, kept, pair);
+}
+
+/// Runs queued jobs one by one until `queue` is closed and empty.
+fn work(queue: &Queue, measure: fn(&Path, &Path, &(String, String))) {
+    loop {
+        let job = {
+            let mut state = queue.state.lock().unwrap_or_else(|e| e.into_inner());
+            loop {
+                if let Some(job) = state.0.pop_front() {
+                    break job;
+                }
+                if state.2 {
+                    return;
+                }
+                state = queue.wake.wait(state).unwrap_or_else(|e| e.into_inner());
+            }
+        };
+        measure(&job.0, &job.1, &job.2);
+        let mut state = queue.state.lock().unwrap_or_else(|e| e.into_inner());
+        state.1.remove(&job);
+    }
+}
+
 /// Fills in each comparison `view` walks with its difference, as far as it is
 /// known: another size at once, from the versions' sizes, the rest as
-/// kept; then measures those not yet kept, apart.
+/// kept; then queues those not yet kept on `process`'s background worker, if
+/// it has one.
 pub(crate) fn fill(process: &Process, view: impl FnOnce(Each<'_>)) -> Result<(), Refusal> {
     let kept = beside(process, "differences")?;
     let mut unknown: Vec<(String, String)> = Vec::new();
@@ -31,14 +171,10 @@ pub(crate) fn fill(process: &Process, view: impl FnOnce(Each<'_>)) -> Result<(),
         let pair = known(&kept, compared);
         unknown.extend(pair.filter(|pair| !unknown.contains(pair)));
     });
-    if !unknown.is_empty() {
-        let blobs = blobs(process)?;
-        std::thread::spawn(move || {
-            for pair in unknown {
-                // Not measured (a full disk), it is when next shown.
-                let _ = measured(&blobs, &kept, &pair);
-            }
-        });
+    if !unknown.is_empty()
+        && let Some(worker) = &process.differences
+    {
+        worker.enqueue(blobs(process)?, kept, unknown);
     }
     Ok(())
 }
@@ -105,6 +241,15 @@ fn read(kept: &Path, pair: &(String, String)) -> Option<Option<Difference>> {
     serde_json::from_slice(&bytes).ok()
 }
 
+/// Removes a `.claim` file when measurement finishes or returns early.
+struct Claim(PathBuf);
+
+impl Drop for Claim {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 /// Measures `pair` from its blobs in `blobs`, and keeps it in `kept`,
 /// unless it is kept, or another is measuring it.
 fn measured(blobs: &Path, kept: &Path, pair: &(String, String)) -> Result<(), Refusal> {
@@ -113,23 +258,35 @@ fn measured(blobs: &Path, kept: &Path, pair: &(String, String)) -> Result<(), Re
         return Ok(());
     }
     std::fs::create_dir_all(kept).map_err(|error| crate::io(kept, &error))?;
-    let Some(claim) = claimed(kept.join(format!(".{name}.claim"))) else {
+    let Some(_claim) = claimed(kept.join(format!(".{name}.claim"))) else {
         return Ok(());
     };
-    let (_, stored) = keep(blobs, kept, pair, None);
-    let _ = std::fs::remove_file(claim);
-    stored
+    measure_claimed(blobs, kept, pair, &name)
+}
+
+/// Measures `pair` after its claim is held, skipping if another finished
+/// writing `name` before the claim was acquired.
+fn measure_claimed(
+    blobs: &Path,
+    kept: &Path,
+    pair: &(String, String),
+    name: &str,
+) -> Result<(), Refusal> {
+    if kept.join(name).exists() {
+        return Ok(());
+    }
+    keep(blobs, kept, pair, None).1
 }
 
 /// `claim`, made: none when another made it and is not past
 /// [`ABANDONED`].
-fn claimed(claim: PathBuf) -> Option<PathBuf> {
+fn claimed(claim: PathBuf) -> Option<Claim> {
     let made = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(&claim);
     if made.is_ok() {
-        return Some(claim);
+        return Some(Claim(claim));
     }
     let age = std::fs::metadata(&claim)
         .and_then(|metadata| metadata.modified())
@@ -138,7 +295,7 @@ fn claimed(claim: PathBuf) -> Option<PathBuf> {
     match age {
         Some(age) if age < ABANDONED => None,
         // Taken over, its time made now.
-        _ => std::fs::write(&claim, b"").ok().map(|()| claim),
+        _ => std::fs::write(&claim, b"").ok().map(|()| Claim(claim)),
     }
 }
 
@@ -161,13 +318,15 @@ pub(crate) type Each<'a> = &'a mut dyn FnMut(&mut Compared);
 
 #[cfg(test)]
 mod tests {
-    use std::time::SystemTime;
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::{Duration, SystemTime};
 
-    use super::{ABANDONED, measured, name};
+    use super::{ABANDONED, Worker, measure_claimed, measured, name};
 
     /// Measures `pair` with a claim on it made `age` ago, in a directory of
     /// its own: whether the pair was kept, and whether the claim is left.
-    fn measured_past(age: std::time::Duration, test: &str) -> (bool, bool) {
+    fn measured_past(age: Duration, test: &str) -> (bool, bool) {
         let root =
             std::env::temp_dir().join(format!("lightbox-difference-{test}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -192,5 +351,62 @@ mod tests {
     fn a_claim_left_past_abandoned_is_taken_over_and_the_pair_kept() {
         let past = ABANDONED + ABANDONED / 2;
         assert_eq!(measured_past(past, "abandoned"), (true, false));
+    }
+
+    #[test]
+    fn a_pair_written_before_the_claim_was_taken_is_not_recomputed() {
+        let root =
+            std::env::temp_dir().join(format!("lightbox-difference-toctou-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (blobs, kept) = (root.join("blobs"), root.join("differences"));
+        std::fs::create_dir_all(&kept).unwrap();
+        let pair = ("aa".to_owned(), "bb".to_owned());
+        let file = name(&pair);
+        let sentinel = br#"{"kind":"unseen"}"#;
+        std::fs::write(kept.join(&file), sentinel).unwrap();
+        // Blobs do not exist; recomputing would overwrite the sentinel with `null`.
+        measure_claimed(&blobs, &kept, &pair, &file).unwrap();
+        assert_eq!(std::fs::read(kept.join(&file)).unwrap(), sentinel);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn concurrent_enqueue_uses_one_worker_thread_and_deduplicates_in_flight_pairs() {
+        static ACTIVE: AtomicUsize = AtomicUsize::new(0);
+        static MAX_ACTIVE: AtomicUsize = AtomicUsize::new(0);
+        static CALLS: AtomicUsize = AtomicUsize::new(0);
+
+        fn record(_: &Path, _: &Path, _: &(String, String)) {
+            let now = ACTIVE.fetch_add(1, Ordering::SeqCst) + 1;
+            MAX_ACTIVE.fetch_max(now, Ordering::SeqCst);
+            CALLS.fetch_add(1, Ordering::SeqCst);
+            std::thread::sleep(Duration::from_millis(5));
+            ACTIVE.fetch_sub(1, Ordering::SeqCst);
+        }
+
+        ACTIVE.store(0, Ordering::SeqCst);
+        MAX_ACTIVE.store(0, Ordering::SeqCst);
+        CALLS.store(0, Ordering::SeqCst);
+
+        let worker = Worker::with(record);
+        assert_eq!(format!("{worker:?}"), "Worker(..)");
+        let pairs: Vec<(String, String)> = (0..6)
+            .map(|i| (format!("before-{i}"), format!("after-{i}")))
+            .collect();
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                let worker = worker.clone();
+                let pairs = pairs.clone();
+                scope.spawn(move || {
+                    worker.enqueue(PathBuf::from("b"), PathBuf::from("k"), pairs);
+                });
+            }
+        });
+        // Drain every queued job cleanly without discarding.
+        worker.0.shutdown(false);
+        // Enqueue after close is ignored.
+        worker.enqueue(PathBuf::from("b"), PathBuf::from("k"), pairs.clone());
+        assert_eq!(MAX_ACTIVE.load(Ordering::SeqCst), 1);
+        assert_eq!(CALLS.load(Ordering::SeqCst), pairs.len());
     }
 }

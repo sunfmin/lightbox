@@ -51,9 +51,7 @@ fn a_picture_no_manifest_names_is_deleted_under_its_directory() {
     let dir = std::env::temp_dir().join(name);
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let process = Process {
-        db: Some(dir.join("lightbox.db")),
-    };
+    let process = Process::new(Some(dir.join("lightbox.db")));
     for paths in [&["out/a.gif", "out/b.gif"][..], &["out/a.gif"]] {
         let added = answer(&process, run(paths));
         assert!(matches!(added, Answer::Added(_)), "{added:?}");
@@ -80,9 +78,7 @@ fn the_pictures_dropped_last_are_listed_first_and_those_dropped_together_by_path
     let dir = std::env::temp_dir().join(name);
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let process = Process {
-        db: Some(dir.join("lightbox.db")),
-    };
+    let process = Process::new(Some(dir.join("lightbox.db")));
     let all = &["out/a.gif", "out/b.gif", "out/d.gif", "out/c.gif"][..];
     for paths in [all, &["out/a.gif", "out/b.gif"], &["out/a.gif"]] {
         let added = answer(&process, run(paths));

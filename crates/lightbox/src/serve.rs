@@ -46,6 +46,7 @@ pub fn serve(process: service::Process, address: SocketAddr) -> Result<(), Answe
     // On loopback, as `bind` would: guarded only to read each client's
     // release.
     let commands = agent_cli_runtime::serve::Server::guarded("127.0.0.1:0", Releases)?;
+    let process = process.serving();
     let to = Relay {
         commands: commands.address(),
         pages: process.clone(),
@@ -64,10 +65,12 @@ pub fn serve(process: service::Process, address: SocketAddr) -> Result<(), Answe
     });
     watch();
     // It returns once it is sent SIGTERM and has drained: the process ends.
+    let handle_process = process.clone();
     commands.run_streams_as(&api(), move |call, request, input, events| {
         lightbox_core::outdated(call.identity.as_deref())
-            .unwrap_or_else(|| service::handle(&process, request, input, events))
+            .unwrap_or_else(|| service::handle(&handle_process, request, input, events))
     });
+    process.stop();
     Ok(())
 }
 
