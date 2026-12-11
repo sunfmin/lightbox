@@ -65,17 +65,22 @@ fn boot_out(domain: &str) {
 /// has, and bootstraps it into the Background domain, the agent booted out
 /// first: `url` is where it answers once it runs.
 pub fn install(program: &Path, args: &[String], url: String) -> Answer {
+    let path_env = std::env::var("PATH").unwrap_or_default();
+    if found(&path_env, "launchctl").is_none() {
+        return Answer::install_failed("launchctl bootstrap", "launchctl does not run");
+    }
     let domain = match domain() {
         Some(domain) => domain,
         None => return Answer::install_failed("`id -u`", "it named no user id"),
     };
     let (plist, log) = (plist(), home().join(agent::LOG));
+    let existed = plist.exists();
     let text = agent::plist(
         &program.to_string_lossy(),
         args,
         &log.to_string_lossy(),
         &home().to_string_lossy(),
-        &std::env::var("PATH").unwrap_or_default(),
+        &path_env,
     );
     let written = [plist.parent(), log.parent()]
         .into_iter()
@@ -95,12 +100,19 @@ pub fn install(program: &Path, args: &[String], url: String) -> Answer {
             installed: true,
             url: Some(url),
         },
-        Some(output) => {
-            let what = format!("launchctl bootstrap {domain} {path}");
-            let why = String::from_utf8_lossy(&output.stderr);
-            Answer::install_failed(&what, why.trim())
+        failed => {
+            if !existed {
+                let _ = std::fs::remove_file(&plist);
+            }
+            match failed {
+                Some(output) => {
+                    let what = format!("launchctl bootstrap {domain} {path}");
+                    let why = String::from_utf8_lossy(&output.stderr);
+                    Answer::install_failed(&what, why.trim())
+                }
+                None => Answer::install_failed("launchctl bootstrap", "launchctl does not run"),
+            }
         }
-        None => Answer::install_failed("launchctl bootstrap", "launchctl does not run"),
     }
 }
 

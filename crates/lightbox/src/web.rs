@@ -36,31 +36,60 @@ const PLACES: &str = include_str!("web/places.js");
 type Answered = (u16, &'static str, Vec<u8>);
 
 /// Answers each request `client`, a browser's connection, sends, from
-/// `process`'s store, on this thread.
-pub fn converse(process: &Process, client: std::net::TcpStream) {
-    http::converse(client, |method, url, body| {
-        if method == "POST" && POSTS.contains(&url) {
-            post(process, body)
-        } else {
-            answered(process, method, url)
-        }
+/// `process`'s store, on this thread, holding `initial` for the first
+/// request and acquiring a fresh guard via `acquire` for each subsequent
+/// keep-alive request until `draining` is set, the connection idles out, or
+/// the client closes.
+pub fn converse<G>(
+    process: &Process,
+    client: std::net::TcpStream,
+    draining: &std::sync::atomic::AtomicBool,
+    initial: G,
+    acquire: impl Fn() -> G,
+) {
+    http::converse(client, draining, initial, acquire, |head, body| {
+        respond(process, head, body)
     });
+}
+
+/// Validates request headers (`Host`, `Sec-Fetch-Site`, `Origin`, and
+/// `Content-Type` on `POST /api/*`) before dispatching to [`post`] or
+/// [`answered`].
+fn respond(process: &Process, head: &http::Head, body: &mut dyn std::io::Read) -> Answered {
+    if let Some(message) =
+        lightbox_core::view::refused_headers(head.host_ok, head.cross_site, head.origin_ok)
+    {
+        return json_error(403, message);
+    }
+    if head.method == "POST" && POSTS.contains(&head.target.as_str()) {
+        let is_json = !head.duplicate_content_type
+            && head
+                .content_type
+                .as_deref()
+                .is_some_and(lightbox_core::view::is_json);
+        if !is_json {
+            return json_error(415, "Content-Type must be application/json");
+        }
+        if head.length > REVIEW_LIMIT {
+            return json_error(413, "a review is at most 1 MiB");
+        }
+        post(process, body)
+    } else {
+        answered(process, &head.method, &head.target)
+    }
 }
 
 /// The most bytes a submitted review's `Request` may be.
 const REVIEW_LIMIT: u64 = 1024 * 1024;
 
-/// What the page posts to one of [`POSTS`]: the body, that command's `Request`, answered by the one `handle` with its
+/// What the page posts to one of [`POSTS`]: the body, already bounded to
+/// [`REVIEW_LIMIT`] by `web::http`, answered by the one `handle` with its
 /// `Answer`, as the command's path answers it.
 fn post(process: &Process, body: &mut dyn std::io::Read) -> Answered {
     use agent_cli_runtime::Outcome;
     let mut bytes = Vec::new();
-    let mut limited = std::io::Read::take(body, REVIEW_LIMIT + 1);
-    if std::io::Read::read_to_end(&mut limited, &mut bytes).is_err() {
-        return text(400, "the review could not be read");
-    }
-    if bytes.len() as u64 > REVIEW_LIMIT {
-        return text(413, "a review is at most 1 MiB");
+    if std::io::Read::read_to_end(body, &mut bytes).is_err() {
+        return json_error(400, "the review could not be read");
     }
     use lightbox_core::Request::{self, Deliver, Submit};
     let answer = match serde_json::from_slice(&bytes) {
@@ -211,6 +240,12 @@ fn picture(read: Result<Option<Vec<u8>>, Refusal>) -> Answered {
 /// A plain answer of `status`.
 fn text(status: u16, message: &str) -> Answered {
     (status, "text/plain; charset=utf-8", message.into())
+}
+
+/// A JSON error answer of `status`, shaped as `page.js` reads it (`answer.error`).
+fn json_error(status: u16, message: &str) -> Answered {
+    let body = serde_json::json!({ "error": message }).to_string();
+    (status, "application/json", body.into_bytes())
 }
 
 /// The desk `view` as a page.

@@ -190,6 +190,97 @@ fn a_browser_s_get_is_a_page_and_anything_else_a_command() {
 }
 
 #[test]
+fn only_loopback_hosts_origins_and_expected_content_types_are_admitted() {
+    use lightbox_core::view::{
+        BodyKind, body_kind, command_accepts, is_cross_site, is_json, is_loopback_host,
+        is_loopback_origin,
+    };
+    for host in [
+        "127.0.0.1",
+        "127.0.0.1:7878",
+        "localhost",
+        "LOCALHOST:8080",
+        "[::1]",
+        "[::1]:9000",
+    ] {
+        assert!(is_loopback_host(host), "should accept Host {host}");
+    }
+    for host in [
+        "",
+        "evil.example",
+        "evil.example:7878",
+        "localhost.evil.example",
+        "127.0.0.1.evil.example",
+        "evil.example@127.0.0.1",
+        "127.0.0.1:",
+        "127.0.0.1:0",
+        "127.0.0.1:abc",
+        "127.0.0.1:99999",
+        "127.0.0.1:+80",
+        "[::1]:",
+        "[::1]:0",
+        "[::1].evil.example",
+        "0.0.0.0:7878",
+    ] {
+        assert!(!is_loopback_host(host), "should reject Host {host}");
+    }
+    for origin in [
+        "http://127.0.0.1",
+        "http://127.0.0.1:7878",
+        "http://localhost:7878",
+        "http://[::1]:7878",
+        "https://localhost:7878",
+    ] {
+        assert!(is_loopback_origin(origin), "should accept Origin {origin}");
+    }
+    for origin in [
+        "",
+        "null",
+        "http://evil.example",
+        "https://evil.example:7878",
+        "http://127.0.0.1:7878/path",
+        "http://127.0.0.1/path",
+        "file://",
+    ] {
+        assert!(!is_loopback_origin(origin), "should reject Origin {origin}");
+    }
+    assert!(is_cross_site("cross-site"));
+    assert!(is_cross_site(" Cross-Site "));
+    assert!(!is_cross_site("same-origin"));
+    assert!(!is_cross_site("same-site"));
+    assert!(!is_cross_site("none"));
+
+    assert!(is_json("application/json"));
+    assert!(is_json("Application/JSON; charset=utf-8"));
+    assert!(!is_json("text/plain"));
+    assert!(!is_json("application/x-www-form-urlencoded"));
+    assert!(!is_json("multipart/form-data; boundary=abc"));
+
+    assert_eq!(
+        body_kind("application/json; charset=utf-8"),
+        Some(BodyKind::Json)
+    );
+    assert_eq!(body_kind("application/x-ndjson"), Some(BodyKind::Ndjson));
+    assert_eq!(
+        body_kind("multipart/form-data; boundary=abc"),
+        Some(BodyKind::Multipart)
+    );
+    assert_eq!(body_kind("text/plain"), None);
+    assert_eq!(body_kind("application/x-www-form-urlencoded"), None);
+
+    assert!(command_accepts("/feedback", BodyKind::Json));
+    assert!(!command_accepts("/feedback", BodyKind::Multipart));
+    assert!(!command_accepts("/feedback", BodyKind::Ndjson));
+    assert!(command_accepts("/add", BodyKind::Multipart));
+    assert!(command_accepts("/add", BodyKind::Json));
+    assert!(command_accepts("/review", BodyKind::Multipart));
+    assert!(command_accepts("/review", BodyKind::Json));
+    assert!(command_accepts("/changes", BodyKind::Ndjson));
+    assert!(command_accepts("/changes", BodyKind::Json));
+    assert!(!command_accepts("/changes", BodyKind::Multipart));
+}
+
+#[test]
 fn an_answer_exits_0_a_refusal_by_its_first_fault_and_the_runtime_s_1() {
     let serving = Answer::Serving {
         serving: String::from("http://127.0.0.1:7878"),

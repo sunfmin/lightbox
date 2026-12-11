@@ -6674,6 +6674,345 @@ fn add_names_the_screen_change_lines_a_commit_holds_outside_its_trailers() {
     assert_eq!(answer.get("undescribed"), None, "{answer}");
 }
 
+#[cfg(feature = "serve")]
+#[test]
+fn serve_rejects_non_loopback_host_cross_site_wrong_content_type_and_oversized_posts() {
+    use std::io::{Read, Write};
+    use std::time::{Duration, Instant};
+
+    let scratch = Scratch::new("http-security");
+    let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
+    let address = served.url.trim_start_matches("http://");
+
+    let send = |request: &str| -> (u16, String, Vec<u8>) {
+        let mut stream = std::net::TcpStream::connect(address).expect("it answers");
+        stream
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+        stream.write_all(request.as_bytes()).unwrap();
+        let mut answer = Vec::new();
+        stream.read_to_end(&mut answer).unwrap();
+        let end = answer
+            .windows(4)
+            .position(|w| w == b"\r\n\r\n")
+            .unwrap_or_else(|| panic!("no head in {:?}", String::from_utf8_lossy(&answer)));
+        let head = String::from_utf8_lossy(&answer[..end]).into_owned();
+        let status = head.split(' ').nth(1).unwrap().parse().unwrap();
+        (status, head, answer[end + 4..].to_vec())
+    };
+
+    let doctor = r#"{"command":"doctor"}"#;
+    let submit = r#"{"command":"submit","review":{"summary":"x","images":[]}}"#;
+
+    // Non-loopback or missing Host is rejected on both pages and commands.
+    for req in [
+        "GET /api/version HTTP/1.1\r\nHost: evil.example\r\nConnection: close\r\n\r\n".to_owned(),
+        "GET /api/version HTTP/1.1\r\nConnection: close\r\n\r\n".to_owned(),
+        format!(
+            "POST /doctor HTTP/1.1\r\nHost: evil.example\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{doctor}",
+            doctor.len()
+        ),
+        format!(
+            "POST /doctor HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{doctor}",
+            doctor.len()
+        ),
+    ] {
+        let (status, _, body) = send(&req);
+        assert_eq!(status, 403, "{req}: {}", String::from_utf8_lossy(&body));
+    }
+
+    // Sec-Fetch-Site: cross-site and non-loopback Origin are rejected on both pages and commands.
+    for extra in [
+        "Sec-Fetch-Site: cross-site\r\n",
+        "Origin: https://evil.example\r\n",
+        "Origin: null\r\n",
+    ] {
+        let page_get = format!(
+            "GET /api/version HTTP/1.1\r\nHost: {address}\r\n{extra}Connection: close\r\n\r\n"
+        );
+        let page_post = format!(
+            "POST /api/submit HTTP/1.1\r\nHost: {address}\r\n{extra}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{submit}",
+            submit.len()
+        );
+        let cmd_post = format!(
+            "POST /doctor HTTP/1.1\r\nHost: {address}\r\n{extra}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{doctor}",
+            doctor.len()
+        );
+        for req in [page_get, page_post, cmd_post] {
+            let (status, _, body) = send(&req);
+            assert_eq!(status, 403, "{req}: {}", String::from_utf8_lossy(&body));
+        }
+    }
+
+    // Loopback Origin and same-origin Sec-Fetch-Site are accepted.
+    let ok = "GET /api/version HTTP/1.1\r\nHost: localhost:7878\r\nOrigin: http://localhost:7878\r\nSec-Fetch-Site: same-origin\r\nConnection: close\r\n\r\n";
+    assert_eq!(send(ok).0, 200);
+
+    // POST /api/* with Content-Type: text/plain is rejected with a JSON error.
+    let plain_page = format!(
+        "POST /api/submit HTTP/1.1\r\nHost: {address}\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{submit}",
+        submit.len()
+    );
+    let (status, head, body) = send(&plain_page);
+    assert_eq!(status, 415, "{}", String::from_utf8_lossy(&body));
+    assert_eq!(header(&head, "content-type"), "application/json");
+    let parsed: serde_json::Value = serde_json::from_slice(&body).expect("JSON error");
+    assert!(parsed["error"].is_string(), "{parsed}");
+
+    // Command POSTs reject text/plain and multipart on JSON-only endpoints.
+    let plain_cmd = format!(
+        "POST /doctor HTTP/1.1\r\nHost: {address}\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{doctor}",
+        doctor.len()
+    );
+    assert_eq!(send(&plain_cmd).0, 400);
+    let multipart_body = "--b\r\nContent-Disposition: form-data; name=\"request\"\r\n\r\n{\"command\":\"feedback\"}\r\n--b--\r\n";
+    let multipart_cmd = format!(
+        "POST /feedback HTTP/1.1\r\nHost: {address}\r\nContent-Type: multipart/form-data; boundary=b\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{multipart_body}",
+        multipart_body.len()
+    );
+    assert_eq!(send(&multipart_cmd).0, 400);
+
+    // POST /api/submit exceeding REVIEW_LIMIT receives 413 JSON promptly
+    // without waiting to drain an advertised 100 MiB unread body.
+    let oversized = format!(
+        "POST /api/submit HTTP/1.1\r\nHost: {address}\r\nContent-Type: application/json\r\nContent-Length: 104857600\r\n\r\n"
+    );
+    let started = Instant::now();
+    let (status, head, body) = send(&oversized);
+    assert!(
+        started.elapsed() < Duration::from_secs(1),
+        "413 took {:?}",
+        started.elapsed()
+    );
+    assert_eq!(status, 413, "{}", String::from_utf8_lossy(&body));
+    assert_eq!(header(&head, "content-type"), "application/json");
+    assert!(head.contains("Connection: close"), "{head}");
+    let parsed: serde_json::Value = serde_json::from_slice(&body).expect("JSON 413 error");
+    assert!(parsed["error"].is_string(), "{parsed}");
+}
+
+#[cfg(all(feature = "serve", unix))]
+#[test]
+fn serve_drains_an_in_flight_page_submit_on_sigterm() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::time::{Duration, Instant};
+
+    let scratch = Scratch::new("drain-page");
+    let name = unique("drain-page");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    write(&dir, "shots/a.png", &png(40, 30, &name));
+    let mut add = binary(&scratch, &["add"]);
+    add.env_remove(SERVER).arg(&dir);
+    let (added, code) = run(add);
+    assert_eq!(code, 0, "{added}");
+
+    // Stand-in factorium that signals when delivery starts, sleeps briefly
+    // so SIGTERM arrives mid-request, then completes delivery.
+    let bin = scratch.0.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let checkouts = serde_json::json!([{"name": "shots", "path": dir, "base": "main"}]);
+    std::fs::write(scratch.0.join("checkouts.json"), checkouts.to_string()).unwrap();
+    let marker = scratch.0.join("in-flight");
+    let script = format!(
+        r#"#!/bin/sh
+case "$1 $2" in
+    "checkout list") cat "{dir}/checkouts.json" ;;
+    "issue list") echo "[]" ;;
+    "issue add")
+        cat >/dev/null
+        touch "{marker}"
+        sleep 0.3
+        echo '{{"number": 99}}' ;;
+esac
+"#,
+        dir = scratch.0.display(),
+        marker = marker.display(),
+    );
+    let factorium = bin.join("factorium");
+    std::fs::write(&factorium, script).unwrap();
+    std::fs::set_permissions(&factorium, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let mut serve_cmd = binary(&scratch, &["serve", "--port", "0"]);
+    serve_cmd.env("PATH", format!("{}:/usr/bin:/bin", bin.display()));
+    let mut served = Served::spawn(serve_cmd).expect("it serves");
+    let image = pictures(&batch_on(&served, &added["batch"]))[0]["image"].clone();
+    let body = serde_json::json!({
+        "command": "submit",
+        "review": {
+            "batch": added["batch"],
+            "summary": "fix during drain",
+            "images": [{"image": image, "version": 1, "verdict": "needs_change", "comments": []}],
+        }
+    })
+    .to_string();
+
+    let url = served.url.clone();
+    let submitting = std::thread::spawn(move || {
+        use std::io::{Read, Write};
+        let address = url.trim_start_matches("http://");
+        let mut stream = std::net::TcpStream::connect(address).expect("it answers");
+        stream
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .unwrap();
+        let req = format!(
+            "POST /api/submit HTTP/1.1\r\nHost: {address}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        );
+        stream.write_all(req.as_bytes()).unwrap();
+        let mut answer = Vec::new();
+        stream.read_to_end(&mut answer).unwrap();
+        let end = answer
+            .windows(4)
+            .position(|w| w == b"\r\n\r\n")
+            .expect("a head");
+        let head = String::from_utf8_lossy(&answer[..end]).into_owned();
+        let status: u16 = head.split(' ').nth(1).unwrap().parse().unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&answer[end + 4..]).expect("JSON");
+        (status, json)
+    });
+
+    // Wait until `POST /api/submit` is mid-flight inside `factorium issue add`.
+    let started = Instant::now();
+    while !marker.exists() {
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "never entered factorium"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let pid = served.child.id().to_string();
+    assert!(
+        Command::new("kill")
+            .args(["-TERM", &pid])
+            .status()
+            .unwrap()
+            .success()
+    );
+
+    let (status, answer) = submitting.join().expect("submit finished");
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(
+        answer["delivery"],
+        serde_json::json!({"state": "delivered", "joined": false, "issue": "shots#99"}),
+        "{answer}"
+    );
+    let exit = served.child.wait().unwrap();
+    assert!(exit.success(), "serve drained and exited 0: {exit:?}");
+}
+
+#[cfg(all(feature = "serve", feature = "remote"))]
+#[test]
+fn review_on_server_survives_a_serve_restart_and_returns_feedback() {
+    use std::time::Duration;
+
+    let scratch = Scratch::new("review-restart");
+    let name = unique("review-restart");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    write(&dir, "shots/a.png", &png(40, 30, &name));
+
+    let port = free_port();
+    let port_arg = port.to_string();
+    let start = || Served::start(&scratch, &["--port", &port_arg]).expect("it serves");
+    let served = start();
+    let url = served.url.clone();
+
+    let mut command = binary(&scratch, &["review", "--timeout", "15s", "--server", &url]);
+    command.env_remove(SERVER).env("PATH", "/usr/bin:/bin");
+    let (mut child, waiting) = reviewing(command, &dir);
+
+    // Stop `serve` and leave the port down long enough for `review` to hit
+    // an `unreachable` poll.
+    drop(served);
+    std::thread::sleep(Duration::from_millis(650));
+    assert!(
+        matches!(child.try_wait(), Ok(None)),
+        "review aborted during transient serve restart"
+    );
+
+    // Bring `serve` back on the same port and submit the review.
+    let served = start();
+    submit_on_page(&served, &waiting["batch"], "survived restart");
+    let output = child.wait_with_output().unwrap();
+    let answer: serde_json::Value = serde_json::from_slice(&output.stdout).expect("one JSON");
+    assert_eq!(output.status.code(), Some(0), "{answer}");
+    assert_eq!(
+        answer["feedback"][0]["text"], "survived restart",
+        "{answer}"
+    );
+}
+
+#[cfg(all(feature = "serve", unix))]
+#[test]
+fn install_writes_absolute_symlink_path_and_cleans_up_plist_on_failure() {
+    let scratch = Scratch::new("install-hardened");
+    let stand_ins = StandIns::new(&scratch, false);
+    let plist = stand_ins
+        .home
+        .join("Library/LaunchAgents/orca-studio.lightbox.plist");
+
+    // Without launchctl on PATH, install fails without creating a stray plist.
+    let mut no_launchctl = binary(&scratch, &["install"]);
+    no_launchctl
+        .env("HOME", &stand_ins.home)
+        .env("PATH", "/usr/bin")
+        .env("DEV_PORT_BASE", "7000");
+    let (answer, code) = run(no_launchctl);
+    assert_eq!(
+        (&answer["faults"][0]["code"], code),
+        (&"install_failed".into(), 1)
+    );
+    assert!(!plist.exists(), "stray plist written without launchctl");
+
+    // When bootstrap fails on a fresh install, the newly created plist is removed.
+    std::fs::write(scratch.0.join("refuse"), "").unwrap();
+    let (answer, code) = run(stand_ins.binary(&scratch, &["install"], Some(7000)));
+    assert_eq!(
+        (&answer["faults"][0]["code"], code),
+        (&"install_failed".into(), 1)
+    );
+    assert!(
+        !plist.exists(),
+        "stray plist left after fresh bootstrap failure"
+    );
+    std::fs::remove_file(scratch.0.join("refuse")).unwrap();
+
+    // Invoked via a relative path to a symlink, ProgramArguments[0] is
+    // absolutized while preserving the symlink.
+    let rel_dir = scratch.0.join("rel-bin");
+    std::fs::create_dir_all(&rel_dir).unwrap();
+    let symlink = rel_dir.join("lightbox");
+    std::os::unix::fs::symlink(BINARY, &symlink).unwrap();
+    let mut relative = binary_at(Path::new("./rel-bin/lightbox"), &scratch, &["install"]);
+    relative
+        .current_dir(&scratch.0)
+        .env("HOME", &stand_ins.home)
+        .env("PATH", format!("{}:/usr/bin:/bin", stand_ins.bin.display()))
+        .env("DEV_PORT_BASE", "7000");
+    let (answer, code) = run(relative);
+    assert_eq!(code, 0, "{answer}");
+    let read = launchd_reads(&plist);
+    assert_eq!(
+        read["ProgramArguments"][0],
+        symlink.to_str().unwrap(),
+        "{read}"
+    );
+
+    // When bootstrap fails on a re-install where a plist already existed,
+    // the existing plist is not deleted.
+    std::fs::write(scratch.0.join("refuse"), "").unwrap();
+    let (answer, code) = run(stand_ins.binary(&scratch, &["install"], Some(7000)));
+    assert_eq!(
+        (&answer["faults"][0]["code"], code),
+        (&"install_failed".into(), 1)
+    );
+    assert!(
+        plist.exists(),
+        "existing plist was removed on failed re-install"
+    );
+}
+
 /// A repo tracked by a stand-in `factorium` with a proving branch and a
 /// server speaking to that tracker.
 #[cfg(feature = "serve")]

@@ -857,9 +857,11 @@ fn default_port() -> Result<u16, Answer> {
 #[cfg(feature = "serve")]
 fn install(process: &service::Process) -> Result<Answer, Answer> {
     let port = default_port()?;
-    // The path this binary was run by, not its target: a Homebrew link
-    // outlives the version it points at.
+    // The path this binary was run by, absolutized without resolving
+    // symlinks: a Homebrew link outlives the version it points at, and
+    // launchd starts `serve` from `$HOME`.
     let program = std::env::current_exe()
+        .and_then(|program| std::path::absolute(&program))
         .map_err(|error| Answer::install_failed("finding this binary", &error.to_string()))?;
     // The store this run finds, named: launchd hands `serve` none of this
     // shell's environment.
