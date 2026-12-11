@@ -391,6 +391,14 @@
       "commits_90d": 22,
       "commits_total": 22,
       "reason": "Already deep: two public functions, inbox and desk, worked out from one read of the store (gathered) so they agree; the dealing into cards behind them is the module's own work and would leak if split"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox/src/web/desk.rs",
+      "prod_lines": 482,
+      "commits_90d": 22,
+      "commits_total": 22,
+      "reason": "Already deep: its interface is one function (page) plus ENTER, hiding the entire desk HTML rendering (switcher, news, switches, language picker, groups, batch view, asks bar, crops, embedded JSON) over pure Desk data with no I/O or pass-throughs; its churn followed desk features."
     }
   ],
   "kept_spans": [
