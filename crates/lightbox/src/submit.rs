@@ -111,76 +111,43 @@ pub fn batch(paths: &[PathBuf], submitter: String, run: Run) -> Result<Batch, An
 }
 
 /// The batch that says each directory of `paths` holds no image any more,
-/// submitted by `submitter`; or the refusal naming each path that cannot
-/// be in it, a file or a directory that holds an image among them.
+/// submitted by `submitter`; or the refusal: a file, a directory that
+/// holds an image, or paths not in one worktree with an origin.
 fn emptied(paths: &[PathBuf], submitter: String) -> Result<Batch, Answer> {
-    let mut faults = Vec::new();
-    let mut found: BTreeMap<PathBuf, Vec<PathBuf>> = BTreeMap::new();
+    let mut found: Option<(PathBuf, String)> = None;
+    let mut directories = BTreeSet::new();
     for path in paths {
-        if path.is_file() {
-            return Err(Answer::usage(format!(
-                "{} is a file: `--empty` speaks for directories, each with no image",
+        let (mut images, mut faults) = (BTreeSet::new(), Vec::new());
+        collect(path, true, &mut images, &mut faults);
+        if path.is_file() || !images.is_empty() {
+            let message = format!(
+                "{} is a file or holds images: `--empty` speaks for directories with none",
                 shown(path)
-            )));
-        }
-        let mut images = BTreeSet::new();
-        if path.is_dir() {
-            collect(path, true, &mut images, &mut faults);
-        }
-        if !images.is_empty() {
-            return Err(Answer::usage(format!(
-                "{} holds {} images: `--empty` speaks for a directory with none; add it without `--empty`",
-                shown(path),
-                images.len()
-            )));
+            );
+            return Err(Answer::usage(message));
         }
         let Some((there, whole)) = resolved(path) else {
-            faults.push(Fault::missing(&shown(path)));
-            continue;
+            return Err(Answer::refused(vec![Fault::missing(&shown(path))]));
         };
-        match git::root(&there) {
-            Some(root) => found.entry(root).or_default().push(whole),
-            None => faults.push(Fault::not_in_repo(&shown(path))),
+        let (here, origin) = repo(&there)?;
+        let (root, _) = found.get_or_insert((here.clone(), origin));
+        if *root != here {
+            let roots = [shown(root), shown(&here)];
+            return Err(Answer::refused(vec![Fault::many_worktrees(&roots)]));
         }
+        directories.extend(from_root(root, &whole));
     }
-    if found.len() > 1 {
-        let roots: Vec<String> = found.keys().map(|root| shown(root)).collect();
-        faults.push(Fault::many_worktrees(&roots));
-    }
-    let mut origin = None;
-    for (root, given) in &found {
-        origin = git::origin(root);
-        if origin.is_none() {
-            let faulty = given
-                .iter()
-                .map(|one| Fault::no_origin(&shown(one), &shown(root)));
-            faults.extend(faulty);
-        }
-    }
-    if !faults.is_empty() {
-        return Err(Answer::refused(faults));
-    }
-    let (Some((root, given)), Some(origin)) = (found.into_iter().next(), origin) else {
+    let Some((root, origin)) = found else {
         return Err(Answer::refused(vec![Fault::no_images()]));
     };
+    let mut faults = Vec::new();
     let declared = declared(&root, &mut faults);
     if !faults.is_empty() {
         return Err(Answer::refused(faults));
     }
-    let mut directories: Vec<String> = (given.iter())
-        .filter_map(|path| from_root(&root, path))
-        .collect();
-    directories.sort();
-    directories.dedup();
-    let given = directories.clone();
-    Ok(made(
-        &root,
-        origin,
-        (given, directories),
-        submitter,
-        Vec::new(),
-        declared,
-    ))
+    let directories: Vec<String> = directories.into_iter().collect();
+    let given = (directories.clone(), directories);
+    Ok(made(&root, origin, given, submitter, Vec::new(), declared))
 }
 
 /// `path`, whole, from the worktree's `root`, empty for the root: a
