@@ -1751,7 +1751,30 @@ fn a_changed_picture_says_how_much_changed_and_outlines_where_beside_the_version
         look.env_remove(SERVER);
         assert_eq!(run(look).1, 0);
     }
-    let desk = served.json("/");
+    // Running CLI `lightbox inbox` on unmeasured pairs never strands `.claim` files.
+    let cache = scratch.0.join("store/differences");
+    let _ = std::fs::remove_dir_all(&cache);
+    let mut inbox_cmd = binary(&scratch, &["inbox"]);
+    inbox_cmd.env_remove(SERVER);
+    assert_eq!(run(inbox_cmd).1, 0);
+    assert!(
+        !cache.exists(),
+        "CLI inbox must not spawn background diff claims"
+    );
+    // Let `serve` re-measure via its bounded worker.
+    let mut desk = served.json("/");
+    for _ in 0..100 {
+        let laid = pictures(&desk["open"]);
+        if laid
+            .iter()
+            .find(|one| one["path"] == "corner.png")
+            .is_some_and(|one| !one["said"].is_null())
+        {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        desk = served.json("/");
+    }
     let card = &desk["open"]["cards"][0];
     let laid = pictures(&desk["open"]);
     let of = |path: &str| {

@@ -48,10 +48,9 @@ fn run(paths: &[&str]) -> Request {
 /// The process of a store in `dir`, its factorium one of the test's own
 /// that is not there: no checkouts, whoever runs the test.
 fn process(dir: &std::path::Path) -> Process {
-    Process {
-        db: Some(dir.join("lightbox.db")),
-        tracker: Some(dir.join("factorium").display().to_string()),
-    }
+    let mut process = Process::new(Some(dir.join("lightbox.db")));
+    process.tracker = Some(dir.join("factorium").display().to_string());
+    process
 }
 
 #[test]

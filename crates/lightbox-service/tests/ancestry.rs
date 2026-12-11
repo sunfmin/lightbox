@@ -23,12 +23,11 @@ impl Scratch {
     }
 
     fn process(&self) -> Process {
-        Process {
-            db: Some(self.db()),
-            // A factorium of this store's own that is not there: no
-            // checkouts, whoever runs the test.
-            tracker: Some(self.0.join("factorium").display().to_string()),
-        }
+        let mut process = Process::new(Some(self.db()));
+        // A factorium of this store's own that is not there: no
+        // checkouts, whoever runs the test.
+        process.tracker = Some(self.0.join("factorium").display().to_string());
+        process
     }
 }
 

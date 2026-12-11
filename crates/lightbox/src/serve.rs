@@ -63,6 +63,7 @@ pub fn serve(process: service::Process, address: SocketAddr) -> Result<(), Answe
     // On loopback, as `bind` would: guarded to validate Host/Origin/CSRF/
     // Content-Type and read each client's release.
     let commands = agent_cli_runtime::serve::Server::guarded("127.0.0.1:0", Releases)?;
+    let process = process.serving();
     let draining = Arc::new(AtomicBool::new(false));
     let active = Arc::new(AtomicUsize::new(0));
     let handler =
@@ -97,6 +98,7 @@ pub fn serve(process: service::Process, address: SocketAddr) -> Result<(), Answe
     });
     watch();
     // Returns once sent SIGTERM and commands have drained.
+    let handle_process = process.clone();
     commands.run_streams_as(&api(), move |call, request, input, events| {
         if !command_accepts(&call.path, call.identity.body) {
             return Answer::from(Refusal::BadRequest {
@@ -104,7 +106,7 @@ pub fn serve(process: service::Process, address: SocketAddr) -> Result<(), Answe
             });
         }
         lightbox_core::outdated(call.identity.version.as_deref())
-            .unwrap_or_else(|| service::handle(&process, request, input, events))
+            .unwrap_or_else(|| service::handle(&handle_process, request, input, events))
     });
     // Wake `front.accept()`, close the listener, and drain active page requests.
     draining.store(true, Ordering::SeqCst);
@@ -117,6 +119,7 @@ pub fn serve(process: service::Process, address: SocketAddr) -> Result<(), Answe
     while active.load(Ordering::SeqCst) > 0 && Instant::now() < deadline {
         thread::sleep(Duration::from_millis(10));
     }
+    process.stop();
     Ok(())
 }
 

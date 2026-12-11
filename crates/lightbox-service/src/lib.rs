@@ -47,7 +47,8 @@ use lightbox_core::{Answer, Request};
 
 /// What the process that runs `handle` was given, on its own machine: where
 /// its store is (`--db`; else `lightbox`'s environment or XDG data
-/// directory, as the runtime finds it), and the factorium it runs.
+/// directory, as the runtime finds it), the factorium it runs, and, in
+/// `serve`, the bounded background worker that measures picture differences.
 #[derive(Clone, Debug, Default)]
 pub struct Process {
     /// `--db`.
@@ -56,9 +57,35 @@ pub struct Process {
     /// reviews; None runs `factorium` as `PATH` finds it. One that is not
     /// there reads as no factorium on this host.
     pub tracker: Option<String>,
+    differences: Option<difference::Worker>,
 }
 
 impl Process {
+    /// A short-lived process using `db`: spawns no background worker, so
+    /// exiting never strands `.claim` files.
+    pub fn new(db: Option<PathBuf>) -> Self {
+        Process {
+            db,
+            tracker: None,
+            differences: None,
+        }
+    }
+
+    /// Attaches a bounded background worker for measuring differences apart
+    /// from the pages in `serve`.
+    pub fn serving(mut self) -> Self {
+        self.differences = Some(difference::Worker::new());
+        self
+    }
+
+    /// Stops any background worker, discarding unstarted jobs and waiting
+    /// for an in-flight measurement to remove its claim before returning.
+    pub fn stop(&self) {
+        if let Some(worker) = &self.differences {
+            worker.stop();
+        }
+    }
+
     /// The program run as factorium.
     pub(crate) fn tracker(&self) -> &str {
         self.tracker
