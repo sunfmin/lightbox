@@ -2,11 +2,11 @@
   "suites": {
     "rust": {
       "prod_lines": 11585,
-      "test_lines": 11101,
+      "test_lines": 11129,
       "tests": 177,
       "failures": 0,
       "test_seconds": 0.197,
-      "covered_lines": 7321,
+      "covered_lines": 7322,
       "uncovered_lines": 58
     }
   },
@@ -31,6 +31,13 @@
       "from": 0.0,
       "to": 1.0,
       "reason": "lib.rs named (the directory flush) cannot be told from Ok(()) without a power loss: the rename it makes durable is already visible to every reader, so no fast test can see it; its order (flush before the rows commit) is held by models/Blobs.tla, whose reject trace rows-committed-before-the-flush ties the model to it"
+    },
+    {
+      "suite": "rust",
+      "metric": "survived_mutants",
+      "from": 0.0,
+      "to": 1.0,
+      "reason": "agent.rs boot_out's < vs <= compares real monotonic Instant::elapsed() against GONE_WITHIN (30s) in a 100ms polling loop, differing only on the exact 30.000000000s nanosecond boundary and changing nothing observable in any fast or deterministic test."
     }
   ],
   "kept": [
@@ -482,8 +489,8 @@
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 177,
-      "test_seconds": 34.101
+      "uncovered_lines": 176,
+      "test_seconds": 34.638
     }
   }
 }

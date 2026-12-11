@@ -3606,6 +3606,37 @@ fn install_refuses_without_a_port_base_and_names_launchctl_s_refusal() {
     );
     assert!(!plist.exists(), "stray plist written without launchctl");
 
+    // When `id -u` fails with output or succeeds with none, install refuses
+    // without touching the plist or calling launchctl.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let fake_id = stand_ins.bin.join("id");
+        for (label, script) in [
+            ("nonzero with output", "#!/bin/sh\necho 501\nexit 1\n"),
+            ("empty output", "#!/bin/sh\nexit 0\n"),
+        ] {
+            std::fs::write(&fake_id, script).unwrap();
+            std::fs::set_permissions(&fake_id, std::fs::Permissions::from_mode(0o755)).unwrap();
+            let (answer, code) = run(stand_ins.binary(&scratch, &["install"], Some(7000)));
+            assert_eq!(
+                (&answer["faults"][0]["code"], code),
+                (&"install_failed".into(), 1),
+                "id {label}: {answer}"
+            );
+            assert!(
+                answer["error"]
+                    .as_str()
+                    .unwrap()
+                    .contains("it named no user id"),
+                "id {label}: {answer}"
+            );
+            assert!(!plist.exists(), "id {label}: stray plist written");
+            assert!(stand_ins.take().is_empty(), "id {label}: launchctl called");
+        }
+        std::fs::remove_file(&fake_id).unwrap();
+    }
+
     // When bootstrap fails on a fresh install, launchctl's refusal is named
     // and the newly created plist is removed.
     std::fs::write(scratch.0.join("refuse"), "").unwrap();
