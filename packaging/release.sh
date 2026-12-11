@@ -164,8 +164,8 @@ serves() {
 
 built() {
     case "$1" in
-    windows-*) echo "target/$(target "$1")/release/$NAME.exe" ;;
-    *) echo "target/$(target "$1")/release/$NAME" ;;
+    windows-*) echo "${CARGO_TARGET_DIR:-target}/$(target "$1")/release/$NAME.exe" ;;
+    *) echo "${CARGO_TARGET_DIR:-target}/$(target "$1")/release/$NAME" ;;
     esac
 }
 
@@ -200,15 +200,29 @@ toolchain() {
         echo "release: building needs rustup: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh" >&2
         exit 1
     }
-    # shellcheck disable=SC2046 # the --target flags are words
-    # llvm-tools: the release profile strips debug info with rust-objcopy,
-    # which without it finds no libLLVM and leaves the binary unstripped.
-    rustup toolchain install "$TOOLCHAIN" --no-self-update --profile minimal --component llvm-tools \
-        $(for t in "$@"; do printf ' --target %s' "$t"; done) >/dev/null 2>&1 || {
-        echo "release: rustup could not install $TOOLCHAIN with the targets $*:" >&2
-        echo "    rustup toolchain install $TOOLCHAIN --profile minimal --component llvm-tools$(for t in "$@"; do printf ' --target %s' "$t"; done)" >&2
-        exit 1
-    }
+    need=
+    if ! rustup component list --installed --toolchain "$TOOLCHAIN" 2>/dev/null | grep -q '^llvm-tools'; then
+        need=yes
+    else
+        installed=$(rustup target list --installed --toolchain "$TOOLCHAIN" 2>/dev/null) || installed=
+        for t in "$@"; do
+            echo "$installed" | grep -qx "$t" || {
+                need=yes
+                break
+            }
+        done
+    fi
+    if [ -n "$need" ]; then
+        # shellcheck disable=SC2046 # the --target flags are words
+        # llvm-tools: the release profile strips debug info with rust-objcopy,
+        # which without it finds no libLLVM and leaves the binary unstripped.
+        rustup toolchain install "$TOOLCHAIN" --no-self-update --profile minimal --component llvm-tools \
+            $(for t in "$@"; do printf ' --target %s' "$t"; done) >/dev/null 2>&1 || {
+            echo "release: rustup could not install $TOOLCHAIN with the targets $*:" >&2
+            echo "    rustup toolchain install $TOOLCHAIN --profile minimal --component llvm-tools$(for t in "$@"; do printf ' --target %s' "$t"; done)" >&2
+            exit 1
+        }
+    fi
     RUSTUP_TOOLCHAIN=$TOOLCHAIN
     export RUSTUP_TOOLCHAIN
     PATH="$(dirname "$(rustup which cargo)"):$PATH"
@@ -284,7 +298,7 @@ universal() {
     for t in $MAC_TARGETS; do
         # shellcheck disable=SC2046,SC2091 # the command is words, run
         $(build_line "$t")
-        slices="$slices target/$t/release/$NAME"
+        slices="$slices ${CARGO_TARGET_DIR:-target}/$t/release/$NAME"
     done
     mkdir -p "$2"
     rm -f "$2/$NAME"
@@ -456,8 +470,13 @@ signed() {
 # commit when it differs. Other repos' cuts push their own files to the same
 # bucket; a push one of them beat is rebased onto it and pushed again, up to
 # 5 tries.
-push_file() {
-    clone=$(mktemp -d)
+push_file() (
+    if [ -n "${work:-}" ]; then
+        clone=$(mktemp -d "$work/push.XXXXXX")
+    else
+        clone=$(mktemp -d)
+    fi
+    trap 'rm -rf "$clone"' EXIT
     gh repo clone "$1" "$clone" -- --quiet --depth 1
     mkdir -p "$clone/$(dirname "$2")"
     cp "$3" "$clone/$2"
@@ -481,8 +500,7 @@ push_file() {
         done
         echo "release: $1's $2 is $4"
     fi
-    rm -rf "$clone"
-}
+)
 
 # push_tag <tag>: origin has <tag> on HEAD. factorium's own tag step tags
 # HEAD after the cut and fails on a tag origin already holds, so a tag this
@@ -574,7 +592,10 @@ end_cut() {
             echo "release: no release.yml run of $NAME $tag in $TAP found to cancel" >&2
         fi
     fi
-    [ "$pushed" != yes ] || git push --quiet origin ":refs/tags/$tag"
+    if [ "$pushed" = yes ]; then
+        git push --quiet origin ":refs/tags/$tag" ||
+            echo "release: could not delete tag $tag: git push origin :refs/tags/$tag" >&2
+    fi
     rm -rf "$work"
 }
 
@@ -669,7 +690,17 @@ for p in $PLATFORMS; do
     }
 done
 
-before=$(latest_run "$tag")
+before=
+tries=1
+until before=$(latest_run "$tag"); do
+    [ "$tries" -lt 5 ] || {
+        echo "release: gh run list failed in $tries tries" >&2
+        exit 1
+    }
+    echo "release: gh run list failed; trying again (try $tries)" >&2
+    sleep "${RELEASE_POLL:-5}"
+    tries=$((tries + 1))
+done
 push_tag "$tag"
 dispatch
 while :; do
@@ -714,7 +745,16 @@ done
 # at its sha256, holding a universal binary signed with Developer ID.
 published=$work/published
 mkdir -p "$published"
-gh api "repos/$TAP/contents/Formula/$NAME.rb" -H 'Accept: application/vnd.github.raw' >"$published/$NAME.rb"
+tries=1
+until gh api "repos/$TAP/contents/Formula/$NAME.rb" -H 'Accept: application/vnd.github.raw' >"$published/$NAME.rb"; do
+    [ "$tries" -lt 5 ] || {
+        echo "release: $TAP's Formula/$NAME.rb could not be read in $tries tries" >&2
+        exit 1
+    }
+    echo "release: $TAP's Formula/$NAME.rb could not be read; trying again (try $tries)" >&2
+    sleep "${RELEASE_POLL:-5}"
+    tries=$((tries + 1))
+done
 grep -qF "version \"$version\"" "$published/$NAME.rb" || {
     echo "release: $TAP's Formula/$NAME.rb is not $NAME $version after run $run" >&2
     exit 1

@@ -9,6 +9,7 @@ env:
   TAP_REV: "c819937a357435c12d9242fce4d64dccae639095"
   HOMEBREW_NO_AUTO_UPDATE: "1"
   HOMEBREW_NO_INSTALL_FROM_API: "1"
+  HOMEBREW_UPDATE_SKIP_BREW: "1"
 jobs:
   gate:
     runs-on: macos-15
@@ -22,9 +23,14 @@ jobs:
       - name: The fits and Flux, from the tap at TAP_REV
         run: |
           brew tap sunfmin/tap
-          git -C "$(brew --repo sunfmin/tap)" fetch -q origin "$TAP_REV"
-          git -C "$(brew --repo sunfmin/tap)" checkout -q "$TAP_REV"
+          tap_repo=$(brew --repo sunfmin/tap)
+          git -C "$tap_repo" fetch -q origin "$TAP_REV"
+          git -C "$tap_repo" checkout -q "$TAP_REV"
           brew install sunfmin/tap/slimfit sunfmin/tap/truefit sunfmin/tap/docfit sunfmin/tap/trot-cli sunfmin/tap/flux-toolchain
+          # verify.sh runs explicit `brew update`, which ignores
+          # HOMEBREW_NO_AUTO_UPDATE and would fast-forward sunfmin/tap past
+          # TAP_REV. Homebrew's update.sh skips any tap with no `origin` remote.
+          git -C "$tap_repo" remote remove origin
           slimfit --version
           truefit --version
           docfit --version
@@ -32,7 +38,16 @@ jobs:
       # The nightly gate.sh runs, the one flux-toolchain names: the line
       # verify.sh names to install it, run when it names one.
       - name: The nightly gate.sh runs
-        run: sh -c "$(./verify.sh --toolchain 2>&1 >/dev/null | sed -n 's/.*Install it: //p')"
+        run: |
+          sh -c "$(./verify.sh --toolchain 2>&1 >/dev/null | sed -n 's/.*Install it: //p')"
+      # What `packaging/release.sh check` compiles Linux and Windows with:
+      # the lines `release.sh doctor` names for what the runner lacks, zig's
+      # with mise.
+      - uses: jdx/mise-action@v2
+      - name: The release's compilers
+        run: |
+          { packaging/release.sh doctor 2>&1 || true; } | sed -n 's/^    //p' | sh -e
+          packaging/release.sh doctor
       # The test runners slimfit drives.
       - uses: taiki-e/install-action@v2
         with:
