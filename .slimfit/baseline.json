@@ -303,6 +303,12 @@
       "test": "lightbox-service::thumbnail::tests::dimensions_matches_decoded_for_every_jpeg_exif_orientation",
       "hash": "aff903bf7bc1f555",
       "reason": "10ms unit test verifying lightbox_core::dimensions agrees with thumbnail::decoded (real JPEG decode + apply_orientation) for all EXIF orientations 1..=8 in LE and BE; lightbox-core has no image crate and its test only checks synthetic SOF0 bytes"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::web::desk::tests::the_judged_text_items_fold_under_their_count_only_when_there_are_any",
+      "hash": "852fa2c7505f8e51",
+      "reason": "fast in-memory HTML unit test asserting <details class=judged> appears only when judged > 0 and shows the count; the switcher test checks awaited agent pluralization and asserts nothing about judged texts, so merging saves no setup and would hide which feature failed"
     }
   ],
   "kept_files": [
