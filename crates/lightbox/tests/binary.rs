@@ -4779,7 +4779,10 @@ fn add_empty_refuses_unreadable_directory_or_subdirectory_without_recording_a_ba
         let _restore = Restore(top.clone());
         std::fs::set_permissions(&top, std::fs::Permissions::from_mode(0o000)).unwrap();
         let (answer, code) = add(&scratch, &[&top.join("gone")], &["--empty"]);
-        assert_ne!(code, 0, "a path under an unsearchable dir must be refused: {answer}");
+        assert_ne!(
+            code, 0,
+            "a path under an unsearchable dir must be refused: {answer}"
+        );
         assert!(answer.to_string().contains("Permission denied"), "{answer}");
         assert_eq!(batches_of_project(), before);
     }
