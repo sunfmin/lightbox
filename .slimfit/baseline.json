@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 11585,
-      "test_lines": 11129,
-      "tests": 177,
+      "prod_lines": 11587,
+      "test_lines": 11194,
+      "tests": 180,
       "failures": 0,
       "test_seconds": 0.197,
-      "covered_lines": 7322,
+      "covered_lines": 7333,
       "uncovered_lines": 58
     }
   },
@@ -462,15 +462,6 @@
       "function": "Releases::anyone",
       "hash": "1c4fcef0026466c9",
       "reason": "Releases::anyone is required by agent_cli_runtime::serve::Authenticator but unreachable on every user path because Releases::open returns &[]; it cannot be deleted and no test through serve's interface can reach it."
-    },
-    {
-      "suite": "rust",
-      "file": "crates/lightbox-service/src/agent.rs",
-      "start": 127,
-      "end": 129,
-      "function": "uninstall",
-      "hash": "3fd0636df3daafe9",
-      "reason": "uninstall reads HOME from the process environment and spawns id and launchctl; reaching std::fs::remove_file's non-NotFound error arm safely requires a subprocess with isolated HOME and stub launchctl on PATH, which is a slow process-spawn test against host tooling."
     }
   ],
   "kept_mutants": [
@@ -509,8 +500,8 @@
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 176,
-      "test_seconds": 34.638
+      "uncovered_lines": 167,
+      "test_seconds": 42.652
     }
   }
 }
