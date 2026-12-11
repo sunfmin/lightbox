@@ -4607,6 +4607,89 @@ fn a_run_that_says_its_directory_is_empty_retires_every_picture_known_under_it()
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn add_empty_refuses_unreadable_directory_or_subdirectory_without_recording_a_batch() {
+    use std::os::unix::fs::PermissionsExt;
+
+    struct Restore(PathBuf);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            let _ = std::fs::set_permissions(&self.0, std::fs::Permissions::from_mode(0o755));
+        }
+    }
+
+    let scratch = Scratch::new("empty-unreadable");
+    let name = unique("empty-unreadable");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let project = format!("example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+
+    let top = dir.join("out/top");
+    write(&top, "a.png", &png(4, 3, &format!("{name}-a")));
+    let nested = dir.join("out/nested");
+    let sub = nested.join("sub");
+    write(&sub, "b.png", &png(4, 3, &format!("{name}-b")));
+    git(&scratch, &dir, &["add", "."]);
+    commit(&scratch, &dir, "initial");
+
+    let (_, code) = add(&scratch, &[&top, &nested], &[]);
+    assert_eq!(code, 0);
+
+    let batches_of_project = || -> usize {
+        let exported = export(&scratch);
+        let Some(proj) = rows(&exported, "projects")
+            .iter()
+            .find(|row| row["origin"] == project)
+        else {
+            return 0;
+        };
+        let pid = &proj["id"];
+        rows(&exported, "batches")
+            .iter()
+            .filter(|row| &row["project"] == pid)
+            .count()
+    };
+    let before = batches_of_project();
+    assert_eq!(before, 1);
+
+    // Unreadable top-level existing directory (both 0o111 execute-only and 0o000)
+    // must be refused without recording a batch.
+    for mode in [0o111, 0o000] {
+        let _restore = Restore(top.clone());
+        std::fs::set_permissions(&top, std::fs::Permissions::from_mode(mode)).unwrap();
+        let (answer, code) = add(&scratch, &[&top], &["--empty"]);
+        assert_ne!(
+            code, 0,
+            "unreadable top-level dir (mode {mode:o}) must be refused: {answer}"
+        );
+        assert_eq!(batches_of_project(), before);
+    }
+
+    // Readable directory containing an unreadable subdirectory must be refused without recording a batch.
+    {
+        let _restore = Restore(sub.clone());
+        std::fs::set_permissions(&sub, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let (answer, code) = add(&scratch, &[&nested], &["--empty"]);
+        assert_ne!(
+            code, 0,
+            "dir with unreadable subdir must be refused: {answer}"
+        );
+        assert_eq!(batches_of_project(), before);
+    }
+
+    // Readable empty directory and missing directory are still accepted.
+    std::fs::remove_file(sub.join("b.png")).unwrap();
+    let (answer, code) = add(&scratch, &[&nested], &["--empty"]);
+    assert_eq!(code, 0, "readable empty dir must succeed: {answer}");
+    assert_eq!(batches_of_project(), before + 1);
+
+    std::fs::remove_dir_all(&top).unwrap();
+    let (answer, code) = add(&scratch, &[&top], &["--empty"]);
+    assert_eq!(code, 0, "missing dir must succeed: {answer}");
+    assert_eq!(batches_of_project(), before + 2);
+}
+
 #[cfg(feature = "serve")]
 #[test]
 fn the_desk_opens_one_project_and_its_switcher_lists_every_one_an_awaited_review_first() {
