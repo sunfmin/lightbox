@@ -17,7 +17,7 @@ Run `lightbox add <out dir>` from inside the repo's worktree, and go on with you
 
 Say what changed in the commit that changes a screen: a trailer `Screen-Change: <screen>/<state>: <text>`, which the person reads over the picture, in the language `lightbox add --help` says and in what they see, not in code. When the answer has `undescribed`, you are not done: commit a trailer for each state it names and add again (`lightbox add --help`); a state also under `misplaced` has its line outside the message's last paragraph, where git does not read it: put it in the last paragraph, no blank line before the other trailers.
 
-Give the directory one suite writes, whole: a picture it no longer holds is listed as deleted once the batch lands (`lightbox deleted --help`), so a run that drew only part of the suite adds `--partial`.
+Give the directory one suite writes, whole: a picture it no longer holds is listed as deleted once the batch lands (`lightbox deleted --help`), so a run that drew only part of the suite adds `--partial`. When a suite moved or was dropped and its directory holds no image or is gone, retire it with `lightbox add --empty <dir>` from that commit.
 
 When the answer has `aligned`, your change visibly altered pictures the person agreed with: if your task did not ask for it, undo it or say so in your issue. It never holds back your landing.
 
@@ -33,9 +33,9 @@ When your task cannot go on without the person's judgement, run `lightbox review
 
 ## Acting on feedback
 
-`lightbox feedback [<review>]` prints each unread comment and each review's unread summary once, and marks them read, so act on what it printed rather than run it again. Each comment names the image's path and version, the `file` that holds that version (look at it first; `lightbox feedback --help` says how), where on it in the image's pixels, and what the person said, beside the image's verdict; each summary is what the person said of the whole review, and a review may have a summary and no comment.
+`lightbox feedback [<review>]` prints each unread comment, review summary, and judged text item (`texts`) once, and marks them read, so act on what it printed rather than run it again. Each comment names the image's path and version, the `file` that holds that version (look at it first; `lightbox feedback --help` says how), where on it in the image's pixels, and what the person said, beside the image's verdict; each summary is what the person said of the whole review, and a review may have one with no comment.
 
-Deal with each, then run `lightbox done <id> --note "<what you did>"` for a comment, and `lightbox done --summary <review> --note "<what you did>"` for a summary. The person reads each note beside its picture, listed as acted on once your change landed: render again and `lightbox add` the new screenshots.
+Deal with each, then run `lightbox done <id> --note "<what you did>"` for a comment, `lightbox done --summary <review> --note "<what you did>"` for a summary, and `lightbox done --text <text> --note "<what you did>"` for a judged text item under `texts`. The person reads each note beside its picture, listed as acted on once your change landed: render again and `lightbox add` the new screenshots.
 
 ## The person's commands
 

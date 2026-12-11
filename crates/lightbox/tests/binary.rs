@@ -5545,6 +5545,7 @@ fn a_text_item_waits_in_the_inbox_and_its_accept_and_ignore_go_back_as_feedback(
     let judged = || served.json(&format!("/projects/{}/judged", inboxed["id"]))["texts"].clone();
     assert_eq!(judged(), serde_json::json!([]), "none judged yet");
     assert!(shown["judged"].is_null(), "none is left out: {shown}");
+    assert_eq!(served.call("GET", "/api/projects/0/judged", "").0, 404);
 
     // Judged on the page: an ignore needs a note.
     let submit_texts = |texts: serde_json::Value| {
