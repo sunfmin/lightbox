@@ -34,4 +34,4 @@ An agent learns from [the skill](skills/lightbox/SKILL.md) when to `add`, when t
 
 ## Develop
 
-`./gate.sh` is the definition of "may land": the same for a person and for factorium. How the tool is built is `agent-cli --help`. The desk's look is [docs/design.md](docs/design.md); `uv run pictures/pictures.py` pictures the desk of a fixture store, narrow and wide, light and dark, into `pictures/out` and adds them to the `lightbox` on the PATH as one batch, outside the gate; `pictures/{annotate,chosen,panel,receipt}.py`, run so too, test it. `trot-cli replay`, after `npm ci`, walks its flows (`qa/`), `lightbox.flows.json`'s source.
+`./gate.sh` is the definition of "may land": the same for a person and for factorium. How the tool is built is `agent-cli --help`. The desk's look is [docs/design.md](docs/design.md); after `npm ci`, `npm run pictures` pictures the desk of a fixture store, narrow and wide, light and dark, into `pictures/out` and adds them to the `lightbox` on the PATH as one batch, outside the gate; `npm run test:pictures` tests it. `trot-cli replay` walks its flows (`qa/`), `lightbox.flows.json`'s source.
