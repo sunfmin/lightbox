@@ -1,0 +1,33 @@
+{
+  "tree": "2d4d32362164b6120d31501c5e331f5dd7b2c5b6+7122d1c32ad7f062",
+  "picker": "codex:01a265ed-7b79-7fa2-936a-4dfcb067ccdb:default",
+  "author": "agy:93842209-1103-5278-814b-2ae9afa28554:default",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox-service/src/agent.rs:221:42: replace && with || in executable",
+        "why": "The merged install test covers a usable launchctl and an absent one, so it may miss accepting a non-executable file or a directory on PATH.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/agent.rs:36:30: replace && with || in domain",
+        "why": "The install cases may never exercise a failed UID lookup with nonempty output or a successful lookup with empty output.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-service/src/agent.rs:59:47: replace < with <= in boot_out",
+        "why": "The reinstall asserts an error and a preserved plist, leaving an extra bootout attempt at the retry limit potentially unobserved.",
+        "outcome": "survived",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/lightbox/tests/binary.rs:7026: install_writes_absolute_symlink_path_and_cleans_up_plist_on_failure"
+    ]
+  },
+  "added_lines": 0
+}
