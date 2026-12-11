@@ -39,8 +39,7 @@ check = ["test serve_refuses_an_address_that_is_not_loopback, serve_listens_on_d
 name = "feedback-only-two-ways"
 says = "Two ways feedback reaches agents, and only these:"
 source = "docs/adr/0001-lightbox-design.md:16"
-kept = "neither way (review, feedback) is built yet; its test comes with them"
-kept_until = "2027-03-05"
+check = ["test review_adds_opens_its_batch_on_the_desk_waits_for_the_submit_and_prints_its_feedback, review_times_out_with_its_own_code_and_the_review_is_read_later_never_delivered, a_review_submitted_to_the_server_is_read_once_and_marked_done, a_review_joins_the_newest_review_issue_of_its_project_that_takes_work_else_is_filed, a_review_is_one_issue_on_its_checkout_past_a_maybe_duplicate_else_undelivered_until_delivered_again_and_none_when_it_only_passes"]
 
 [[promise]]
 name = "a-review-joins-the-issue-under-way"
@@ -230,9 +229,15 @@ source = "docs/adr/0016-what-the-tests-no-longer-draw-is-deleted.md:12"
 check = ["test a_landed_run_of_a_directory_deletes_what_it_lacks_until_one_draws_it_again"]
 
 [[promise]]
+name = "an-empty-batch-retires-its-directory"
+says = "A directory no run draws any more, its suite moved or dropped, is retired by a batch that says it is empty, `add --empty <dir>`: it holds no picture and speaks for the directory whole, so once it lands every picture known under it is deleted."
+source = "docs/adr/0016-what-the-tests-no-longer-draw-is-deleted.md:13"
+check = ["test a_run_that_says_its_directory_is_empty_retires_every_picture_known_under_it, add_empty_refuses_unreadable_directory_or_subdirectory_without_recording_a_batch"]
+
+[[promise]]
 name = "a-batch-stored-before-speaks-only-for-a-whole-run"
 says = "One speaks for the deepest directory that holds its pictures, never the root, when its submitter drew the very same pictures again later and no later batch drew one known there that it lacks."
-source = "docs/adr/0016-what-the-tests-no-longer-draw-is-deleted.md:13"
+source = "docs/adr/0016-what-the-tests-no-longer-draw-is-deleted.md:14"
 check = ["test a_batch_stored_before_speaks_for_its_directory_only_when_its_run_was_whole_for_certain"]
 
 [[promise]]
