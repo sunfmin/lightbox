@@ -22,7 +22,7 @@ use lightbox_core::view::{
 use lightbox_core::{Change, Clash, Flow};
 use rusqlite::{Connection, OptionalExtension, params};
 
-use crate::browse::deleted::gone;
+use crate::browse::deleted::{self, gone};
 use crate::browse::{
     Found, Of, Pictured, batch_images, declared, listed, open, ordered, project, show, shown_flows,
     undelivered, used, versions, versions_of,
@@ -38,6 +38,8 @@ use crate::{Process, difference, failed, now, rendered_in, settings, text, varia
 struct Gathered {
     /// The projects whose batches count once landed (ADR 0015).
     landing: BTreeSet<i64>,
+    /// What is deleted of each project (ADR 0016), read once.
+    gone: BTreeMap<i64, deleted::Found>,
     images: BTreeMap<i64, Vec<Counted>>,
     /// How many text items wait, and since when.
     texts: BTreeMap<i64, (u32, i64)>,
@@ -47,8 +49,12 @@ struct Gathered {
 /// Reads [`Gathered`] from the store.
 fn gathered(process: &Process, connection: &mut Connection) -> Result<Gathered, Refusal> {
     let landing = settle(connection, None)?;
+    let mut deleted = BTreeMap::new();
+    for (project, _) in listed(connection)? {
+        deleted.insert(project.id, gone(connection, project.id, &landing)?);
+    }
     let mut images: BTreeMap<i64, Vec<Counted>> = BTreeMap::new();
-    for counted in counted_images(process, connection, &landing)? {
+    for counted in counted_images(process, connection, &landing, &deleted)? {
         images.entry(counted.project).or_default().push(counted);
     }
     let texts = text::waiting(connection)?.into_iter();
@@ -58,6 +64,7 @@ fn gathered(process: &Process, connection: &mut Connection) -> Result<Gathered, 
     }
     Ok(Gathered {
         landing,
+        gone: deleted,
         images,
         texts: texts
             .map(|(id, count, first)| (id, (count, first)))
@@ -130,7 +137,8 @@ pub fn desk(process: &Process, asked: Asked) -> Result<Option<Desk>, Refusal> {
     let mut projects = Vec::new();
     for (project, name) in listed(connection)? {
         let images = (gathered.images.get(&project.id)).map_or(&[][..], Vec::as_slice);
-        let cards = cards(connection, project.id, images, &gathered.landing)?;
+        let deleted = gathered.gone.get(&project.id);
+        let cards = cards(connection, project.id, images, &gathered.landing, deleted)?;
         let mut news = News {
             group: cards.first().map(|card| card.group).unwrap_or_default(),
             awaited: gathered.awaited.get(&project.id).map_or(0, |awaited| {
@@ -182,32 +190,40 @@ fn batched(
     (id, all, image): (i64, bool, Option<i64>),
     gathered: &Gathered,
 ) -> Result<Option<Desked>, Refusal> {
+    let found: Option<(Option<i64>, Batched)> = connection
+        .query_row(
+            "SELECT project, submitter, branch, commit_sha, created_at FROM batches WHERE id = ?1",
+            [id],
+            |row| {
+                Ok((
+                    row.get(0)?,
+                    Batched {
+                        id,
+                        review: None,
+                        submitter: row.get(1)?,
+                        branch: row.get(2)?,
+                        commit: row.get(3)?,
+                        created_at: row.get(4)?,
+                        unchanged: 0,
+                        all,
+                    },
+                ))
+            },
+        )
+        .optional()
+        .map_err(failed)?;
+    let Some((project, mut batch)) = found else {
+        return Ok(None);
+    };
     let mut rows = batch_images(connection, id)?;
-    let Some(project) = rows.first().map(|row| row.project) else {
+    let Some(project) = project.or_else(|| rows.first().map(|row| row.project)) else {
         return Ok(None);
     };
     let whole = rows.len();
     let drew = |row: &Pictured| row.outcome != Change::Unchanged;
     let unchanged = whole - rows.iter().filter(|row| drew(row)).count();
+    batch.unchanged = u32::try_from(unchanged).unwrap_or(u32::MAX);
     rows.retain(|row| all || drew(row) || Some(row.image) == image);
-    let mut batch = connection
-        .query_row(
-            "SELECT submitter, branch, commit_sha, created_at FROM batches WHERE id = ?1",
-            [id],
-            |row| {
-                Ok(Batched {
-                    id,
-                    review: None,
-                    submitter: row.get(0)?,
-                    branch: row.get(1)?,
-                    commit: row.get(2)?,
-                    created_at: row.get(3)?,
-                    unchanged: u32::try_from(unchanged).unwrap_or(u32::MAX),
-                    all,
-                })
-            },
-        )
-        .map_err(failed)?;
     let mut waiting = gathered.awaited.get(&project).into_iter().flatten();
     batch.review = waiting.find(|one| one.batch == id).map(|one| one.review);
     let mut counted = Vec::new();
@@ -219,13 +235,7 @@ fn batched(
         counted.iter_mut().for_each(|one| each(&mut one.compared));
     })?;
     let flows = declared(connection, id)?;
-    let cards = deal(
-        connection,
-        project,
-        &counted,
-        &flows,
-        dealt(&flows, &counted),
-    )?;
+    let cards = deal(connection, project, &counted, &flows, false)?;
     Ok(Some(Desked {
         project,
         batch: Some(batch),
@@ -292,6 +302,7 @@ fn desked(
     gathered: &mut Gathered,
 ) -> Result<Desked, Refusal> {
     let landing = &gathered.landing;
+    let deleted = gathered.gone.get(&id);
     let mut counted = gathered.images.remove(&id).unwrap_or_default();
     difference::fill(process, |each| {
         counted.iter_mut().for_each(|one| each(&mut one.compared));
@@ -304,12 +315,12 @@ fn desked(
             Some(project) => undelivered(connection, &project)?,
             None => Vec::new(),
         },
-        cards: cards(connection, id, &counted, landing)?,
+        cards: cards(connection, id, &counted, landing, deleted)?,
         texts: text::shown(connection, id, true)?,
         judged: text::judged(connection, id)?,
         clashes: clashes(connection, &counted)?,
         changes: changes(&counted),
-        deleted: gone(connection, id, landing)?.count(),
+        deleted: deleted.map_or_else(Count::default, deleted::Found::count),
     })
 }
 
@@ -337,29 +348,33 @@ fn cards(
     id: i64,
     counted: &[Counted],
     landing: &BTreeSet<i64>,
+    deleted: Option<&deleted::Found>,
 ) -> Result<Vec<Laid>, Refusal> {
-    let flows = declared_flows(connection, id, landing)?;
-    let mut places = dealt(&flows, counted);
+    let flows = declared_flows(connection, id, landing, deleted)?;
     // A flow no test draws yet is in the list too.
-    places.extend((0..flows.len()).map(Place::Flow));
-    let mut cards = deal(connection, id, counted, &flows, places)?;
+    let mut cards = deal(connection, id, counted, &flows, true)?;
     cards.sort_by_key(|card| card.group);
     Ok(cards)
 }
 
-/// The cards at `places`, among those of project `id` that `flows` and the
-/// images `counted` make.
+/// The cards of project `id` that `flows` and the images `counted` make;
+/// with `all_flows`, every declared flow even when no test draws it.
 fn deal(
     connection: &Connection,
     id: i64,
     counted: &[Counted],
     flows: &[Flow],
-    places: BTreeSet<Place>,
+    all_flows: bool,
 ) -> Result<Vec<Laid>, Refusal> {
     let chosen = chosen(connection)?;
+    let states = states(counted, &chosen);
+    let mut places = dealt(flows, &states, counted);
+    if all_flows {
+        places.extend((0..flows.len()).map(Place::Flow));
+    }
     let dealer = Dealer {
         flows,
-        states: states(counted, &chosen),
+        states,
         used: used(connection, id)?,
         chosen: &chosen,
     };
@@ -431,8 +446,9 @@ fn counted_images(
     process: &Process,
     connection: &Connection,
     landing: &BTreeSet<i64>,
+    deleted: &BTreeMap<i64, deleted::Found>,
 ) -> Result<Vec<Counted>, Refusal> {
-    let mut all = in_chosen(connection, drawn(connection, landing, None)?, None)?;
+    let mut all = in_chosen(connection, drawn(connection, landing, None, deleted)?, None)?;
     difference::fill(process, |each| {
         let moved = all.iter_mut().filter(|one| one.moved());
         moved.for_each(|one| each(&mut one.compared));
@@ -451,7 +467,8 @@ pub(crate) fn standing(
     landing: &BTreeSet<i64>,
     asked: impl Fn(&str, Option<&(String, String)>) -> bool,
 ) -> Result<Vec<Counted>, Refusal> {
-    let mut all = drawn(connection, landing, Some(project))?;
+    let deleted = BTreeMap::from([(project, gone(connection, project, landing)?)]);
+    let mut all = drawn(connection, landing, Some(project), &deleted)?;
     all.retain(|one| asked(&one.path, one.shows.as_ref()));
     for one in all.iter_mut().filter(|one| one.moved()) {
         difference::measure_now(process, &mut one.compared, None)?;
@@ -467,18 +484,19 @@ fn drawn(
     connection: &Connection,
     landing: &BTreeSet<i64>,
     project: Option<i64>,
+    deleted: &BTreeMap<i64, deleted::Found>,
 ) -> Result<Vec<Counted>, Refusal> {
     let counted = counted(connection, landing)?;
     let mut by_image: BTreeMap<Of, Vec<Version>> = BTreeMap::new();
     for (of, version) in versions_of(connection, None, project)? {
         by_image.entry(of).or_default().push(version);
     }
-    let owners: BTreeSet<i64> = by_image.keys().map(|(_, owner, _)| *owner).collect();
-    for owner in owners {
-        let gone = gone(connection, owner, landing)?;
-        by_image.retain(|(image, _, _), _| !gone.images.contains_key(image));
-    }
-    let mut named = named(connection, project)?;
+    by_image.retain(|(image, owner, _), _| {
+        !deleted
+            .get(owner)
+            .is_some_and(|found| found.images.contains_key(image))
+    });
+    let mut named = named(connection, landing, project)?;
     let clashed = clashed(connection)?;
     let mut looks = looks(connection)?;
     let mut all = Vec::new();
@@ -524,7 +542,10 @@ fn drawn(
 /// Works out the alignment of each of `all`, as far as what changed since
 /// the person looked is measured.
 fn weigh(connection: &Connection, all: &mut [Counted]) -> Result<(), Refusal> {
-    let landed: BTreeMap<i64, i64> = all.iter().map(|one| (one.image, one.batch)).collect();
+    let landed: BTreeMap<i64, (i64, i64)> = all
+        .iter()
+        .map(|one| (one.image, (one.compared.version.seq, one.batch)))
+        .collect();
     let remarks = remarks(connection, |image| landed.get(&image).copied())?;
     let now = now();
     for one in all {
@@ -577,23 +598,23 @@ enum Place {
     Directory(String),
 }
 
-/// Where `counted` lies among the cards of a project that declares `flows`.
-fn place(flows: &[Flow], counted: &Counted) -> Place {
-    match &counted.shows {
-        Some((screen, state)) => match home(flows, screen, state) {
+/// The places of a project that declares `flows` where `states` or a loose
+/// picture of `counted` lies, in the desk's order: its flows in the file's,
+/// then screens, then directories, by name.
+fn dealt(flows: &[Flow], states: &States<'_>, counted: &[Counted]) -> BTreeSet<Place> {
+    let mut places = BTreeSet::new();
+    for (screen, state) in states.keys() {
+        places.insert(match home(flows, screen, state) {
             Home::Step { flow, .. } | Home::Under { flow, .. } => Place::Flow(flow),
             Home::Screen => Place::Screen(screen.clone()),
-        },
-        None => Place::Directory(directory(&counted.path).to_owned()),
+        });
     }
-}
-
-/// The places of a project that declares `flows` where one of `counted`
-/// lies, but a clash, shown apart, in the desk's order: its flows in the
-/// file's, then screens, then directories, by name.
-fn dealt(flows: &[Flow], counted: &[Counted]) -> BTreeSet<Place> {
-    let counted = counted.iter().filter(|counted| counted.clash.is_none());
-    counted.map(|counted| place(flows, counted)).collect()
+    for counted in counted {
+        if counted.shows.is_none() && counted.clash.is_none() {
+            places.insert(Place::Directory(directory(&counted.path).to_owned()));
+        }
+    }
+    places
 }
 
 /// A screen state's pictures, by screen and state: each of a project's
@@ -603,7 +624,7 @@ type States<'a> = BTreeMap<(String, String), Vec<&'a Counted>>;
 /// The screen states of `counted`, when the person chose `chosen`. A
 /// state whose picture in a language chosen is a clash, shown apart, has
 /// none of its pictures in another language in that one's place (ADR
-/// 0012): with no other in a language chosen, it has none.
+/// 0012): with no other in a language chosen, it is left out.
 fn states<'a>(counted: &'a [Counted], chosen: &[String]) -> States<'a> {
     let mut states = States::new();
     let mut apart = BTreeSet::new();
@@ -619,11 +640,9 @@ fn states<'a>(counted: &'a [Counted], chosen: &[String]) -> States<'a> {
             Some(_) => {}
         }
     }
-    for (shows, images) in states.iter_mut() {
-        if apart.contains(shows) && images.iter().all(|one| folds(&one.variant, chosen)) {
-            images.clear();
-        }
-    }
+    states.retain(|shows, images| {
+        !(apart.contains(shows) && images.iter().all(|one| folds(&one.variant, chosen)))
+    });
     states
 }
 
@@ -746,6 +765,7 @@ fn declared_flows(
     connection: &Connection,
     project: i64,
     landing: &BTreeSet<i64>,
+    deleted: Option<&deleted::Found>,
 ) -> Result<Vec<Flow>, Refusal> {
     let batch: Option<i64> = connection
         .query_row(
@@ -760,8 +780,8 @@ fn declared_flows(
     let Some(batch) = batch else {
         return Ok(Vec::new());
     };
-    let deleted = gone(connection, project, landing)?.flows;
-    Ok(kept(declared(connection, batch)?, &deleted))
+    let deleted = deleted.map_or(&[][..], |found| found.flows.as_slice());
+    Ok(kept(declared(connection, batch)?, deleted))
 }
 
 /// The versions a batch found a clash (ADR 0010), each by its image and
@@ -823,8 +843,8 @@ pub(crate) type Variants = BTreeMap<String, String>;
 pub(crate) type Shows = (Option<(String, String)>, Variants);
 
 /// Of each image, the latest version a batch the inbox counts saw (ADR
-/// 0011), and the latest such batch: every batch of a project not in
-/// `landing`, and of one in it each batch landed.
+/// 0011), and the latest such batch that saw it: every batch of a project
+/// not in `landing`, and of one in it each batch landed.
 fn counted(
     connection: &Connection,
     landing: &BTreeSet<i64>,
@@ -832,11 +852,18 @@ fn counted(
     let landing = serde_json::Value::from(landing.iter().copied().collect::<Vec<_>>()).to_string();
     let mut statement = connection
         .prepare(
-            "SELECT bi.image, max(v.seq), max(bi.batch) FROM batch_images bi
-             JOIN versions v ON v.id = bi.version JOIN batches b ON b.id = bi.batch
-             JOIN images i ON i.id = bi.image
-             WHERE b.landed = 1 OR i.project NOT IN (SELECT value FROM json_each(?1))
-             GROUP BY bi.image",
+            "WITH ranked AS (
+                 SELECT bi.image, v.seq, bi.batch,
+                        row_number() OVER (
+                            PARTITION BY bi.image ORDER BY v.seq DESC, bi.batch DESC
+                        ) AS n
+                 FROM batch_images bi
+                 JOIN versions v ON v.id = bi.version
+                 JOIN batches b ON b.id = bi.batch
+                 JOIN images i ON i.id = bi.image
+                 WHERE b.landed = 1 OR i.project NOT IN (SELECT value FROM json_each(?1))
+             )
+             SELECT image, seq, batch FROM ranked WHERE n = 1",
         )
         .map_err(failed)?;
     let rows = statement
@@ -848,24 +875,28 @@ fn counted(
 }
 
 /// What each image of `project`, else of every project, shows, as the
-/// latest batch a manifest named it in recorded it (an image is one
-/// variant set, ADR 0010): its screen and state, and its variant. An image
-/// no manifest named is left out.
+/// latest batch the inbox counts that a manifest named it in recorded it
+/// (an image is one variant set, ADR 0010, ADR 0015): its screen and state,
+/// and its variant. An image no counted manifest named is left out.
 pub(crate) fn named(
     connection: &Connection,
+    landing: &BTreeSet<i64>,
     project: Option<i64>,
 ) -> Result<BTreeMap<i64, Shows>, Refusal> {
+    let landing = serde_json::Value::from(landing.iter().copied().collect::<Vec<_>>()).to_string();
+    // SQLite answers the other columns from the row that holds the `max`.
     let mut statement = connection
         .prepare(
-            "SELECT bi.image, bi.batch, i.path, bi.screen, bi.state, bi.variants
+            "SELECT bi.image, max(bi.batch), i.path, bi.screen, bi.state, bi.variants
              FROM batch_images bi JOIN images i ON i.id = bi.image
+             JOIN batches b ON b.id = bi.batch
              WHERE (?1 IS NULL OR i.project = ?1) AND bi.variants IS NOT NULL
-             AND bi.batch = (SELECT max(seen.batch) FROM batch_images seen
-                             WHERE seen.image = bi.image AND seen.variants IS NOT NULL)",
+             AND (b.landed = 1 OR i.project NOT IN (SELECT value FROM json_each(?2)))
+             GROUP BY bi.image",
         )
         .map_err(failed)?;
     let rows = statement
-        .query_map([project], |row| {
+        .query_map(params![project, landing], |row| {
             Ok((
                 row.get::<_, i64>(0)?,
                 row.get::<_, i64>(1)?,
@@ -890,10 +921,10 @@ pub(crate) fn named(
 pub(crate) fn awaited(connection: &Connection) -> Result<Vec<(i64, Awaited)>, Refusal> {
     let mut statement = connection
         .prepare(
-            "SELECT DISTINCT i.project, r.id, r.batch, b.created_at
+            "SELECT b.project, r.id, r.batch, b.created_at
              FROM reviews r JOIN batches b ON b.id = r.batch
-             JOIN batch_images bi ON bi.batch = b.id JOIN images i ON i.id = bi.image
-             WHERE b.awaited = 1 AND r.submitted_at IS NULL ORDER BY r.id",
+             WHERE b.awaited = 1 AND b.project IS NOT NULL AND r.submitted_at IS NULL
+             ORDER BY r.id",
         )
         .map_err(failed)?;
     let rows = statement
@@ -909,4 +940,142 @@ pub(crate) fn awaited(connection: &Connection) -> Result<Vec<(i64, Awaited)>, Re
         })
         .map_err(failed)?;
     rows.collect::<Result<_, _>>().map_err(failed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::browse::deleted::take_gone_calls;
+    use agent_cli_runtime::File;
+    use lightbox_core::{Answer, Batch, Declared, Flow, Image, Request, STEPS, Step};
+
+    #[test]
+    fn counted_pairs_seq_and_batch_from_one_winning_row() {
+        let store = Connection::open_in_memory().unwrap();
+        for step in STEPS {
+            store.execute_batch(step).unwrap();
+        }
+        store
+            .execute_batch(
+                "INSERT INTO projects (id, origin) VALUES (1, 'example.test/app');
+                 INSERT INTO images (id, project, path) VALUES (1, 1, 'a.png');
+                 INSERT INTO versions (id, image, seq, sha256, width, height)
+                     VALUES (1, 1, 1, 'aa', 4, 4), (2, 1, 2, 'bb', 4, 4);
+                 INSERT INTO batches (id, worktree, created_at, submitter, landed, project)
+                     VALUES (10, '/w', 100, 't', 1, 1),
+                            (11, '/w', 200, 't', 1, 1);
+                 INSERT INTO batch_images (batch, image, version, outcome)
+                     VALUES (10, 1, 2, 'changed'),
+                            (11, 1, 1, 'unchanged');",
+            )
+            .unwrap();
+        let landing = BTreeSet::from([1]);
+        let found = counted(&store, &landing).unwrap();
+        assert_eq!(found.get(&1), Some(&(2, 10)));
+    }
+
+    #[test]
+    fn awaited_reads_project_from_batches_even_for_empty_batches() {
+        let store = Connection::open_in_memory().unwrap();
+        for step in STEPS {
+            store.execute_batch(step).unwrap();
+        }
+        store
+            .execute_batch(
+                "INSERT INTO projects (id, origin) VALUES (1, 'example.test/app');
+                 INSERT INTO batches (id, worktree, created_at, submitter, awaited, project)
+                     VALUES (7, '/w', 123, 't', 1, 1);
+                 INSERT INTO reviews (id, batch, summary, submitted_at, delivery)
+                     VALUES (5, 7, '', NULL, 'pending');",
+            )
+            .unwrap();
+        let found = awaited(&store).unwrap();
+        assert_eq!(
+            found,
+            vec![(
+                1,
+                Awaited {
+                    review: 5,
+                    batch: 7,
+                    since: 123,
+                }
+            )]
+        );
+    }
+
+    #[test]
+    fn desk_computes_deleted_gone_at_most_once_per_project_per_request() {
+        let name = format!(
+            "{}-gone-once-{}",
+            env!("CARGO_PKG_NAME"),
+            std::process::id()
+        );
+        let dir = std::env::temp_dir().join(name);
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let process = Process {
+            db: Some(dir.join("lightbox.db")),
+        };
+        for (repo, seed) in [("one", 1u8), ("two", 2u8)] {
+            let mut bytes = b"GIF89a\x04\0\x04\0".to_vec();
+            bytes.push(seed);
+            let batch = Batch {
+                worktree: "/w".into(),
+                origin: format!("https://example.test/{repo}.git"),
+                branch: None,
+                commit: None,
+                ancestors: Vec::new(),
+                told: Vec::new(),
+                misplaced: Vec::new(),
+                dirty: false,
+                directories: vec!["out".into()],
+                submitter: "t".into(),
+                images: vec![Image {
+                    path: "out/a.gif".into(),
+                    file: File {
+                        part: "image".into(),
+                        name: "out/a.gif".into(),
+                        content_type: "image/gif".into(),
+                        bytes,
+                    },
+                    shot: None,
+                }],
+                declared: Declared {
+                    flows: Some(vec![Flow {
+                        name: "Open".into(),
+                        description: "Starts".into(),
+                        steps: vec![Step {
+                            name: "Start".into(),
+                            description: "First".into(),
+                            screen: "home".into(),
+                            state: "start".into(),
+                        }],
+                    }]),
+                    ..Declared::default()
+                },
+            };
+            let added = crate::answer(
+                &process,
+                Request::Add {
+                    batch,
+                    dry_run: false,
+                },
+            );
+            assert!(matches!(added, Answer::Added(_)), "{added:?}");
+        }
+        let _ = take_gone_calls();
+        let view = desk(&process, Asked::Project(None)).unwrap();
+        let calls = take_gone_calls();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(view.is_some());
+        let mut counts: BTreeMap<i64, usize> = BTreeMap::new();
+        for project in calls {
+            *counts.entry(project).or_default() += 1;
+        }
+        assert_eq!(counts.len(), 2, "{counts:?}");
+        assert!(
+            counts.values().all(|&count| count <= 1),
+            "gone called more than once per project: {counts:?}"
+        );
+    }
 }

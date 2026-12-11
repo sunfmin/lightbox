@@ -52,7 +52,9 @@ pub fn deliver(process: &Process, review: i64) -> Result<Option<Redelivered>, Re
         }
         (_, Some(_)) if asks && !awaited => match checkouts() {
             Ok(checkouts) => route(project.as_deref(), awaited, asks, &checkouts),
-            Err(reason) => Route::Undelivered { reason },
+            Err(error) => Route::Undelivered {
+                reason: error.message(),
+            },
         },
         _ => route(project.as_deref(), awaited, asks, &[]),
     };
@@ -303,14 +305,44 @@ pub(crate) fn read(connection: &Connection, review: i64) -> Result<Option<Submit
         .map_err(failed)
 }
 
+/// Why `factorium checkout list` could not answer its checkouts.
+pub(crate) enum CheckoutsError {
+    /// `factorium` is not on `PATH`.
+    Missing(String),
+    /// `factorium` failed to run, exited non-zero, or printed invalid JSON.
+    Failed(String),
+}
+
+impl CheckoutsError {
+    fn message(self) -> String {
+        match self {
+            CheckoutsError::Missing(message) | CheckoutsError::Failed(message) => message,
+        }
+    }
+}
+
 /// The checkouts `factorium checkout list` answers, each with its origin;
 /// or why they cannot be had.
-pub(crate) fn checkouts() -> Result<Vec<Checkout>, String> {
-    let listed = run(TRACKER, &["checkout", "list"], None)?;
-    let listed: serde_json::Value = serde_json::from_slice(&listed.stdout)
-        .map_err(|error| format!("`factorium checkout list` answered no JSON: {error}"))?;
+pub(crate) fn checkouts() -> Result<Vec<Checkout>, CheckoutsError> {
+    let args = ["checkout", "list"];
+    let output = spawn_io(TRACKER, &args, None).map_err(|error| {
+        let message = format!("{} did not run: {error}", shown(TRACKER, &args));
+        if error.kind() == std::io::ErrorKind::NotFound {
+            CheckoutsError::Missing(message)
+        } else {
+            CheckoutsError::Failed(message)
+        }
+    })?;
+    let listed = checked(&shown(TRACKER, &args), output).map_err(CheckoutsError::Failed)?;
+    let listed: serde_json::Value = serde_json::from_slice(&listed.stdout).map_err(|error| {
+        CheckoutsError::Failed(format!(
+            "`factorium checkout list` answered no JSON: {error}"
+        ))
+    })?;
     let Some(rows) = listed.as_array() else {
-        return Err(String::from("`factorium checkout list` answered no list"));
+        return Err(CheckoutsError::Failed(String::from(
+            "`factorium checkout list` answered no list",
+        )));
     };
     let mut checkouts = Vec::new();
     for row in rows {
@@ -398,19 +430,23 @@ fn checked(shown: &str, output: Output) -> Result<Output, String> {
 /// `program` with `args`, `stdin` written to it: its output, however it
 /// exited; or why it did not run.
 fn spawn(program: &str, args: &[&str], stdin: Option<&str>) -> Result<Output, String> {
-    let did_not_run =
-        |error: std::io::Error| format!("{} did not run: {error}", shown(program, args));
+    spawn_io(program, args, stdin)
+        .map_err(|error| format!("{} did not run: {error}", shown(program, args)))
+}
+
+/// `program` with `args`, `stdin` written to it: its output, or the I/O
+/// error that kept it from running.
+fn spawn_io(program: &str, args: &[&str], stdin: Option<&str>) -> std::io::Result<Output> {
     let mut child = Command::new(program)
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .spawn()
-        .map_err(did_not_run)?;
+        .spawn()?;
     if let Some(mut pipe) = child.stdin.take() {
         // A program that reads no stdin may have closed it: what it
         // answers says the rest.
         let _ = pipe.write_all(stdin.unwrap_or_default().as_bytes());
     }
-    child.wait_with_output().map_err(did_not_run)
+    child.wait_with_output()
 }

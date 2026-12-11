@@ -36,9 +36,22 @@ impl Found {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    static GONE_CALLS: std::cell::RefCell<Vec<i64>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Resets and returns the project ids passed to [`gone`] on this thread.
+#[cfg(test)]
+pub(crate) fn take_gone_calls() -> Vec<i64> {
+    GONE_CALLS.with(|calls| std::mem::take(&mut *calls.borrow_mut()))
+}
+
 /// What of project `id` is deleted: every batch counts unless the project
 /// is in `landing`, then only those landed (ADR 0015).
 pub fn gone(connection: &Connection, id: i64, landing: &BTreeSet<i64>) -> Result<Found, Refusal> {
+    #[cfg(test)]
+    GONE_CALLS.with(|calls| calls.borrow_mut().push(id));
     let runs = runs(connection, id, landing.contains(&id))?;
     let batches = serde_json::Value::from_iter(runs.iter().map(|run| run.moment.batch));
     // SQLite answers `v.seq` from the row that holds the `max`.
@@ -129,7 +142,7 @@ pub fn page(process: &Process, id: i64) -> Result<Option<Deleted>, Refusal> {
     let found = gone(connection, id, &landing)?;
     let chosen = chosen(connection)?;
     let flows = deleted_flows(connection, id, found.flows, &chosen)?;
-    listed(connection, project, flows, &found.images, &chosen).map(Some)
+    listed(connection, project, flows, &found.images, &chosen, &landing).map(Some)
 }
 
 /// The flows and steps `gone` of project `id`, each step with its latest
@@ -165,8 +178,9 @@ fn listed(
     flows: Vec<DeletedFlow>,
     images: &BTreeMap<i64, (i64, Gone)>,
     chosen: &[String],
+    landing: &BTreeSet<i64>,
 ) -> Result<Deleted, Refusal> {
-    let mut shows = named(connection, Some(project.id))?;
+    let mut shows = named(connection, landing, Some(project.id))?;
     let mut pictures = Vec::new();
     for ((image, _, path), version) in versions_of(connection, None, Some(project.id))? {
         let Some((_, gone)) = images.get(&image).filter(|(seq, _)| *seq == version.seq) else {
