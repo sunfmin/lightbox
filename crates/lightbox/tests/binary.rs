@@ -6553,40 +6553,67 @@ fn add_names_the_screen_change_lines_a_commit_holds_outside_its_trailers() {
     assert_eq!(answer.get("undescribed"), None, "{answer}");
 }
 
+/// A repo tracked by a stand-in `factorium` with a proving branch and a
+/// server speaking to that tracker.
+#[cfg(feature = "serve")]
+struct Proving {
+    scratch: Scratch,
+    name: String,
+    origin: String,
+    dir: PathBuf,
+    served: Served,
+}
+
+#[cfg(feature = "serve")]
+impl Proving {
+    fn start(tag: &str) -> Proving {
+        let scratch = Scratch::new(tag);
+        let name = unique(tag);
+        let origin = format!("https://example.test/lightbox-tests/{name}");
+        let dir = repo(&scratch, "repo", Some(&origin));
+        let checkouts = serde_json::json!([
+            {"name": "shots", "path": dir, "base": "main", "proving": "proving"},
+        ]);
+        let path = format!("{}:/usr/bin:/bin", tracker(&scratch, &checkouts).display());
+        let mut serve = binary(&scratch, &["serve", "--port", "0"]);
+        serve.env_remove(SERVER).env("PATH", &path);
+        let served = Served::spawn(serve).expect("it serves");
+        Proving {
+            scratch,
+            name,
+            origin,
+            dir,
+            served,
+        }
+    }
+
+    fn on_server(&self, args: &[&str]) -> serde_json::Value {
+        let args = [args, &["--server", &self.served.url]].concat();
+        let (answer, code) = run(binary(&self.scratch, &args));
+        assert_eq!(code, 0, "{args:?}: {answer}");
+        answer
+    }
+
+    fn land(&self, rev: &str) {
+        git(
+            &self.scratch,
+            &self.dir,
+            &["update-ref", "refs/remotes/origin/proving", rev],
+        );
+    }
+}
+
 #[cfg(feature = "serve")]
 #[test]
 fn an_unlanded_or_dirty_batch_does_not_alter_landed_metadata_in_inbox_alignment_desk_or_deleted() {
-    let scratch = Scratch::new("named-landed");
-    let name = unique("named-landed");
-    let origin = format!("https://example.test/lightbox-tests/{name}");
-    let project = origin.trim_start_matches("https://");
-    let dir = repo(&scratch, "repo", Some(&origin));
-    let checkouts = serde_json::json!([
-        {"name": "shots", "path": dir, "base": "main", "proving": "proving"},
-    ]);
-    let path = format!("{}:/usr/bin:/bin", tracker(&scratch, &checkouts).display());
-    let mut serve = binary(&scratch, &["serve", "--port", "0"]);
-    serve.env_remove(SERVER).env("PATH", &path);
-    let served = Served::spawn(serve).expect("it serves");
-    let on_server = |args: &[&str]| {
-        let args = [args, &["--server", &served.url]].concat();
-        let (answer, code) = run(binary(&scratch, &args));
-        assert_eq!(code, 0, "{args:?}: {answer}");
-        answer
-    };
-    let land = || {
-        git(
-            &scratch,
-            &dir,
-            &["update-ref", "refs/remotes/origin/proving", "HEAD"],
-        );
-    };
-    let out = dir.join("out");
-    on_server(&["languages", "zh"]);
+    let env = Proving::start("named-landed");
+    let project = env.origin.trim_start_matches("https://");
+    let out = env.dir.join("out");
+    env.on_server(&["languages", "zh"]);
 
     // Land two pictures under screen `home`, state `start`, language `zh`.
-    write(&out, "a.png", &png(4, 4, &format!("{name}-a1")));
-    write(&out, "b.png", &png(4, 4, &format!("{name}-b1")));
+    write(&out, "a.png", &png(4, 4, &format!("{}-a1", env.name)));
+    write(&out, "b.png", &png(4, 4, &format!("{}-b1", env.name)));
     manifest(
         &out,
         &[
@@ -6594,15 +6621,15 @@ fn an_unlanded_or_dirty_batch_does_not_alter_landed_metadata_in_inbox_alignment_
             (String::from("b.png"), "home", "start", "zh-Hant"),
         ],
     );
-    git(&scratch, &dir, &["add", "."]);
-    commit(&scratch, &dir, "landed");
-    land();
-    on_server(&["add", out.to_str().unwrap()]);
+    git(&env.scratch, &env.dir, &["add", "."]);
+    commit(&env.scratch, &env.dir, "landed");
+    env.land("HEAD");
+    env.on_server(&["add", out.to_str().unwrap()]);
 
     // An unlanded branch renames `a.png`'s screen/state and changes language
     // to `ar`, and changes `b.png` to `ar` in `(home, start)`.
-    git(&scratch, &dir, &["checkout", "-q", "-b", "side"]);
-    write(&out, "a.png", &png(4, 4, &format!("{name}-a2")));
+    git(&env.scratch, &env.dir, &["checkout", "-q", "-b", "side"]);
+    write(&out, "a.png", &png(4, 4, &format!("{}-a2", env.name)));
     manifest(
         &out,
         &[
@@ -6610,12 +6637,12 @@ fn an_unlanded_or_dirty_batch_does_not_alter_landed_metadata_in_inbox_alignment_
             (String::from("b.png"), "home", "start", "ar"),
         ],
     );
-    git(&scratch, &dir, &["add", "."]);
-    commit(&scratch, &dir, "unlanded");
-    on_server(&["add", out.to_str().unwrap()]);
+    git(&env.scratch, &env.dir, &["add", "."]);
+    commit(&env.scratch, &env.dir, "unlanded");
+    env.on_server(&["add", out.to_str().unwrap()]);
 
     // And a dirty local render changes metadata further.
-    write(&dir, "dirty.txt", b"uncommitted");
+    write(&env.dir, "dirty.txt", b"uncommitted");
     manifest(
         &out,
         &[
@@ -6623,17 +6650,17 @@ fn an_unlanded_or_dirty_batch_does_not_alter_landed_metadata_in_inbox_alignment_
             (String::from("b.png"), "home", "start", "fr"),
         ],
     );
-    on_server(&["add", out.to_str().unwrap()]);
-    std::fs::remove_file(dir.join("dirty.txt")).unwrap();
-    git(&scratch, &dir, &["checkout", "--", "."]);
+    env.on_server(&["add", out.to_str().unwrap()]);
+    std::fs::remove_file(env.dir.join("dirty.txt")).unwrap();
+    git(&env.scratch, &env.dir, &["checkout", "--", "."]);
 
     // Inbox, alignment, and desk all still see the landed metadata.
-    let inbox = inboxed(&on_server(&["inbox"]), &origin);
+    let inbox = inboxed(&env.on_server(&["inbox"]), &env.origin);
     assert_eq!(inbox.len(), 1, "{inbox:?}");
     assert_eq!(inbox[0]["alignment"]["never"], 2, "{inbox:?}");
 
-    let mut command = binary(&scratch, &["alignment", "--server", &served.url]);
-    command.current_dir(&dir);
+    let mut command = binary(&env.scratch, &["alignment", "--server", &env.served.url]);
+    command.current_dir(&env.dir);
     let (aligned, code) = run(command);
     assert_eq!(code, 0, "{aligned}");
     let pic = &aligned["pictures"][0];
@@ -6641,21 +6668,21 @@ fn an_unlanded_or_dirty_batch_does_not_alter_landed_metadata_in_inbox_alignment_
     assert_eq!(pic["state"], "start", "{aligned}");
     assert_eq!(pic["variant"]["language"], "zh-Hans", "{aligned}");
 
-    let desk = desked(&served, &inbox[0]["id"]);
+    let desk = desked(&env.served, &inbox[0]["id"]);
     assert_eq!(desk["cards"].as_array().unwrap().len(), 1, "{desk}");
     assert_eq!(desk["cards"][0]["key"], "screen:home", "{desk}");
     assert_eq!(desk["cards"][0]["steps"][0]["name"], "Start", "{desk}");
 
     // Retire the directory on main and land: `lightbox deleted` must also keep
     // the landed screen/state/language, not the unlanded/dirty ones.
-    git(&scratch, &dir, &["checkout", "-q", "main"]);
+    git(&env.scratch, &env.dir, &["checkout", "-q", "main"]);
     std::fs::remove_dir_all(&out).unwrap();
-    git(&scratch, &dir, &["add", "-A"]);
-    commit(&scratch, &dir, "retire out");
-    land();
-    on_server(&["add", "--empty", out.to_str().unwrap()]);
+    git(&env.scratch, &env.dir, &["add", "-A"]);
+    commit(&env.scratch, &env.dir, "retire out");
+    env.land("HEAD");
+    env.on_server(&["add", "--empty", out.to_str().unwrap()]);
 
-    let deleted = on_server(&["deleted", project]);
+    let deleted = env.on_server(&["deleted", project]);
     assert_eq!(deleted["screens"][0]["screen"], "home", "{deleted}");
     assert_eq!(
         deleted["screens"][0]["states"][0]["state"], "start",
@@ -6674,33 +6701,10 @@ fn an_unlanded_or_dirty_batch_does_not_alter_landed_metadata_in_inbox_alignment_
 #[test]
 fn a_dirty_or_unlanded_sibling_batch_does_not_block_acted_and_done_before_fix_does_not_prematurely_act()
  {
-    let scratch = Scratch::new("remarks-landed");
-    let name = unique("remarks-landed");
-    let origin = format!("https://example.test/lightbox-tests/{name}");
-    let dir = repo(&scratch, "repo", Some(&origin));
-    let checkouts = serde_json::json!([
-        {"name": "shots", "path": dir, "base": "main", "proving": "proving"},
-    ]);
-    let path = format!("{}:/usr/bin:/bin", tracker(&scratch, &checkouts).display());
-    let mut serve = binary(&scratch, &["serve", "--port", "0"]);
-    serve.env_remove(SERVER).env("PATH", &path);
-    let served = Served::spawn(serve).expect("it serves");
-    let on_server = |args: &[&str]| {
-        let args = [args, &["--server", &served.url]].concat();
-        let (answer, code) = run(binary(&scratch, &args));
-        assert_eq!(code, 0, "{args:?}: {answer}");
-        answer
-    };
-    let shots = dir.join("shots");
-    let land = |rev: &str| {
-        git(
-            &scratch,
-            &dir,
-            &["update-ref", "refs/remotes/origin/proving", rev],
-        );
-    };
+    let env = Proving::start("remarks-landed");
+    let shots = env.dir.join("shots");
     let picture = || {
-        let desk = served.json("/")["open"].clone();
+        let desk = env.served.json("/")["open"].clone();
         desk["cards"][0]["steps"][0]["states"][0]["pictures"][0].clone()
     };
     let stands = || {
@@ -6716,11 +6720,15 @@ fn a_dirty_or_unlanded_sibling_batch_does_not_block_acted_and_done_before_fix_do
     let is = |level: &str, mark: &str, seq: i64| (level.to_owned(), mark.to_owned(), seq);
 
     // Land v1 on main.
-    write(&dir, "shots/a.png", &png(4, 3, &format!("{name}-v1")));
-    git(&scratch, &dir, &["add", "."]);
-    commit(&scratch, &dir, "v1");
-    land("HEAD");
-    let first = on_server(&["add", shots.to_str().unwrap()]);
+    write(
+        &env.dir,
+        "shots/a.png",
+        &png(4, 3, &format!("{}-v1", env.name)),
+    );
+    git(&env.scratch, &env.dir, &["add", "."]);
+    commit(&env.scratch, &env.dir, "v1");
+    env.land("HEAD");
+    let first = env.on_server(&["add", shots.to_str().unwrap()]);
     let image = picture()["image"].as_i64().unwrap();
 
     let comment_on = |seq: i64, text: &str| -> String {
@@ -6730,7 +6738,7 @@ fn a_dirty_or_unlanded_sibling_batch_does_not_block_acted_and_done_before_fix_do
             "images": [{"image": image, "version": seq, "verdict": "needs_change",
                 "comments": [{"geometry": point, "text": text}]}],
         }});
-        let (status, _, answer) = served.call("POST", "/api/submit", &body.to_string());
+        let (status, _, answer) = env.served.call("POST", "/api/submit", &body.to_string());
         let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
         assert_eq!(status, 200, "{answer}");
         answer["comments"][0].to_string()
@@ -6740,7 +6748,7 @@ fn a_dirty_or_unlanded_sibling_batch_does_not_block_acted_and_done_before_fix_do
     // NOT prematurely show `acted` on the old version.
     let c1 = comment_on(1, "Fix spacing");
     assert_eq!(stands(), is("commented", "", 1));
-    on_server(&["done", &c1, "--note", "Will fix"]);
+    env.on_server(&["done", &c1, "--note", "Will fix"]);
     assert_eq!(
         stands(),
         is("commented", "", 1),
@@ -6748,17 +6756,21 @@ fn a_dirty_or_unlanded_sibling_batch_does_not_block_acted_and_done_before_fix_do
     );
 
     // Draw fix v2 on branch `fix-a`, still unlanded.
-    git(&scratch, &dir, &["checkout", "-q", "-b", "fix-a"]);
-    write(&dir, "shots/a.png", &png(4, 3, &format!("{name}-v2")));
-    git(&scratch, &dir, &["add", "."]);
-    commit(&scratch, &dir, "v2 fix");
-    on_server(&["add", shots.to_str().unwrap()]);
+    git(&env.scratch, &env.dir, &["checkout", "-q", "-b", "fix-a"]);
+    write(
+        &env.dir,
+        "shots/a.png",
+        &png(4, 3, &format!("{}-v2", env.name)),
+    );
+    git(&env.scratch, &env.dir, &["add", "."]);
+    commit(&env.scratch, &env.dir, "v2 fix");
+    env.on_server(&["add", shots.to_str().unwrap()]);
     assert_eq!(stands(), is("commented", "", 1));
 
     // Land `fix-a`: now v2 transitions to `acted`.
-    land("fix-a");
+    env.land("fix-a");
     assert_eq!(stands(), is("never", "acted", 2));
-    on_server(&["look", &image.to_string(), "--version", "2"]);
+    env.on_server(&["look", &image.to_string(), "--version", "2"]);
     assert_eq!(stands(), is("looked", "", 2));
 
     // Scenario B: a `dirty = 1` batch AND an unlanded sibling branch batch
@@ -6768,109 +6780,111 @@ fn a_dirty_or_unlanded_sibling_batch_does_not_block_acted_and_done_before_fix_do
     assert_eq!(stands(), is("commented", "", 2));
 
     // Branch `fix-b` (from `fix-a`) draws v3.
-    git(&scratch, &dir, &["checkout", "-q", "-b", "fix-b"]);
-    write(&dir, "shots/a.png", &png(4, 3, &format!("{name}-v3")));
-    git(&scratch, &dir, &["add", "."]);
-    commit(&scratch, &dir, "v3 fix");
-    on_server(&["add", shots.to_str().unwrap()]);
+    git(&env.scratch, &env.dir, &["checkout", "-q", "-b", "fix-b"]);
+    write(
+        &env.dir,
+        "shots/a.png",
+        &png(4, 3, &format!("{}-v3", env.name)),
+    );
+    git(&env.scratch, &env.dir, &["add", "."]);
+    commit(&env.scratch, &env.dir, "v3 fix");
+    env.on_server(&["add", shots.to_str().unwrap()]);
 
     // A dirty local render draws v4 on top with a higher batch ID.
-    write(&dir, "dirty.txt", b"dirty");
-    write(&dir, "shots/a.png", &png(4, 3, &format!("{name}-v4-dirty")));
-    on_server(&["add", shots.to_str().unwrap()]);
-    std::fs::remove_file(dir.join("dirty.txt")).unwrap();
-    git(&scratch, &dir, &["checkout", "--", "."]);
+    write(&env.dir, "dirty.txt", b"dirty");
+    write(
+        &env.dir,
+        "shots/a.png",
+        &png(4, 3, &format!("{}-v4-dirty", env.name)),
+    );
+    env.on_server(&["add", shots.to_str().unwrap()]);
+    std::fs::remove_file(env.dir.join("dirty.txt")).unwrap();
+    git(&env.scratch, &env.dir, &["checkout", "--", "."]);
 
     // A clean unlanded sibling branch draws v5 with an even higher batch ID.
     git(
-        &scratch,
-        &dir,
+        &env.scratch,
+        &env.dir,
         &["checkout", "-q", "-b", "sibling", "fix-a"],
     );
     write(
-        &dir,
+        &env.dir,
         "shots/a.png",
-        &png(4, 3, &format!("{name}-v5-sibling")),
+        &png(4, 3, &format!("{}-v5-sibling", env.name)),
     );
-    git(&scratch, &dir, &["add", "."]);
-    commit(&scratch, &dir, "v5 sibling");
-    on_server(&["add", shots.to_str().unwrap()]);
+    git(&env.scratch, &env.dir, &["add", "."]);
+    commit(&env.scratch, &env.dir, "v5 sibling");
+    env.on_server(&["add", shots.to_str().unwrap()]);
 
     // Mark c2 done after all those batches; still unlanded -> commented.
-    on_server(&["done", &c2, "--note", "Made brighter"]);
+    env.on_server(&["done", &c2, "--note", "Made brighter"]);
     assert_eq!(stands(), is("commented", "", 2));
 
     // Land `fix-b` (leaving dirty batch and `sibling` unlanded): must become `acted` on v3.
-    land("fix-b");
+    env.land("fix-b");
     assert_eq!(stands(), is("never", "acted", 3));
 }
 
 #[cfg(feature = "serve")]
 #[test]
 fn a_failing_tracker_refuses_inbox_and_desk_while_absent_or_empty_has_no_landing_gate() {
-    let scratch = Scratch::new("proved-error");
-    let name = unique("proved-error");
-    let origin = format!("https://example.test/lightbox-tests/{name}");
-    let dir = repo(&scratch, "repo", Some(&origin));
-    let checkouts = serde_json::json!([
-        {"name": "shots", "path": dir, "base": "main", "proving": "proving"},
-    ]);
-    let bin = tracker(&scratch, &checkouts);
-    let path = format!("{}:/usr/bin:/bin", bin.display());
-    let mut serve = binary(&scratch, &["serve", "--port", "0"]);
-    serve.env_remove(SERVER).env("PATH", &path);
-    let served = Served::spawn(serve).expect("it serves");
-    let shots = dir.join("shots");
-    write(&dir, "shots/a.png", &png(4, 3, &format!("{name}-a1")));
-    git(&scratch, &dir, &["add", "."]);
-    commit(&scratch, &dir, "unlanded");
-    let (added, code) = run(binary(
-        &scratch,
-        &["add", shots.to_str().unwrap(), "--server", &served.url],
-    ));
-    assert_eq!(code, 0, "{added}");
+    let env = Proving::start("proved-error");
+    let shots = env.dir.join("shots");
+    write(
+        &env.dir,
+        "shots/a.png",
+        &png(4, 3, &format!("{}-a1", env.name)),
+    );
+    git(&env.scratch, &env.dir, &["add", "."]);
+    commit(&env.scratch, &env.dir, "unlanded");
+    env.on_server(&["add", shots.to_str().unwrap()]);
 
     // 1. Non-zero exit from `factorium checkout list`: inbox and desk refuse
     // instead of exposing unlanded batches.
-    let fail = scratch.0.join("fail-checkouts");
+    let fail = env.scratch.0.join("fail-checkouts");
     std::fs::write(&fail, "").unwrap();
-    let (answer, code) = run(binary(&scratch, &["inbox", "--server", &served.url]));
+    let (answer, code) = run(binary(
+        &env.scratch,
+        &["inbox", "--server", &env.served.url],
+    ));
     assert_ne!(code, 0, "expected refusal on non-zero tracker: {answer}");
     assert!(answer["error"].is_string(), "{answer}");
-    let (status, _, _) = served.call("GET", "/?project=1", "");
+    let (status, _, _) = env.served.call("GET", "/?project=1", "");
     assert_eq!(status, 500, "desk HTML should refuse on tracker failure");
-    let (status, _, _) = served.call("GET", "/api/", "");
+    let (status, _, _) = env.served.call("GET", "/api/", "");
     assert_eq!(status, 500, "desk API should refuse on tracker failure");
     std::fs::remove_file(&fail).unwrap();
 
     // 2. Invalid JSON from `factorium checkout list`: inbox and desk refuse.
-    std::fs::write(scratch.0.join("checkouts.json"), "not json").unwrap();
-    let (answer, code) = run(binary(&scratch, &["inbox", "--server", &served.url]));
+    std::fs::write(env.scratch.0.join("checkouts.json"), "not json").unwrap();
+    let (answer, code) = run(binary(
+        &env.scratch,
+        &["inbox", "--server", &env.served.url],
+    ));
     assert_ne!(code, 0, "expected refusal on invalid JSON: {answer}");
     assert!(answer["error"].is_string(), "{answer}");
-    let (status, _, _) = served.call("GET", "/api/", "");
+    let (status, _, _) = env.served.call("GET", "/api/", "");
     assert_eq!(status, 500, "desk API should refuse on invalid JSON");
 
     // 3. Empty `[]` checkout list: no landing gate, unlanded batch counts.
-    std::fs::write(scratch.0.join("checkouts.json"), "[]").unwrap();
-    let (answer, code) = run(binary(&scratch, &["inbox", "--server", &served.url]));
-    assert_eq!(code, 0, "{answer}");
-    assert_eq!(inboxed(&answer, &origin).len(), 1, "{answer}");
-    let (status, _, _) = served.call("GET", "/api/", "");
+    std::fs::write(env.scratch.0.join("checkouts.json"), "[]").unwrap();
+    let answer = env.on_server(&["inbox"]);
+    assert_eq!(inboxed(&answer, &env.origin).len(), 1, "{answer}");
+    let (status, _, _) = env.served.call("GET", "/api/", "");
     assert_eq!(status, 200);
 
     // 4. `factorium` absent from PATH: no landing gate, unlanded batch counts.
-    let mut serve_no_tracker = binary(&scratch, &["serve", "--port", "0"]);
+    let mut serve_no_tracker = binary(&env.scratch, &["serve", "--port", "0"]);
     serve_no_tracker
         .env_remove(SERVER)
         .env("PATH", "/usr/bin:/bin");
     let served_no_tracker = Served::spawn(serve_no_tracker).expect("it serves");
     let (answer, code) = run(binary(
-        &scratch,
+        &env.scratch,
         &["inbox", "--server", &served_no_tracker.url],
     ));
     assert_eq!(code, 0, "{answer}");
-    assert_eq!(inboxed(&answer, &origin).len(), 1, "{answer}");
+    assert_eq!(inboxed(&answer, &env.origin).len(), 1, "{answer}");
     let (status, _, _) = served_no_tracker.call("GET", "/api/", "");
     assert_eq!(status, 200);
 }

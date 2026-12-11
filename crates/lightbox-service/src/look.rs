@@ -151,13 +151,14 @@ pub(crate) fn remarks(
         .map_err(failed)?;
     let mut pending = connection
         .prepare(
-            "SELECT 1 FROM batch_images bi
-             JOIN batches b ON b.id = bi.batch
-             JOIN versions v ON v.id = bi.version
-             WHERE bi.image = ?1 AND b.dirty = 0 AND b.awaited = 0 AND b.landed = 0
-               AND b.created_at <= ?2 AND v.seq > ?3
-               AND EXISTS (SELECT 1 FROM json_each(b.descends) WHERE value = ?4)
-             LIMIT 1",
+            "SELECT EXISTS (
+                 SELECT 1 FROM batch_images bi
+                 JOIN batches b ON b.id = bi.batch
+                 JOIN versions v ON v.id = bi.version
+                 WHERE bi.image = ?1 AND b.dirty = 0 AND b.awaited = 0 AND b.landed = 0
+                   AND b.created_at <= ?2 AND v.seq > ?3
+                   AND EXISTS (SELECT 1 FROM json_each(b.descends) WHERE value = ?4)
+             )",
         )
         .map_err(failed)?;
     let mut rows = statement.query([]).map_err(failed)?;
@@ -171,11 +172,11 @@ pub(crate) fn remarks(
             let at: i64 = row.get(4).map_err(failed)?;
             let looks: u32 = row.get(5).map_err(failed)?;
             let landed = match landed(image) {
-                Some((landed_seq, landed_batch)) if landed_seq > seq => pending
-                    .query_row(params![image, at, landed_seq, landed_batch], |_| Ok(()))
-                    .optional()
-                    .map_err(failed)?
-                    .is_none(),
+                Some((landed_seq, landed_batch)) if landed_seq > seq => !pending
+                    .query_row(params![image, at, landed_seq, landed_batch], |row| {
+                        row.get::<_, bool>(0)
+                    })
+                    .map_err(failed)?,
                 _ => false,
             };
             Some(Done { at, looks, landed })

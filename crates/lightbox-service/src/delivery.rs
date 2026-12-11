@@ -325,14 +325,18 @@ impl CheckoutsError {
 /// or why they cannot be had.
 pub(crate) fn checkouts() -> Result<Vec<Checkout>, CheckoutsError> {
     let args = ["checkout", "list"];
-    let output = spawn_io(TRACKER, &args, None).map_err(|error| {
-        let message = format!("{} did not run: {error}", shown(TRACKER, &args));
-        if error.kind() == std::io::ErrorKind::NotFound {
-            CheckoutsError::Missing(message)
-        } else {
-            CheckoutsError::Failed(message)
-        }
-    })?;
+    let output = Command::new(TRACKER)
+        .args(args)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|error| {
+            let message = format!("{} did not run: {error}", shown(TRACKER, &args));
+            if error.kind() == std::io::ErrorKind::NotFound {
+                CheckoutsError::Missing(message)
+            } else {
+                CheckoutsError::Failed(message)
+            }
+        })?;
     let listed = checked(&shown(TRACKER, &args), output).map_err(CheckoutsError::Failed)?;
     let listed: serde_json::Value = serde_json::from_slice(&listed.stdout).map_err(|error| {
         CheckoutsError::Failed(format!(
@@ -430,23 +434,19 @@ fn checked(shown: &str, output: Output) -> Result<Output, String> {
 /// `program` with `args`, `stdin` written to it: its output, however it
 /// exited; or why it did not run.
 fn spawn(program: &str, args: &[&str], stdin: Option<&str>) -> Result<Output, String> {
-    spawn_io(program, args, stdin)
-        .map_err(|error| format!("{} did not run: {error}", shown(program, args)))
-}
-
-/// `program` with `args`, `stdin` written to it: its output, or the I/O
-/// error that kept it from running.
-fn spawn_io(program: &str, args: &[&str], stdin: Option<&str>) -> std::io::Result<Output> {
+    let did_not_run =
+        |error: std::io::Error| format!("{} did not run: {error}", shown(program, args));
     let mut child = Command::new(program)
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .spawn()?;
+        .spawn()
+        .map_err(did_not_run)?;
     if let Some(mut pipe) = child.stdin.take() {
         // A program that reads no stdin may have closed it: what it
         // answers says the rest.
         let _ = pipe.write_all(stdin.unwrap_or_default().as_bytes());
     }
-    child.wait_with_output()
+    child.wait_with_output().map_err(did_not_run)
 }

@@ -190,6 +190,10 @@ fn batched(
     (id, all, image): (i64, bool, Option<i64>),
     gathered: &Gathered,
 ) -> Result<Option<Desked>, Refusal> {
+    let mut rows = batch_images(connection, id)?;
+    let whole = rows.len();
+    let drew = |row: &Pictured| row.outcome != Change::Unchanged;
+    let unchanged = whole - rows.iter().filter(|row| drew(row)).count();
     let found: Option<(Option<i64>, Batched)> = connection
         .query_row(
             "SELECT project, submitter, branch, commit_sha, created_at FROM batches WHERE id = ?1",
@@ -204,7 +208,7 @@ fn batched(
                         branch: row.get(2)?,
                         commit: row.get(3)?,
                         created_at: row.get(4)?,
-                        unchanged: 0,
+                        unchanged: u32::try_from(unchanged).unwrap_or(u32::MAX),
                         all,
                     },
                 ))
@@ -215,14 +219,9 @@ fn batched(
     let Some((project, mut batch)) = found else {
         return Ok(None);
     };
-    let mut rows = batch_images(connection, id)?;
     let Some(project) = project.or_else(|| rows.first().map(|row| row.project)) else {
         return Ok(None);
     };
-    let whole = rows.len();
-    let drew = |row: &Pictured| row.outcome != Change::Unchanged;
-    let unchanged = whole - rows.iter().filter(|row| drew(row)).count();
-    batch.unchanged = u32::try_from(unchanged).unwrap_or(u32::MAX);
     rows.retain(|row| all || drew(row) || Some(row.image) == image);
     let mut waiting = gathered.awaited.get(&project).into_iter().flatten();
     batch.review = waiting.find(|one| one.batch == id).map(|one| one.review);
@@ -946,15 +945,18 @@ pub(crate) fn awaited(connection: &Connection) -> Result<Vec<(i64, Awaited)>, Re
 mod tests {
     use super::*;
     use crate::browse::deleted::take_gone_calls;
-    use agent_cli_runtime::File;
-    use lightbox_core::{Answer, Batch, Declared, Flow, Image, Request, STEPS, Step};
+    use lightbox_core::STEPS;
+
+    fn schema(store: &Connection) {
+        for step in STEPS {
+            store.execute_batch(step).unwrap();
+        }
+    }
 
     #[test]
     fn counted_pairs_seq_and_batch_from_one_winning_row() {
         let store = Connection::open_in_memory().unwrap();
-        for step in STEPS {
-            store.execute_batch(step).unwrap();
-        }
+        schema(&store);
         store
             .execute_batch(
                 "INSERT INTO projects (id, origin) VALUES (1, 'example.test/app');
@@ -977,9 +979,7 @@ mod tests {
     #[test]
     fn awaited_reads_project_from_batches_even_for_empty_batches() {
         let store = Connection::open_in_memory().unwrap();
-        for step in STEPS {
-            store.execute_batch(step).unwrap();
-        }
+        schema(&store);
         store
             .execute_batch(
                 "INSERT INTO projects (id, origin) VALUES (1, 'example.test/app');
@@ -1013,69 +1013,34 @@ mod tests {
         let dir = std::env::temp_dir().join(name);
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("lightbox.db");
         let process = Process {
-            db: Some(dir.join("lightbox.db")),
+            db: Some(db.clone()),
         };
-        for (repo, seed) in [("one", 1u8), ("two", 2u8)] {
-            let mut bytes = b"GIF89a\x04\0\x04\0".to_vec();
-            bytes.push(seed);
-            let batch = Batch {
-                worktree: "/w".into(),
-                origin: format!("https://example.test/{repo}.git"),
-                branch: None,
-                commit: None,
-                ancestors: Vec::new(),
-                told: Vec::new(),
-                misplaced: Vec::new(),
-                dirty: false,
-                directories: vec!["out".into()],
-                submitter: "t".into(),
-                images: vec![Image {
-                    path: "out/a.gif".into(),
-                    file: File {
-                        part: "image".into(),
-                        name: "out/a.gif".into(),
-                        content_type: "image/gif".into(),
-                        bytes,
-                    },
-                    shot: None,
-                }],
-                declared: Declared {
-                    flows: Some(vec![Flow {
-                        name: "Open".into(),
-                        description: "Starts".into(),
-                        steps: vec![Step {
-                            name: "Start".into(),
-                            description: "First".into(),
-                            screen: "home".into(),
-                            state: "start".into(),
-                        }],
-                    }]),
-                    ..Declared::default()
-                },
-            };
-            let added = crate::answer(
-                &process,
-                Request::Add {
-                    batch,
-                    dry_run: false,
-                },
-            );
-            assert!(matches!(added, Answer::Added(_)), "{added:?}");
+        {
+            let mut store = open(&process).unwrap();
+            let flows = r#"[{"name":"Open","description":"Starts","steps":[{"name":"Start","description":"First","screen":"home","state":"start"}]}]"#;
+            store
+                .connection()
+                .execute_batch(&format!(
+                    "INSERT INTO projects (id, origin) VALUES (1, 'example.test/one'), (2, 'example.test/two');
+                     INSERT INTO images (id, project, path) VALUES (1, 1, 'out/a.gif'), (2, 2, 'out/a.gif');
+                     INSERT INTO versions (id, image, seq, sha256, width, height)
+                         VALUES (1, 1, 1, 'aa', 4, 4), (2, 2, 1, 'bb', 4, 4);
+                     INSERT INTO batches (id, worktree, created_at, submitter, flows, directories, project)
+                         VALUES (1, '/w', 1, 't', '{flows}', '[\"out\"]', 1),
+                                (2, '/w', 2, 't', '{flows}', '[\"out\"]', 2);
+                     INSERT INTO batch_images (batch, image, version, outcome)
+                         VALUES (1, 1, 1, 'new'), (2, 2, 2, 'new');"
+                ))
+                .unwrap();
         }
         let _ = take_gone_calls();
         let view = desk(&process, Asked::Project(None)).unwrap();
-        let calls = take_gone_calls();
+        let mut calls = take_gone_calls();
         let _ = std::fs::remove_dir_all(&dir);
         assert!(view.is_some());
-        let mut counts: BTreeMap<i64, usize> = BTreeMap::new();
-        for project in calls {
-            *counts.entry(project).or_default() += 1;
-        }
-        assert_eq!(counts.len(), 2, "{counts:?}");
-        assert!(
-            counts.values().all(|&count| count <= 1),
-            "gone called more than once per project: {counts:?}"
-        );
+        calls.sort();
+        assert_eq!(calls, [1, 2]);
     }
 }
