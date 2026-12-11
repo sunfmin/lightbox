@@ -4792,21 +4792,29 @@ fn a_state_whose_picture_in_a_chosen_language_is_a_clash_shows_no_other_language
         answer
     };
     let out = dir.join("out");
-    let draw = |chinese: &str, salt: &str| {
-        for path in ["zh/app-start.png", "ar/app-start.png"] {
+    // The state `menu` has no picture in Chinese, only in English and
+    // Arabic, each in another language than the one chosen.
+    let draw = |(chinese, arabic): (&str, &str), salt: &str| {
+        let named = [
+            ("zh/app-start.png", "start", chinese),
+            ("ar/app-start.png", "start", "ar"),
+            ("en/app-menu.png", "menu", "en"),
+            ("ar/app-menu.png", "menu", arabic),
+        ];
+        for (path, _, _) in named {
             write(&out, path, &png(4, 4, &format!("{name}-{path}-{salt}")));
         }
-        let named = [("zh/app-start.png", chinese), ("ar/app-start.png", "ar")]
-            .map(|(path, language)| (path.to_owned(), "app", "start", language));
+        let named = named.map(|(path, state, language)| (path.to_owned(), "app", state, language));
         manifest(&out, &named);
         local(&["add", out.to_str().unwrap()])
     };
     let flows = serde_json::json!({"kind": "lightbox.flows", "version": 1, "flows": [
         {"name": "Use it", "description": "A person opens the app", "steps": [
-            {"name": "Open", "description": "It starts", "screen": "app", "state": "start"}]},
+            {"name": "Open", "description": "It starts", "screen": "app", "state": "start"},
+            {"name": "Menu", "description": "Its menu opens", "screen": "app", "state": "menu"}]},
     ]});
     write(&dir, "lightbox.flows.json", flows.to_string().as_bytes());
-    let added = draw("zh-Hans", "1");
+    let added = draw(("zh-Hans", "ar"), "1");
     local(&["languages", "zh"]);
     let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
     let project = served.json(&format!("/?batch={}", added["batch"]))["open"]["project"].clone();
@@ -4826,18 +4834,31 @@ fn a_state_whose_picture_in_a_chosen_language_is_a_clash_shows_no_other_language
         (shown, apart)
     };
     let (zh, none) = (String::from("out/zh/app-start.png"), Vec::<String>::new());
-    assert_eq!(laid(), (vec![zh.clone()], none));
+    let (shown, apart) = laid();
+    assert_eq!(apart, none);
+    assert!(shown.contains(&zh), "{shown:?}");
+    assert!(
+        !shown.contains(&"out/ar/app-start.png".to_owned()),
+        "{shown:?}"
+    );
 
     // The Chinese picture rendered in another variant set is a clash, shown
     // apart: the Arabic one does not stand for the state in its place.
-    let again = draw("zh-Hant", "2");
+    // The Arabic picture of `menu`, which stood for it, rendered in another
+    // variant set is a clash too, shown apart, but in a language not
+    // chosen: `menu`'s English one stands for it in its place.
+    let again = draw(("zh-Hant", "ar-SA"), "2");
     let outcomes: Vec<&serde_json::Value> = (again["images"].as_array().unwrap().iter())
         .map(|image| &image["outcome"])
         .collect();
     assert!(outcomes.contains(&&serde_json::json!("clash")), "{again}");
     let (shown, apart) = laid();
-    assert_eq!(apart, [zh]);
+    assert_eq!(apart, ["out/ar/app-menu.png".to_owned(), zh]);
     assert!(!shown.iter().any(|path| path.contains("/ar/")), "{shown:?}");
+    assert!(
+        shown.contains(&"out/en/app-menu.png".to_owned()),
+        "{shown:?}"
+    );
     let page = served.page(&format!("/?project={project}"));
     assert!(page.contains("Use it"), "{page}");
 }

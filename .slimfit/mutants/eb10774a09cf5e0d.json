@@ -1,0 +1,28 @@
+{
+  "tree": "72e3060e69754cda26f6c0066c25d3494dfd4a82+2b5b6d2299600856",
+  "picker": "codex:01a26270-d3e8-7081-8f83-6ed3d5531a5e:default",
+  "author": "claude-code:99611aab-b026-5dca-ae31-11dc0da6a8c3:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox-service/src/inbox.rs:616:43: replace && with || in states",
+        "why": "The clash test selects Chinese and clashes a Chinese picture, so it leaves open whether an Arabic clash can wrongly suppress a fallback when Chinese is selected.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-service/src/inbox.rs:623:34: replace && with || in states",
+        "why": "The clash test leaves only Arabic in the card state, so it leaves open whether a clash in one chosen language can erase a usable picture in another chosen language.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/submit.rs:187:25: delete ! in made",
+        "why": "The retirement test commits the removals before submission, leaving open whether an unrelated uncommitted change correctly marks an empty batch dirty.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 123
+}

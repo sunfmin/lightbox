@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 10648,
-      "test_lines": 8109,
-      "tests": 141,
+      "prod_lines": 10826,
+      "test_lines": 8364,
+      "tests": 144,
       "failures": 0,
       "test_seconds": 0.197,
-      "covered_lines": 6619,
+      "covered_lines": 6755,
       "uncovered_lines": 58
     }
   },
@@ -216,12 +216,6 @@
     },
     {
       "suite": "rust",
-      "test": "lightbox-core::gap::a_batch_replaces_what_it_draws_and_its_directories_and_leaves_the_rest",
-      "hash": "667acfb2289d595d",
-      "reason": "A fast unit test at gap's public functions asserting what a batch replaces and leaves; the look-counting binary test only runs these lines and asserts none of it"
-    },
-    {
-      "suite": "rust",
       "test": "lightbox-core::gap::a_step_no_picture_shows_and_a_screen_in_no_flow_are_gaps",
       "hash": "7c3e63219a3f5922",
       "reason": "It asserts the exact gaps (screen in no flow, steps without a picture, by name) gap computes; the binary test asserts add's answer for other inputs, through a process spawn, and does not map these cases"
@@ -369,8 +363,8 @@
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 150,
-      "test_seconds": 34.792
+      "uncovered_lines": 156,
+      "test_seconds": 37.642
     }
   }
 }
