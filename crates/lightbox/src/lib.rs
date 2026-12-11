@@ -585,6 +585,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
     #[cfg(feature = "local")]
     let process = service::Process {
         db: cli.global.db.db.clone(),
+        tracker: None,
     };
     // Carries a request to `handle` in this process.
     #[cfg(feature = "local")]

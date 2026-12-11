@@ -291,6 +291,7 @@ mod tests {
     fn a_store_that_refuses_is_answered_500_with_its_refusal() {
         let process = lightbox_service::Process {
             db: Some(std::path::PathBuf::from("/")),
+            tracker: None,
         };
         let (status, media, body) = super::answered(&process, "GET", "/blobs/0");
         let refusal: serde_json::Value = serde_json::from_slice(&body).unwrap();

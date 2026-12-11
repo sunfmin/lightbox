@@ -47,11 +47,24 @@ use lightbox_core::{Answer, Request};
 
 /// What the process that runs `handle` was given, on its own machine: where
 /// its store is (`--db`; else `lightbox`'s environment or XDG data
-/// directory, as the runtime finds it).
+/// directory, as the runtime finds it), and the factorium it runs.
 #[derive(Clone, Debug, Default)]
 pub struct Process {
     /// `--db`.
     pub db: Option<PathBuf>,
+    /// The program run as factorium, for its checkouts and to deliver
+    /// reviews; None runs `factorium` as `PATH` finds it. One that is not
+    /// there reads as no factorium on this host.
+    pub tracker: Option<String>,
+}
+
+impl Process {
+    /// The program run as factorium.
+    pub(crate) fn tracker(&self) -> &str {
+        self.tracker
+            .as_deref()
+            .unwrap_or(lightbox_core::agent::TRACKER)
+    }
 }
 
 /// Answers `request`: the one function every command runs through.
@@ -155,7 +168,7 @@ fn doctor(process: &Process) -> Answer {
     let read = Store::open(BINARY, process.db.as_deref(), STEPS).and_then(|mut store| {
         Ok((
             report(process, &mut store)?,
-            alternating(store.connection())?,
+            alternating(process, store.connection())?,
         ))
     });
     let store = match read {
@@ -221,7 +234,10 @@ fn report(process: &Process, store: &mut Store) -> Result<StoreReport, Refusal> 
 /// left out; no batch is marked landed, as `doctor` changes nothing.
 ///
 /// [`RECENT`]: lightbox_core::RECENT
-fn alternating(connection: &rusqlite::Connection) -> Result<Vec<Finding>, Refusal> {
+fn alternating(
+    process: &Process,
+    connection: &rusqlite::Connection,
+) -> Result<Vec<Finding>, Refusal> {
     let mut statement = connection
         .prepare(
             "SELECT p.origin, i.path, p.id, i.id, bi.variants FROM (SELECT image, batch, variants,
@@ -245,7 +261,11 @@ fn alternating(connection: &rusqlite::Connection) -> Result<Vec<Finding>, Refusa
     sets.retain(|_, sets| lightbox_core::alternates(sets));
     let owners: BTreeSet<i64> = sets.keys().map(|(_, _, owner, _)| *owner).collect();
     for owner in owners {
-        let gone = browse::deleted::gone(connection, owner, &landed::landing(connection, owner)?)?;
+        let gone = browse::deleted::gone(
+            connection,
+            owner,
+            &landed::landing(process, connection, owner)?,
+        )?;
         sets.retain(|(_, _, _, image), _| !gone.images.contains_key(image));
     }
     Ok((sets.iter())
@@ -313,7 +333,7 @@ fn add(process: &Process, batch: Batch, dry_run: bool, awaited: bool) -> Result<
         true => (BTreeMap::new(), Vec::new()),
         false => (
             alignment::agreed(process, store.connection(), &project, &read)?,
-            gap::gaps(store.connection(), &project, &batch)?,
+            gap::gaps(process, store.connection(), &project, &batch)?,
         ),
     };
     let mut transaction = write(&mut store, dry_run)?;

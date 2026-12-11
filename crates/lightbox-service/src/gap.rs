@@ -22,7 +22,7 @@ pub fn next(process: &Process, asked: &Asked) -> Result<Next, Refusal> {
     let connection = store.connection();
     let pictures = match project_id(connection, &asked.project)? {
         Some(id) => {
-            let landing = settle(connection, Some(id))?;
+            let landing = settle(process, connection, Some(id))?;
             drawn(connection, id, &landing)?
         }
         None => Vec::new(),
@@ -33,9 +33,14 @@ pub fn next(process: &Process, asked: &Asked) -> Result<Next, Refusal> {
 
 /// The gaps of `project` once `batch`, not written yet, lands. It marks no
 /// batch landed, so a dry run reads as the write does.
-pub fn gaps(connection: &Connection, project: &str, batch: &Batch) -> Result<Vec<Gap>, Refusal> {
+pub fn gaps(
+    process: &Process,
+    connection: &Connection,
+    project: &str,
+    batch: &Batch,
+) -> Result<Vec<Gap>, Refusal> {
     let landed = match project_id(connection, project)? {
-        Some(id) => drawn(connection, id, &landing(connection, id)?)?,
+        Some(id) => drawn(connection, id, &landing(process, connection, id)?)?,
         None => Vec::new(),
     };
     let pictures = once_landed(landed, batch);
