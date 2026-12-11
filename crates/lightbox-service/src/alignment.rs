@@ -23,7 +23,7 @@ pub fn alignment(process: &Process, asked: Asked) -> Result<Pictures, Refusal> {
     let connection = store.connection();
     let mut pictures = Vec::new();
     if let Some(id) = project_id(connection, &asked.project)? {
-        let landing = settle(connection, Some(id))?;
+        let landing = settle(process, connection, Some(id))?;
         let found = standing(process, connection, id, &landing, |path, shows| {
             asked.holds(path, shows)
         })?;
@@ -84,7 +84,7 @@ pub(crate) fn agreed(
     if often.is_empty() {
         return Ok(Agreed::new());
     }
-    let landing = landing(connection, id)?;
+    let landing = landing(process, connection, id)?;
     let found = standing(process, connection, id, &landing, |path, _| {
         often.iter().any(|one| one == path)
     })?;

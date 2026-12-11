@@ -342,6 +342,19 @@ test('[finding:compare-any] a picture is compared with any of its versions, held
   await expect(page.locator('.view figcaption').first()).toHaveText('Baseline, v2');
 });
 
+test('[finding:screen-change-shown] a changed picture shows its commit Screen-Change text over it, and one with none says so', async ({ page }) => {
+  await desk(page, 'pilot');
+  await expect(page.locator('.work .changes h3')).toHaveText('What changed since v1');
+  await expect(page.locator('.work .changes p')).toHaveText(['The screen names the mate the chart was sent to.']);
+  await listed(page, 'Measure a depth').click();
+  await expect(page.locator('.work .changes p')).toHaveText([
+    'The depth at low water now stands first, over the channels, so it is read without looking for it.',
+  ]);
+  await open(page, `${at('harbor')}&card=flow%3ACheck+today%27s+tide&step=2`);
+  await expect(page.locator('.work .changes h3')).toHaveText('What changed since v2');
+  await expect(page.locator('.work .changes p')).toHaveText(['No agent said what changed.']);
+});
+
 // What is shown of every picture: wide or narrow, light or dark.
 
 const path = (page: Page) => page.locator('.work .about .path');
@@ -360,6 +373,7 @@ const log = async (page: Page, name: string) => {
 // The choice is the store's, so each test begins and ends as before any.
 test.afterEach(async ({ request }) => {
   await request.post('/api/display', { data: { command: 'display', width: 'wide', appearance: 'light', theme: 'system', language: 'en' } });
+  await request.post('/api/languages', { data: { command: 'languages', choose: [] } });
 });
 
 test('[finding:switch-keeps-place] wide and light first; switched to Narrow, then Dark, the same step and state in each, and no list of the combinations', async ({ page }) => {
@@ -441,6 +455,25 @@ test('[finding:only-in-dark] a state drawn only in the dark shows with light cho
   await expect(page.locator('.work .about')).not.toContainText('Only in');
 });
 
+test('[finding:languages-chosen-and-folded] choosing languages in the picker shows only them and folds other-language variants until unfolded', async ({ page }) => {
+  await desk(page, 'harbor');
+  const picker = page.locator('details.languages');
+  await expect(picker.locator('summary')).toHaveText('Languages: all');
+  await expect(page.locator('.work .about details.folded')).toHaveCount(0);
+  await picker.locator('summary').click();
+  await picker.locator('input[value="en"]').check();
+  await picker.getByRole('button', { name: 'Show these' }).click();
+  await expect(picker.locator('summary')).toHaveText('Languages: en');
+  await expect(path(page)).toHaveText('render/en-light/home-start.png');
+  const folded = page.locator('.work .about details.folded');
+  await expect(folded.locator('summary')).toHaveText('1 picture in other languages');
+  await folded.locator('summary').click();
+  await folded.getByRole('button', { name: 'ja' }).click();
+  await expect(path(page)).toHaveText('render/ja-light/home-start.png');
+  await page.reload();
+  await expect(folded).toHaveAttribute('open', '');
+});
+
 // What no test draws any more, and two pictures at one path.
 
 const deleted = (page: Page) => page.locator('.list details.gone');
@@ -506,6 +539,33 @@ test('[finding:clash-says-fix] the clashes are one folded row, last, and open as
   await expect(page.locator('.work .about')).toContainText(/Rendered .*, measured against /);
   await expect(page.locator('.work .verdicts')).toHaveCount(0);
   await picture(page, '[step:看一处冲突]');
+});
+
+test('[finding:ui-errors-shown] failed display, languages, and deleted requests render error feedback in place, and deleted retries on re-unfold', async ({ page }) => {
+  await log(page, 'Archive');
+  await page.route('**/api/display', (route) =>
+    route.fulfill({ status: 500, contentType: 'application/json', body: '{"error": "display store busy"}' }),
+  );
+  await page.getByRole('button', { name: 'Narrow', exact: true }).click();
+  await expect(page.locator('.switches .display output')).toHaveText('display store busy');
+  await expect(page.getByRole('button', { name: 'Narrow', exact: true })).toHaveAttribute('aria-pressed', 'false');
+
+  await desk(page, 'harbor');
+  await page.route('**/api/languages', (route) =>
+    route.fulfill({ status: 500, contentType: 'application/json', body: '{"error": "languages locked"}' }),
+  );
+  const picker = page.locator('details.languages');
+  await picker.locator('summary').click();
+  await picker.getByRole('button', { name: 'Show these' }).click();
+  await expect(picker.locator('output')).toHaveText('languages locked');
+
+  await desk(page, 'beacon');
+  await page.route('**/api/projects/*/deleted', (route) => route.fulfill({ status: 500, body: 'unavailable' }), { times: 1 });
+  await deleted(page).locator('summary').click();
+  await expect(deleted(page).locator('li.reason')).toHaveText('Not read: 500');
+  await deleted(page).locator('summary').click();
+  await deleted(page).locator('summary').click();
+  await expect(deleted(page).locator('a.listed')).toHaveCount(9);
 });
 
 // What counts as a look.
@@ -699,4 +759,34 @@ test('[finding:small-sharp-at-2x] on a 1x screen too, the strip asks for the lea
   // Four times as wide as its 88 pixels of height: 352, 704 at 2x, and 832 is the least offered that has them.
   const small = page.locator('.work .run img');
   await expect(small).toHaveAttribute('src', `/thumbnails/${added.images[0].sha256}/832`);
+});
+
+test('[finding:screen-change-earlier-version] switching comparison to an earlier version shows every Screen-Change commit text since that version', async ({ page, baseURL }) => {
+  const { cwd, env } = repository('chartbook', 'main');
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=a', '-c', 'user.email=a@example.test', ...args], { cwd, env });
+  const add = () => JSON.parse(execFileSync(LIGHTBOX, ['add', 'card.png', '--submitter', 'chartbook agent', '--server', baseURL!], { cwd, env, encoding: 'utf8' }));
+  await page.setViewportSize({ width: 640, height: 360 });
+  await page.setContent('<main style="padding:24px;background:#fff"><h1>Harbour</h1></main>');
+  await page.screenshot({ path: join(cwd, 'card.png') });
+  add();
+  git('commit', '-q', '--allow-empty', '-m', 'wider title\n\nScreen-Change: card.png: Widened the harbour title.');
+  await page.setContent('<main style="padding:24px;background:#eef"><h1>Harbour — Full Name</h1></main>');
+  await page.screenshot({ path: join(cwd, 'card.png') });
+  add();
+  git('commit', '-q', '--allow-empty', '-m', 'tide table\n\nScreen-Change: card.png: Moved the tide table above the fold.');
+  await page.setContent('<main style="padding:24px;background:#dfd"><h1>Harbour — Full Name</h1><p>High tide 06:14</p></main>');
+  await page.screenshot({ path: join(cwd, 'card.png') });
+  const third = add();
+  rmSync(cwd, { recursive: true, force: true });
+
+  await page.setViewportSize(reader.viewport);
+  await open(page, `/?batch=${third.batch}`);
+  await expect(page.locator('.work .changes h3')).toHaveText('What changed since v2');
+  await expect(page.locator('.work .changes p')).toHaveText(['Moved the tide table above the fold.']);
+  await version(page, 1).click();
+  await expect(page.locator('.work .changes h3')).toHaveText('What changed since v1');
+  await expect(page.locator('.work .changes p')).toHaveText([
+    'Moved the tide table above the fold.',
+    'Widened the harbour title.',
+  ]);
 });

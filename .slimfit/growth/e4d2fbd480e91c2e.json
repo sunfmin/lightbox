@@ -1,0 +1,10 @@
+{
+  "tree": "d6c191d84ea49dadd826d1701c469a7084890f69+d1fba762150c532c",
+  "lines": 177,
+  "serves": "lightbox#5",
+  "considered": "Reused le16/be16/le32/be32 in image.rs instead of adding an EXIF crate; replaced detached per-request thread spawning in difference.rs with a single bounded Worker attached only by serve; removed fn png, u16_at, u32_at, duplicate dedup in fill, and shutdown discard flag.",
+  "reviewer": "codex:01a26544-ba64-7e92-9cf9-b45dc28793e9:default",
+  "author": "agy:ae4c141a-dcf2-5a10-af92-5ef1e57e3ad3:default",
+  "cut": "In crates/lightbox-core/src/image.rs, fold the IHDR check into the PNG match arm, use one Option<bool> for the first EXIF segment’s swap decision, select the existing endian readers once, and scan TIFF entries with chunks_exact(12).take(count). In crates/lightbox-service/src/difference.rs, let the worker’s pending set deduplicate pairs from fill and remove the test-only drain mode by waiting for the expected measurements in the concurrency test before calling stop. In crates/lightbox-core/tests/decide.rs, reuse one APP1 segment builder for EXIF, XMP, and malformed payloads. In crates/lightbox-service/src/thumbnail.rs and crates/lightbox-service/tests/exif_and_diff.rs, share the EXIF JPEG fixture builder. In crates/lightbox-service/tests/refused.rs, use fixed malformed PNG and WebP headers in place of parameterized builders.",
+  "answer": "Made all cuts: folded IHDR check into Format::Png, replaced swapped+seen_exif with Option<bool>, selected le16/be16/le32/be32 via local closures (fn-pointer coercion hit a Flux binder ICE on le16 refined signature), scanned IFD0 entries with as_chunks::<12>().0.iter().take(count) (per clippy), let Worker::pending deduplicate fill pairs and removed shutdown discard flag, unified decide.rs APP1 builder, replaced refused.rs PNG/WebP closures with fixed byte literals, and reduced both thumbnail.rs and exif_and_diff.rs EXIF headers to compact 32-byte arrays (lib #[cfg(test)] and integration tests/ cannot share private helpers without exposing public test-only API)."
+}

@@ -76,6 +76,29 @@ test('[finding:scroll-kept] the first comment, low on a tall picture, leaves it 
   expect(Math.abs((await down()) - before)).toBeLessThan(2);
 });
 
+test('[finding:draft-edited-and-removed] a drafted comment can be edited and removed in the review column and from its mark tag on the picture', async ({ page }) => {
+  await desk(page, 'harbor');
+  await comment(page, 'First draft note');
+  await panel(page).getByRole('button', { name: 'Edit' }).click();
+  await panel(page).locator('form.edit textarea').fill('Edited in review panel');
+  await panel(page).getByRole('button', { name: 'Save' }).click();
+  await expect(panel(page).locator('.record .words')).toHaveText(['Edited in review panel']);
+  await page.locator('.work .mark.drafted .tag').click();
+  await page.locator('.work .composer textarea').fill('Edited on picture mark');
+  await page.locator('.work .composer').getByRole('button', { name: 'Save' }).click();
+  await expect(panel(page).locator('.record .words')).toHaveText(['Edited on picture mark']);
+  await page.locator('.annotate img').click({ position: { x: 100, y: 180 } });
+  await page.getByPlaceholder('A comment on this point').fill('Second draft note');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(panel(page).locator('.record')).toHaveCount(2);
+  await panel(page).locator('.record', { hasText: 'Second draft note' }).getByRole('button', { name: 'Remove' }).click();
+  await expect(panel(page).locator('.record .words')).toHaveText(['Edited on picture mark']);
+  await page.locator('.work .mark.drafted .tag').click();
+  await page.locator('.work .composer').getByRole('button', { name: 'Remove' }).click();
+  await expect(panel(page)).toBeHidden();
+  await expect(page.locator('.work .mark.drafted')).toHaveCount(0);
+});
+
 test('[finding:comments-gathered] comments on two projects are kept, and one send files a needs-change review of each batch', async ({ page }) => {
   await desk(page, 'harbor');
   await expect(panel(page)).toBeHidden();
@@ -233,6 +256,35 @@ test('[finding:one-issue-for-two-batches] comments on two batches, sent together
   expect(new Set(await went.allInnerTexts()).size).toBe(1);
 });
 
+test('[finding:region-comment-submitted] dragging across a picture drafts a region comment and submitting it keeps its region geometry in the receipt', async ({ page }) => {
+  await desk(page, 'harbor');
+  await loaded(page);
+  const img = page.locator('.work .annotate img');
+  const box = (await img.boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.1);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.75, box.y + box.height * 0.25, { steps: 6 });
+  await expect(page.locator('.work .mark.live.region')).toBeVisible();
+  await page.mouse.up();
+  await page.getByPlaceholder('A comment on this region').fill('Tighten the header spacing');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('.work .mark.drafted.region')).toHaveCount(1);
+  const reviews: number[] = [];
+  page.on('response', async (response) => {
+    if (response.url().endsWith('/api/submit')) reviews.push((await response.json()).review);
+  });
+  await panel(page).getByRole('button', { name: /^Send/ }).click();
+  await receipt(page).waitFor();
+  await expect(receipt(page).locator('.crop-mark.region')).toBeVisible();
+  const sent = await (await page.request.get(`/api/reviews/${reviews[0]}`)).json();
+  const [saved] = sent.images[0].comments;
+  expect(saved.text).toBe('Tighten the header spacing');
+  expect(saved.geometry.shape).toBe('region');
+  expect(saved.geometry.width).toBeGreaterThan(200);
+  expect(saved.geometry.height).toBeGreaterThan(100);
+  await page.keyboard.press('Escape');
+});
+
 /** The ledger project's review, which reached no issue when it was sent. */
 const undelivered = (page: Page) => page.locator('.list #reviews li');
 
@@ -241,6 +293,18 @@ test('[finding:receipt-says-why] its receipt says no agent has it, and why', asy
   await undelivered(page).getByRole('button', { name: 'What you submitted' }).click();
   await expect(receipt(page)).toContainText('No agent has this review yet.');
   await expect(receipt(page)).toContainText('has the origin example.test/fixtures/ledger');
+});
+
+test('[finding:failed-deliver-says-why] a failed deliver shows the error beside Deliver again and keeps the review listed', async ({ page }) => {
+  await desk(page, 'ledger');
+  await page.route('**/api/deliver', (route) =>
+    route.fulfill({ status: 500, contentType: 'application/json', body: '{"error": "tracker unreachable"}' }),
+  );
+  const deliver = undelivered(page).getByRole('button', { name: 'Deliver again' });
+  await deliver.click();
+  await expect(undelivered(page).locator('output.delivering')).toHaveText('tracker unreachable');
+  await expect(deliver).toBeEnabled();
+  await expect(undelivered(page)).toHaveCount(1);
 });
 
 test('[finding:deliver-from-the-desk] a review not delivered says why on the desk, and delivered again from there says which issue it is', async ({ page }) => {

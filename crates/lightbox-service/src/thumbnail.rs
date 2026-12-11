@@ -69,3 +69,38 @@ pub(crate) fn decoded(bytes: &[u8]) -> ImageResult<(DynamicImage, Option<Vec<u8>
     picture.apply_orientation(upright);
     Ok((picture, colours))
 }
+
+#[cfg(test)]
+mod tests {
+    use std::io::Cursor;
+
+    use image::{GenericImageView, ImageFormat, Rgb, RgbImage};
+
+    use super::decoded;
+
+    #[test]
+    fn dimensions_matches_decoded_for_every_jpeg_exif_orientation() {
+        let img = RgbImage::from_pixel(60, 40, Rgb([100, 150, 200]));
+        let mut raw = Cursor::new(Vec::new());
+        img.write_to(&mut raw, ImageFormat::Jpeg).unwrap();
+        let raw = raw.into_inner();
+        for o in 1u8..=8 {
+            let le = [
+                0xff, 0xe1, 0x00, 0x1e, b'E', b'x', b'i', b'f', 0, 0, b'I', b'I', 42, 0, 8, 0, 0,
+                0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, o, 0, 0, 0,
+            ];
+            let be = [
+                0xff, 0xe1, 0x00, 0x1e, b'E', b'x', b'i', b'f', 0, 0, b'M', b'M', 0, 42, 0, 0, 0,
+                8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, o, 0, 0,
+            ];
+            for app1 in [le, be] {
+                let bytes = [&raw[..2], &app1[..], &raw[2..]].concat();
+                let (picture, _) = decoded(&bytes).unwrap();
+                assert_eq!(
+                    lightbox_core::dimensions(&bytes),
+                    Some(picture.dimensions())
+                );
+            }
+        }
+    }
+}

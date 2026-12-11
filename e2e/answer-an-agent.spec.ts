@@ -16,29 +16,76 @@ const submit = async (page: Page) => {
   await receipt(page).waitFor();
 };
 
+type Waiting = { batch: number; url: string; ended: Promise<{ code: number | null; answer: any }> };
+
+/** Starts `binary` with `args` in `cwd`, rejecting at once if it fails to start or exits before printing its waiting line on stderr. */
+const startWaiting = async (binary: string, args: string[], cwd: string, env: NodeJS.ProcessEnv): Promise<Waiting> => {
+  const command = spawn(binary, args, { cwd, env });
+  let said = '';
+  let answer = '';
+  let started = false;
+  let settled = false;
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    rmSync(cwd, { recursive: true, force: true });
+  };
+  command.stdout.on('data', (some) => (answer += some));
+  let resolveEnded!: (value: { code: number | null; answer: any }) => void;
+  let rejectEnded!: (reason?: unknown) => void;
+  const ended = new Promise<{ code: number | null; answer: any }>((done, fail) => {
+    resolveEnded = done;
+    rejectEnded = fail;
+  });
+  await new Promise<void>((done, fail) => {
+    const reject = (message: string) => {
+      if (settled) return;
+      settled = true;
+      fail(new Error(message));
+    };
+    command.stderr.on('data', (some) => {
+      said += some;
+      if (!settled && said.includes('\n')) {
+        settled = true;
+        started = true;
+        done();
+      }
+    });
+    command.on('error', (error) => {
+      cleanup();
+      if (!started) {
+        reject(`lightbox review failed to start (${error.message}); stdout: ${answer.trim() || '(empty)'}; stderr: ${said.trim() || '(empty)'}`);
+      } else {
+        rejectEnded(error);
+      }
+    });
+    command.on('close', (code, signal) => {
+      cleanup();
+      if (!started) {
+        reject(
+          `lightbox review exited before waiting (code=${code}, signal=${signal}); stdout: ${answer.trim() || '(empty)'}; stderr: ${said.trim() || '(empty)'}`,
+        );
+      } else {
+        try {
+          resolveEnded({ code, answer: JSON.parse(answer) });
+        } catch (error) {
+          rejectEnded(new Error(`lightbox review exited with invalid JSON (code=${code}); stdout: ${answer}; stderr: ${said}: ${error}`));
+        }
+      }
+    });
+  });
+  const firstLine = said.slice(0, said.indexOf('\n'));
+  return { ...(JSON.parse(firstLine) as { batch: number; url: string }), ended };
+};
+
 /** A real `lightbox review` of one picture of a project of its own, waiting on the server at `url`. */
 const waiting = async (page: Page, url: string) => {
   const { cwd, env } = repository('sextant', 'sextant-dial');
   await page.setContent('<h1>Sextant</h1><p>Hold it level.</p>');
   await page.screenshot({ path: join(cwd, 'dial.png') });
   const args = ['review', 'dial.png', '--submitter', 'sextant agent', '--server', url, '--timeout', '100s'];
-  const command = spawn(LIGHTBOX, args, { cwd, env });
-  let said = '';
-  let answer = '';
-  command.stdout.on('data', (some) => (answer += some));
-  const ended = new Promise<{ code: number | null; answer: any }>((done) =>
-    command.on('close', (code) => {
-      rmSync(cwd, { recursive: true, force: true });
-      done({ code, answer: JSON.parse(answer) });
-    }),
-  );
-  await new Promise<void>((done) =>
-    command.stderr.on('data', (some) => {
-      said += some;
-      if (said.includes('\n')) done();
-    }),
-  );
-  return { ...(JSON.parse(said) as { batch: number; url: string }), ended };
+  return startWaiting(LIGHTBOX, args, cwd, env);
 };
 
 test('[finding:review-ends] a review an agent waits on is opened from the list, commented on and submitted there, and the command ends with the comment', async ({ page, baseURL }) => {
@@ -146,4 +193,24 @@ test('[finding:awaited-line-leaves] once the review an agent waits on is sent, t
   await receipt(page).waitFor();
   await expect(receipt(page)).toContainText('Taken by the agent that was waiting for this review');
   await expect(page.locator('.list .awaited')).toHaveCount(0);
+});
+
+test('[finding:waiting-fails-fast] waiting() rejects at once with diagnostics when lightbox review exits early or fails to start', async ({ baseURL }) => {
+  const { cwd, env } = repository('sextant-early', 'sextant-early');
+  let early = '';
+  try {
+    await startWaiting(LIGHTBOX, ['review', 'missing.png', '--submitter', 'sextant agent', '--server', baseURL!, '--timeout', '10s'], cwd, env);
+  } catch (error) {
+    early = (error as Error).message;
+  }
+  expect(early).toMatch(/code=\d+.*stdout:.*error.*stderr:/s);
+
+  const missingRepo = repository('sextant-missing', 'sextant-missing');
+  let missing = '';
+  try {
+    await startWaiting('/nonexistent/lightbox-binary', ['review'], missingRepo.cwd, missingRepo.env);
+  } catch (error) {
+    missing = (error as Error).message;
+  }
+  expect(missing).toMatch(/failed to start.*ENOENT.*stdout:.*stderr:/s);
 });

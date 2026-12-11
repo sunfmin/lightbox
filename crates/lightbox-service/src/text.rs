@@ -83,12 +83,18 @@ pub fn add(process: &Process, text: Text) -> Result<Answer, Refusal> {
     Ok(Answer::TextAdded(TextAdded { text: id, project }))
 }
 
-/// Project `id`'s text items a review judged, the latest added first.
-pub fn read(process: &Process, id: i64) -> Result<Vec<TextShown>, Refusal> {
-    let mut texts = shown(open(process)?.connection(), id, false)?;
+/// Project `id`'s text items a review judged, the latest added first; none
+/// when the store does not hold that project.
+pub fn read(process: &Process, id: i64) -> Result<Option<Vec<TextShown>>, Refusal> {
+    let mut store = open(process)?;
+    let connection = store.connection();
+    if crate::browse::project(connection, id)?.is_none() {
+        return Ok(None);
+    }
+    let mut texts = shown(connection, id, false)?;
     texts.retain(|text| text.verdict.is_some());
     texts.reverse();
-    Ok(texts)
+    Ok(Some(texts))
 }
 
 /// How many of project `id`'s text items a review judged.

@@ -68,9 +68,14 @@ fn binary(scratch: &Scratch, args: &[&str]) -> Command {
 /// As [`binary`], the binary at `program`.
 fn binary_at(program: &Path, scratch: &Scratch, args: &[&str]) -> Command {
     let mut command = Command::new(program);
-    // Its own home: no LaunchAgent this machine has installed is its.
+    // Its own home and PATH: no LaunchAgent or tracker this machine has
+    // installed reaches a test unless the test puts one on its PATH.
     let home = scratch.0.join("home");
-    command.args(args).env(DB, scratch.db()).env("HOME", home);
+    command
+        .args(args)
+        .env(DB, scratch.db())
+        .env("HOME", home)
+        .env("PATH", "/usr/bin:/bin");
     isolated(&mut command, scratch);
     command
 }
@@ -1746,7 +1751,30 @@ fn a_changed_picture_says_how_much_changed_and_outlines_where_beside_the_version
         look.env_remove(SERVER);
         assert_eq!(run(look).1, 0);
     }
-    let desk = served.json("/");
+    // Running CLI `lightbox inbox` on unmeasured pairs never strands `.claim` files.
+    let cache = scratch.0.join("store/differences");
+    let _ = std::fs::remove_dir_all(&cache);
+    let mut inbox_cmd = binary(&scratch, &["inbox"]);
+    inbox_cmd.env_remove(SERVER);
+    assert_eq!(run(inbox_cmd).1, 0);
+    assert!(
+        !cache.exists(),
+        "CLI inbox must not spawn background diff claims"
+    );
+    // Let `serve` re-measure via its bounded worker.
+    let mut desk = served.json("/");
+    for _ in 0..100 {
+        let laid = pictures(&desk["open"]);
+        if laid
+            .iter()
+            .find(|one| one["path"] == "corner.png")
+            .is_some_and(|one| !one["said"].is_null())
+        {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        desk = served.json("/");
+    }
     let card = &desk["open"]["cards"][0];
     let laid = pictures(&desk["open"]);
     let of = |path: &str| {
@@ -2506,22 +2534,10 @@ impl StandIns {
         std::fs::create_dir_all(&bin).unwrap();
         let calls = scratch.0.join("calls");
         let dir = scratch.0.display();
+        let standin = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/standins/launchctl");
         let launchctl = format!(
-            r#"#!/bin/sh
-echo "launchctl $*" >> {dir}/calls
-case "$1" in
-    print)
-        if test -f {dir}/leaving; then rm {dir}/leaving; exit 0; fi
-        test -f {dir}/loaded ;;
-    bootout) mv {dir}/loaded {dir}/leaving 2>/dev/null ;;
-    bootstrap)
-        if test -f {dir}/refuse; then
-            echo "Bootstrap failed: 5: Input/output error" >&2
-            exit 5
-        fi
-        touch {dir}/loaded ;;
-esac
-"#
+            "#!/bin/sh\nexec env FAKE_LAUNCHCTL_DIR=\"{dir}\" \"{}\" \"$@\"\n",
+            standin.display()
         );
         let mut scripts = vec![("launchctl", launchctl)];
         if orca {
@@ -2770,7 +2786,8 @@ fn a_review_submitted_to_the_server_is_read_once_and_marked_done() {
 /// code of one `landing`, `closed` or `waiting_for_human`, else adds the
 /// text to `scratch/comments-<number>` as JSON, which `issue show` answers.
 /// While `scratch/lost` is there a comment is recorded and its answer lost;
-/// while `scratch/deaf` is, none is recorded and it fails. Answers its
+/// while `scratch/deaf` is, none is recorded and it fails; while
+/// `scratch/list-out` is, `issue list` prints it and exits 0. Answers its
 /// directory.
 #[cfg(feature = "serve")]
 fn tracker(scratch: &Scratch, checkouts: &serde_json::Value) -> PathBuf {
@@ -2779,57 +2796,10 @@ fn tracker(scratch: &Scratch, checkouts: &serde_json::Value) -> PathBuf {
     std::fs::create_dir_all(&bin).unwrap();
     std::fs::write(scratch.0.join("checkouts.json"), checkouts.to_string()).unwrap();
     let dir = scratch.0.display();
+    let standin = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/standins/factorium");
     let script = format!(
-        r#"#!/bin/sh
-cd {dir} || exit 9
-case "$1 $2" in
-    "checkout list") cat checkouts.json ;;
-    "issue add")
-        if test -f slow; then sleep 0.3; fi
-        echo "$*" >> issues
-        n=$(wc -l < issues | tr -d ' ')
-        cat > body-$n
-        case "$*" in
-            *--distinct-from*) ;;
-            *) if test -f duplicate.json; then cat duplicate.json; exit 1; fi ;;
-        esac
-        if test -f fail; then
-            echo "the daemon is not running" >&2
-            exit 3
-        fi
-        echo ready > state-$((n + 40))
-        printf '%s' "$4" > title-$((n + 40))
-        if test -f killed; then kill -9 $PPID; exit 0; fi
-        echo "{{\"number\": $((n + 40))}}" ;;
-    "issue list")
-        rows=
-        for state in $(ls | grep '^state-'); do
-            n=${{state#state-}}
-            if test "$(cat $state)" != closed || test "$4" = --closed; then
-                title=$(cat title-$n 2>/dev/null)
-                rows="$rows${{rows:+, }}{{\"number\": $n, \"title\": \"$title\"}}"
-            fi
-        done
-        echo "[$rows]" ;;
-    "issue comment")
-        if test "$6" != --unless-landing; then exit 2; fi
-        if test -f deaf; then echo "the daemon is not running" >&2; exit 3; fi
-        state=$(cat state-$4)
-        case $state in
-            landing | closed | waiting_for_human)
-                echo "{{\"error\": {{\"code\": \"$state\", \"message\": \"file a new issue\"}}}}"
-                exit 1 ;;
-        esac
-        text=$(printf '%s\n' "$5" | sed 's/\\/\\\\/g; s/"/\\"/g' | awk '{{printf "%s\\n", $0}}')
-        printf '%s\n' "{{\"text\": \"$text\"}}" >> comments-$4
-        if test -f lost; then kill -9 $$; fi
-        echo "{{\"number\": $4}}" ;;
-    "issue show")
-        touch comments-$4
-        printf '%s\n' "{{\"comments\": [$(paste -s -d , comments-$4)]}}" ;;
-    *) exit 2 ;;
-esac
-"#
+        "#!/bin/sh\nexec env FAKE_FACTORIUM_DIR=\"{dir}\" \"{}\" \"$@\"\n",
+        standin.display()
     );
     let path = bin.join("factorium");
     std::fs::write(&path, script).unwrap();
@@ -3262,10 +3232,97 @@ fn a_review_is_one_issue_on_its_checkout_past_a_maybe_duplicate_else_undelivered
         .and_then(|id| id.parse().ok())
         .expect("the filing names its review");
     stand(&scratch, 46, "closed");
+    // Malformed or non-array stdout from `issue list --closed` during filing
+    // recovery: undelivered, `filing` kept in SQLite, and no duplicate filed.
+    for (bad, expect) in [
+        ("not json", "answered no JSON"),
+        (r#"{"not":"a list"}"#, "answered no list"),
+    ] {
+        std::fs::write(scratch.0.join("list-out"), bad).unwrap();
+        let (undel, code) = deliver(&review.into());
+        assert_eq!(code, 0, "{undel}");
+        assert_eq!(undel["delivery"]["state"], "undelivered", "{undel}");
+        let reason = undel["delivery"]["reason"].as_str().unwrap();
+        assert!(reason.contains(expect), "{bad}: {reason}");
+        assert_eq!(issues().len(), 6, "no duplicate filed on {bad}");
+        let (export, code) = run(local(&["db", "export"], &with_tracker));
+        assert_eq!(code, 0, "{export}");
+        let row = rows(&export, "reviews")
+            .iter()
+            .find(|r| r["id"] == review)
+            .unwrap();
+        assert_eq!(row["filing"], "shots", "filing preserved on {bad}: {row}");
+    }
+    std::fs::remove_file(scratch.0.join("list-out")).unwrap();
     let expected = serde_json::json!({"state": "delivered", "joined": false, "issue": "shots#46"});
     let (found, code) = deliver(&review.into());
     assert_eq!((&found["delivery"], code), (&expected, 0), "{found}");
     assert_eq!(issues().len(), 6, "a review filed once is not filed again");
+
+    // Malformed or non-array stdout from `issue list <checkout>`: undelivered
+    // and no issue filed; once valid, it joins the open review issue.
+    stand(&scratch, 46, "working");
+    std::fs::write(scratch.0.join("list-out"), "not json").unwrap();
+    let (malformed, code) = submit(
+        local(&["submit", "-"], &with_tracker),
+        &serde_json::json!({"kind": "lightbox.review", "version": 1, "batch": batches[0],
+            "summary": "bad open list", "images": []}),
+    );
+    assert_eq!(code, 0, "{malformed}");
+    assert_eq!(malformed["delivery"]["state"], "undelivered", "{malformed}");
+    assert!(
+        malformed["delivery"]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("answered no JSON"),
+        "{malformed}"
+    );
+    assert_eq!(issues().len(), 6, "no issue filed on invalid JSON");
+    std::fs::write(scratch.0.join("list-out"), r#"{"not":"a list"}"#).unwrap();
+    let (malformed_again, code) = deliver(&malformed["review"]);
+    assert_eq!(code, 0, "{malformed_again}");
+    assert_eq!(
+        malformed_again["delivery"]["state"], "undelivered",
+        "{malformed_again}"
+    );
+    assert!(
+        malformed_again["delivery"]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("answered no list"),
+        "{malformed_again}"
+    );
+    assert_eq!(issues().len(), 6, "no issue filed on non-array JSON");
+    std::fs::remove_file(scratch.0.join("list-out")).unwrap();
+    let expected = serde_json::json!({"state": "delivered", "joined": true, "issue": "shots#46"});
+    let (joined, code) = deliver(&malformed["review"]);
+    assert_eq!((&joined["delivery"], code), (&expected, 0), "{joined}");
+    assert_eq!(issues().len(), 6, "joined instead of filing a duplicate");
+
+    // A summary-only review against an `--empty` batch resolves its project
+    // via `batches.project` and delivers normally.
+    stand(&scratch, 46, "closed");
+    let retired = dir.join("retired");
+    std::fs::create_dir_all(&retired).unwrap();
+    let (empty_added, code) = run({
+        let mut add = local(&["add", "--empty"], &with_tracker);
+        add.arg(&retired);
+        add
+    });
+    assert_eq!(code, 0, "{empty_added}");
+    let (empty_review, code) = submit(
+        local(&["submit", "-"], &with_tracker),
+        &serde_json::json!({"kind": "lightbox.review", "version": 1, "batch": empty_added["batch"],
+            "summary": "the retired suite is gone", "images": []}),
+    );
+    assert_eq!(code, 0, "{empty_review}");
+    let expected = serde_json::json!({"state": "delivered", "joined": false, "issue": "shots#47"});
+    assert_eq!(empty_review["delivery"], expected, "{empty_review}");
+    let filed = format!(
+        "issue add shots {} --body-file -",
+        title(&empty_review["review"])
+    );
+    assert_eq!(issues().last(), Some(&filed));
 
     // No tracker on this machine at all: undelivered, saying so.
     let (missing, code) = submit(
@@ -4584,6 +4641,14 @@ fn a_run_that_says_its_directory_is_empty_retires_every_picture_known_under_it()
     // landed, every picture known under it is deleted, and off the desk.
     let answer = added(&["--empty", old.to_str().unwrap()]);
     assert_eq!(answer["images"], serde_json::json!([]), "{answer}");
+    let empty_batch = answer["batch"].as_i64().unwrap();
+    let (html_status, _, _) = served.call("GET", &format!("/?batch={empty_batch}"), "");
+    assert_eq!(html_status, 200, "empty batch page should return 200");
+    let (api_status, _, api_body) = served.call("GET", &format!("/api/?batch={empty_batch}"), "");
+    assert_eq!(api_status, 200, "empty batch api should return 200");
+    let api: serde_json::Value = serde_json::from_slice(&api_body).unwrap();
+    assert_eq!(api["open"]["batch"]["id"], empty_batch, "{api}");
+    assert!(api["open"]["project"].is_i64(), "{api}");
     assert_eq!(gone(), Vec::<String>::new());
     land();
     assert_eq!(gone(), all[..2]);
@@ -4605,6 +4670,103 @@ fn a_run_that_says_its_directory_is_empty_retires_every_picture_known_under_it()
         gone(),
         ["out/ar/c.png", "out/ar/deep/b.png", "out/mac/d.png"]
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn add_empty_refuses_unreadable_directory_or_subdirectory_without_recording_a_batch() {
+    use std::os::unix::fs::PermissionsExt;
+
+    struct Restore(PathBuf);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            let _ = std::fs::set_permissions(&self.0, std::fs::Permissions::from_mode(0o755));
+        }
+    }
+
+    let scratch = Scratch::new("empty-unreadable");
+    let name = unique("empty-unreadable");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let project = format!("example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+
+    let top = dir.join("out/top");
+    write(&top, "a.png", &png(4, 3, &format!("{name}-a")));
+    let nested = dir.join("out/nested");
+    let sub = nested.join("sub");
+    write(&sub, "b.png", &png(4, 3, &format!("{name}-b")));
+    git(&scratch, &dir, &["add", "."]);
+    commit(&scratch, &dir, "initial");
+
+    let (_, code) = add(&scratch, &[&top, &nested], &[]);
+    assert_eq!(code, 0);
+
+    let batches_of_project = || -> usize {
+        let exported = export(&scratch);
+        let Some(proj) = rows(&exported, "projects")
+            .iter()
+            .find(|row| row["origin"] == project)
+        else {
+            return 0;
+        };
+        let pid = &proj["id"];
+        rows(&exported, "batches")
+            .iter()
+            .filter(|row| &row["project"] == pid)
+            .count()
+    };
+    let before = batches_of_project();
+    assert_eq!(before, 1);
+
+    // Unreadable top-level existing directory (both 0o111 execute-only and 0o000)
+    // must be refused without recording a batch.
+    for mode in [0o111, 0o000] {
+        let _restore = Restore(top.clone());
+        std::fs::set_permissions(&top, std::fs::Permissions::from_mode(mode)).unwrap();
+        let (answer, code) = add(&scratch, &[&top], &["--empty"]);
+        assert_ne!(
+            code, 0,
+            "unreadable top-level dir (mode {mode:o}) must be refused: {answer}"
+        );
+        assert_eq!(batches_of_project(), before);
+    }
+
+    // A path whose parent cannot be searched is not known missing: its
+    // lookup fails, and that failure is the refusal, never an empty directory.
+    {
+        let _restore = Restore(top.clone());
+        std::fs::set_permissions(&top, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let (answer, code) = add(&scratch, &[&top.join("gone")], &["--empty"]);
+        assert_ne!(
+            code, 0,
+            "a path under an unsearchable dir must be refused: {answer}"
+        );
+        assert!(answer.to_string().contains("Permission denied"), "{answer}");
+        assert_eq!(batches_of_project(), before);
+    }
+
+    // Readable directory containing an unreadable subdirectory must be refused without recording a batch.
+    {
+        let _restore = Restore(sub.clone());
+        std::fs::set_permissions(&sub, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let (answer, code) = add(&scratch, &[&nested], &["--empty"]);
+        assert_ne!(
+            code, 0,
+            "dir with unreadable subdir must be refused: {answer}"
+        );
+        assert_eq!(batches_of_project(), before);
+    }
+
+    // Readable empty directory and missing directory are still accepted.
+    std::fs::remove_file(sub.join("b.png")).unwrap();
+    let (answer, code) = add(&scratch, &[&nested], &["--empty"]);
+    assert_eq!(code, 0, "readable empty dir must succeed: {answer}");
+    assert_eq!(batches_of_project(), before + 1);
+
+    std::fs::remove_dir_all(&top).unwrap();
+    let (answer, code) = add(&scratch, &[&top], &["--empty"]);
+    assert_eq!(code, 0, "missing dir must succeed: {answer}");
+    assert_eq!(batches_of_project(), before + 2);
 }
 
 #[cfg(feature = "serve")]
@@ -4794,17 +4956,22 @@ fn a_state_whose_picture_in_a_chosen_language_is_a_clash_shows_no_other_language
     let out = dir.join("out");
     // The state `menu` has no picture in Chinese, only in English and
     // Arabic, each in another language than the one chosen.
+    // The screen `solo` is in no flow and has only a state whose chosen
+    // language will clash while its Arabic picture is folded.
     let draw = |(chinese, arabic): (&str, &str), salt: &str| {
         let named = [
-            ("zh/app-start.png", "start", chinese),
-            ("ar/app-start.png", "start", "ar"),
-            ("en/app-menu.png", "menu", "en"),
-            ("ar/app-menu.png", "menu", arabic),
+            ("zh/app-start.png", "app", "start", chinese),
+            ("ar/app-start.png", "app", "start", "ar"),
+            ("en/app-menu.png", "app", "menu", "en"),
+            ("ar/app-menu.png", "app", "menu", arabic),
+            ("zh/solo-only.png", "solo", "only", chinese),
+            ("ar/solo-only.png", "solo", "only", "ar"),
         ];
-        for (path, _, _) in named {
+        for (path, _, _, _) in named {
             write(&out, path, &png(4, 4, &format!("{name}-{path}-{salt}")));
         }
-        let named = named.map(|(path, state, language)| (path.to_owned(), "app", state, language));
+        let named =
+            named.map(|(path, screen, state, language)| (path.to_owned(), screen, state, language));
         manifest(&out, &named);
         local(&["add", out.to_str().unwrap()])
     };
@@ -4853,11 +5020,33 @@ fn a_state_whose_picture_in_a_chosen_language_is_a_clash_shows_no_other_language
         .collect();
     assert!(outcomes.contains(&&serde_json::json!("clash")), "{again}");
     let (shown, apart) = laid();
-    assert_eq!(apart, ["out/ar/app-menu.png".to_owned(), zh]);
+    assert_eq!(
+        apart,
+        [
+            "out/ar/app-menu.png".to_owned(),
+            zh,
+            "out/zh/solo-only.png".to_owned()
+        ]
+    );
     assert!(!shown.iter().any(|path| path.contains("/ar/")), "{shown:?}");
     assert!(
         shown.contains(&"out/en/app-menu.png".to_owned()),
         "{shown:?}"
+    );
+    // The clashed flow step renders as a gap rather than an empty pictures: []
+    // state, and the screen with only such a state emits no ghost card.
+    let desk = desked(&served, &project);
+    let cards = desk["cards"].as_array().unwrap();
+    let flow = cards
+        .iter()
+        .find(|card| card["key"] == "flow:Use it")
+        .expect("flow card");
+    let open_step = &flow["steps"][0];
+    assert_eq!(open_step["gap"], true, "{open_step}");
+    assert_eq!(open_step["states"], serde_json::json!([]), "{open_step}");
+    assert!(
+        !cards.iter().any(|card| card["key"] == "screen:solo"),
+        "no ghost screen card: {cards:?}"
     );
     let page = served.page(&format!("/?project={project}"));
     assert!(page.contains("Use it"), "{page}");
@@ -5356,6 +5545,7 @@ fn a_text_item_waits_in_the_inbox_and_its_accept_and_ignore_go_back_as_feedback(
     let judged = || served.json(&format!("/projects/{}/judged", inboxed["id"]))["texts"].clone();
     assert_eq!(judged(), serde_json::json!([]), "none judged yet");
     assert!(shown["judged"].is_null(), "none is left out: {shown}");
+    assert_eq!(served.call("GET", "/api/projects/0/judged", "").0, 404);
 
     // Judged on the page: an ignore needs a note.
     let submit_texts = |texts: serde_json::Value| {
@@ -6018,12 +6208,12 @@ fn a_picture_s_alignment_follows_its_looks_its_comments_and_what_landed() {
     );
 
     // A needs change alone is done with its review's summary, its change one
-    // of the store.
+    // of the store; until a fix lands it stays commented, not acted on v4.
     let review = judge(4, serde_json::json!([]))["review"].to_string();
     assert_eq!(stands(), is("commented", "", 4, Some(3)));
     let cursor = on_server(&["db", "export"])["cursor"].clone();
     on_server(&["done", "--summary", &review, "--note", "Redrawn"]);
-    assert_eq!(stands(), is("never", "acted", 4, Some(3)));
+    assert_eq!(stands(), is("commented", "", 4, Some(3)));
     let changes = on_server(&["changes", "--since", cursor.as_str().unwrap()]);
     let changes = changes["changes"].as_array().unwrap();
     let verdict = changes.iter().find(|one| one["kind"] == "verdict").unwrap();
@@ -6032,6 +6222,10 @@ fn a_picture_s_alignment_follows_its_looks_its_comments_and_what_landed() {
         (&serde_json::Value::Null, &4.into()),
         "{changes:?}"
     );
+    draw(5);
+    assert_eq!(stands(), is("commented", "", 4, Some(3)));
+    land();
+    assert_eq!(stands(), is("never", "acted", 5, Some(4)));
 }
 
 #[cfg(feature = "serve")]
@@ -6300,6 +6494,9 @@ fn alignment_answers_each_picture_s_level_and_what_was_said_and_marks_nothing_re
         &["done", &id.to_string(), "--note", "Made it larger"],
     ));
     assert_eq!(comment(said()), is("done", Some("Made it larger")));
+    assert_eq!(said()["alignment"], "commented", "not redrawn yet");
+    write(&shots, "said.png", &grey(150));
+    add(&scratch, &[&dir], &[]);
     assert_eq!(said()["alignment"], "never", "not looked at since");
 
     // In no repo, refused as `add` is.
@@ -6499,4 +6696,679 @@ fn add_names_the_screen_change_lines_a_commit_holds_outside_its_trailers() {
     let answer = added(&[]);
     assert_eq!(answer.get("misplaced"), None, "{answer}");
     assert_eq!(answer.get("undescribed"), None, "{answer}");
+}
+
+#[cfg(feature = "serve")]
+#[test]
+fn serve_rejects_non_loopback_host_cross_site_wrong_content_type_and_oversized_posts() {
+    use std::io::{Read, Write};
+    use std::time::{Duration, Instant};
+
+    let scratch = Scratch::new("http-security");
+    let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
+    let address = served.url.trim_start_matches("http://");
+
+    let send = |request: &str| -> (u16, String, Vec<u8>) {
+        let mut stream = std::net::TcpStream::connect(address).expect("it answers");
+        stream
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+        stream.write_all(request.as_bytes()).unwrap();
+        let mut answer = Vec::new();
+        stream.read_to_end(&mut answer).unwrap();
+        let end = answer
+            .windows(4)
+            .position(|w| w == b"\r\n\r\n")
+            .unwrap_or_else(|| panic!("no head in {:?}", String::from_utf8_lossy(&answer)));
+        let head = String::from_utf8_lossy(&answer[..end]).into_owned();
+        let status = head.split(' ').nth(1).unwrap().parse().unwrap();
+        (status, head, answer[end + 4..].to_vec())
+    };
+
+    let doctor = r#"{"command":"doctor"}"#;
+    let submit = r#"{"command":"submit","review":{"summary":"x","images":[]}}"#;
+
+    // Non-loopback or missing Host is rejected on both pages and commands.
+    for req in [
+        "GET /api/version HTTP/1.1\r\nHost: evil.example\r\nConnection: close\r\n\r\n".to_owned(),
+        "GET /api/version HTTP/1.1\r\nConnection: close\r\n\r\n".to_owned(),
+        format!(
+            "POST /doctor HTTP/1.1\r\nHost: evil.example\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{doctor}",
+            doctor.len()
+        ),
+        format!(
+            "POST /doctor HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{doctor}",
+            doctor.len()
+        ),
+    ] {
+        let (status, _, body) = send(&req);
+        assert_eq!(status, 403, "{req}: {}", String::from_utf8_lossy(&body));
+    }
+
+    // Sec-Fetch-Site: cross-site and non-loopback Origin are rejected on both pages and commands.
+    for extra in [
+        "Sec-Fetch-Site: cross-site\r\n",
+        "Origin: https://evil.example\r\n",
+        "Origin: null\r\n",
+    ] {
+        let page_get = format!(
+            "GET /api/version HTTP/1.1\r\nHost: {address}\r\n{extra}Connection: close\r\n\r\n"
+        );
+        let page_post = format!(
+            "POST /api/submit HTTP/1.1\r\nHost: {address}\r\n{extra}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{submit}",
+            submit.len()
+        );
+        let cmd_post = format!(
+            "POST /doctor HTTP/1.1\r\nHost: {address}\r\n{extra}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{doctor}",
+            doctor.len()
+        );
+        for req in [page_get, page_post, cmd_post] {
+            let (status, _, body) = send(&req);
+            assert_eq!(status, 403, "{req}: {}", String::from_utf8_lossy(&body));
+        }
+    }
+
+    // Loopback Origin and same-origin Sec-Fetch-Site are accepted.
+    let ok = "GET /api/version HTTP/1.1\r\nHost: localhost:7878\r\nOrigin: http://localhost:7878\r\nSec-Fetch-Site: same-origin\r\nConnection: close\r\n\r\n";
+    assert_eq!(send(ok).0, 200);
+
+    // POST /api/* with Content-Type: text/plain is rejected with a JSON error.
+    let plain_page = format!(
+        "POST /api/submit HTTP/1.1\r\nHost: {address}\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{submit}",
+        submit.len()
+    );
+    let (status, head, body) = send(&plain_page);
+    assert_eq!(status, 415, "{}", String::from_utf8_lossy(&body));
+    assert_eq!(header(&head, "content-type"), "application/json");
+    let parsed: serde_json::Value = serde_json::from_slice(&body).expect("JSON error");
+    assert!(parsed["error"].is_string(), "{parsed}");
+
+    // Command POSTs reject text/plain and multipart on JSON-only endpoints.
+    let plain_cmd = format!(
+        "POST /doctor HTTP/1.1\r\nHost: {address}\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{doctor}",
+        doctor.len()
+    );
+    assert_eq!(send(&plain_cmd).0, 400);
+    let multipart_body = "--b\r\nContent-Disposition: form-data; name=\"request\"\r\n\r\n{\"command\":\"feedback\"}\r\n--b--\r\n";
+    let multipart_cmd = format!(
+        "POST /feedback HTTP/1.1\r\nHost: {address}\r\nContent-Type: multipart/form-data; boundary=b\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{multipart_body}",
+        multipart_body.len()
+    );
+    assert_eq!(send(&multipart_cmd).0, 400);
+
+    // POST /api/submit exceeding REVIEW_LIMIT receives 413 JSON promptly
+    // without waiting to drain an advertised 100 MiB unread body.
+    let oversized = format!(
+        "POST /api/submit HTTP/1.1\r\nHost: {address}\r\nContent-Type: application/json\r\nContent-Length: 104857600\r\n\r\n"
+    );
+    let started = Instant::now();
+    let (status, head, body) = send(&oversized);
+    assert!(
+        started.elapsed() < Duration::from_secs(1),
+        "413 took {:?}",
+        started.elapsed()
+    );
+    assert_eq!(status, 413, "{}", String::from_utf8_lossy(&body));
+    assert_eq!(header(&head, "content-type"), "application/json");
+    assert!(head.contains("Connection: close"), "{head}");
+    let parsed: serde_json::Value = serde_json::from_slice(&body).expect("JSON 413 error");
+    assert!(parsed["error"].is_string(), "{parsed}");
+}
+
+#[cfg(all(feature = "serve", unix))]
+#[test]
+fn serve_drains_an_in_flight_page_submit_on_sigterm() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::time::{Duration, Instant};
+
+    let scratch = Scratch::new("drain-page");
+    let name = unique("drain-page");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    write(&dir, "shots/a.png", &png(40, 30, &name));
+    let mut add = binary(&scratch, &["add"]);
+    add.env_remove(SERVER).arg(&dir);
+    let (added, code) = run(add);
+    assert_eq!(code, 0, "{added}");
+
+    // Stand-in factorium that signals when delivery starts, sleeps briefly
+    // so SIGTERM arrives mid-request, then completes delivery.
+    let bin = scratch.0.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let checkouts = serde_json::json!([{"name": "shots", "path": dir, "base": "main"}]);
+    std::fs::write(scratch.0.join("checkouts.json"), checkouts.to_string()).unwrap();
+    let marker = scratch.0.join("in-flight");
+    let script = format!(
+        r#"#!/bin/sh
+case "$1 $2" in
+    "checkout list") cat "{dir}/checkouts.json" ;;
+    "issue list") echo "[]" ;;
+    "issue add")
+        cat >/dev/null
+        touch "{marker}"
+        sleep 0.3
+        echo '{{"number": 99}}' ;;
+esac
+"#,
+        dir = scratch.0.display(),
+        marker = marker.display(),
+    );
+    let factorium = bin.join("factorium");
+    std::fs::write(&factorium, script).unwrap();
+    std::fs::set_permissions(&factorium, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let mut serve_cmd = binary(&scratch, &["serve", "--port", "0"]);
+    serve_cmd.env("PATH", format!("{}:/usr/bin:/bin", bin.display()));
+    let mut served = Served::spawn(serve_cmd).expect("it serves");
+    let image = pictures(&batch_on(&served, &added["batch"]))[0]["image"].clone();
+    let body = serde_json::json!({
+        "command": "submit",
+        "review": {
+            "batch": added["batch"],
+            "summary": "fix during drain",
+            "images": [{"image": image, "version": 1, "verdict": "needs_change", "comments": []}],
+        }
+    })
+    .to_string();
+
+    let url = served.url.clone();
+    let submitting = std::thread::spawn(move || {
+        use std::io::{Read, Write};
+        let address = url.trim_start_matches("http://");
+        let mut stream = std::net::TcpStream::connect(address).expect("it answers");
+        stream
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .unwrap();
+        let req = format!(
+            "POST /api/submit HTTP/1.1\r\nHost: {address}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        );
+        stream.write_all(req.as_bytes()).unwrap();
+        let mut answer = Vec::new();
+        stream.read_to_end(&mut answer).unwrap();
+        let end = answer
+            .windows(4)
+            .position(|w| w == b"\r\n\r\n")
+            .expect("a head");
+        let head = String::from_utf8_lossy(&answer[..end]).into_owned();
+        let status: u16 = head.split(' ').nth(1).unwrap().parse().unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&answer[end + 4..]).expect("JSON");
+        (status, json)
+    });
+
+    // Wait until `POST /api/submit` is mid-flight inside `factorium issue add`.
+    let started = Instant::now();
+    while !marker.exists() {
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "never entered factorium"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let pid = served.child.id().to_string();
+    assert!(
+        Command::new("kill")
+            .args(["-TERM", &pid])
+            .status()
+            .unwrap()
+            .success()
+    );
+
+    let (status, answer) = submitting.join().expect("submit finished");
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(
+        answer["delivery"],
+        serde_json::json!({"state": "delivered", "joined": false, "issue": "shots#99"}),
+        "{answer}"
+    );
+    let exit = served.child.wait().unwrap();
+    assert!(exit.success(), "serve drained and exited 0: {exit:?}");
+}
+
+#[cfg(all(feature = "serve", feature = "remote"))]
+#[test]
+fn review_on_server_survives_a_serve_restart_and_returns_feedback() {
+    use std::time::Duration;
+
+    let scratch = Scratch::new("review-restart");
+    let name = unique("review-restart");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    write(&dir, "shots/a.png", &png(40, 30, &name));
+
+    let port = free_port();
+    let port_arg = port.to_string();
+    let start = || Served::start(&scratch, &["--port", &port_arg]).expect("it serves");
+    let served = start();
+    let url = served.url.clone();
+
+    let mut command = binary(&scratch, &["review", "--timeout", "15s", "--server", &url]);
+    command.env_remove(SERVER).env("PATH", "/usr/bin:/bin");
+    let (mut child, waiting) = reviewing(command, &dir);
+
+    // Stop `serve` and leave the port down long enough for `review` to hit
+    // an `unreachable` poll.
+    drop(served);
+    std::thread::sleep(Duration::from_millis(650));
+    assert!(
+        matches!(child.try_wait(), Ok(None)),
+        "review aborted during transient serve restart"
+    );
+
+    // Bring `serve` back on the same port and submit the review.
+    let served = start();
+    submit_on_page(&served, &waiting["batch"], "survived restart");
+    let output = child.wait_with_output().unwrap();
+    let answer: serde_json::Value = serde_json::from_slice(&output.stdout).expect("one JSON");
+    assert_eq!(output.status.code(), Some(0), "{answer}");
+    assert_eq!(
+        answer["feedback"][0]["text"], "survived restart",
+        "{answer}"
+    );
+}
+
+#[cfg(all(feature = "serve", unix))]
+#[test]
+fn install_writes_absolute_symlink_path_and_cleans_up_plist_on_failure() {
+    let scratch = Scratch::new("install-hardened");
+    let stand_ins = StandIns::new(&scratch, false);
+    let plist = stand_ins
+        .home
+        .join("Library/LaunchAgents/orca-studio.lightbox.plist");
+
+    // Without launchctl on PATH, install fails without creating a stray plist.
+    let mut no_launchctl = binary(&scratch, &["install"]);
+    no_launchctl
+        .env("HOME", &stand_ins.home)
+        .env("PATH", "/usr/bin")
+        .env("DEV_PORT_BASE", "7000");
+    let (answer, code) = run(no_launchctl);
+    assert_eq!(
+        (&answer["faults"][0]["code"], code),
+        (&"install_failed".into(), 1)
+    );
+    assert!(!plist.exists(), "stray plist written without launchctl");
+
+    // When bootstrap fails on a fresh install, the newly created plist is removed.
+    std::fs::write(scratch.0.join("refuse"), "").unwrap();
+    let (answer, code) = run(stand_ins.binary(&scratch, &["install"], Some(7000)));
+    assert_eq!(
+        (&answer["faults"][0]["code"], code),
+        (&"install_failed".into(), 1)
+    );
+    assert!(
+        !plist.exists(),
+        "stray plist left after fresh bootstrap failure"
+    );
+    std::fs::remove_file(scratch.0.join("refuse")).unwrap();
+
+    // Invoked via a relative path to a symlink, ProgramArguments[0] is
+    // absolutized while preserving the symlink.
+    let rel_dir = scratch.0.join("rel-bin");
+    std::fs::create_dir_all(&rel_dir).unwrap();
+    let symlink = rel_dir.join("lightbox");
+    std::os::unix::fs::symlink(BINARY, &symlink).unwrap();
+    let mut relative = binary_at(Path::new("./rel-bin/lightbox"), &scratch, &["install"]);
+    relative
+        .current_dir(&scratch.0)
+        .env("HOME", &stand_ins.home)
+        .env("PATH", format!("{}:/usr/bin:/bin", stand_ins.bin.display()))
+        .env("DEV_PORT_BASE", "7000");
+    let (answer, code) = run(relative);
+    assert_eq!(code, 0, "{answer}");
+    let read = launchd_reads(&plist);
+    assert_eq!(
+        read["ProgramArguments"][0],
+        symlink.to_str().unwrap(),
+        "{read}"
+    );
+
+    // When bootstrap fails on a re-install where a plist already existed,
+    // the existing plist is not deleted.
+    std::fs::write(scratch.0.join("refuse"), "").unwrap();
+    let (answer, code) = run(stand_ins.binary(&scratch, &["install"], Some(7000)));
+    assert_eq!(
+        (&answer["faults"][0]["code"], code),
+        (&"install_failed".into(), 1)
+    );
+    assert!(
+        plist.exists(),
+        "existing plist was removed on failed re-install"
+    );
+}
+
+/// A repo tracked by a stand-in `factorium` with a proving branch and a
+/// server speaking to that tracker.
+#[cfg(feature = "serve")]
+struct Proving {
+    scratch: Scratch,
+    name: String,
+    origin: String,
+    dir: PathBuf,
+    served: Served,
+}
+
+#[cfg(feature = "serve")]
+impl Proving {
+    fn start(tag: &str) -> Proving {
+        let scratch = Scratch::new(tag);
+        let name = unique(tag);
+        let origin = format!("https://example.test/lightbox-tests/{name}");
+        let dir = repo(&scratch, "repo", Some(&origin));
+        let checkouts = serde_json::json!([
+            {"name": "shots", "path": dir, "base": "main", "proving": "proving"},
+        ]);
+        let path = format!("{}:/usr/bin:/bin", tracker(&scratch, &checkouts).display());
+        let mut serve = binary(&scratch, &["serve", "--port", "0"]);
+        serve.env_remove(SERVER).env("PATH", &path);
+        let served = Served::spawn(serve).expect("it serves");
+        Proving {
+            scratch,
+            name,
+            origin,
+            dir,
+            served,
+        }
+    }
+
+    fn on_server(&self, args: &[&str]) -> serde_json::Value {
+        let args = [args, &["--server", &self.served.url]].concat();
+        let (answer, code) = run(binary(&self.scratch, &args));
+        assert_eq!(code, 0, "{args:?}: {answer}");
+        answer
+    }
+
+    fn land(&self, rev: &str) {
+        git(
+            &self.scratch,
+            &self.dir,
+            &["update-ref", "refs/remotes/origin/proving", rev],
+        );
+    }
+}
+
+#[cfg(feature = "serve")]
+#[test]
+fn an_unlanded_or_dirty_batch_does_not_alter_landed_metadata_in_inbox_alignment_desk_or_deleted() {
+    let env = Proving::start("named-landed");
+    let project = env.origin.trim_start_matches("https://");
+    let out = env.dir.join("out");
+    env.on_server(&["languages", "zh"]);
+
+    // Land two pictures under screen `home`, state `start`, language `zh`.
+    write(&out, "a.png", &png(4, 4, &format!("{}-a1", env.name)));
+    write(&out, "b.png", &png(4, 4, &format!("{}-b1", env.name)));
+    manifest(
+        &out,
+        &[
+            (String::from("a.png"), "home", "start", "zh-Hans"),
+            (String::from("b.png"), "home", "start", "zh-Hant"),
+        ],
+    );
+    git(&env.scratch, &env.dir, &["add", "."]);
+    commit(&env.scratch, &env.dir, "landed");
+    env.land("HEAD");
+    env.on_server(&["add", out.to_str().unwrap()]);
+
+    // An unlanded branch renames `a.png`'s screen/state and changes language
+    // to `ar`, and changes `b.png` to `ar` in `(home, start)`.
+    git(&env.scratch, &env.dir, &["checkout", "-q", "-b", "side"]);
+    write(&out, "a.png", &png(4, 4, &format!("{}-a2", env.name)));
+    manifest(
+        &out,
+        &[
+            (String::from("a.png"), "wrong", "hijacked", "ar"),
+            (String::from("b.png"), "home", "start", "ar"),
+        ],
+    );
+    git(&env.scratch, &env.dir, &["add", "."]);
+    commit(&env.scratch, &env.dir, "unlanded");
+    env.on_server(&["add", out.to_str().unwrap()]);
+
+    // And a dirty local render changes metadata further.
+    write(&env.dir, "dirty.txt", b"uncommitted");
+    manifest(
+        &out,
+        &[
+            (String::from("a.png"), "dirty", "broken", "fr"),
+            (String::from("b.png"), "home", "start", "fr"),
+        ],
+    );
+    env.on_server(&["add", out.to_str().unwrap()]);
+    std::fs::remove_file(env.dir.join("dirty.txt")).unwrap();
+    git(&env.scratch, &env.dir, &["checkout", "--", "."]);
+
+    // Inbox, alignment, and desk all still see the landed metadata.
+    let inbox = inboxed(&env.on_server(&["inbox"]), &env.origin);
+    assert_eq!(inbox.len(), 1, "{inbox:?}");
+    assert_eq!(inbox[0]["alignment"]["never"], 2, "{inbox:?}");
+
+    let mut command = binary(&env.scratch, &["alignment", "--server", &env.served.url]);
+    command.current_dir(&env.dir);
+    let (aligned, code) = run(command);
+    assert_eq!(code, 0, "{aligned}");
+    let pic = &aligned["pictures"][0];
+    assert_eq!(pic["screen"], "home", "{aligned}");
+    assert_eq!(pic["state"], "start", "{aligned}");
+    assert_eq!(pic["variant"]["language"], "zh-Hans", "{aligned}");
+
+    let desk = desked(&env.served, &inbox[0]["id"]);
+    assert_eq!(desk["cards"].as_array().unwrap().len(), 1, "{desk}");
+    assert_eq!(desk["cards"][0]["key"], "screen:home", "{desk}");
+    assert_eq!(desk["cards"][0]["steps"][0]["name"], "Start", "{desk}");
+
+    // Retire the directory on main and land: `lightbox deleted` must also keep
+    // the landed screen/state/language, not the unlanded/dirty ones.
+    git(&env.scratch, &env.dir, &["checkout", "-q", "main"]);
+    std::fs::remove_dir_all(&out).unwrap();
+    git(&env.scratch, &env.dir, &["add", "-A"]);
+    commit(&env.scratch, &env.dir, "retire out");
+    env.land("HEAD");
+    env.on_server(&["add", "--empty", out.to_str().unwrap()]);
+
+    let deleted = env.on_server(&["deleted", project]);
+    assert_eq!(deleted["screens"][0]["screen"], "home", "{deleted}");
+    assert_eq!(
+        deleted["screens"][0]["states"][0]["state"], "start",
+        "{deleted}"
+    );
+    let languages: Vec<&str> = deleted["screens"][0]["states"][0]["pictures"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|pic| pic["variant"]["language"].as_str().unwrap())
+        .collect();
+    assert_eq!(languages, ["zh-Hans", "zh-Hant"], "{deleted}");
+}
+
+#[cfg(feature = "serve")]
+#[test]
+fn a_dirty_or_unlanded_sibling_batch_does_not_block_acted_and_done_before_fix_does_not_prematurely_act()
+ {
+    let env = Proving::start("remarks-landed");
+    let shots = env.dir.join("shots");
+    let picture = || {
+        let desk = env.served.json("/")["open"].clone();
+        desk["cards"][0]["steps"][0]["states"][0]["pictures"][0].clone()
+    };
+    let stands = || {
+        let picture = picture();
+        let alignment = &picture["alignment"];
+        let word = |of: &str| alignment[of].as_str().unwrap_or("").to_owned();
+        (
+            word("level"),
+            word("mark"),
+            picture["version"]["seq"].as_i64().unwrap(),
+        )
+    };
+    let is = |level: &str, mark: &str, seq: i64| (level.to_owned(), mark.to_owned(), seq);
+
+    // Land v1 on main.
+    write(
+        &env.dir,
+        "shots/a.png",
+        &png(4, 3, &format!("{}-v1", env.name)),
+    );
+    git(&env.scratch, &env.dir, &["add", "."]);
+    commit(&env.scratch, &env.dir, "v1");
+    env.land("HEAD");
+    let first = env.on_server(&["add", shots.to_str().unwrap()]);
+    let image = picture()["image"].as_i64().unwrap();
+
+    let comment_on = |seq: i64, text: &str| -> String {
+        let point = serde_json::json!({"shape": "point", "x": 1, "y": 2});
+        let body = serde_json::json!({"command": "submit", "review": {
+            "batch": first["batch"], "summary": "",
+            "images": [{"image": image, "version": seq, "verdict": "needs_change",
+                "comments": [{"geometry": point, "text": text}]}],
+        }});
+        let (status, _, answer) = env.served.call("POST", "/api/submit", &body.to_string());
+        let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
+        assert_eq!(status, 200, "{answer}");
+        answer["comments"][0].to_string()
+    };
+
+    // Scenario A: marking `done` BEFORE the fix batch is added or lands must
+    // NOT prematurely show `acted` on the old version.
+    let c1 = comment_on(1, "Fix spacing");
+    assert_eq!(stands(), is("commented", "", 1));
+    env.on_server(&["done", &c1, "--note", "Will fix"]);
+    assert_eq!(
+        stands(),
+        is("commented", "", 1),
+        "done before fix batch must stay commented on v1"
+    );
+
+    // Draw fix v2 on branch `fix-a`, still unlanded.
+    git(&env.scratch, &env.dir, &["checkout", "-q", "-b", "fix-a"]);
+    write(
+        &env.dir,
+        "shots/a.png",
+        &png(4, 3, &format!("{}-v2", env.name)),
+    );
+    git(&env.scratch, &env.dir, &["add", "."]);
+    commit(&env.scratch, &env.dir, "v2 fix");
+    env.on_server(&["add", shots.to_str().unwrap()]);
+    assert_eq!(stands(), is("commented", "", 1));
+
+    // Land `fix-a`: now v2 transitions to `acted`.
+    env.land("fix-a");
+    assert_eq!(stands(), is("never", "acted", 2));
+    env.on_server(&["look", &image.to_string(), "--version", "2"]);
+    assert_eq!(stands(), is("looked", "", 2));
+
+    // Scenario B: a `dirty = 1` batch AND an unlanded sibling branch batch
+    // with higher batch IDs before `done` must NOT prevent a landed fix from
+    // transitioning to `acted`.
+    let c2 = comment_on(2, "Brighter");
+    assert_eq!(stands(), is("commented", "", 2));
+
+    // Branch `fix-b` (from `fix-a`) draws v3.
+    git(&env.scratch, &env.dir, &["checkout", "-q", "-b", "fix-b"]);
+    write(
+        &env.dir,
+        "shots/a.png",
+        &png(4, 3, &format!("{}-v3", env.name)),
+    );
+    git(&env.scratch, &env.dir, &["add", "."]);
+    commit(&env.scratch, &env.dir, "v3 fix");
+    env.on_server(&["add", shots.to_str().unwrap()]);
+
+    // A dirty local render draws v4 on top with a higher batch ID.
+    write(&env.dir, "dirty.txt", b"dirty");
+    write(
+        &env.dir,
+        "shots/a.png",
+        &png(4, 3, &format!("{}-v4-dirty", env.name)),
+    );
+    env.on_server(&["add", shots.to_str().unwrap()]);
+    std::fs::remove_file(env.dir.join("dirty.txt")).unwrap();
+    git(&env.scratch, &env.dir, &["checkout", "--", "."]);
+
+    // A clean unlanded sibling branch draws v5 with an even higher batch ID.
+    git(
+        &env.scratch,
+        &env.dir,
+        &["checkout", "-q", "-b", "sibling", "fix-a"],
+    );
+    write(
+        &env.dir,
+        "shots/a.png",
+        &png(4, 3, &format!("{}-v5-sibling", env.name)),
+    );
+    git(&env.scratch, &env.dir, &["add", "."]);
+    commit(&env.scratch, &env.dir, "v5 sibling");
+    env.on_server(&["add", shots.to_str().unwrap()]);
+
+    // Mark c2 done after all those batches; still unlanded -> commented.
+    env.on_server(&["done", &c2, "--note", "Made brighter"]);
+    assert_eq!(stands(), is("commented", "", 2));
+
+    // Land `fix-b` (leaving dirty batch and `sibling` unlanded): must become `acted` on v3.
+    env.land("fix-b");
+    assert_eq!(stands(), is("never", "acted", 3));
+}
+
+#[cfg(feature = "serve")]
+#[test]
+fn a_failing_tracker_refuses_inbox_and_desk_while_absent_or_empty_has_no_landing_gate() {
+    let env = Proving::start("proved-error");
+    let shots = env.dir.join("shots");
+    write(
+        &env.dir,
+        "shots/a.png",
+        &png(4, 3, &format!("{}-a1", env.name)),
+    );
+    git(&env.scratch, &env.dir, &["add", "."]);
+    commit(&env.scratch, &env.dir, "unlanded");
+    env.on_server(&["add", shots.to_str().unwrap()]);
+
+    // 1. Non-zero exit from `factorium checkout list`: inbox and desk refuse
+    // instead of exposing unlanded batches.
+    let fail = env.scratch.0.join("fail-checkouts");
+    std::fs::write(&fail, "").unwrap();
+    let (answer, code) = run(binary(
+        &env.scratch,
+        &["inbox", "--server", &env.served.url],
+    ));
+    assert_ne!(code, 0, "expected refusal on non-zero tracker: {answer}");
+    assert!(answer["error"].is_string(), "{answer}");
+    let (status, _, _) = env.served.call("GET", "/?project=1", "");
+    assert_eq!(status, 500, "desk HTML should refuse on tracker failure");
+    let (status, _, _) = env.served.call("GET", "/api/", "");
+    assert_eq!(status, 500, "desk API should refuse on tracker failure");
+    std::fs::remove_file(&fail).unwrap();
+
+    // 2. Invalid JSON from `factorium checkout list`: inbox and desk refuse.
+    std::fs::write(env.scratch.0.join("checkouts.json"), "not json").unwrap();
+    let (answer, code) = run(binary(
+        &env.scratch,
+        &["inbox", "--server", &env.served.url],
+    ));
+    assert_ne!(code, 0, "expected refusal on invalid JSON: {answer}");
+    assert!(answer["error"].is_string(), "{answer}");
+    let (status, _, _) = env.served.call("GET", "/api/", "");
+    assert_eq!(status, 500, "desk API should refuse on invalid JSON");
+
+    // 3. Empty `[]` checkout list: no landing gate, unlanded batch counts.
+    std::fs::write(env.scratch.0.join("checkouts.json"), "[]").unwrap();
+    let answer = env.on_server(&["inbox"]);
+    assert_eq!(inboxed(&answer, &env.origin).len(), 1, "{answer}");
+    let (status, _, _) = env.served.call("GET", "/api/", "");
+    assert_eq!(status, 200);
+
+    // 4. `factorium` absent from PATH: no landing gate, unlanded batch counts.
+    let mut serve_no_tracker = binary(&env.scratch, &["serve", "--port", "0"]);
+    serve_no_tracker
+        .env_remove(SERVER)
+        .env("PATH", "/usr/bin:/bin");
+    let served_no_tracker = Served::spawn(serve_no_tracker).expect("it serves");
+    let (answer, code) = run(binary(
+        &env.scratch,
+        &["inbox", "--server", &served_no_tracker.url],
+    ));
+    assert_eq!(code, 0, "{answer}");
+    assert_eq!(inboxed(&answer, &env.origin).len(), 1, "{answer}");
+    let (status, _, _) = served_no_tracker.call("GET", "/api/", "");
+    assert_eq!(status, 200);
 }

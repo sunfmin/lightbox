@@ -102,9 +102,13 @@ pub fn emptied(paths: &[PathBuf], submitter: String) -> Result<Batch, Answer> {
     let mut found: Option<(PathBuf, String)> = None;
     let mut directories = BTreeSet::new();
     for path in paths {
-        let (mut images, mut faults) = (BTreeSet::new(), Vec::new());
-        collect(path, true, &mut images, &mut faults);
-        if path.is_file() || !images.is_empty() {
+        let not_empty = match std::fs::metadata(path) {
+            Ok(meta) if meta.is_dir() => has_images(path)?,
+            Ok(_) => true,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+            Err(error) => return Err(bad_file(path, error)),
+        };
+        if not_empty {
             let message = format!(
                 "{} is a file or holds images: `--empty` speaks for directories with none",
                 shown(path)
@@ -386,16 +390,40 @@ fn collect(path: &Path, named: bool, files: &mut BTreeSet<PathBuf>, faults: &mut
     }
 }
 
+/// Whether `dir` holds any image file at any depth, `.git` aside; refuses
+/// when `dir` or any directory or entry under it cannot be read.
+fn has_images(dir: &Path) -> Result<bool, Answer> {
+    for entry in std::fs::read_dir(dir).map_err(|error| bad_file(dir, error))? {
+        let entry = entry.map_err(|error| bad_file(dir, error))?;
+        if entry.file_name() == ".git" {
+            continue;
+        }
+        let path = entry.path();
+        let meta = std::fs::metadata(&path).map_err(|error| bad_file(&path, error))?;
+        let found = match meta.is_dir() {
+            true => has_images(&path)?,
+            false => is_image(&entry.file_name().to_string_lossy()),
+        };
+        if found {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// The refusal for a file or directory at `path` the OS refused to read.
+fn bad_file(path: &Path, error: std::io::Error) -> Answer {
+    Answer::from(agent_cli_runtime::Refusal::BadFile {
+        path: shown(path),
+        message: error.to_string(),
+    })
+}
+
 /// The image file at `file`, refused when it is past the limit or cannot
 /// be read.
 fn read(file: &Path) -> Result<File, Answer> {
     let shown = shown(file);
-    let bad = |error: std::io::Error| {
-        Answer::from(agent_cli_runtime::Refusal::BadFile {
-            path: shown.clone(),
-            message: error.to_string(),
-        })
-    };
+    let bad = |error: std::io::Error| bad_file(file, error);
     if std::fs::metadata(file).map_err(bad)?.len() > IMAGE_LIMIT {
         return Err(Answer::from(agent_cli_runtime::Refusal::TooLarge {
             what: format!("the image {shown}"),

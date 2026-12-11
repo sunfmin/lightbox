@@ -87,7 +87,7 @@ enum Command {
     ///
     /// It reads the machine `handle` runs on. It answers `{"findings": [{"finding": "…", "fix": "…"}]}`, an empty list when all is well, and exits 0 either way.
     ///
-    /// It answers the LaunchAgent that runs `serve` (`lightbox install`) too, `"agent": {"plist": "<path>", "installed": <bool>, "loaded": <bool>, "url": "http://127.0.0.1:<port>" | null, "answers": <bool>, "factorium": "<path>" | null}`: whether its plist is there, launchd has it loaded in `user/<UID>`, `serve` answers its health check at the port its plist gives it (else at `DEV_PORT_BASE` plus 95), and where the plist's `PATH` finds `factorium`, which delivers each review. One installed and not loaded, loaded and not answering, or whose `PATH` finds no `factorium`, is a finding; one not installed is not, the person's choice.
+    /// It answers the LaunchAgent that runs `serve` (`lightbox install`) too, `"agent": {"plist": "<path>", "installed": <bool>, "loaded": <bool>, "url": "http://127.0.0.1:<port>" | null, "answers": <bool>, "version": "<release>" | null, "factorium": "<path>" | null}`: whether its plist is there, launchd has it loaded in `user/<UID>`, `serve` answers its health check at the port its plist gives it (else at `DEV_PORT_BASE` plus 95), the release it runs (`/api/version`, null when nothing answers or it names none), and where the plist's `PATH` finds `factorium`, which delivers each review. One installed and not loaded, loaded and not answering, answering with a release other than this binary's (or none), or whose `PATH` finds no `factorium`, is a finding; one not installed is not, the person's choice.
     ///
     /// With them it answers what the store holds, `"store": {"tables": {"<table>": <rows>, …}, "blobs": <n>, "blob_bytes": <n>}`: the rows of each table, and the images' blobs beside the store, each content once, and the bytes they take. It opens the store, migrating it, and reads it: a store it cannot is a finding, and `"store"` is null. Each image whose variant sets, as its latest {const:RECENT} batches a manifest named it in recorded them, move from one set to another at least twice is a finding naming its project, its path and those sets: two pictures share its path, and each `add` of one is a `clash` with the other (`lightbox add --help`). A deleted picture, one the tests no longer draw (`lightbox deleted --help`), is left out; `doctor` marks no batch landed, so it counts those `lightbox deleted` or `lightbox inbox` already found landed.
     #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
@@ -177,7 +177,7 @@ enum Command {
     ///
     /// It adds the paths as `lightbox add` does, and opens a review of that batch, which the person submits on the desk, opened at that batch alone, `/?batch=<id>`. It shows it as `lightbox open --batch` does, in Orca when `orca` is on the `PATH`: the server's desk with `--server`, else `serve`'s at `DEV_PORT_BASE` plus 95, refused when nothing answers there (`not_serving`) or with no port base (`no_port`), before anything is added. Before it waits it writes one JSON line on stderr, `{"waiting": <review>, "batch": <id>, "url": "<page>", "orca": <bool>}`.
     ///
-    /// Once the person submits, it answers that review's unread comments and summary as `lightbox feedback <review>` does, `{"feedback": […], "summaries": […]}`, marks them read, and exits 0. Past `--timeout` it exits {const:TIMED_OUT}, `timed_out`, its error naming the review: the review stays open, and once the person submits it `lightbox feedback <review>` prints it. Such a review, and any other of its batch, is never delivered as an issue.
+    /// Once the person submits, it answers that review's unread comments, summary and judged text items as `lightbox feedback <review>` does, `{"feedback": […], "summaries": […], "texts": […]}`, marks them read, and exits 0. Past `--timeout` it exits {const:TIMED_OUT}, `timed_out`, its error naming the review: the review stays open, and once the person submits it `lightbox feedback <review>` prints it. Such a review, and any other of its batch, is never delivered as an issue.
     ///
     /// It refuses what `add` refuses, as `add` does, and a `--timeout` that is not a whole number of seconds, minutes or hours (`usage`).
     #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
@@ -412,7 +412,7 @@ enum Command {
     ///
     ///   The page: the switcher over the list; beside it the card, its steps as a strip, the step's picture as wide as fits with its change outlined, and beside that its alignment, its description, what the person said of it with each note, its other states, its other variants and its versions, any of which may be chosen to compare with. It is commented on in place, and the comments, of every project, are sent together, one review per batch, each delivered as `lightbox submit --help` says. A text item is accepted, or ignored with a note. No picture is passed there: a verdict is given only in a batch whose review an agent waits on. At the list's foot, folded, are the text items judged and what is deleted, each read once unfolded. Nothing in the list moves until the page is loaded again. Keys, each named on its button: left and right a step, up and down a state, J and K a card, G the switcher, B the baseline side by side, H held the baseline in place. Each picture has an address, `/?project=<id>&card=<key>&step=<n>&state=<n>&variant=<n>`, from 1; with no `step`, where its card opens; the text items' key is `texts`, the clashes' `clashes`.
     /// - `/?batch=<id>`: the desk with one batch alone, landed or not, as `lightbox review` opens it: the cards and clashes of what it made new or changed, each picture with its `outcome`, at the version the batch saw and beside the one it was measured against (`lightbox add --help`); `&all=1` shows the unchanged too, and `&image=<id>` that image whatever the batch did to it. `"batch"` in `"open"` says which: its `id`, `submitter`, `branch`, `commit`, `created_at`, `unchanged`, how many it did not change, `all`, and `review`, the one an agent waits on, left out for none. While one does, each picture takes a verdict, pass or needs change, and the review sent is of that batch alone, with a summary. A look there is not counted. A batch the store does not hold answers 404.
-    /// - `/api/projects/<id>/deleted`: what its tests no longer draw (`lightbox deleted --help`), as the desk lays it out, `{"cards": […]}`; `/api/projects/<id>/judged`: its text items, judged and waiting, `{"texts": […]}`, each with its `verdict` and `note`, null while it waits.
+    /// - `/api/projects/<id>/deleted`: what its tests no longer draw (`lightbox deleted --help`), as the desk lays it out, `{"cards": […]}`; `/api/projects/<id>/judged`: its text items a review judged, latest added first, `{"texts": […]}`, each with its `verdict` and `note`. Either answers 404 for a project the store does not hold.
     /// - `/api/images/<id>/versions/<n>/past`: what lies behind a picture opened: its `versions` up to `n`, the `changes` the commits tell since each before it, by its number (`lightbox add --help`), and what was `said` of any of them, each the latest first.
     /// - `/api/reviews/<id>`: a submitted review's receipt, what the person sent as the store holds it: its `summary`, `batch` and `delivery`; under `"filed"`, left out when it was filed as no issue, the issue's `title` and `body`; under `"comment"`, left out when it joined none, the comment's text; under `"images"` each version judged or commented on, with its `title`, its `verdict` in this review and its `comments`; under `"texts"` each text item judged; each comment, the summary and each text verdict with its state (`unread`, `read`, `done`) and the agent's note. The desk lays it over itself after a submit, and from each undelivered review it lists, as the HTML `/receipts/<id>` answers. Reading it marks nothing read: only `lightbox feedback` does.
     /// - `/blobs/<sha256>`: a version's bytes.
@@ -583,9 +583,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
         Err(error) => return usage(error),
     };
     #[cfg(feature = "local")]
-    let process = service::Process {
-        db: cli.global.db.db.clone(),
-    };
+    let process = service::Process::new(cli.global.db.db.clone());
     // Carries a request to `handle` in this process.
     #[cfg(feature = "local")]
     let local = |request| service::answer(&process, request);
@@ -856,9 +854,11 @@ fn default_port() -> Result<u16, Answer> {
 #[cfg(feature = "serve")]
 fn install(process: &service::Process) -> Result<Answer, Answer> {
     let port = default_port()?;
-    // The path this binary was run by, not its target: a Homebrew link
-    // outlives the version it points at.
+    // The path this binary was run by, absolutized without resolving
+    // symlinks: a Homebrew link outlives the version it points at, and
+    // launchd starts `serve` from `$HOME`.
     let program = std::env::current_exe()
+        .and_then(|program| std::path::absolute(&program))
         .map_err(|error| Answer::install_failed("finding this binary", &error.to_string()))?;
     // The store this run finds, named: launchd hands `serve` none of this
     // shell's environment.

@@ -13,16 +13,27 @@ pub fn is_image(name: &str) -> bool {
     matches!(extension.as_str(), "png" | "jpg" | "jpeg" | "webp" | "gif")
 }
 
-/// The width and height an image's header says, a PNG's, a JPEG's, a
-/// WebP's or a GIF's; none for anything else, or a header cut short.
+/// The upright width and height an image's header says, a PNG's, a JPEG's,
+/// a WebP's or a GIF's: each at least one pixel; none for anything else,
+/// a zero dimension, or a header cut short.
+#[flux_rs::sig(fn(&[u8]) -> Option<(u32{w: 1 <= w}, u32{h: 1 <= h})>)]
 pub fn dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
-    match format(bytes)? {
-        // The first chunk is IHDR: its width and height, big-endian.
-        Format::Png => Some((be32(bytes, 16)?, be32(bytes, 20)?)),
-        Format::Gif => Some((le16(bytes, 6)?, le16(bytes, 8)?)),
-        Format::Jpeg => jpeg(bytes.get(2..)?),
-        Format::Webp => webp(bytes),
+    let (width, height) = match format(bytes)? {
+        // The first chunk must be IHDR: its width and height, big-endian.
+        Format::Png => {
+            if bytes.get(12..16)? != b"IHDR" {
+                return None;
+            }
+            (be32(bytes, 16)?, be32(bytes, 20)?)
+        }
+        Format::Gif => (le16(bytes, 6)?, le16(bytes, 8)?),
+        Format::Jpeg => jpeg(bytes.get(2..)?)?,
+        Format::Webp => webp(bytes)?,
+    };
+    if width == 0 || height == 0 {
+        return None;
     }
+    Some((width, height))
 }
 
 /// The formats lightbox reads.
@@ -66,10 +77,11 @@ fn webp(bytes: &[u8]) -> Option<(u32, u32)> {
     }
 }
 
-/// A JPEG's size, from its first frame header (SOF), `segments` its bytes
-/// after its start marker: each segment a marker, then a length that
-/// counts itself, then the rest.
+/// A JPEG's upright size, from its first frame header (SOF) and any EXIF
+/// APP1 orientation before it, `segments` its bytes after its start marker:
+/// each segment a marker, then a length that counts itself, then the rest.
 fn jpeg(segments: &[u8]) -> Option<(u32, u32)> {
+    let mut swapped = None;
     let mut rest = segments;
     loop {
         let (&mark, after) = rest.split_first()?;
@@ -85,14 +97,53 @@ fn jpeg(segments: &[u8]) -> Option<(u32, u32)> {
             // A frame header: its length, its precision, then its height
             // and its width.
             0xc0..=0xc3 | 0xc5..=0xc7 | 0xc9..=0xcb | 0xcd..=0xcf => {
-                return Some((be16(segment, 5)?, be16(segment, 3)?));
+                let (width, height) = (be16(segment, 5)?, be16(segment, 3)?);
+                return Some(if swapped.unwrap_or(false) {
+                    (height, width)
+                } else {
+                    (width, height)
+                });
             }
             _ => {
-                let length = be16(segment, 0)?;
-                rest = segment.get(usize::try_from(length).ok()?..)?;
+                let length = usize::try_from(be16(segment, 0)?).ok()?;
+                if length < 2 {
+                    return None;
+                }
+                if marker == 0xe1
+                    && swapped.is_none()
+                    && let Some(tiff) = segment.get(2..length)?.strip_prefix(b"Exif\0\0")
+                {
+                    swapped = Some(exif_swaps(tiff).unwrap_or(false));
+                }
+                rest = segment.get(length..)?;
             }
         }
     }
+}
+
+/// Whether the TIFF header `tiff` inside an EXIF APP1 segment carries an
+/// orientation (tag `0x0112`) that swaps width and height: orientations 5
+/// through 8 (90° or 270° rotation, with or without reflection).
+fn exif_swaps(tiff: &[u8]) -> Option<bool> {
+    let little = match tiff.get(0..2)? {
+        b"II" => true,
+        b"MM" => false,
+        _ => return None,
+    };
+    let read16 = |b: &[u8], at| if little { le16(b, at) } else { be16(b, at) };
+    let read32 = |b: &[u8], at| if little { le32(b, at) } else { be32(b, at) };
+    if read16(tiff, 2)? != 42 {
+        return None;
+    }
+    let offset = usize::try_from(read32(tiff, 4)?).ok()?;
+    let ifd = tiff.get(offset..)?;
+    let count = usize::try_from(read16(ifd, 0)?).ok()?;
+    for entry in ifd.get(2..)?.as_chunks::<12>().0.iter().take(count) {
+        if read16(entry, 0)? == 0x0112 && read16(entry, 2)? == 3 && read32(entry, 4)? == 1 {
+            return Some(matches!(read16(entry, 8)?, 5..=8));
+        }
+    }
+    None
 }
 
 /// The two bytes of `bytes` at `at`, big-endian: at most 16 bits.

@@ -41,17 +41,57 @@ use sha2::{Digest, Sha256};
 use crate::changed::Tracked;
 use lightbox_core::described::Said;
 use lightbox_core::{
-    Added, BINARY, Batch, Clash, Fault, Finding, STEPS, Seen, StoreReport, TABLES,
+    Added, BINARY, Batch, Clash, Fault, Finding, STEPS, Seen, StoreReport, TABLES, Waiting,
 };
 use lightbox_core::{Answer, Request};
 
 /// What the process that runs `handle` was given, on its own machine: where
 /// its store is (`--db`; else `lightbox`'s environment or XDG data
-/// directory, as the runtime finds it).
+/// directory, as the runtime finds it), the factorium it runs, and, in
+/// `serve`, the bounded background worker that measures picture differences.
 #[derive(Clone, Debug, Default)]
 pub struct Process {
     /// `--db`.
     pub db: Option<PathBuf>,
+    /// The program run as factorium, for its checkouts and to deliver
+    /// reviews; None runs `factorium` as `PATH` finds it. One that is not
+    /// there reads as no factorium on this host.
+    pub tracker: Option<String>,
+    differences: Option<difference::Worker>,
+}
+
+impl Process {
+    /// A short-lived process using `db`: spawns no background worker, so
+    /// exiting never strands `.claim` files.
+    pub fn new(db: Option<PathBuf>) -> Self {
+        Process {
+            db,
+            tracker: None,
+            differences: None,
+        }
+    }
+
+    /// Attaches a bounded background worker for measuring differences apart
+    /// from the pages in `serve`.
+    pub fn serving(mut self) -> Self {
+        self.differences = Some(difference::Worker::new());
+        self
+    }
+
+    /// Stops any background worker, discarding unstarted jobs and waiting
+    /// for an in-flight measurement to remove its claim before returning.
+    pub fn stop(&self) {
+        if let Some(worker) = &self.differences {
+            worker.stop();
+        }
+    }
+
+    /// The program run as factorium.
+    pub(crate) fn tracker(&self) -> &str {
+        self.tracker
+            .as_deref()
+            .unwrap_or(lightbox_core::agent::TRACKER)
+    }
 }
 
 /// Answers `request`: the one function every command runs through.
@@ -69,14 +109,10 @@ pub fn handle(
         Request::Doctor => doctor(process),
         Request::DbExport => export(process).unwrap_or_else(Answer::from),
         Request::Add { batch, dry_run } => {
-            add(process, batch, dry_run).unwrap_or_else(Answer::from)
+            add(process, batch, dry_run, false).unwrap_or_else(Answer::from)
         }
         Request::AddText { text } => text::add(process, text).unwrap_or_else(Answer::from),
-        Request::Review { batch } => match add(process, batch, false) {
-            Ok(Answer::Added(added)) => review::open_awaited(process, added.batch),
-            answered => answered,
-        }
-        .unwrap_or_else(Answer::from),
+        Request::Review { batch } => add(process, batch, false, true).unwrap_or_else(Answer::from),
         Request::Awaited { review } => {
             review::awaited(process, review).unwrap_or_else(Answer::from)
         }
@@ -159,7 +195,7 @@ fn doctor(process: &Process) -> Answer {
     let read = Store::open(BINARY, process.db.as_deref(), STEPS).and_then(|mut store| {
         Ok((
             report(process, &mut store)?,
-            alternating(store.connection())?,
+            alternating(process, store.connection())?,
         ))
     });
     let store = match read {
@@ -225,7 +261,10 @@ fn report(process: &Process, store: &mut Store) -> Result<StoreReport, Refusal> 
 /// left out; no batch is marked landed, as `doctor` changes nothing.
 ///
 /// [`RECENT`]: lightbox_core::RECENT
-fn alternating(connection: &rusqlite::Connection) -> Result<Vec<Finding>, Refusal> {
+fn alternating(
+    process: &Process,
+    connection: &rusqlite::Connection,
+) -> Result<Vec<Finding>, Refusal> {
     let mut statement = connection
         .prepare(
             "SELECT p.origin, i.path, p.id, i.id, bi.variants FROM (SELECT image, batch, variants,
@@ -249,7 +288,11 @@ fn alternating(connection: &rusqlite::Connection) -> Result<Vec<Finding>, Refusa
     sets.retain(|_, sets| lightbox_core::alternates(sets));
     let owners: BTreeSet<i64> = sets.keys().map(|(_, _, owner, _)| *owner).collect();
     for owner in owners {
-        let gone = browse::deleted::gone(connection, owner, &landed::landing(connection, owner)?)?;
+        let gone = browse::deleted::gone(
+            connection,
+            owner,
+            &landed::landing(process, connection, owner)?,
+        )?;
         sets.retain(|(_, _, _, image), _| !gone.images.contains_key(image));
     }
     Ok((sets.iter())
@@ -279,14 +322,15 @@ struct Read<'a> {
     shot: Option<&'a lightbox_core::Shot>,
 }
 
-/// `add`: each image hashed and sized, then one transaction reads each
-/// one's latest version, the core decides what the batch does to it, each
+/// `add` and `review`: each image hashed and sized, then one transaction reads
+/// each one's latest version, the core decides what the batch does to it, each
 /// new version's blob is written, and only then the rows that point at it
-/// are committed, with their changes: the batch, and each version it
-/// made. With `dry_run` the same reads and the same decisions, and no
-/// blob, no row and no change. How far what it redrew differs is measured
-/// once the store's lock is let go.
-fn add(process: &Process, batch: Batch, dry_run: bool) -> Result<Answer, Refusal> {
+/// are committed, with their changes: the batch, each version it made, and when
+/// `awaited` its opened unsubmitted review. With `dry_run` the same reads and
+/// the same decisions, and no blob, no row and no change. How far what it
+/// redrew differs is measured once the store's lock is let go (skipped when
+/// `awaited`, which answers `Waiting`).
+fn add(process: &Process, batch: Batch, dry_run: bool, awaited: bool) -> Result<Answer, Refusal> {
     let Some(project) = lightbox_core::project(&batch.origin) else {
         let root = batch.worktree.as_str();
         let fault = Fault::no_origin(root, root);
@@ -312,16 +356,21 @@ fn add(process: &Process, batch: Batch, dry_run: bool) -> Result<Answer, Refusal
     }
     let blobs = blobs(process)?;
     let mut store = Store::open(BINARY, process.db.as_deref(), STEPS)?;
-    let agreed = alignment::agreed(process, store.connection(), &project, &read)?;
-    let gaps = gap::gaps(store.connection(), &project, &batch)?;
+    let (agreed, gaps) = match awaited {
+        true => (BTreeMap::new(), Vec::new()),
+        false => (
+            alignment::agreed(process, store.connection(), &project, &read)?,
+            gap::gaps(process, store.connection(), &project, &batch)?,
+        ),
+    };
     let mut transaction = write(&mut store, dry_run)?;
     let id: i64 = transaction
         .query_row("SELECT coalesce(max(id), 0) + 1 FROM batches", [], |row| {
             row.get(0)
         })
         .map_err(failed)?;
-    let mut commits = batch.ancestors.clone();
-    commits.extend(batch.commit.clone());
+    let mut commits: Vec<&str> = batch.commit.as_deref().into_iter().collect();
+    commits.extend(batch.ancestors.iter().map(String::as_str));
     let commits = serde_json::Value::from(commits).to_string();
     let (mut seen, mut texts, mut unsaid) = (Vec::new(), Vec::new(), Vec::new());
     for image in &read {
@@ -361,26 +410,39 @@ fn add(process: &Process, batch: Batch, dry_run: bool) -> Result<Answer, Refusal
             height: image.height,
             clash,
         };
-        if let (Some([]), Some(measured)) = (said.as_deref(), &measured) {
+        if !awaited && let (Some([]), Some(measured)) = (said.as_deref(), &measured) {
             let compared = described::unsaid(&transaction, image, &one, measured)?;
             unsaid.extend(compared.map(|compared| (image, compared)));
         }
         seen.push(one);
         texts.push(said);
     }
-    let redrawn = alignment::redrawn(&transaction, &agreed, &read, &seen)?;
+    let redrawn = match awaited {
+        true => Vec::new(),
+        false => alignment::redrawn(&transaction, &agreed, &read, &seen)?,
+    };
     if !dry_run {
-        let edits = persist(
+        let mut edits = persist(
             &transaction,
             &blobs,
-            id,
+            (id, awaited),
             (&project, &commits),
             &batch,
             &read,
             (&seen, &texts),
         )?;
+        let waiting = if awaited {
+            let (waiting, opened) = review::written(&transaction, Some(id), "", None)?;
+            edits.extend(opened);
+            Some(waiting)
+        } else {
+            None
+        };
         transaction.append(&edits)?;
         transaction.commit().map_err(failed)?;
+        if let Some(waiting) = waiting {
+            return Ok(Answer::Waiting(Waiting { waiting, batch: id }));
+        }
     }
     let aligned = alignment::visibly(process, redrawn)?;
     let (undescribed, misplaced) = described::undescribed(process, unsaid, &batch.misplaced)?;
@@ -461,7 +523,7 @@ fn against(
              LEFT JOIN batch_images s ON s.image = i.id AND s.batch = (SELECT b.id
                  FROM batch_images bi JOIN batches b ON b.id = bi.batch WHERE bi.image = i.id
                  AND {DESCENDS}
-                 ORDER BY b.commit_sha IN (SELECT value FROM json_each(?3)) DESC, b.id DESC
+                 ORDER BY coalesce((SELECT min(key) FROM json_each(?3) WHERE value = b.commit_sha), 1000000) ASC, b.id DESC
                  LIMIT 1)
              JOIN versions m ON m.id = coalesce(s.version, v.id)
              WHERE p.origin = ?1 AND i.path = ?2 ORDER BY v.seq DESC LIMIT 1",
@@ -497,7 +559,7 @@ const DESCENDS: &str = "(b.commit_sha IN (SELECT value FROM json_each(?3))
 fn persist(
     transaction: &rusqlite::Transaction<'_>,
     blobs: &Path,
-    id: i64,
+    (id, awaited): (i64, bool),
     (project, commits): (&str, &str),
     batch: &Batch,
     read: &[Read<'_>],
@@ -524,13 +586,15 @@ fn persist(
         .map_err(failed)?;
     transaction
         .execute(
-            &format!(
-                "INSERT INTO batches (id, worktree, branch, commit_sha, created_at, submitter,
-                                      flows, dirty, directories, told, descends, project)
-                 VALUES (?1, ?4, ?5, ?2, ?6, ?7, ?8, ?9, ?10, ?11,
-                         (SELECT json_group_array(b.id) FROM batches b WHERE {DESCENDS}),
-                         (SELECT id FROM projects WHERE origin = ?12))"
-            ),
+            "INSERT INTO batches (id, worktree, branch, commit_sha, created_at, submitter,
+                                  flows, dirty, directories, told, descends, project, awaited)
+             VALUES (?1, ?4, ?5, ?2, ?6, ?7, ?8, ?9, ?10, ?11,
+                     (SELECT json_group_array(b.id) FROM batches b
+                      WHERE b.project = (SELECT id FROM projects WHERE origin = ?12)
+                        AND (b.commit_sha IN (SELECT value FROM json_each(?3))
+                             OR ((?3 = '[]' OR b.commit_sha IS NULL)
+                                 AND b.worktree = ?4 AND b.branch IS ?5))),
+                     (SELECT id FROM projects WHERE origin = ?12), ?13)",
             rusqlite::params![
                 id,
                 batch.commit,
@@ -544,6 +608,7 @@ fn persist(
                 serde_json::Value::from(batch.directories.clone()).to_string(),
                 serde_json::Value::from_iter(told).to_string(),
                 project,
+                awaited,
             ],
         )
         .map_err(failed)?;
@@ -645,6 +710,8 @@ fn persist(
 /// Writes `bytes` as the file `name` in `dir`, a blob or a thumbnail,
 /// unless it is there: written whole beside it under a name of its own,
 /// this thread's, flushed, then moved over, so it is never there in part.
+/// A move that fails while the file is there lost a race to a writer of the
+/// same name, whose bytes are the same: stored all the same.
 fn stored(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), Refusal> {
     let file = dir.join(name);
     if file.exists() {
@@ -657,8 +724,18 @@ fn stored(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), Refusal> {
         file.write_all(bytes)?;
         file.sync_all()
     });
-    written.map_err(|error| io(&partial, &error))?;
-    std::fs::rename(&partial, &file).map_err(|error| io(&file, &error))
+    if let Err(error) = written {
+        let _ = std::fs::remove_file(&partial);
+        return Err(io(&partial, &error));
+    }
+    if let Err(error) = std::fs::rename(&partial, &file) {
+        let _ = std::fs::remove_file(&partial);
+        if file.exists() {
+            return Ok(());
+        }
+        return Err(io(&file, &error));
+    }
+    Ok(())
 }
 
 /// Flushes the names in `dir`, and its own: the rename that gave a blob its
@@ -710,5 +787,36 @@ fn failed(error: rusqlite::Error) -> Refusal {
 fn io(path: &Path, error: &std::io::Error) -> Refusal {
     Refusal::Store {
         message: format!("{}: {error}", path.display()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::stored;
+
+    #[test]
+    fn stored_removes_partial_file_when_rename_fails() {
+        let name = format!(
+            "{}-stored-cleanup-{}",
+            env!("CARGO_PKG_NAME"),
+            std::process::id()
+        );
+        let dir = std::env::temp_dir().join(name);
+        let _ = std::fs::remove_dir_all(&dir);
+        // `.a` exists so creating `dir/.a/b.<pid>.<tid>` succeeds, while `dir/a`
+        // does not exist so renaming it to `dir/a/b` fails.
+        let dot_dir = dir.join(".a");
+        std::fs::create_dir_all(&dot_dir).unwrap();
+        let result = stored(&dir, "a/b", b"partial-bytes");
+        let leftovers: Vec<_> = std::fs::read_dir(&dot_dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(result.is_err(), "rename into missing parent must fail");
+        assert!(
+            leftovers.is_empty(),
+            "stored() left partial file(s) behind on rename failure: {leftovers:?}"
+        );
     }
 }

@@ -35,6 +35,22 @@ test('[finding:note-without-verdict] typing a note on an unjudged text item with
   await expect(panel(page)).toBeHidden();
 });
 
+test('[finding:text-verdict-toggled] a text item verdict toggles in the review column with Ignore instead and Accept instead, and can be removed', async ({ page }) => {
+  await desk(page, 'almanac');
+  const item = page.locator('.work article', { hasText: "A year's moons fit one page" });
+  await item.getByRole('button', { name: 'Accept' }).click();
+  await expect(panel(page).locator('.record.text')).toContainText('Accept');
+  await panel(page).getByRole('button', { name: 'Ignore instead' }).click();
+  await expect(panel(page).locator('.record.text')).toContainText('Ignore');
+  await expect(panel(page).locator('.record.text')).toContainText('an ignore needs it');
+  await expect(item.getByRole('button', { name: 'Ignore' })).toHaveAttribute('aria-pressed', 'true');
+  await panel(page).getByRole('button', { name: 'Accept instead' }).click();
+  await expect(panel(page).locator('.record.text')).toContainText('Accept');
+  await expect(item.getByRole('button', { name: 'Accept' })).toHaveAttribute('aria-pressed', 'true');
+  await panel(page).getByRole('button', { name: 'Remove' }).click();
+  await expect(panel(page)).toBeHidden();
+});
+
 test('[finding:texts-judged] text items are read and judged on the desk, sent as one review, and their row is ticked', async ({ page }) => {
   await desk(page, 'harbor');
   const row = page.locator('a.listed', { hasText: 'Text to agree on' });

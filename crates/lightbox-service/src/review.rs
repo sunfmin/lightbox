@@ -5,7 +5,7 @@
 use agent_cli_runtime::Refusal;
 use agent_cli_runtime::changes::{Edit, Log};
 use agent_cli_runtime::db::Store;
-use lightbox_core::changed::{Batch, Comment, Judgement, Review as ReviewRow, TextJudgement};
+use lightbox_core::changed::{Comment, Judgement, Review as ReviewRow, TextJudgement};
 use lightbox_core::review::{faults, inside};
 use lightbox_core::{
     Answer, Delivery, Doable, Fault, Geometry, Marked, MarkedSummary, MarkedText, Review, State,
@@ -144,7 +144,7 @@ fn verdict_changed(from: Option<&Judgement>, to: &Judgement) -> Result<Edit, Ref
 /// review` opened, if still unsubmitted, else a new one; submitted at
 /// `submitted_at`, or, with none, opened for an agent to wait on. Its id,
 /// and its change. Where it goes is `deliver`'s, from its batch.
-fn written(
+pub(crate) fn written(
     transaction: &Transaction<'_>,
     batch: Option<i64>,
     summary: &str,
@@ -173,24 +173,6 @@ fn written(
         .map_err(failed)?;
     let after = changed::read(transaction, id)?;
     Ok((id, changed::edit(id, before.as_ref(), after.as_ref())?))
-}
-
-/// `review`'s first call, `batch` just added: marks it awaited, so no
-/// review of it is delivered as an issue, and opens its review, not yet
-/// submitted, which a timeout can name. Both changes are appended.
-pub fn open_awaited(process: &Process, batch: i64) -> Result<Answer, Refusal> {
-    let mut store = open(process)?;
-    let mut transaction = locked(&mut store)?;
-    let awaited = Tracked::<Batch>::before(&transaction, batch)?;
-    transaction
-        .execute("UPDATE batches SET awaited = 1 WHERE id = ?1", [batch])
-        .map_err(failed)?;
-    let mut edits: Vec<Edit> = awaited.after(&transaction)?.into_iter().collect();
-    let (waiting, opened) = written(&transaction, Some(batch), "", None)?;
-    edits.extend(opened);
-    transaction.append(&edits)?;
-    transaction.commit().map_err(failed)?;
-    Ok(Answer::Waiting(Waiting { waiting, batch }))
 }
 
 /// `review`'s wait: `review` not yet submitted, waiting still; once it is,

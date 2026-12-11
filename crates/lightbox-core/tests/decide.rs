@@ -150,6 +150,123 @@ fn a_header_cut_short_or_of_another_format_has_no_size() {
 }
 
 #[test]
+fn a_zero_dimension_header_or_png_without_ihdr_has_no_size() {
+    let png = |chunk: &[u8; 4], w: u32, h: u32| {
+        let mut bytes = b"\x89PNG\r\n\x1a\n\0\0\0\x0d".to_vec();
+        bytes.extend_from_slice(chunk);
+        bytes.extend_from_slice(&w.to_be_bytes());
+        bytes.extend_from_slice(&h.to_be_bytes());
+        bytes
+    };
+    assert_eq!(dimensions(&png(b"IHDR", 0, 200)), None);
+    assert_eq!(dimensions(&png(b"IHDR", 300, 0)), None);
+    assert_eq!(dimensions(&png(b"IHDR", 0, 0)), None);
+    // Non-IHDR first chunk is refused even when bytes 16..24 are non-zero.
+    assert_eq!(dimensions(&png(b"tEXt", 300, 200)), None);
+    assert_eq!(dimensions(&png(b"IDAT", 300, 200)), None);
+
+    // GIF: 0 width or 0 height.
+    assert_eq!(dimensions(b"GIF89a\x00\x00\xc8\x00\x00\x00"), None);
+    assert_eq!(dimensions(b"GIF89a\x2c\x01\x00\x00\x00\x00"), None);
+    assert_eq!(dimensions(b"GIF87a\x00\x00\x00\x00\x00\x00"), None);
+
+    // JPEG SOF0: 0 width or 0 height (height at +3, width at +5).
+    assert_eq!(
+        dimensions(b"\xff\xd8\xff\xc0\x00\x11\x08\x00\x00\x01\x2c\x03"),
+        None
+    );
+    assert_eq!(
+        dimensions(b"\xff\xd8\xff\xc0\x00\x11\x08\x00\xc8\x00\x00\x03"),
+        None
+    );
+
+    // WebP VP8 (lossy): 0 width or 0 height.
+    let vp8 = |w: u16, h: u16| {
+        let mut bytes = b"RIFF\0\0\0\0WEBPVP8 \0\0\0\0\0\0\0\x9d\x01\x2a".to_vec();
+        bytes.extend_from_slice(&w.to_le_bytes());
+        bytes.extend_from_slice(&h.to_le_bytes());
+        bytes
+    };
+    assert_eq!(dimensions(&vp8(0, 200)), None);
+    assert_eq!(dimensions(&vp8(300, 0)), None);
+    assert_eq!(dimensions(&vp8(0, 0)), None);
+}
+
+#[test]
+fn jpeg_exif_orientation_swaps_dimensions_for_quarter_turns() {
+    let app1 = |payload: &[u8]| -> Vec<u8> {
+        let len = u16::try_from(payload.len() + 2).unwrap();
+        [&[0xff, 0xe1][..], &len.to_be_bytes(), payload].concat()
+    };
+    let app1_exif = |little: bool, orientation: u16| -> Vec<u8> {
+        let u16_b = |v: u16| {
+            if little {
+                v.to_le_bytes()
+            } else {
+                v.to_be_bytes()
+            }
+        };
+        let u32_b = |v: u32| {
+            if little {
+                v.to_le_bytes()
+            } else {
+                v.to_be_bytes()
+            }
+        };
+        let mut payload = b"Exif\0\0".to_vec();
+        payload.extend_from_slice(if little { b"II" } else { b"MM" });
+        payload.extend_from_slice(&u16_b(42));
+        payload.extend_from_slice(&u32_b(8));
+        payload.extend_from_slice(&u16_b(2));
+        // Unrelated Make tag (0x010f) before Orientation tag (0x0112).
+        payload.extend_from_slice(&u16_b(0x010f));
+        payload.extend_from_slice(&u16_b(2));
+        payload.extend_from_slice(&u32_b(1));
+        payload.extend_from_slice(&[0; 4]);
+        payload.extend_from_slice(&u16_b(0x0112));
+        payload.extend_from_slice(&u16_b(3));
+        payload.extend_from_slice(&u32_b(1));
+        payload.extend_from_slice(&u16_b(orientation));
+        payload.extend_from_slice(&[0, 0]);
+        app1(&payload)
+    };
+
+    // Raw SOF0: height 200 (0x00c8), width 300 (0x012c).
+    let sof = b"\xff\xc0\x00\x11\x08\x00\xc8\x01\x2c\x03";
+    for little in [true, false] {
+        for orientation in 1u16..=8 {
+            let jpeg = [&b"\xff\xd8"[..], &app1_exif(little, orientation), sof].concat();
+            let expected = match orientation {
+                5..=8 => Some((200, 300)),
+                _ => Some((300, 200)),
+            };
+            assert_eq!(
+                dimensions(&jpeg),
+                expected,
+                "little={little} orientation={orientation}"
+            );
+        }
+    }
+
+    // XMP APP1 before EXIF APP1 does not shadow EXIF orientation.
+    let xmp = app1(b"http://ns.adobe.com/xap/1.0/\0<x:xmpmeta/>");
+    let jpeg = [&b"\xff\xd8"[..], &xmp, &app1_exif(true, 6), sof].concat();
+    assert_eq!(dimensions(&jpeg), Some((200, 300)));
+
+    // Malformed EXIF APP1 (bad byte order, wrong TIFF magic, or no orientation
+    // tag) falls back to raw SOF dimensions; a segment shorter than 2 bytes is invalid.
+    for payload in [
+        &b"Exif\0\0bad!"[..],
+        &b"Exif\0\0II\x2b\x00\x08\x00\x00\x00"[..],
+        &b"Exif\0\0II\x2a\x00\x08\x00\x00\x00\x00\x00"[..],
+    ] {
+        let jpeg = [&b"\xff\xd8"[..], &app1(payload), sof].concat();
+        assert_eq!(dimensions(&jpeg), Some((300, 200)));
+    }
+    assert_eq!(dimensions(b"\xff\xd8\xff\xe0\x00\x01\xff\xc0"), None);
+}
+
+#[test]
 fn a_header_names_its_media_type() {
     assert_eq!(media_type(b"\x89PNG\r\n\x1a\n\0"), Some("image/png"));
     assert_eq!(media_type(b"GIF89a\x01"), Some("image/gif"));
@@ -187,6 +304,97 @@ fn a_browser_s_get_is_a_page_and_anything_else_a_command() {
     assert!(!is_page(b"GET /healthz HTTP/1.1"));
     assert!(!is_page(b"GET /readyz HTTP/1.1"));
     assert!(!is_page(b"GE"));
+}
+
+#[test]
+fn only_loopback_hosts_origins_and_expected_content_types_are_admitted() {
+    use lightbox_core::view::{
+        BodyKind, body_kind, command_accepts, is_cross_site, is_json, is_loopback_host,
+        is_loopback_origin,
+    };
+    for host in [
+        "127.0.0.1",
+        "127.0.0.1:7878",
+        "localhost",
+        "LOCALHOST:8080",
+        "[::1]",
+        "[::1]:9000",
+    ] {
+        assert!(is_loopback_host(host), "should accept Host {host}");
+    }
+    for host in [
+        "",
+        "evil.example",
+        "evil.example:7878",
+        "localhost.evil.example",
+        "127.0.0.1.evil.example",
+        "evil.example@127.0.0.1",
+        "127.0.0.1:",
+        "127.0.0.1:0",
+        "127.0.0.1:abc",
+        "127.0.0.1:99999",
+        "127.0.0.1:+80",
+        "[::1]:",
+        "[::1]:0",
+        "[::1].evil.example",
+        "0.0.0.0:7878",
+    ] {
+        assert!(!is_loopback_host(host), "should reject Host {host}");
+    }
+    for origin in [
+        "http://127.0.0.1",
+        "http://127.0.0.1:7878",
+        "http://localhost:7878",
+        "http://[::1]:7878",
+        "https://localhost:7878",
+    ] {
+        assert!(is_loopback_origin(origin), "should accept Origin {origin}");
+    }
+    for origin in [
+        "",
+        "null",
+        "http://evil.example",
+        "https://evil.example:7878",
+        "http://127.0.0.1:7878/path",
+        "http://127.0.0.1/path",
+        "file://",
+    ] {
+        assert!(!is_loopback_origin(origin), "should reject Origin {origin}");
+    }
+    assert!(is_cross_site("cross-site"));
+    assert!(is_cross_site(" Cross-Site "));
+    assert!(!is_cross_site("same-origin"));
+    assert!(!is_cross_site("same-site"));
+    assert!(!is_cross_site("none"));
+
+    assert!(is_json("application/json"));
+    assert!(is_json("Application/JSON; charset=utf-8"));
+    assert!(!is_json("text/plain"));
+    assert!(!is_json("application/x-www-form-urlencoded"));
+    assert!(!is_json("multipart/form-data; boundary=abc"));
+
+    assert_eq!(
+        body_kind("application/json; charset=utf-8"),
+        Some(BodyKind::Json)
+    );
+    assert_eq!(body_kind("application/x-ndjson"), Some(BodyKind::Ndjson));
+    assert_eq!(
+        body_kind("multipart/form-data; boundary=abc"),
+        Some(BodyKind::Multipart)
+    );
+    assert_eq!(body_kind("text/plain"), None);
+    assert_eq!(body_kind("application/x-www-form-urlencoded"), None);
+
+    assert!(command_accepts("/feedback", BodyKind::Json));
+    assert!(!command_accepts("/feedback", BodyKind::Multipart));
+    assert!(!command_accepts("/feedback", BodyKind::Ndjson));
+    assert!(command_accepts("/add", BodyKind::Multipart));
+    assert!(command_accepts("/add", BodyKind::Json));
+    assert!(command_accepts("/review", BodyKind::Multipart));
+    assert!(command_accepts("/review", BodyKind::Json));
+    assert!(command_accepts("/changes", BodyKind::Ndjson));
+    assert!(command_accepts("/changes", BodyKind::Json));
+    assert!(!command_accepts("/changes", BodyKind::Multipart));
 }
 
 #[test]
