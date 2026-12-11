@@ -3,9 +3,9 @@
 # (factorium.toml's [gate] slow). Each model of the design (truefit.toml's
 # [[model]]) passes TLC within its limit, with its committed traces
 # (`truefit --help`, "truefit model"): a model goes at promotion, as
-# factorium-hand's wire-fits puts it, though `agent-cli help gate` would run
-# it in gate.sh (agent-cli#215). Its record, .truefit/models/*.json, is
-# regenerated.
+# factorium-hand's wire-fits puts it ("The stages"), though `agent-cli help
+# gate` (agent-cli 0.1.79) would run it in gate.sh. Its record,
+# .truefit/models/*.json, is regenerated.
 set -euo pipefail
 cd "$(dirname "$0")"
 
