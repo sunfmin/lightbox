@@ -309,6 +309,12 @@
       "test": "lightbox::web::desk::tests::the_judged_text_items_fold_under_their_count_only_when_there_are_any",
       "hash": "852fa2c7505f8e51",
       "reason": "fast in-memory HTML unit test asserting <details class=judged> appears only when judged > 0 and shows the count; the switcher test checks awaited agent pluralization and asserts nothing about judged texts, so merging saves no setup and would hide which feature failed"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::review::tests::poll_stops_after_retry_window_on_persistent_outage_and_immediately_on_other_refusals",
+      "hash": "7f7324d4c2bc53d7",
+      "reason": "7ms unit test asserting poll_until gives up after retry_window on persistent unreachable and stops immediately after 1 call on non-transient NotFound; the other test checks transient recovery to feedback, with different transport stubs and no shared setup"
     }
   ],
   "kept_files": [
