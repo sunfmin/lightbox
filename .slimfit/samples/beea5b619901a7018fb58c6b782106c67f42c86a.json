@@ -1,0 +1,37 @@
+{
+  "tip": "beea5b619901a7018fb58c6b782106c67f42c86a",
+  "from": "5b59d205f1eabd9750c9a678986576c6022fc406",
+  "pool": 125,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox-service/src/inbox.rs:851:5: replace counted -> Result<BTreeMap<i64, (i64, i64)>, Refusal> with Ok(BTreeMap::from_iter([(-1, (-1, 1))]))",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/inbox.rs:851:5: replace counted -> Result<BTreeMap<i64, (i64, i64)>, Refusal> with Ok(BTreeMap::from_iter([(0, (1, 0))]))",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/look.rs:147:5: replace remarks -> Result<BTreeMap<i64, Vec<Remark>>, Refusal> with Ok(BTreeMap::from_iter([(-1, vec![Default::default()])]))",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-service/src/landed.rs:79:5: replace proved -> Result<Vec<(i64, String, String)>, Refusal> with Ok(vec![(-1, String::new(), \"xyzzy\".into())])",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/inbox.rs:851:5: replace counted -> Result<BTreeMap<i64, (i64, i64)>, Refusal> with Ok(BTreeMap::new())",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/inbox.rs:303:5: replace desked -> Result<Desked, Refusal> with Ok(Default::default())",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-service/src/delivery.rs:336:29: replace == with != in checkouts",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
