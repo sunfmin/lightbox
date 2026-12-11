@@ -259,6 +259,13 @@ impl Relay {
                 Active::one(&active)
             });
         }
+        // `head`'s short read timeout is the socket's, shared by every
+        // clone: left on, the copy below would end at the first pause in
+        // the client's sending and the server read the body as cut short:
+        // empty under load. The relay waits as long as the client sends.
+        if client.set_read_timeout(None).is_err() {
+            return;
+        }
         let Ok(server) = TcpStream::connect(self.commands) else {
             return;
         };
@@ -272,7 +279,10 @@ impl Relay {
         });
         let (mut server, mut client) = (server, client);
         let _ = io::copy(&mut server, &mut client);
-        let _ = client.shutdown(Shutdown::Write);
+        // The server has closed: nothing more the client sends is read, so
+        // both halves close, and the upload half ends even for a client
+        // that keeps its connection open in silence.
+        let _ = client.shutdown(Shutdown::Both);
         // Response has been written to the client; release the drain guard
         // before waiting for the client's upload half to close.
         drop(guard);
