@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Contract wrapper for macOS `launchctl`: runs each safe case against either
+the stand-in or the real `launchctl` binary, and prints only what
+`lightbox-service::agent` reads from its output."""
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+
+def is_standin(program: str) -> bool:
+    return "/" in program and Path(program).parent.name == "standins"
+
+
+def emit(obj: dict, exit_code: int = 0) -> None:
+    print(json.dumps(obj, sort_keys=True))
+    sys.exit(exit_code)
+
+
+def main() -> None:
+    if len(sys.argv) < 3:
+        sys.stderr.write("usage: launchctl-shape <program> <case>\n")
+        sys.exit(2)
+    program, case = sys.argv[1], sys.argv[2]
+    standin = is_standin(program)
+    uid = os.getuid()
+    domain = f"user/{uid}"
+    absent = f"{domain}/orca-studio.lightbox.truefit-contract-absent"
+    env = os.environ.copy()
+    if not standin:
+        env.pop("TRUEFIT_FAULT", None)
+
+    if case == "print-loaded":
+        if standin:
+            (Path.cwd() / "loaded").write_text("")
+        proc = subprocess.run([program, "print", domain], text=True, capture_output=True, env=env)
+        emit({"loaded": proc.returncode == 0})
+
+    elif case == "print-not-loaded":
+        proc = subprocess.run([program, "print", absent], text=True, capture_output=True, env=env)
+        emit({"loaded": proc.returncode == 0}, 0 if proc.returncode == 0 else 1)
+
+    elif case == "bootout-absent":
+        subprocess.run([program, "bootout", absent], text=True, capture_output=True, env=env)
+        emit({"done": True})
+
+    elif case == "bootstrap-refused":
+        missing = str(Path.cwd() / "missing.plist")
+        proc = subprocess.run(
+            [program, "bootstrap", domain, missing], text=True, capture_output=True, env=env
+        )
+        lines = [line.strip() for line in proc.stderr.splitlines() if line.strip()]
+        emit(
+            {
+                "ok": proc.returncode == 0,
+                "first_stderr": lines[0] if lines else "",
+            },
+            proc.returncode,
+        )
+
+    else:
+        sys.stderr.write(f"unknown case: {case}\n")
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    main()

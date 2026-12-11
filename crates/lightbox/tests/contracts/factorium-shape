@@ -1,0 +1,341 @@
+#!/usr/bin/env python3
+"""Contract wrapper for `factorium`: runs each case against either the stand-in
+or the real `factorium` binary in an isolated temp directory, and prints only
+the fields `lightbox-service::delivery` reads from its output."""
+
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+
+def is_standin(program: str) -> bool:
+    return "/" in program and Path(program).parent.name == "standins"
+
+
+def run_cmd(cmd, *, stdin=None, env=None, cwd=None):
+    return subprocess.run(
+        cmd,
+        input=stdin,
+        text=True,
+        capture_output=True,
+        env=env,
+        cwd=cwd,
+    )
+
+
+def make_env(standin: bool, db_path: Path, *, fault: bool) -> dict:
+    env = os.environ.copy()
+    if standin:
+        env["FAKE_FACTORIUM_DIR"] = str(Path.cwd())
+        if not fault:
+            env.pop("TRUEFIT_FAULT", None)
+    else:
+        env["FACTORIUM_DB"] = str(db_path)
+        env.pop("TRUEFIT_FAULT", None)
+    return env
+
+
+def setup_checkout(program: str, standin: bool, db_path: Path) -> Path:
+    cwd = Path.cwd()
+    repo = cwd / "repo"
+    if standin:
+        repo.mkdir(exist_ok=True)
+        (cwd / "checkouts.json").write_text(
+            json.dumps(
+                [
+                    {
+                        "name": "shots",
+                        "path": str(repo),
+                        "base": "main",
+                        "proving": "proving",
+                    }
+                ]
+            )
+        )
+        return repo
+
+    origin = cwd / "origin.git"
+    run_cmd(["git", "init", "--bare", "-b", "main", str(origin)]).check_returncode()
+    run_cmd(["git", "clone", str(origin), str(repo)]).check_returncode()
+    git_env = os.environ.copy()
+    git_env["GIT_AUTHOR_NAME"] = "Contract"
+    git_env["GIT_AUTHOR_EMAIL"] = "contract@example.test"
+    git_env["GIT_COMMITTER_NAME"] = "Contract"
+    git_env["GIT_COMMITTER_EMAIL"] = "contract@example.test"
+    (repo / "README.md").write_text("seed\n")
+    run_cmd(["git", "add", "."], cwd=repo, env=git_env).check_returncode()
+    run_cmd(["git", "commit", "-m", "init"], cwd=repo, env=git_env).check_returncode()
+    run_cmd(["git", "push", "-u", "origin", "main"], cwd=repo, env=git_env).check_returncode()
+    run_cmd(["git", "branch", "proving"], cwd=repo, env=git_env).check_returncode()
+    run_cmd(["git", "push", "origin", "proving"], cwd=repo, env=git_env).check_returncode()
+    setup_env = make_env(False, db_path, fault=False)
+    proc = run_cmd(
+        [program, "checkout", "add", "shots", str(repo), "--base", "main", "--proving", "proving"],
+        env=setup_env,
+    )
+    if proc.returncode != 0:
+        sys.stderr.write(f"setup checkout add failed: {proc.stdout}\n{proc.stderr}\n")
+        sys.exit(2)
+    return repo
+
+
+def add_issue(program: str, standin: bool, db_path: Path, title: str, body: str) -> int:
+    proc = run_cmd(
+        [program, "issue", "add", "shots", title, "--body-file", "-"],
+        stdin=body,
+        env=make_env(standin, db_path, fault=False),
+    )
+    if proc.returncode != 0:
+        sys.stderr.write(f"setup issue add failed: {proc.stdout}\n{proc.stderr}\n")
+        sys.exit(2)
+    return int(json.loads(proc.stdout)["number"])
+
+
+def close_issue(program: str, standin: bool, db_path: Path, number: int) -> None:
+    if standin:
+        (Path.cwd() / f"state-{number}").write_text("closed\n")
+    else:
+        proc = run_cmd(
+            [program, "issue", "close", "shots", str(number), "--reason", "done"],
+            env=make_env(False, db_path, fault=False),
+        )
+        if proc.returncode != 0:
+            sys.stderr.write(f"setup issue close failed: {proc.stdout}\n{proc.stderr}\n")
+            sys.exit(2)
+
+
+def wait_for_human_issue(program: str, standin: bool, db_path: Path, number: int) -> None:
+    if standin:
+        (Path.cwd() / f"state-{number}").write_text("waiting_for_human\n")
+    else:
+        proc = run_cmd(
+            [program, "issue", "wait-for-human", "--why", "needs decision", "shots", str(number)],
+            env=make_env(False, db_path, fault=False),
+        )
+        if proc.returncode != 0:
+            sys.stderr.write(f"setup wait-for-human failed: {proc.stdout}\n{proc.stderr}\n")
+            sys.exit(2)
+
+
+def parse_duplicates(answer: dict, checkout: str) -> list:
+    err = answer.get("error") or {}
+    if err.get("code") != "maybe_duplicate":
+        return []
+    prefix = f"- {checkout}#"
+    found = []
+    for line in str(err.get("message", "")).splitlines():
+        if not line.startswith(prefix):
+            continue
+        m = re.match(r"(\d+)", line[len(prefix) :])
+        if m:
+            num = int(m.group(1))
+            if num not in found:
+                found.append(num)
+    return found
+
+
+def emit(obj: dict, exit_code: int = 0) -> None:
+    print(json.dumps(obj, sort_keys=True))
+    sys.exit(exit_code)
+
+
+def main() -> None:
+    if len(sys.argv) < 3:
+        sys.stderr.write("usage: factorium-shape <program> <case>\n")
+        sys.exit(2)
+    program, case = sys.argv[1], sys.argv[2]
+    standin = is_standin(program)
+    db_path = Path.cwd() / "factorium.db"
+
+    if case == "checkout-list":
+        setup_checkout(program, standin, db_path)
+        proc = run_cmd([program, "checkout", "list"], env=make_env(standin, db_path, fault=True))
+        if proc.returncode != 0:
+            sys.stderr.write(proc.stderr or proc.stdout)
+            sys.exit(proc.returncode)
+        rows = json.loads(proc.stdout)
+        shaped = sorted(
+            [
+                {
+                    "name": r.get("name"),
+                    "path": r.get("path"),
+                    "proving": r.get("proving"),
+                }
+                for r in rows
+            ],
+            key=lambda r: r["name"] or "",
+        )
+        emit({"checkouts": shaped})
+
+    elif case == "checkout-list-failed":
+        bad_db = Path.cwd()
+        proc = run_cmd([program, "checkout", "list"], env=make_env(standin, bad_db, fault=True))
+        has_msg = bool((proc.stderr or proc.stdout).strip())
+        emit({"ok": proc.returncode == 0, "has_message": has_msg}, 0 if proc.returncode == 0 else 1)
+
+    elif case == "issue-add":
+        setup_checkout(program, standin, db_path)
+        proc = run_cmd(
+            [program, "issue", "add", "shots", "Act on lightbox review 1", "--body-file", "-"],
+            stdin="Run `lightbox feedback 1`.\n",
+            env=make_env(standin, db_path, fault=True),
+        )
+        if proc.returncode != 0:
+            sys.stderr.write(proc.stderr or proc.stdout)
+            sys.exit(proc.returncode)
+        data = json.loads(proc.stdout)
+        num = data.get("number")
+        emit({"ok": True, "has_number": isinstance(num, int) and num > 0})
+
+    elif case == "issue-add-failed":
+        proc = run_cmd(
+            [program, "issue", "add", "missing", "Act on lightbox review 1", "--body-file", "-"],
+            stdin="Run `lightbox feedback 1`.\n",
+            env=make_env(standin, db_path, fault=True),
+        )
+        has_msg = bool((proc.stderr or proc.stdout).strip())
+        emit({"ok": proc.returncode == 0, "has_message": has_msg}, 0 if proc.returncode == 0 else 1)
+
+    elif case == "issue-add-maybe-duplicate":
+        setup_checkout(program, standin, db_path)
+        env = make_env(standin, db_path, fault=True)
+        first = run_cmd(
+            [program, "issue", "add", "shots", "Act on lightbox review 1", "--body-file", "-"],
+            stdin="Run `lightbox feedback 1`.\n",
+            env=env,
+        )
+        ans = json.loads(first.stdout) if first.stdout.strip() else {}
+        dups = parse_duplicates(ans, "shots")
+        retry_args = [
+            program,
+            "issue",
+            "add",
+            "shots",
+            "Act on lightbox review 1",
+            "--body-file",
+            "-",
+        ]
+        for n in dups:
+            retry_args.extend(["--distinct-from", f"{n}: a person's review of renders in lightbox"])
+        second = run_cmd(retry_args, stdin="Run `lightbox feedback 1`.\n", env=env)
+        second_ans = json.loads(second.stdout) if second.stdout.strip() else {}
+        num = second_ans.get("number")
+        emit(
+            {
+                "first_failed": first.returncode != 0,
+                "error_code": (ans.get("error") or {}).get("code"),
+                "parsed_duplicates": len(dups) > 0,
+                "retry_ok": second.returncode == 0,
+                "retry_has_number": isinstance(num, int) and num > 0,
+            }
+        )
+
+    elif case in ("issue-list", "issue-list-closed"):
+        setup_checkout(program, standin, db_path)
+        n1 = add_issue(program, standin, db_path, "Open review issue", "body 1\n")
+        n2 = add_issue(program, standin, db_path, "Closed review issue", "body 2\n")
+        close_issue(program, standin, db_path, n2)
+        args = [program, "issue", "list", "shots"]
+        if case == "issue-list-closed":
+            args.append("--closed")
+        proc = run_cmd(args, env=make_env(standin, db_path, fault=True))
+        if proc.returncode != 0:
+            sys.stderr.write(proc.stderr or proc.stdout)
+            sys.exit(proc.returncode)
+        rows = json.loads(proc.stdout)
+        shaped = sorted(
+            [
+                {
+                    "title": r.get("title"),
+                    "has_number": isinstance(r.get("number"), int) and r.get("number") in (n1, n2),
+                }
+                for r in rows
+            ],
+            key=lambda r: r["title"] or "",
+        )
+        emit({"issues": shaped})
+
+    elif case == "issue-comment":
+        setup_checkout(program, standin, db_path)
+        n = add_issue(program, standin, db_path, "Open review issue", "body\n")
+        proc = run_cmd(
+            [program, "issue", "comment", "shots", str(n), "review comment text", "--unless-landing"],
+            env=make_env(standin, db_path, fault=True),
+        )
+        emit({"ok": proc.returncode == 0}, 0 if proc.returncode == 0 else 1)
+
+    elif case in ("issue-comment-closed", "issue-comment-waiting-for-human", "issue-comment-landing"):
+        setup_checkout(program, standin, db_path)
+        n = add_issue(program, standin, db_path, "Review issue", "body\n")
+        if case == "issue-comment-closed":
+            close_issue(program, standin, db_path, n)
+        elif case == "issue-comment-waiting-for-human":
+            wait_for_human_issue(program, standin, db_path, n)
+        proc = run_cmd(
+            [program, "issue", "comment", "shots", str(n), "review comment text", "--unless-landing"],
+            env=make_env(standin, db_path, fault=True),
+        )
+        ans = json.loads(proc.stdout) if proc.stdout.strip() else {}
+        code = (ans.get("error") or {}).get("code")
+        emit(
+            {
+                "ok": proc.returncode == 0,
+                "error_code": code,
+                "takes_no_work": code in ("landing", "closed", "waiting_for_human"),
+            },
+            0 if proc.returncode == 0 else 1,
+        )
+
+    elif case == "issue-comment-failed":
+        setup_checkout(program, standin, db_path)
+        proc = run_cmd(
+            [program, "issue", "comment", "shots", "999", "review comment text", "--unless-landing"],
+            env=make_env(standin, db_path, fault=True),
+        )
+        ans = {}
+        try:
+            ans = json.loads(proc.stdout)
+        except Exception:
+            pass
+        code = (ans.get("error") or {}).get("code")
+        has_msg = bool((proc.stderr or proc.stdout).strip())
+        emit(
+            {
+                "ok": proc.returncode == 0,
+                "takes_no_work": code in ("landing", "closed", "waiting_for_human"),
+                "has_message": has_msg,
+            },
+            0 if proc.returncode == 0 else 1,
+        )
+
+    elif case == "issue-show":
+        setup_checkout(program, standin, db_path)
+        n = add_issue(program, standin, db_path, "Review issue", "body\n")
+        comment = run_cmd(
+            [program, "issue", "comment", "shots", str(n), "review comment text", "--unless-landing"],
+            env=make_env(standin, db_path, fault=False),
+        )
+        if comment.returncode != 0:
+            sys.stderr.write(f"setup issue comment failed: {comment.stdout}\n{comment.stderr}\n")
+            sys.exit(2)
+        proc = run_cmd(
+            [program, "issue", "show", "shots", str(n)],
+            env=make_env(standin, db_path, fault=True),
+        )
+        if proc.returncode != 0:
+            sys.stderr.write(proc.stderr or proc.stdout)
+            sys.exit(proc.returncode)
+        data = json.loads(proc.stdout)
+        comments = [str(c.get("text", "")).strip() for c in data.get("comments", [])]
+        emit({"comments": comments})
+
+    else:
+        sys.stderr.write(f"unknown case: {case}\n")
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    main()

@@ -564,3 +564,113 @@ asked = "r.state.asked"
 filing = "r.state.filing"
 comments = "r.state.comments"
 filed = "r.state.filed"
+
+# Where the repo's stand-ins of external CLIs live (`truefit contract --help`).
+[contract]
+standins = ["crates/lightbox/tests/standins"]
+
+[[standin]]
+name = "factorium"
+run = ["crates/lightbox/tests/contracts/factorium-shape", "crates/lightbox/tests/standins/factorium"]
+real = ["crates/lightbox/tests/contracts/factorium-shape", "factorium"]
+needs = "factorium on PATH outside a worker session (FACTORIUM_WORKER unset)"
+ready = ["sh", "-c", "command -v factorium >/dev/null && test -z \"${FACTORIUM_WORKER:-}\""]
+version = ["factorium", "--version"]
+faults = [
+  "checkout-list-failed",
+  "issue-add-failed",
+  "maybe-duplicate",
+  "comment-closed",
+  "comment-waiting-for-human",
+  "comment-landing",
+  "comment-failed",
+]
+
+[[standin.case]]
+name = "checkout-list"
+args = ["checkout-list"]
+
+[[standin.case]]
+name = "checkout-list-failed"
+fault = "checkout-list-failed"
+args = ["checkout-list-failed"]
+
+[[standin.case]]
+name = "issue-add"
+args = ["issue-add"]
+
+[[standin.case]]
+name = "issue-add-failed"
+fault = "issue-add-failed"
+args = ["issue-add-failed"]
+
+[[standin.case]]
+name = "issue-add-maybe-duplicate"
+fault = "maybe-duplicate"
+args = ["issue-add-maybe-duplicate"]
+ready = ["sh", "-c", "false"]
+needs = "a worker-filed open issue within duplicate_window (`factorium worker file`)"
+
+[[standin.case]]
+name = "issue-list"
+args = ["issue-list"]
+
+[[standin.case]]
+name = "issue-list-closed"
+args = ["issue-list-closed"]
+
+[[standin.case]]
+name = "issue-comment"
+args = ["issue-comment"]
+
+[[standin.case]]
+name = "issue-comment-closed"
+fault = "comment-closed"
+args = ["issue-comment-closed"]
+
+[[standin.case]]
+name = "issue-comment-waiting-for-human"
+fault = "comment-waiting-for-human"
+args = ["issue-comment-waiting-for-human"]
+
+[[standin.case]]
+name = "issue-comment-landing"
+fault = "comment-landing"
+args = ["issue-comment-landing"]
+ready = ["sh", "-c", "false"]
+needs = "an issue in `landing` state (`factorium worker done` running its gate)"
+
+[[standin.case]]
+name = "issue-comment-failed"
+fault = "comment-failed"
+args = ["issue-comment-failed"]
+
+[[standin.case]]
+name = "issue-show"
+args = ["issue-show"]
+
+[[standin]]
+name = "launchctl"
+run = ["crates/lightbox/tests/contracts/launchctl-shape", "crates/lightbox/tests/standins/launchctl"]
+real = ["crates/lightbox/tests/contracts/launchctl-shape", "launchctl"]
+needs = "macOS launchctl on PATH"
+ready = ["sh", "-c", "test \"$(uname -s)\" = Darwin && command -v launchctl >/dev/null"]
+version = ["launchctl", "version"]
+faults = ["bootstrap-refused"]
+
+[[standin.case]]
+name = "print-loaded"
+args = ["print-loaded"]
+
+[[standin.case]]
+name = "print-not-loaded"
+args = ["print-not-loaded"]
+
+[[standin.case]]
+name = "bootout-absent"
+args = ["bootout-absent"]
+
+[[standin.case]]
+name = "bootstrap-refused"
+fault = "bootstrap-refused"
+args = ["bootstrap-refused"]

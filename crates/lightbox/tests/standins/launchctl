@@ -1,0 +1,25 @@
+#!/bin/sh
+# Stand-in for macOS `launchctl`, shared by `crates/lightbox/tests/binary.rs`
+# and `truefit contract` (`crates/lightbox/tests/contracts/launchctl-shape`).
+# Reads its state directory from `FAKE_LAUNCHCTL_DIR` (default: `.`).
+dir="${FAKE_LAUNCHCTL_DIR:-.}"
+if test -n "${FAKE_LAUNCHCTL_DIR:-}"; then
+    echo "launchctl $*" >> "$dir/calls"
+fi
+case "$1" in
+    print)
+        if test -f "$dir/leaving"; then rm "$dir/leaving"; exit 0; fi
+        if test -f "$dir/loaded"; then exit 0; fi
+        echo "Bad request." >&2
+        echo "Could not find service in domain" >&2
+        exit 113 ;;
+    bootout)
+        mv "$dir/loaded" "$dir/leaving" 2>/dev/null
+        exit 0 ;;
+    bootstrap)
+        if test -f "$dir/refuse" || test "${TRUEFIT_FAULT:-}" = "bootstrap-refused"; then
+            echo "Bootstrap failed: 5: Input/output error" >&2
+            exit 5
+        fi
+        touch "$dir/loaded" ;;
+esac
