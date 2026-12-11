@@ -10,10 +10,11 @@ fast = "./gate.sh"
 fast_limit = 600
 # Records a command rewrites whole: on a merge conflict take either side and
 # run it again.
-regenerated = [".slimfit/baseline.json", ".docfit/baseline.json"]
-# `slow` holds only what the fast gate lacks, never ./gate.sh: release
-# builds, `truefit model` and its traces. Name their script here once the
-# tool has one.
+regenerated = [".slimfit/baseline.json", ".docfit/baseline.json", ".truefit/models/*.json"]
+# `slow` holds only what the fast gate lacks, never ./gate.sh: the models
+# (`truefit model`, about 2s), at promotion as factorium-hand's wire-fits
+# says. Its limit is the default, 3600s, for gate.sh and slow.sh together.
+slow = "./slow.sh"
 
 # A release, as `agent-cli help release` says: Linux and Windows built here
 # and put on the tap's release, the universal macOS build, then the tap's
