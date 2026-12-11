@@ -529,7 +529,7 @@ name = "blobs"
 spec = "models/Blobs.tla"
 config = "models/Blobs.cfg"
 limit = 60
-commit = "6850796899f6b06a58a1d011e2ed7eec2e9f5e27"
+commit = "f5ea45a7b7b395817a1577a113b3a38c199760c9"
 covers = [
   { action = "Write", file = "crates/lightbox-service/src/lib.rs", function = "stored, persist" },
   { action = "Rename", file = "crates/lightbox-service/src/lib.rs", function = "stored" },
