@@ -101,22 +101,20 @@ impl Worker {
     /// Discards unstarted jobs, wakes the worker to exit, and waits for any
     /// in-flight measurement to remove its claim.
     pub(crate) fn stop(&self) {
-        self.0.shutdown(true);
+        self.0.shutdown();
     }
 }
 
 impl WorkerInner {
-    /// Marks the queue closed, optionally discarding unstarted jobs, wakes
-    /// the worker thread, and joins it.
-    fn shutdown(&self, discard: bool) {
+    /// Marks the queue closed, discards unstarted jobs, wakes the worker
+    /// thread, and joins it.
+    fn shutdown(&self) {
         {
             let mut state = self.queue.state.lock().unwrap_or_else(|e| e.into_inner());
             let (queue, pending, closed) = &mut *state;
             *closed = true;
-            if discard {
-                while let Some(job) = queue.pop_front() {
-                    pending.remove(&job);
-                }
+            while let Some(job) = queue.pop_front() {
+                pending.remove(&job);
             }
             self.queue.wake.notify_all();
         }
@@ -129,7 +127,7 @@ impl WorkerInner {
 
 impl Drop for WorkerInner {
     fn drop(&mut self) {
-        self.shutdown(true);
+        self.shutdown();
     }
 }
 
@@ -168,8 +166,7 @@ pub(crate) fn fill(process: &Process, view: impl FnOnce(Each<'_>)) -> Result<(),
     let kept = beside(process, "differences")?;
     let mut unknown: Vec<(String, String)> = Vec::new();
     view(&mut |compared| {
-        let pair = known(&kept, compared);
-        unknown.extend(pair.filter(|pair| !unknown.contains(pair)));
+        unknown.extend(known(&kept, compared));
     });
     if !unknown.is_empty()
         && let Some(worker) = &process.differences
@@ -402,8 +399,13 @@ mod tests {
                 });
             }
         });
-        // Drain every queued job cleanly without discarding.
-        worker.0.shutdown(false);
+        for _ in 0..200 {
+            if CALLS.load(Ordering::SeqCst) >= pairs.len() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        worker.stop();
         // Enqueue after close is ignored.
         worker.enqueue(PathBuf::from("b"), PathBuf::from("k"), pairs.clone());
         assert_eq!(MAX_ACTIVE.load(Ordering::SeqCst), 1);

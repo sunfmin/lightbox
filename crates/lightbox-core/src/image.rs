@@ -19,7 +19,13 @@ pub fn is_image(name: &str) -> bool {
 #[flux_rs::sig(fn(&[u8]) -> Option<(u32{w: 1 <= w}, u32{h: 1 <= h})>)]
 pub fn dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
     let (width, height) = match format(bytes)? {
-        Format::Png => png(bytes)?,
+        // The first chunk must be IHDR: its width and height, big-endian.
+        Format::Png => {
+            if bytes.get(12..16)? != b"IHDR" {
+                return None;
+            }
+            (be32(bytes, 16)?, be32(bytes, 20)?)
+        }
         Format::Gif => (le16(bytes, 6)?, le16(bytes, 8)?),
         Format::Jpeg => jpeg(bytes.get(2..)?)?,
         Format::Webp => webp(bytes)?,
@@ -28,15 +34,6 @@ pub fn dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
         return None;
     }
     Some((width, height))
-}
-
-/// A PNG's size, from its first chunk, `IHDR`: its width and height,
-/// big-endian.
-fn png(bytes: &[u8]) -> Option<(u32, u32)> {
-    if bytes.get(12..16)? != b"IHDR" {
-        return None;
-    }
-    Some((be32(bytes, 16)?, be32(bytes, 20)?))
 }
 
 /// The formats lightbox reads.
@@ -84,8 +81,7 @@ fn webp(bytes: &[u8]) -> Option<(u32, u32)> {
 /// APP1 orientation before it, `segments` its bytes after its start marker:
 /// each segment a marker, then a length that counts itself, then the rest.
 fn jpeg(segments: &[u8]) -> Option<(u32, u32)> {
-    let mut swapped = false;
-    let mut seen_exif = false;
+    let mut swapped = None;
     let mut rest = segments;
     loop {
         let (&mark, after) = rest.split_first()?;
@@ -102,7 +98,7 @@ fn jpeg(segments: &[u8]) -> Option<(u32, u32)> {
             // and its width.
             0xc0..=0xc3 | 0xc5..=0xc7 | 0xc9..=0xcb | 0xcd..=0xcf => {
                 let (width, height) = (be16(segment, 5)?, be16(segment, 3)?);
-                return Some(if swapped {
+                return Some(if swapped.unwrap_or(false) {
                     (height, width)
                 } else {
                     (width, height)
@@ -114,11 +110,10 @@ fn jpeg(segments: &[u8]) -> Option<(u32, u32)> {
                     return None;
                 }
                 if marker == 0xe1
-                    && !seen_exif
+                    && swapped.is_none()
                     && let Some(tiff) = segment.get(2..length)?.strip_prefix(b"Exif\0\0")
                 {
-                    seen_exif = true;
-                    swapped = exif_swaps(tiff).unwrap_or(false);
+                    swapped = Some(exif_swaps(tiff).unwrap_or(false));
                 }
                 rest = segment.get(length..)?;
             }
@@ -135,45 +130,20 @@ fn exif_swaps(tiff: &[u8]) -> Option<bool> {
         b"MM" => false,
         _ => return None,
     };
-    if u16_at(tiff, 2, little)? != 42 {
+    let read16 = |b: &[u8], at| if little { le16(b, at) } else { be16(b, at) };
+    let read32 = |b: &[u8], at| if little { le32(b, at) } else { be32(b, at) };
+    if read16(tiff, 2)? != 42 {
         return None;
     }
-    let offset = usize::try_from(u32_at(tiff, 4, little)?).ok()?;
+    let offset = usize::try_from(read32(tiff, 4)?).ok()?;
     let ifd = tiff.get(offset..)?;
-    let count = usize::try_from(u16_at(ifd, 0, little)?).ok()?;
-    let mut rest = ifd.get(2..)?;
-    for _ in 0..count {
-        let entry = rest.get(..12)?;
-        if u16_at(entry, 0, little)? == 0x0112
-            && u16_at(entry, 2, little)? == 3
-            && u32_at(entry, 4, little)? == 1
-        {
-            let orientation = u16_at(entry, 8, little)?;
-            return Some(matches!(orientation, 5..=8));
+    let count = usize::try_from(read16(ifd, 0)?).ok()?;
+    for entry in ifd.get(2..)?.as_chunks::<12>().0.iter().take(count) {
+        if read16(entry, 0)? == 0x0112 && read16(entry, 2)? == 3 && read32(entry, 4)? == 1 {
+            return Some(matches!(read16(entry, 8)?, 5..=8));
         }
-        rest = rest.get(12..)?;
     }
     None
-}
-
-/// The two bytes of `bytes` at `at`, little-endian when `little`, else
-/// big-endian.
-fn u16_at(bytes: &[u8], at: usize, little: bool) -> Option<u32> {
-    if little {
-        le16(bytes, at)
-    } else {
-        be16(bytes, at)
-    }
-}
-
-/// The four bytes of `bytes` at `at`, little-endian when `little`, else
-/// big-endian.
-fn u32_at(bytes: &[u8], at: usize, little: bool) -> Option<u32> {
-    if little {
-        le32(bytes, at)
-    } else {
-        be32(bytes, at)
-    }
 }
 
 /// The two bytes of `bytes` at `at`, big-endian: at most 16 bits.

@@ -194,6 +194,10 @@ fn a_zero_dimension_header_or_png_without_ihdr_has_no_size() {
 
 #[test]
 fn jpeg_exif_orientation_swaps_dimensions_for_quarter_turns() {
+    let app1 = |payload: &[u8]| -> Vec<u8> {
+        let len = u16::try_from(payload.len() + 2).unwrap();
+        [&[0xff, 0xe1][..], &len.to_be_bytes(), payload].concat()
+    };
     let app1_exif = |little: bool, orientation: u16| -> Vec<u8> {
         let u16_b = |v: u16| {
             if little {
@@ -209,39 +213,29 @@ fn jpeg_exif_orientation_swaps_dimensions_for_quarter_turns() {
                 v.to_be_bytes()
             }
         };
-        let mut tiff = Vec::new();
-        tiff.extend_from_slice(if little { b"II" } else { b"MM" });
-        tiff.extend_from_slice(&u16_b(42));
-        tiff.extend_from_slice(&u32_b(8)); // IFD0 immediately after 8-byte header
-        tiff.extend_from_slice(&u16_b(2)); // 2 entries
-        // Unrelated tag first (0x010f = Make, ASCII, count 1).
-        tiff.extend_from_slice(&u16_b(0x010f));
-        tiff.extend_from_slice(&u16_b(2));
-        tiff.extend_from_slice(&u32_b(1));
-        tiff.extend_from_slice(&[0, 0, 0, 0]);
-        // Orientation tag (0x0112, SHORT=3, count=1, value left-justified in bytes 8..10).
-        tiff.extend_from_slice(&u16_b(0x0112));
-        tiff.extend_from_slice(&u16_b(3));
-        tiff.extend_from_slice(&u32_b(1));
-        tiff.extend_from_slice(&u16_b(orientation));
-        tiff.extend_from_slice(&[0, 0]);
-
         let mut payload = b"Exif\0\0".to_vec();
-        payload.extend_from_slice(&tiff);
-        let len = u16::try_from(payload.len() + 2).unwrap();
-        let mut seg = vec![0xff, 0xe1];
-        seg.extend_from_slice(&len.to_be_bytes());
-        seg.extend_from_slice(&payload);
-        seg
+        payload.extend_from_slice(if little { b"II" } else { b"MM" });
+        payload.extend_from_slice(&u16_b(42));
+        payload.extend_from_slice(&u32_b(8));
+        payload.extend_from_slice(&u16_b(2));
+        // Unrelated Make tag (0x010f) before Orientation tag (0x0112).
+        payload.extend_from_slice(&u16_b(0x010f));
+        payload.extend_from_slice(&u16_b(2));
+        payload.extend_from_slice(&u32_b(1));
+        payload.extend_from_slice(&[0; 4]);
+        payload.extend_from_slice(&u16_b(0x0112));
+        payload.extend_from_slice(&u16_b(3));
+        payload.extend_from_slice(&u32_b(1));
+        payload.extend_from_slice(&u16_b(orientation));
+        payload.extend_from_slice(&[0, 0]);
+        app1(&payload)
     };
 
     // Raw SOF0: height 200 (0x00c8), width 300 (0x012c).
     let sof = b"\xff\xc0\x00\x11\x08\x00\xc8\x01\x2c\x03";
     for little in [true, false] {
         for orientation in 1u16..=8 {
-            let mut jpeg = b"\xff\xd8".to_vec();
-            jpeg.extend_from_slice(&app1_exif(little, orientation));
-            jpeg.extend_from_slice(sof);
+            let jpeg = [&b"\xff\xd8"[..], &app1_exif(little, orientation), sof].concat();
             let expected = match orientation {
                 5..=8 => Some((200, 300)),
                 _ => Some((300, 200)),
@@ -255,12 +249,8 @@ fn jpeg_exif_orientation_swaps_dimensions_for_quarter_turns() {
     }
 
     // XMP APP1 before EXIF APP1 does not shadow EXIF orientation.
-    let xmp_payload = b"http://ns.adobe.com/xap/1.0/\0<x:xmpmeta/>";
-    let mut jpeg = b"\xff\xd8\xff\xe1".to_vec();
-    jpeg.extend_from_slice(&(u16::try_from(xmp_payload.len() + 2).unwrap()).to_be_bytes());
-    jpeg.extend_from_slice(xmp_payload);
-    jpeg.extend_from_slice(&app1_exif(true, 6));
-    jpeg.extend_from_slice(sof);
+    let xmp = app1(b"http://ns.adobe.com/xap/1.0/\0<x:xmpmeta/>");
+    let jpeg = [&b"\xff\xd8"[..], &xmp, &app1_exif(true, 6), sof].concat();
     assert_eq!(dimensions(&jpeg), Some((200, 300)));
 
     // Malformed EXIF APP1 (bad byte order, wrong TIFF magic, or no orientation
@@ -270,11 +260,7 @@ fn jpeg_exif_orientation_swaps_dimensions_for_quarter_turns() {
         &b"Exif\0\0II\x2b\x00\x08\x00\x00\x00"[..],
         &b"Exif\0\0II\x2a\x00\x08\x00\x00\x00\x00\x00"[..],
     ] {
-        let len = u16::try_from(payload.len() + 2).unwrap();
-        let mut jpeg = b"\xff\xd8\xff\xe1".to_vec();
-        jpeg.extend_from_slice(&len.to_be_bytes());
-        jpeg.extend_from_slice(payload);
-        jpeg.extend_from_slice(sof);
+        let jpeg = [&b"\xff\xd8"[..], &app1(payload), sof].concat();
         assert_eq!(dimensions(&jpeg), Some((300, 200)));
     }
     assert_eq!(dimensions(b"\xff\xd8\xff\xe0\x00\x01\xff\xc0"), None);

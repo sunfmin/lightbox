@@ -78,54 +78,27 @@ mod tests {
 
     use super::decoded;
 
-    fn jpeg_with_exif(width: u32, height: u32, little: bool, orientation: u16) -> Vec<u8> {
-        let img = RgbImage::from_pixel(width, height, Rgb([100, 150, 200]));
+    #[test]
+    fn dimensions_matches_decoded_for_every_jpeg_exif_orientation() {
+        let img = RgbImage::from_pixel(60, 40, Rgb([100, 150, 200]));
         let mut raw = Cursor::new(Vec::new());
         img.write_to(&mut raw, ImageFormat::Jpeg).unwrap();
         let raw = raw.into_inner();
-        let u16_b = |v: u16| {
-            if little {
-                v.to_le_bytes()
-            } else {
-                v.to_be_bytes()
-            }
-        };
-        let u32_b = |v: u32| {
-            if little {
-                v.to_le_bytes()
-            } else {
-                v.to_be_bytes()
-            }
-        };
-        let mut payload = b"Exif\0\0".to_vec();
-        payload.extend_from_slice(if little { b"II" } else { b"MM" });
-        payload.extend_from_slice(&u16_b(42));
-        payload.extend_from_slice(&u32_b(8));
-        payload.extend_from_slice(&u16_b(1));
-        payload.extend_from_slice(&u16_b(0x0112));
-        payload.extend_from_slice(&u16_b(3));
-        payload.extend_from_slice(&u32_b(1));
-        payload.extend_from_slice(&u16_b(orientation));
-        payload.extend_from_slice(&[0, 0]);
-        let len = u16::try_from(payload.len() + 2).unwrap();
-        let mut out = raw[..2].to_vec();
-        out.extend_from_slice(&[0xff, 0xe1]);
-        out.extend_from_slice(&len.to_be_bytes());
-        out.extend_from_slice(&payload);
-        out.extend_from_slice(&raw[2..]);
-        out
-    }
-
-    #[test]
-    fn dimensions_matches_decoded_for_every_jpeg_exif_orientation() {
-        for little in [true, false] {
-            for orientation in 1u16..=8 {
-                let bytes = jpeg_with_exif(60, 40, little, orientation);
+        for o in 1u8..=8 {
+            let le = [
+                0xff, 0xe1, 0x00, 0x1e, b'E', b'x', b'i', b'f', 0, 0, b'I', b'I', 42, 0, 8, 0, 0,
+                0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, o, 0, 0, 0,
+            ];
+            let be = [
+                0xff, 0xe1, 0x00, 0x1e, b'E', b'x', b'i', b'f', 0, 0, b'M', b'M', 0, 42, 0, 0, 0,
+                8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, o, 0, 0,
+            ];
+            for app1 in [le, be] {
+                let bytes = [&raw[..2], &app1[..], &raw[2..]].concat();
                 let (picture, _) = decoded(&bytes).unwrap();
                 assert_eq!(
                     lightbox_core::dimensions(&bytes),
-                    Some(picture.dimensions()),
-                    "little={little} orientation={orientation}"
+                    Some(picture.dimensions())
                 );
             }
         }

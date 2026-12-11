@@ -67,27 +67,47 @@ fn batch(images: &[(&str, Vec<u8>)]) -> Batch {
     }
 }
 
-fn jpeg_exif(width: u32, height: u32, orientation: u16) -> Vec<u8> {
+fn jpeg_exif(width: u32, height: u32, orientation: u8) -> Vec<u8> {
     let img = RgbImage::from_pixel(width, height, Rgb([200, 210, 220]));
     let mut raw = Cursor::new(Vec::new());
     img.write_to(&mut raw, ImageFormat::Jpeg).unwrap();
     let raw = raw.into_inner();
-    let mut payload = b"Exif\0\0II".to_vec();
-    payload.extend_from_slice(&42u16.to_le_bytes());
-    payload.extend_from_slice(&8u32.to_le_bytes());
-    payload.extend_from_slice(&1u16.to_le_bytes());
-    payload.extend_from_slice(&0x0112u16.to_le_bytes());
-    payload.extend_from_slice(&3u16.to_le_bytes());
-    payload.extend_from_slice(&1u32.to_le_bytes());
-    payload.extend_from_slice(&orientation.to_le_bytes());
-    payload.extend_from_slice(&[0, 0]);
-    let len = u16::try_from(payload.len() + 2).unwrap();
-    let mut out = raw[..2].to_vec();
-    out.extend_from_slice(&[0xff, 0xe1]);
-    out.extend_from_slice(&len.to_be_bytes());
-    out.extend_from_slice(&payload);
-    out.extend_from_slice(&raw[2..]);
-    out
+    // APP1 EXIF segment: little-endian TIFF header + 1 IFD0 Orientation entry.
+    let app1: [u8; 32] = [
+        0xff,
+        0xe1,
+        0x00,
+        0x1e,
+        b'E',
+        b'x',
+        b'i',
+        b'f',
+        0,
+        0,
+        b'I',
+        b'I',
+        42,
+        0,
+        8,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0x12,
+        0x01,
+        3,
+        0,
+        1,
+        0,
+        0,
+        0,
+        orientation,
+        0,
+        0,
+        0,
+    ];
+    [&raw[..2], &app1, &raw[2..]].concat()
 }
 
 fn png_drawn(width: u32, height: u32, at: impl Fn(u32, u32) -> [u8; 3]) -> Vec<u8> {
