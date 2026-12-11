@@ -1,0 +1,7 @@
+{
+  "tree": "6c2ca8bf0f709672740913578564e7dbc62d5e7c+d1fba762150c532c",
+  "picker": "codex:01a26599-24c3-7612-aed4-fa0205a41b9f:default",
+  "author": "claude-code:695be396-847d-59ee-b826-08394f82fd6b:opus",
+  "none": "The new tests directly check the relay response, the embedded desk JSON, and both crop dimensions, and none of the listed mutants isolates the relay’s timeout-error or shutdown behavior.",
+  "added_lines": 6
+}
