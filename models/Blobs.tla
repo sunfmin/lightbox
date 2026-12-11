@@ -1,10 +1,14 @@
 ---------------------------- MODULE Blobs ----------------------------
-(* lightbox_service's `add` (crates/lightbox-service/src/lib.rs): adds
-   running at once, each of the same picture, so of one blob. Each writes
-   the blob whole under a name of its own and renames it over (`stored`;
-   one that finds the name there skips its write), flushes the blobs'
-   directory (`named`), then commits the rows that point at it. The power
-   can fail between any two steps: a name not yet flushed is lost, as is
+(* lightbox_service's `add` / `persist` (crates/lightbox-service/src/lib.rs):
+   adds running at once, each of the same picture, so of one blob. `persist`
+   sequences writing each new blob whole under a name of its own and renaming
+   it over (`stored`; one that finds the name there skips its write, and a
+   concurrent `AlreadyExists` rename treats the existing blob as named),
+   inserting the uncommitted rows, flushing the blobs' directory (`named`:
+   Unix-only `sync_all` on `blobs/` and its parent; Windows flushes no
+   directory, so the power-failure durability guarantee modeled by `Flush`
+   applies on Unix), and finally `add` commits the rows that point at it. The
+   power can fail between any two steps: a name not yet flushed is lost, as is
    each add not committed; a committed row stays.
 
    no-row-without-its-blob: a row never points at a missing blob. *)

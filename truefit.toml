@@ -529,12 +529,12 @@ name = "blobs"
 spec = "models/Blobs.tla"
 config = "models/Blobs.cfg"
 limit = 60
-commit = "381bef88b4f81d1de5c8fcb825061a6636229eaf"
+commit = "6850796899f6b06a58a1d011e2ed7eec2e9f5e27"
 covers = [
-  { action = "Write", file = "crates/lightbox-service/src/lib.rs", function = "stored" },
+  { action = "Write", file = "crates/lightbox-service/src/lib.rs", function = "stored, persist" },
   { action = "Rename", file = "crates/lightbox-service/src/lib.rs", function = "stored" },
-  { action = "Flush", file = "crates/lightbox-service/src/lib.rs", function = "named" },
-  { action = "Commit", file = "crates/lightbox-service/src/lib.rs", function = "add" },
+  { action = "Flush", file = "crates/lightbox-service/src/lib.rs", function = "named, persist" },
+  { action = "Commit", file = "crates/lightbox-service/src/lib.rs", function = "add, persist" },
 ]
 
 [model.trace]
@@ -550,7 +550,7 @@ name = "delivery"
 spec = "models/Delivery.tla"
 config = "models/Delivery.cfg"
 limit = 60
-commit = "b4887c3a84e5372212432ab94c68fd78a3950d0f"
+commit = "6850796899f6b06a58a1d011e2ed7eec2e9f5e27"
 covers = [
   { action = "Read", file = "crates/lightbox-service/src/delivery.rs", function = "deliver, read, turn" },
   { action = "Look", file = "crates/lightbox-service/src/delivery.rs", function = "placed, holds" },
