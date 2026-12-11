@@ -2,9 +2,10 @@
 //! the commands. The runtime's server answers the commands, on a loopback
 //! port of its own; the address `serve` listens on hands each connection
 //! whole to it, or answers it as the pages on the connection's own thread,
-//! by its first request (`lightbox_core::is_page`). The runtime's server is
-//! left as it is: `/healthz`, `/readyz` and the drain on SIGTERM are its
-//! own.
+//! by its first request (`lightbox_core::is_page`). Both pages and commands
+//! validate loopback `Host`, reject cross-site `Sec-Fetch-Site` and
+//! non-loopback `Origin`, and enforce `Content-Type`, and both drain active
+//! requests on SIGTERM up to `DRAIN`.
 //!
 //! An upgrade reaches it without a person (ADR 0008): it watches the
 //! binary it was started from, and once that is replaced it sends itself
@@ -14,15 +15,28 @@
 use std::io::{self, Write};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::thread;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use agent_cli_runtime::Refusal;
 use agent_cli_runtime::serve::{Authenticator, Headers};
+use lightbox_core::view::{
+    BodyKind, body_kind, command_accepts, is_cross_site, is_loopback_host, is_loopback_origin,
+};
 use lightbox_core::{Answer, NOTICED, VERSION_HEADER};
 use lightbox_service as service;
 
 use crate::{api, json, web};
+
+/// How often the front listener's wake thread and initial peek check
+/// whether the server is draining.
+const POLL: Duration = Duration::from_millis(50);
+
+/// How long an initial connection may take to send its first request line
+/// before the relay drops it.
+const HEAD_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Where `serve` listens: `listen`, else loopback at `port`, else at the
 /// port `DEV_PORT_BASE` names; refused with none of them.
@@ -36,68 +50,167 @@ pub fn address(listen: Option<String>, port: Option<u16>) -> Result<SocketAddr, 
 }
 
 /// Listens on `address`, prints where, and serves the pages and the
-/// commands with `process`'s store until it is sent SIGTERM.
+/// commands with `process`'s store until it is sent SIGTERM, draining both
+/// active command and page requests up to `DRAIN`.
 pub fn serve(process: service::Process, address: SocketAddr) -> Result<(), Answer> {
     let failed = |error: io::Error| Refusal::ListenFailed {
         listen: address.to_string(),
         message: error.to_string(),
     };
     let front = TcpListener::bind(address).map_err(failed)?;
-    // On loopback, as `bind` would: guarded only to read each client's
-    // release.
+    let front_addr = front.local_addr().map_err(failed)?;
+    // On loopback, as `bind` would: guarded to validate Host/Origin/CSRF/
+    // Content-Type and read each client's release.
     let commands = agent_cli_runtime::serve::Server::guarded("127.0.0.1:0", Releases)?;
+    let draining = Arc::new(AtomicBool::new(false));
+    let active = Arc::new(AtomicUsize::new(0));
+    let handler =
+        signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&draining)).ok();
     let to = Relay {
         commands: commands.address(),
         pages: process.clone(),
+        draining: Arc::clone(&draining),
+        active: Arc::clone(&active),
     };
-    let serving = format!("http://{}", front.local_addr().map_err(failed)?);
+    let serving = format!("http://{front_addr}");
     let _ = write!(
         io::stdout().lock(),
         "{}",
         json(&Answer::Serving { serving })
     );
-    thread::spawn(move || {
-        for client in front.incoming().flatten() {
+    let woken = wake_on(front_addr, &draining);
+    let accept_draining = Arc::clone(&draining);
+    let accepting = thread::spawn(move || {
+        while !accept_draining.load(Ordering::SeqCst) {
+            let Ok((client, _)) = front.accept() else {
+                thread::sleep(POLL);
+                continue;
+            };
+            if accept_draining.load(Ordering::SeqCst) {
+                break;
+            }
             let to = to.clone();
-            thread::spawn(move || to.relay(client));
+            let guard = Active::one(&to.active);
+            thread::spawn(move || to.relay(client, guard));
         }
+        // `front` drops here, so new connections are refused while draining.
     });
     watch();
-    // It returns once it is sent SIGTERM and has drained: the process ends.
+    // Returns once sent SIGTERM and commands have drained.
     commands.run_streams_as(&api(), move |call, request, input, events| {
-        lightbox_core::outdated(call.identity.as_deref())
+        if !command_accepts(&call.path, call.identity.body) {
+            return Answer::from(Refusal::BadRequest {
+                message: format!("Content-Type is not accepted at {}", call.path),
+            });
+        }
+        lightbox_core::outdated(call.identity.version.as_deref())
             .unwrap_or_else(|| service::handle(&process, request, input, events))
     });
+    // Ensure front stops accepting and drain any active browser page requests.
+    draining.store(true, Ordering::SeqCst);
+    let _ = woken.join();
+    let _ = accepting.join();
+    if let Some(handler) = handler {
+        signal_hook::low_level::unregister(handler);
+    }
+    let deadline = Instant::now() + agent_cli_runtime::serve::DRAIN;
+    while active.load(Ordering::SeqCst) > 0 && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(10));
+    }
     Ok(())
 }
 
-/// What the commands' server knows of a caller: the release it names in
-/// `VERSION_HEADER`, none for a client that names none. Every caller on
-/// loopback is let in, as the runtime's `Loopback` lets them.
+/// A thread that, once `draining` is set, connects to `address` once so
+/// `front.accept()` returns and closes the listener promptly.
+fn wake_on(address: SocketAddr, draining: &Arc<AtomicBool>) -> thread::JoinHandle<()> {
+    let draining = Arc::clone(draining);
+    thread::spawn(move || {
+        while !draining.load(Ordering::SeqCst) {
+            thread::sleep(POLL);
+        }
+        let _ = TcpStream::connect_timeout(&address, POLL);
+    })
+}
+
+/// One in-flight request counted while this guard lives.
+struct Active(Arc<AtomicUsize>);
+
+impl Active {
+    fn one(count: &Arc<AtomicUsize>) -> Active {
+        count.fetch_add(1, Ordering::SeqCst);
+        Active(Arc::clone(count))
+    }
+}
+
+impl Drop for Active {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// What the commands' server reads from an authenticated caller's headers:
+/// its release (`VERSION_HEADER`) and its body media type.
+struct Caller {
+    version: Option<String>,
+    body: BodyKind,
+}
+
+/// Validates loopback `Host`, rejects cross-site `Sec-Fetch-Site` and
+/// non-loopback `Origin`, enforces `Content-Type`, and reads the caller's
+/// release from `VERSION_HEADER`.
 struct Releases;
 
 impl Authenticator for Releases {
-    type Identity = Option<String>;
+    type Identity = Caller;
 
     fn open(&self) -> &[&str] {
         &[]
     }
 
-    fn anyone(&self) -> Option<String> {
-        None
+    fn anyone(&self) -> Caller {
+        Caller {
+            version: None,
+            body: BodyKind::Json,
+        }
     }
 
-    fn authenticate(&self, headers: &Headers<'_>) -> Result<Option<String>, Refusal> {
-        Ok(headers.get(VERSION_HEADER).map(str::to_owned))
+    fn authenticate(&self, headers: &Headers<'_>) -> Result<Caller, Refusal> {
+        if !headers.get("Host").is_some_and(is_loopback_host) {
+            return Err(Refusal::Forbidden {
+                message: String::from("Host header must be loopback"),
+            });
+        }
+        if headers.get("Sec-Fetch-Site").is_some_and(is_cross_site) {
+            return Err(Refusal::Forbidden {
+                message: String::from("cross-site requests are refused"),
+            });
+        }
+        if headers
+            .get("Origin")
+            .is_some_and(|origin| !is_loopback_origin(origin))
+        {
+            return Err(Refusal::Forbidden {
+                message: String::from("Origin header must be loopback"),
+            });
+        }
+        let body = headers
+            .get("Content-Type")
+            .and_then(body_kind)
+            .ok_or_else(|| Refusal::BadRequest {
+                message: String::from("Content-Type must be application/json"),
+            })?;
+        Ok(Caller {
+            version: headers.get(VERSION_HEADER).map(str::to_owned),
+            body,
+        })
     }
 }
 
 /// Watches, every `NOTICED` seconds, the binary this process was started
 /// from, by the path it was started by (a Homebrew link moves to the new
 /// version); once it is replaced or gone, logs so, one JSON line on
-/// stderr, and sends this process SIGTERM, which the commands' server
-/// drains on before `serve` returns. Nothing is watched where the binary
-/// cannot be found.
+/// stderr, and sends this process SIGTERM, which `serve` drains on before
+/// exiting. Nothing is watched where the binary cannot be found.
 fn watch() {
     let Ok(program) = std::env::current_exe() else {
         return;
@@ -144,15 +257,24 @@ fn inode(_: &std::fs::Metadata) -> u64 {
 struct Relay {
     commands: SocketAddr,
     pages: service::Process,
+    draining: Arc<AtomicBool>,
+    active: Arc<AtomicUsize>,
 }
 
 impl Relay {
     /// Answers `client` as the pages if its first request is a page's;
     /// else hands it whole to the commands' server, each way's bytes
     /// copied until that way ends.
-    fn relay(self, client: TcpStream) {
-        if lightbox_core::is_page(&head(&client)) {
-            return web::converse(&self.pages, client);
+    fn relay(self, client: TcpStream, guard: Active) {
+        let first = head(&client, &self.draining);
+        if first.is_empty() {
+            return;
+        }
+        if lightbox_core::is_page(&first) {
+            let active = Arc::clone(&self.active);
+            return web::converse(&self.pages, client, &self.draining, guard, move || {
+                Active::one(&active)
+            });
         }
         let Ok(server) = TcpStream::connect(self.commands) else {
             return;
@@ -168,21 +290,25 @@ impl Relay {
         let (mut server, mut client) = (server, client);
         let _ = io::copy(&mut server, &mut client);
         let _ = client.shutdown(Shutdown::Write);
+        // Response has been written to the client; release the drain guard
+        // before waiting for the client's upload half to close.
+        drop(guard);
         let _ = up.join();
     }
 }
 
 /// The first bytes `client` sent, enough for a request's method and the
 /// start of its path, read without taking them: at most 64, or up to the
-/// end of its first line; none from a client silent for ten seconds.
-fn head(client: &TcpStream) -> Vec<u8> {
+/// end of its first line; none from a client silent past `HEAD_TIMEOUT` or
+/// while `draining` is set before any byte arrives.
+fn head(client: &TcpStream, draining: &AtomicBool) -> Vec<u8> {
     let mut buffer = [0u8; 64];
-    let _ = client.set_read_timeout(Some(Duration::from_secs(10)));
+    let _ = client.set_read_timeout(Some(POLL));
+    let deadline = Instant::now() + HEAD_TIMEOUT;
     let mut head = Vec::new();
-    // A first line comes in parts at most so many times, a millisecond apart.
-    for _ in 0..10_000 {
+    while Instant::now() < deadline {
         match client.peek(&mut buffer) {
-            Ok(0) | Err(_) => break,
+            Ok(0) => break,
             Ok(read) => {
                 head = buffer[..read].to_vec();
                 if read == buffer.len() || head.contains(&b'\n') {
@@ -190,8 +316,19 @@ fn head(client: &TcpStream) -> Vec<u8> {
                 }
                 thread::sleep(Duration::from_millis(1));
             }
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                ) =>
+            {
+                if head.is_empty() && draining.load(Ordering::SeqCst) {
+                    break;
+                }
+            }
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(_) => break,
         }
     }
-    let _ = client.set_read_timeout(None);
     head
 }
