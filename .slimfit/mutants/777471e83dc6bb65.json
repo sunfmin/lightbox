@@ -1,0 +1,34 @@
+{
+  "tree": "beea5b619901a7018fb58c6b782106c67f42c86a+d1fba762150c532c",
+  "picker": "codex:01a26552-9343-79c3-a834-d700427e484d:default",
+  "author": "claude-code:5ba98953-e053-5235-a0a3-e1bed3a4a7ca:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox/src/submit.rs:108:27: replace match guard error.kind() == std::io::ErrorKind::NotFound with true in emptied",
+        "why": "The unreadable-directory fixtures reach read_dir after successful metadata lookup, so they may miss a permission error from the initial metadata lookup being treated as a missing path.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-service/src/inbox.rs:225:59: replace == with != in batched",
+        "why": "The empty-batch page has no rows to filter, so it cannot catch a focused view dropping its selected unchanged image and keeping unrelated unchanged images.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/inbox.rs:612:36: replace && with || in dealt",
+        "why": "The clash test checks for a ghost screen, leaving room for a loose clashed picture to seed a directory card.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/delivery.rs:319:9: replace CheckoutsError::message -> String with \"xyzzy\".into()",
+        "why": "The checkout failure tests assert inbox and desk refusals, which may leave delivery's forwarding of the tracker diagnostic untested.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 283
+}
