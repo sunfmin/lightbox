@@ -7,7 +7,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-// A day past the fixture store's first batch, as pictures/pictures.py has it.
+// A day past the fixture store's first batch, as pictures/pictures.ts has it.
 export const NOW = (1793610000 + 86400) * 1000;
 
 export const reader = { viewport: { width: 1440, height: 900 }, locale: 'en-GB', timezoneId: 'UTC' };
