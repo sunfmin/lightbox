@@ -216,22 +216,29 @@
   const step = (by) => {
     const { card } = here();
     const s = at.s + by;
-    if (s >= 0 && s < card.steps.length) go({ c: at.c, s, x: 0, v: 0 });
+    if (s < 0 || s >= card.steps.length) return false;
+    go({ c: at.c, s, x: 0, v: 0 });
+    return true;
   };
   const state = (by) => {
     const { step } = here();
     const x = at.x + by;
-    if (step && x >= 0 && x < step.states.length) go({ ...at, x, v: 0 });
+    if (!step || x < 0 || x >= step.states.length) return false;
+    go({ ...at, x, v: 0 });
+    return true;
   };
   const turn = (by) => {
     const c = at ? at.c + by : 0;
-    if (cards[c]) go(opening(c));
+    if (!cards[c]) return false;
+    go(opening(c));
+    return true;
   };
   const toggle = () => {
-    if (apart(here().card)) return;
+    if (apart(here().card)) return false;
     sideBySide = !sideBySide;
     kept.set(SIDE_BY_SIDE, sideBySide);
     draw();
+    return true;
   };
 
   // Whether a picture is a clash, the variants it is measured against beside.
@@ -798,9 +805,18 @@
     const other = before(pic);
     const since = other === pic?.baseline;
     if (!other || (since && pic.unseen)) return made;
-    const texts = (since ? project.changes?.[pic.image] : pasts.get(picKey(pic))?.changes[other.seq]) ?? [];
-    made.append(element("h3", "", say("What changed since v{seq}", { seq: other.seq })), ...texts.map((text) => element("p", "", text)));
-    if (!texts.length) made.append(element("p", "quiet", say("No agent said what changed.")));
+    const fill = (texts) => {
+      made.replaceChildren(
+        element("h3", "", say("What changed since v{seq}", { seq: other.seq })),
+        ...(texts.length ? texts.map((text) => element("p", "", text)) : [element("p", "quiet", say("No agent said what changed."))]),
+      );
+    };
+    if (since) fill(project.changes?.[pic.image] ?? []);
+    else {
+      const past = pasts.get(picKey(pic));
+      if (past) fill(past.changes?.[other.seq] ?? []);
+      else tells.push((past) => fill(past.changes?.[other.seq] ?? []));
+    }
     return made;
   };
 
@@ -1168,11 +1184,12 @@
       if (!projects.hidden && !switcher.contains(event.target)) switching(false);
     });
   }
-  // The keys, each named on its button; never while typing.
+  // The keys, each named on its button; never while typing or over a dialog.
   addEventListener("keydown", (event) => {
     // macOS says no keyup of a key let go while Command is down.
     if (event.metaKey) hold(false);
     if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
+    if (receipts?.open || (projects && !projects.hidden)) return;
     if (event.target.closest?.("input, textarea, select, [contenteditable]")) return;
     const keys = {
       ArrowLeft: () => at && step(-1),
@@ -1182,13 +1199,12 @@
       j: () => turn(1),
       k: () => turn(-1),
       b: () => at && toggle(),
-      h: () => at && hold(true),
-      g: () => switching(true),
+      h: () => at && before(here().pic) && (hold(true), true),
+      g: () => Boolean(switcher) && (switching(true), true),
     };
     const act = keys[event.key.length === 1 ? event.key.toLowerCase() : event.key];
-    if (!act) return;
+    if (!act || !act()) return;
     event.preventDefault();
-    act();
   });
   addEventListener("popstate", async () => {
     await ready();

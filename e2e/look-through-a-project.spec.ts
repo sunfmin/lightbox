@@ -301,6 +301,23 @@ test('[finding:full-width] a picture taller than the window keeps its full width
   await expect.poll(end).toBeLessThanOrEqual(0);
 });
 
+test('[finding:arrows-scroll-without-states] ArrowUp and ArrowDown scroll normally on single-state tall pictures and text items', async ({ page }) => {
+  await desk(page, 'harbor');
+  const stage = page.locator('.work .stage');
+  await stage.locator('.about h2').click();
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(() => stage.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  const afterDown = await stage.evaluate((el) => el.scrollTop);
+  await page.keyboard.press('ArrowUp');
+  await expect.poll(() => stage.evaluate((el) => el.scrollTop)).toBeLessThan(afterDown);
+  await page.setViewportSize({ width: 1440, height: 420 });
+  await page.locator('a.listed', { hasText: 'Text to agree on' }).click();
+  const texts = page.locator('.work .texts');
+  await texts.locator('h2').first().click();
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(() => texts.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+});
+
 /** A version of the picture shown, in its list of them. */
 const version = (page: Page, seq: number) => page.locator('.versions button', { has: page.locator('b', { hasText: `v${seq}` }) });
 test('[finding:compare-any] a picture is compared with any of its versions, held or side by side, until another is opened', async ({ page }) => {

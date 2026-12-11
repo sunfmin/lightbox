@@ -1,0 +1,21 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "receipt-blocks-keys",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "While the receipts dialog is open, desk shortcut keys do not navigate or open the project switcher behind it",
+  "seen": "They do not",
+  "repro": [
+    "comment on a picture and send",
+    "with the receipt dialog open, press j, k, ArrowLeft, ArrowRight and g"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-11",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

@@ -133,6 +133,50 @@ test('[finding:failed-send-stays] a send that fails for one project keeps its co
   await expect(panel(page)).not.toContainText(BEACON);
 });
 
+test('[finding:failed-send-no-phantom-verdict] a failed plain-text submit shows the server message and removing the comment leaves no phantom verdict', async ({ page }) => {
+  await desk(page, 'harbor');
+  await listed(page, 'Set an alert').click();
+  await comment(page, 'Make the contrast stronger');
+  await page.route('**/api/submit', (route) =>
+    route.fulfill({ status: 413, contentType: 'text/plain; charset=utf-8', body: 'a review is at most 1 MiB' }),
+  );
+  await panel(page).getByRole('button', { name: /^Send/ }).click();
+  await expect(panel(page)).toContainText('a review is at most 1 MiB');
+  await panel(page).locator('.record').getByRole('button', { name: 'Remove' }).click();
+  await expect(panel(page)).toBeHidden();
+  const drafts = await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('lightbox-draft-')));
+  expect(drafts).toEqual([]);
+});
+
+test('[finding:receipt-blocks-keys] while the receipts dialog is open, desk shortcuts do not navigate behind it', async ({ page }) => {
+  await open(page, `${at('harbor')}&card=flow%3ACheck+today%27s+tide&step=2`);
+  await comment(page, 'Check receipt keys');
+  const before = page.url();
+  await panel(page).getByRole('button', { name: /^Send/ }).click();
+  await receipt(page).waitFor();
+  for (const key of ['j', 'k', 'ArrowLeft', 'ArrowRight', 'g']) await page.keyboard.press(key);
+  await expect(page).toHaveURL(before);
+  await expect(page.locator('#projects')).toBeHidden();
+  await page.keyboard.press('Escape');
+});
+
+test('[finding:changes-refreshes-after-send] comparing with a non-baseline version refreshes What changed after sending a comment', async ({ page }) => {
+  await page.route('**/api/images/*/versions/*/past', async (route) => {
+    const response = await route.fetch();
+    const past = await response.json();
+    past.changes = { ...(past.changes ?? {}), '1': ['Updated header since v1'] };
+    await route.fulfill({ response, json: past });
+  });
+  await open(page, `${at('harbor')}&card=flow%3ACheck+today%27s+tide&step=2`);
+  await page.locator('.versions button', { has: page.locator('b', { hasText: 'v1' }) }).click();
+  await expect(page.locator('.work .changes')).toContainText('Updated header since v1');
+  await comment(page, 'Refresh changes after send');
+  await panel(page).getByRole('button', { name: /^Send/ }).click();
+  await receipt(page).waitFor();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.work .changes')).toContainText('Updated header since v1');
+});
+
 /** A comment left unsent on a step of the harbor project's. */
 const leave = async (page: Page, text: string) => {
   await open(page, `${at('harbor')}&card=flow%3ACheck+today%27s+tide&step=2`);

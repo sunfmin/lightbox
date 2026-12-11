@@ -42,11 +42,16 @@ const post = async (path, request, said, failed, done = () => {}) => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(request),
     });
-    const answer = await response.json();
+    const raw = await response.text();
+    let answer = null;
+    try {
+      answer = JSON.parse(raw);
+    } catch {}
     if (!response.ok) {
-      said.textContent = answer.error || say("refused: {status}", { status: response.status });
+      said.textContent = (answer !== null ? answer?.error : raw.trim()) || say("refused: {status}", { status: response.status });
       return false;
     }
+    if (answer === null) throw new SyntaxError("invalid JSON");
     done(answer);
     return true;
   } catch (error) {
@@ -269,7 +274,7 @@ const drafted = (project, name) => {
 // of; one holding nothing at all is removed.
 const keep = (draft) => {
   for (const [id, one] of Object.entries(draft.images)) if (!one.verdict && !one.comments.length) delete draft.images[id];
-  for (const [id, one] of Object.entries(draft.texts)) if (!one.verdict && !one.note) delete draft.texts[id];
+  for (const [id, one] of Object.entries(draft.texts)) if (!one.verdict && !one.note.trim()) delete draft.texts[id];
   if (tally(draft).total || draft.summary.trim()) kept.set(DRAFT + draft.project, draft);
   else kept.remove(DRAFT + draft.project);
 };
@@ -280,7 +285,7 @@ const tally = (draft) => {
   const images = Object.values(draft.images);
   const comments = images.reduce((sum, one) => sum + one.comments.length, 0);
   const verdicts = images.filter((one) => one.verdict).length;
-  const texts = Object.values(draft.texts).filter((one) => one.verdict || one.note).length;
+  const texts = Object.values(draft.texts).filter((one) => one.verdict || one.note.trim()).length;
   return { comments, verdicts, texts, total: comments + verdicts + texts };
 };
 const words = ({ comments, verdicts, texts }) => {
@@ -521,21 +526,34 @@ const notSent = ({ batch, what, why }) => {
 const sendDraft = async (draft, batch, alone) => {
   const images = Object.values(draft.images).filter((one) => (one.verdict || one.comments.length) && (!alone || one.batch === batch));
   const texts = alone ? [] : Object.values(draft.texts).filter((one) => one.verdict);
+  const pendingTexts = alone ? [] : Object.values(draft.texts).filter((one) => !one.verdict && one.note.trim());
   const reviews = new Map();
   for (const one of images) {
     if (!reviews.has(one.batch)) reviews.set(one.batch, []);
     reviews.get(one.batch).push(one);
   }
   if (texts.length && !reviews.has(null)) reviews.set(null, []);
-  if (!reviews.size) reviews.set(batch, []);
+  if (!reviews.size && draft.summary.trim()) reviews.set(batch, []);
   const sent = [];
   const done = { images: [], texts: [] };
   const unsent = [];
+  if (pendingTexts.length) {
+    unsent.push({
+      batch: null,
+      what: words({ comments: 0, verdicts: 0, texts: pendingTexts.length }),
+      why: say("Choose Accept or Ignore"),
+    });
+  }
   for (const [batch, judged] of reviews) {
     const review = {
       batch,
       summary: draft.summary,
-      images: judged.map(({ image, version, verdict, comments }) => ({ image, version, verdict, comments })),
+      images: judged.map(({ image, version, verdict, comments }) => ({
+        image,
+        version,
+        verdict: verdict ?? (comments.length ? "needs_change" : null),
+        comments,
+      })),
     };
     const items = batch === null ? texts : [];
     if (items.length) review.texts = items.map(({ text, verdict, note }) => ({ text, verdict, note }));
@@ -718,11 +736,27 @@ const reviewing = ({ names, title, aim, reread, home, redraw, sent }) => {
   };
   const textRecord = (draft, one) => {
     const said = judgedAs(one);
-    said.append(" ", one.note);
-    if (one.verdict === "ignore" && !one.note.trim()) said.append(element("span", "reason", say("Say why: an ignore needs it")));
+    if (one.verdict) said.append(" ");
+    said.append(one.note);
+    if (!one.verdict) said.append(" ", element("span", "reason", say("Choose Accept or Ignore")));
+    else if (one.verdict === "ignore" && !one.note.trim()) said.append(element("span", "reason", say("Say why: an ignore needs it")));
     const key = textKey(one.text);
     const shows = back([one.title ?? say("text item #{text}", { text: one.text })], null, () => reread(draft, one));
-    const made = record(key, shows, said, "", judging(draft, one, key, () => delete draft.texts[one.text]));
+    const actions = one.verdict
+      ? judging(draft, one, key, () => delete draft.texts[one.text])
+      : [
+          ...["accept", "ignore"].map((verdict) =>
+            acting(verdictSaid[verdict], () => {
+              one.verdict = verdict;
+              changed(draft, key);
+            }),
+          ),
+          acting(say("Remove"), () => {
+            delete draft.texts[one.text];
+            changed(draft);
+          }),
+        ];
+    const made = record(key, shows, said, "", actions);
     made.classList.add("text");
     return made;
   };
@@ -817,7 +851,6 @@ const reviewing = ({ names, title, aim, reread, home, redraw, sent }) => {
     const left = [];
     failed.clear();
     for (const draft of all) {
-      for (const one of Object.values(draft.images)) if (one.comments.length && !one.verdict) one.verdict = "needs_change";
       const done = await sendDraft(draft, batch ?? draft.batch ?? home(draft.project), batch !== null);
       reviews.push(...done.sent.map(({ review }) => review));
       left.push(...done.unsent.map((one) => ({ ...one, what: say("{what} of {name}", { what: one.what, name: draft.name }) })));

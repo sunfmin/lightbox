@@ -1,0 +1,22 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "failed-send-no-phantom-verdict",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "A failed submit with a plain-text HTTP error shows the server message, and removing the comment leaves no phantom verdict in the review or localStorage",
+  "seen": "It does",
+  "repro": [
+    "comment on a picture on the whole-project desk",
+    "fail submit with 413 text/plain",
+    "remove the comment"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-11",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}
