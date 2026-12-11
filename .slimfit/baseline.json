@@ -341,6 +341,14 @@
       "commits_90d": 20,
       "commits_total": 20,
       "reason": "Deep enough: four commands, submit, awaited, feedback and done, each one function over the store's review rows, with the readers geometry_at and text_verdict_at they share; delivery, the desk and the receipt are their own modules. Its churn is the review lifecycle gaining states (summaries, text verdicts, looked-through passes, the awaited review) which belong with the rows they mark; nothing here passes through or leaks another module's choices."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-core/src/desk.rs",
+      "prod_lines": 523,
+      "commits_90d": 17,
+      "commits_total": 17,
+      "reason": "Deep enough: the one home of the desk's view (Desk, Desked, Laid and their parts) and its pure decisions (laid, narrowed, group, switched, went, short), which both the page and /api/ read so a test reads what the page shows (ADR 0004). Its churn is the desk gaining what it shows; each addition is a field of the one view plus the decision that fills it, which would change together wherever split."
     }
   ],
   "kept_mutants": [
