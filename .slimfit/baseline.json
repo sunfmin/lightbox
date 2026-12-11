@@ -327,6 +327,17 @@
       "reason": "Already deep: two public functions, inbox and desk, worked out from one read of the store (gathered) so they agree; the dealing into cards behind them is the module's own work and would leak if split"
     }
   ],
+  "kept_spans": [
+    {
+      "suite": "rust",
+      "file": "crates/lightbox/src/serve.rs",
+      "start": 309,
+      "end": 323,
+      "function": "head",
+      "hash": "ba2d0fe693953416",
+      "reason": "head is private behind serve's TcpListener interface and handles partial TCP peeks, poll timeouts while draining on SIGTERM, and EINTR/socket errors; reaching it through serve requires real TCP sockets, sleeps, or signals, so no fast test can assert what these lines decide."
+    }
+  ],
   "kept_mutants": [
     {
       "suite": "rust",
