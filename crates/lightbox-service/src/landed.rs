@@ -119,8 +119,7 @@ fn unlanded(connection: &Connection, project: i64) -> Result<BTreeMap<String, Ve
         .prepare_cached(
             "SELECT b.commit_sha, b.id FROM batches b
              WHERE b.landed = 0 AND b.dirty = 0 AND b.commit_sha IS NOT NULL
-             AND (SELECT i.project FROM batch_images bi JOIN images i ON i.id = bi.image
-                  WHERE bi.batch = b.id LIMIT 1) = ?1",
+             AND b.project = ?1",
         )
         .map_err(failed)?;
     let rows = statement

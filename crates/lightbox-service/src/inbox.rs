@@ -359,7 +359,7 @@ fn deal(
     let chosen = chosen(connection)?;
     let dealer = Dealer {
         flows,
-        states: states(counted),
+        states: states(counted, &chosen),
         used: used(connection, id)?,
         chosen: &chosen,
     };
@@ -600,12 +600,28 @@ fn dealt(flows: &[Flow], counted: &[Counted]) -> BTreeSet<Place> {
 /// images a manifest named, but a clash not judged, shown apart.
 type States<'a> = BTreeMap<(String, String), Vec<&'a Counted>>;
 
-/// The screen states of `counted`.
-fn states(counted: &[Counted]) -> States<'_> {
+/// The screen states of `counted`, when the person chose `chosen`. A
+/// state whose picture in a language chosen is a clash, shown apart, has
+/// none of its pictures in another language in that one's place (ADR
+/// 0012): with no other in a language chosen, it has none.
+fn states<'a>(counted: &'a [Counted], chosen: &[String]) -> States<'a> {
     let mut states = States::new();
-    for counted in counted.iter().filter(|counted| counted.clash.is_none()) {
-        if let Some(shows) = &counted.shows {
-            states.entry(shows.clone()).or_default().push(counted);
+    let mut apart = BTreeSet::new();
+    for counted in counted {
+        let Some(shows) = &counted.shows else {
+            continue;
+        };
+        match counted.clash {
+            None => states.entry(shows.clone()).or_default().push(counted),
+            Some(_) if !chosen.is_empty() && !folds(&counted.variant, chosen) => {
+                apart.insert(shows.clone());
+            }
+            Some(_) => {}
+        }
+    }
+    for (shows, images) in states.iter_mut() {
+        if apart.contains(shows) && images.iter().all(|one| folds(&one.variant, chosen)) {
+            images.clear();
         }
     }
     states
@@ -734,8 +750,7 @@ fn declared_flows(
     let batch: Option<i64> = connection
         .query_row(
             "SELECT b.id FROM batches b WHERE b.flows IS NOT NULL AND (b.landed = 1 OR NOT ?2)
-             AND EXISTS (SELECT 1 FROM batch_images bi JOIN images i ON i.id = bi.image
-                         WHERE bi.batch = b.id AND i.project = ?1)
+             AND b.project = ?1
              ORDER BY b.id DESC LIMIT 1",
             params![project, landing.contains(&project)],
             |row| row.get(0),

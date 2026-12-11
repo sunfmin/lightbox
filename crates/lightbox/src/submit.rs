@@ -75,38 +75,121 @@ pub fn batch(paths: &[PathBuf], submitter: String, partial: bool) -> Result<Batc
     images.sort_by(|a, b| a.path.cmp(&b.path));
     let (mut given, mut directories) = (Vec::new(), BTreeSet::new());
     for path in paths.iter().filter_map(|path| path.canonicalize().ok()) {
-        // A directory the worktree is in holds all of it.
-        let inside = if root.starts_with(&path) {
-            &root
-        } else {
-            &path
-        };
-        if !inside.starts_with(&root) {
+        let Some(from_root) = from_root(&root, &path) else {
             continue;
-        }
-        let from_root = slashed(&root, inside);
+        };
         if path.is_dir() && !partial {
             directories.insert(from_root.clone());
         }
         given.push(from_root);
     }
-    let (ancestors, told, misplaced) = git::ancestors(&root);
-    Ok(Batch {
-        worktree: shown(&root),
-        origin: origin.unwrap_or_default(),
-        branch: git::branch(&root),
-        commit: git::commit(&root),
-        ancestors,
-        told,
-        misplaced,
-        dirty: git::changed(&root)
-            .iter()
-            .any(|path| !given.iter().any(|given| under(path, given))),
-        directories: directories.into_iter().collect(),
+    let directories = directories.into_iter().collect();
+    let origin = origin.unwrap_or_default();
+    Ok(made(
+        &root,
+        origin,
+        (given, directories),
         submitter,
         images,
         declared,
-    })
+    ))
+}
+
+/// The batch that says each directory of `paths` holds no image any more,
+/// submitted by `submitter`; or the refusal: a file, a directory that
+/// holds an image, or paths not in one worktree with an origin.
+pub fn emptied(paths: &[PathBuf], submitter: String) -> Result<Batch, Answer> {
+    let mut found: Option<(PathBuf, String)> = None;
+    let mut directories = BTreeSet::new();
+    for path in paths {
+        let (mut images, mut faults) = (BTreeSet::new(), Vec::new());
+        collect(path, true, &mut images, &mut faults);
+        if path.is_file() || !images.is_empty() {
+            let message = format!(
+                "{} is a file or holds images: `--empty` speaks for directories with none",
+                shown(path)
+            );
+            return Err(Answer::usage(message));
+        }
+        let Some((there, whole)) = resolved(path) else {
+            return Err(Answer::refused(vec![Fault::missing(&shown(path))]));
+        };
+        let (here, origin) = repo(&there)?;
+        let (root, _) = found.get_or_insert((here.clone(), origin));
+        if *root != here {
+            let roots = [shown(root), shown(&here)];
+            return Err(Answer::refused(vec![Fault::many_worktrees(&roots)]));
+        }
+        directories.extend(from_root(root, &whole));
+    }
+    let Some((root, origin)) = found else {
+        return Err(Answer::refused(vec![Fault::no_images()]));
+    };
+    let mut faults = Vec::new();
+    let declared = declared(&root, &mut faults);
+    if !faults.is_empty() {
+        return Err(Answer::refused(faults));
+    }
+    let directories: Vec<String> = directories.into_iter().collect();
+    let given = (directories.clone(), directories);
+    Ok(made(&root, origin, given, submitter, Vec::new(), declared))
+}
+
+/// `path`, whole, from the worktree's `root`, empty for the root: a
+/// directory the worktree is in holds all of it. None for a path outside.
+fn from_root(root: &Path, path: &Path) -> Option<String> {
+    let inside = if root.starts_with(path) { root } else { path };
+    inside.starts_with(root).then(|| slashed(root, inside))
+}
+
+/// `path`'s nearest directory that is there, and `path` whole from it,
+/// whether or not the rest is there; none for one that cannot be made
+/// whole.
+fn resolved(path: &Path) -> Option<(PathBuf, PathBuf)> {
+    let whole = std::path::absolute(path).ok()?;
+    let mut rest = Vec::new();
+    let mut at = whole.as_path();
+    loop {
+        if let Ok(there) = at.canonicalize() {
+            let whole = rest
+                .iter()
+                .rev()
+                .fold(there.clone(), |path, part| path.join(part));
+            return Some((there, whole));
+        }
+        rest.push(at.file_name()?);
+        at = at.parent()?;
+    }
+}
+
+/// The batch of the worktree at `root`, whose remote is `origin`, of the
+/// paths `given` and the `directories` it speaks for, each from the root,
+/// submitted by `submitter`: `images`, and what its repo `declared`.
+fn made(
+    root: &Path,
+    origin: String,
+    (given, directories): (Vec<String>, Vec<String>),
+    submitter: String,
+    images: Vec<Image>,
+    declared: Declared,
+) -> Batch {
+    let (ancestors, told, misplaced) = git::ancestors(root);
+    Batch {
+        worktree: shown(root),
+        origin,
+        branch: git::branch(root),
+        commit: git::commit(root),
+        ancestors,
+        told,
+        misplaced,
+        dirty: git::changed(root)
+            .iter()
+            .any(|path| !given.iter().any(|given| under(path, given))),
+        directories,
+        submitter,
+        images,
+        declared,
+    }
 }
 
 /// A text item (ADR 0013) of the worktree `dir` is in, submitted by

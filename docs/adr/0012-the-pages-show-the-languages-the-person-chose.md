@@ -9,7 +9,7 @@ The person chooses the languages they read the pages in, one or several, for eve
 - A picture's language is its variant's dimension `language` (ADR 0007), a tag; a chosen one holds its narrower ones, `zh` both `zh-Hans` and `zh-Hant`. A picture that names none always shows.
 - A screen state, and a flow's step, shows one picture in each language chosen, side by side, a flow's in the variant common to its steps in that language. A state in none of them still shows one: a state never goes missing from its page.
 - Only the languages chosen wait (ADR 0011): an image in a language not chosen does not, and `lightbox inbox` and the desk leave it out. A screen state drawn in none of the chosen still waits, by one picture, its first by variant.
-- Clashes never fold (ADR 0010), nor do pictures no manifest names.
+- Clashes never fold (ADR 0010), nor do pictures no manifest names. A state whose picture in a language chosen is a clash, shown apart, is drawn in that language: no picture in another stands in its place on its card (2026-12-11, the owner on rollmind's Arabic pictures: 「我选的是中文，但是现在给我显示很多阿拉伯文的画面」).
 - The choice is the store's, its one row of `settings`, written by `lightbox languages`, which the desk's own form posts; it offers the open project's.
 
 ## Why

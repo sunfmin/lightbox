@@ -73,9 +73,7 @@ fn runs(connection: &Connection, id: i64, landed: bool) -> Result<Vec<Run>, Refu
     let mut statement = connection
         .prepare(
             "SELECT b.id, b.commit_sha, b.created_at, b.directories, b.descends, b.flows
-             FROM batches b WHERE (b.landed = 1 OR NOT ?2)
-             AND (SELECT i.project FROM batch_images bi JOIN images i ON i.id = bi.image
-                  WHERE bi.batch = b.id LIMIT 1) = ?1
+             FROM batches b WHERE (b.landed = 1 OR NOT ?2) AND b.project = ?1
              ORDER BY b.id",
         )
         .map_err(failed)?;

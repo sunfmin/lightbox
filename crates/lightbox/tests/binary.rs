@@ -4498,6 +4498,117 @@ fn a_landed_run_of_a_directory_deletes_what_it_lacks_until_one_draws_it_again() 
 
 #[cfg(feature = "serve")]
 #[test]
+fn a_run_that_says_its_directory_is_empty_retires_every_picture_known_under_it() {
+    let scratch = Scratch::new("retired");
+    let name = unique("retired");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let project = origin.trim_start_matches("https://");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    let checkouts = serde_json::json!([
+        {"name": "shots", "path": dir, "base": "main", "proving": "proving"},
+    ]);
+    let path = format!("{}:/usr/bin:/bin", tracker(&scratch, &checkouts).display());
+    let mut serve = binary(&scratch, &["serve", "--port", "0"]);
+    serve.env_remove(SERVER).env("PATH", &path);
+    let served = Served::spawn(serve).expect("it serves");
+    let on_server = |args: &[&str]| {
+        run(binary(
+            &scratch,
+            &[args, &["--server", &served.url]].concat(),
+        ))
+    };
+    let land = || {
+        let proving = ["update-ref", "refs/remotes/origin/proving", "HEAD"];
+        git(&scratch, &dir, &proving);
+    };
+    let gone = || -> Vec<String> {
+        let (answer, code) = on_server(&["deleted", project]);
+        assert_eq!(code, 0, "{answer}");
+        let states = answer["screens"].as_array().unwrap().iter();
+        let states = states.flat_map(|screen| screen["states"].as_array().unwrap());
+        let groups = states.chain(answer["directories"].as_array().unwrap());
+        let mut paths: Vec<String> = groups
+            .flat_map(|group| group["pictures"].as_array().unwrap())
+            .map(|picture| picture["path"].as_str().unwrap().to_owned())
+            .collect();
+        paths.sort();
+        paths
+    };
+    let waiting = || -> Vec<String> {
+        let Some(entry) = inboxed(&inbox_of(&served), &origin).pop() else {
+            return Vec::new();
+        };
+        let mut paths: Vec<String> = (pictures(&desked(&served, &entry["id"])).iter())
+            .map(|image| image["path"].as_str().unwrap().to_owned())
+            .collect();
+        paths.sort();
+        paths
+    };
+    let added = |args: &[&str]| {
+        let (answer, code) = on_server(&[&["add"], args].concat());
+        assert_eq!(code, 0, "{answer}");
+        answer
+    };
+
+    // Two suites; then one moves out of its directory, which is left empty.
+    write(&dir, "shots/a.png", &png(4, 3, &format!("{name}a")));
+    let old = dir.join("out/ar");
+    write(&old, "deep/b.png", &png(4, 3, &format!("{name}b")));
+    manifest(&old, &[(String::from("c.png"), "home", "start", "ar")]);
+    write(&old, "c.png", &png(4, 3, &format!("{name}c")));
+    git(&scratch, &dir, &["add", "."]);
+    commit(&scratch, &dir, "two suites");
+    land();
+    added(&[dir.join("shots").to_str().unwrap()]);
+    added(&[old.to_str().unwrap()]);
+    let all = ["out/ar/c.png", "out/ar/deep/b.png", "shots/a.png"];
+    assert_eq!(waiting(), all);
+    std::fs::remove_dir_all(&old).unwrap();
+    std::fs::create_dir_all(&old).unwrap();
+    git(&scratch, &dir, &["add", "-A"]);
+    commit(&scratch, &dir, "the suite moved");
+
+    // Without `--empty` an empty directory holds no image to add.
+    let (answer, code) = on_server(&["add", old.to_str().unwrap()]);
+    assert_eq!(answer["faults"][0]["code"], "no_images", "{answer}");
+    assert_ne!(code, 0);
+    // With it, a directory that holds an image, or a file, is refused.
+    for held in ["shots", "shots/a.png"] {
+        let held = dir.join(held);
+        let (answer, code) = on_server(&["add", "--empty", held.to_str().unwrap()]);
+        assert_eq!(answer["faults"][0]["code"], "usage", "{answer}");
+        assert_eq!(code, 2);
+    }
+
+    // Said empty, it holds no picture and deletes nothing until it lands;
+    // landed, every picture known under it is deleted, and off the desk.
+    let answer = added(&["--empty", old.to_str().unwrap()]);
+    assert_eq!(answer["images"], serde_json::json!([]), "{answer}");
+    assert_eq!(gone(), Vec::<String>::new());
+    land();
+    assert_eq!(gone(), all[..2]);
+    assert_eq!(waiting(), all[2..]);
+
+    // A directory not there at all is retired too.
+    let mac = dir.join("out/mac");
+    write(&mac, "d.png", &png(4, 3, &format!("{name}d")));
+    git(&scratch, &dir, &["add", "."]);
+    commit(&scratch, &dir, "a mac suite");
+    land();
+    added(&[mac.to_str().unwrap()]);
+    std::fs::remove_dir_all(&mac).unwrap();
+    git(&scratch, &dir, &["add", "-A"]);
+    commit(&scratch, &dir, "the mac suite dropped");
+    land();
+    added(&["--empty", mac.to_str().unwrap()]);
+    assert_eq!(
+        gone(),
+        ["out/ar/c.png", "out/ar/deep/b.png", "out/mac/d.png"]
+    );
+}
+
+#[cfg(feature = "serve")]
+#[test]
 fn the_desk_opens_one_project_and_its_switcher_lists_every_one_an_awaited_review_first() {
     let scratch = Scratch::new("inbox-page");
     let name = unique("inbox-page");
@@ -4664,6 +4775,71 @@ fn the_desk_opens_one_project_and_its_switcher_lists_every_one_an_awaited_review
     let home = served.json("/");
     assert_eq!(switcher(&home), ["a", "b", "c"], "by name: {home}");
     assert_eq!(home["open"]["project"], a_id, "{home}");
+}
+
+#[cfg(feature = "serve")]
+#[test]
+fn a_state_whose_picture_in_a_chosen_language_is_a_clash_shows_no_other_language_in_its_place() {
+    let scratch = Scratch::new("apart");
+    let name = unique("apart");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    let local = |args: &[&str]| {
+        let mut command = binary(&scratch, args);
+        command.env_remove(SERVER);
+        let (answer, code) = run(command);
+        assert_eq!(code, 0, "{answer}");
+        answer
+    };
+    let out = dir.join("out");
+    let draw = |chinese: &str, salt: &str| {
+        for path in ["zh/app-start.png", "ar/app-start.png"] {
+            write(&out, path, &png(4, 4, &format!("{name}-{path}-{salt}")));
+        }
+        let named = [("zh/app-start.png", chinese), ("ar/app-start.png", "ar")]
+            .map(|(path, language)| (path.to_owned(), "app", "start", language));
+        manifest(&out, &named);
+        local(&["add", out.to_str().unwrap()])
+    };
+    let flows = serde_json::json!({"kind": "lightbox.flows", "version": 1, "flows": [
+        {"name": "Use it", "description": "A person opens the app", "steps": [
+            {"name": "Open", "description": "It starts", "screen": "app", "state": "start"}]},
+    ]});
+    write(&dir, "lightbox.flows.json", flows.to_string().as_bytes());
+    let added = draw("zh-Hans", "1");
+    local(&["languages", "zh"]);
+    let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
+    let project = served.json(&format!("/?batch={}", added["batch"]))["open"]["project"].clone();
+    // The paths shown on the cards, unfolded, and those apart as clashes.
+    let laid = || {
+        let desk = desked(&served, &project);
+        let many = |value: &serde_json::Value| value.as_array().cloned().unwrap_or_default();
+        let shown: Vec<String> = (many(&desk["cards"]).iter())
+            .flat_map(|card| many(&card["steps"]))
+            .flat_map(|step| many(&step["states"]))
+            .flat_map(|state| many(&state["pictures"]))
+            .map(|picture| picture["path"].as_str().unwrap().to_owned())
+            .collect();
+        let apart: Vec<String> = (many(&desk["clashes"]).iter())
+            .map(|picture| picture["path"].as_str().unwrap().to_owned())
+            .collect();
+        (shown, apart)
+    };
+    let (zh, none) = (String::from("out/zh/app-start.png"), Vec::<String>::new());
+    assert_eq!(laid(), (vec![zh.clone()], none));
+
+    // The Chinese picture rendered in another variant set is a clash, shown
+    // apart: the Arabic one does not stand for the state in its place.
+    let again = draw("zh-Hant", "2");
+    let outcomes: Vec<&serde_json::Value> = (again["images"].as_array().unwrap().iter())
+        .map(|image| &image["outcome"])
+        .collect();
+    assert!(outcomes.contains(&&serde_json::json!("clash")), "{again}");
+    let (shown, apart) = laid();
+    assert_eq!(apart, [zh]);
+    assert!(!shown.iter().any(|path| path.contains("/ar/")), "{shown:?}");
+    let page = served.page(&format!("/?project={project}"));
+    assert!(page.contains("Use it"), "{page}");
 }
 
 #[cfg(feature = "serve")]
