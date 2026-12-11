@@ -2937,6 +2937,7 @@ fn a_review_joins_the_newest_review_issue_of_its_project_that_takes_work_else_is
         let sent = [(); 2].map(|()| threads.spawn(|| send(&ours)["delivery"].clone()));
         sent.map(|one| one.join().unwrap())
     });
+    std::fs::remove_file(scratch.0.join("slow")).unwrap();
     both.sort_by_key(|one| one["joined"].as_bool());
     assert_eq!(both, [went("shots#41", false), went("shots#41", true)]);
     assert_eq!((issues(), remarks(&scratch, 41).len()), (1, 1));

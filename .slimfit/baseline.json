@@ -2,7 +2,7 @@
   "suites": {
     "rust": {
       "prod_lines": 11585,
-      "test_lines": 11100,
+      "test_lines": 11101,
       "tests": 177,
       "failures": 0,
       "test_seconds": 0.197,
@@ -324,6 +324,15 @@
       "seconds": 2.375,
       "suite_seconds": 36.894,
       "reason": "Its time is a real lightbox serve, real git repo and second worktree, and real lightbox binary invocations checking each deletion rule (partial, unlanded, landed, re-drawn with verdict, older worktree, removed flows and steps, loose files, and desk/API responses); shrinking it would drop end-to-end process and git ancestry checks."
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::binary::a_review_joins_the_newest_review_issue_of_its_project_that_takes_work_else_is_filed",
+      "kind": "slow-test",
+      "hash": "70256ea6976910e5",
+      "seconds": 1.979,
+      "suite_seconds": 34.101,
+      "reason": "Removed the stray slow sleep marker after the concurrent-delivery check (saving 1.2s of wall time); the remaining CPU time is real lightbox and stand-in factorium process spawns verifying concurrent locking, issue joining across states, project isolation, rollover, failed comments, and crash recovery."
     }
   ],
   "kept_files": [
@@ -450,7 +459,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 177,
-      "test_seconds": 36.894
+      "test_seconds": 34.101
     }
   }
 }
