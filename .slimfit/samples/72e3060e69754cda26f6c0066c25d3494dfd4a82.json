@@ -1,0 +1,41 @@
+{
+  "tip": "72e3060e69754cda26f6c0066c25d3494dfd4a82",
+  "from": "4b6362e64c474076cf8f5c6ed785bdbb7ca7ab5d",
+  "pool": 35,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox-service/src/inbox.rs:750:5: replace declared_flows -> Result<Vec<Flow>, Refusal> with Ok(vec![Default::default()])",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-service/src/landed.rs:118:5: replace unlanded -> Result<BTreeMap<String, Vec<i64>>, Refusal> with Ok(BTreeMap::from_iter([(String::new(), vec![-1])]))",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/submit.rs:107:27: replace || with && in emptied",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/landed.rs:118:5: replace unlanded -> Result<BTreeMap<String, Vec<i64>>, Refusal> with Ok(BTreeMap::from_iter([(String::new(), vec![])]))",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/inbox.rs:359:5: replace deal -> Result<Vec<Laid>, Refusal> with Ok(vec![Default::default()])",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-service/src/browse/deleted.rs:73:5: replace runs -> Result<Vec<Run>, Refusal> with Ok(vec![Default::default()])",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-service/src/landed.rs:118:5: replace unlanded -> Result<BTreeMap<String, Vec<i64>>, Refusal> with Ok(BTreeMap::from_iter([(\"xyzzy\".into(), vec![1])]))",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/inbox.rs:616:24: replace match guard !chosen.is_empty() && !folds(&counted.variant, chosen) with false in states",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
