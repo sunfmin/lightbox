@@ -4779,6 +4779,71 @@ fn the_desk_opens_one_project_and_its_switcher_lists_every_one_an_awaited_review
 
 #[cfg(feature = "serve")]
 #[test]
+fn a_state_whose_picture_in_a_chosen_language_is_a_clash_shows_no_other_language_in_its_place() {
+    let scratch = Scratch::new("apart");
+    let name = unique("apart");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    let local = |args: &[&str]| {
+        let mut command = binary(&scratch, args);
+        command.env_remove(SERVER);
+        let (answer, code) = run(command);
+        assert_eq!(code, 0, "{answer}");
+        answer
+    };
+    let out = dir.join("out");
+    let draw = |chinese: &str, salt: &str| {
+        for path in ["zh/app-start.png", "ar/app-start.png"] {
+            write(&out, path, &png(4, 4, &format!("{name}-{path}-{salt}")));
+        }
+        let named = [("zh/app-start.png", chinese), ("ar/app-start.png", "ar")]
+            .map(|(path, language)| (path.to_owned(), "app", "start", language));
+        manifest(&out, &named);
+        local(&["add", out.to_str().unwrap()])
+    };
+    let flows = serde_json::json!({"kind": "lightbox.flows", "version": 1, "flows": [
+        {"name": "Use it", "description": "A person opens the app", "steps": [
+            {"name": "Open", "description": "It starts", "screen": "app", "state": "start"}]},
+    ]});
+    write(&dir, "lightbox.flows.json", flows.to_string().as_bytes());
+    let added = draw("zh-Hans", "1");
+    local(&["languages", "zh"]);
+    let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
+    let project = served.json(&format!("/?batch={}", added["batch"]))["open"]["project"].clone();
+    // The paths shown on the cards, unfolded, and those apart as clashes.
+    let laid = || {
+        let desk = desked(&served, &project);
+        let many = |value: &serde_json::Value| value.as_array().cloned().unwrap_or_default();
+        let shown: Vec<String> = (many(&desk["cards"]).iter())
+            .flat_map(|card| many(&card["steps"]))
+            .flat_map(|step| many(&step["states"]))
+            .flat_map(|state| many(&state["pictures"]))
+            .map(|picture| picture["path"].as_str().unwrap().to_owned())
+            .collect();
+        let apart: Vec<String> = (many(&desk["clashes"]).iter())
+            .map(|picture| picture["path"].as_str().unwrap().to_owned())
+            .collect();
+        (shown, apart)
+    };
+    let (zh, none) = (String::from("out/zh/app-start.png"), Vec::<String>::new());
+    assert_eq!(laid(), (vec![zh.clone()], none));
+
+    // The Chinese picture rendered in another variant set is a clash, shown
+    // apart: the Arabic one does not stand for the state in its place.
+    let again = draw("zh-Hant", "2");
+    let outcomes: Vec<&serde_json::Value> = (again["images"].as_array().unwrap().iter())
+        .map(|image| &image["outcome"])
+        .collect();
+    assert!(outcomes.contains(&&serde_json::json!("clash")), "{again}");
+    let (shown, apart) = laid();
+    assert_eq!(apart, [zh]);
+    assert!(!shown.iter().any(|path| path.contains("/ar/")), "{shown:?}");
+    let page = served.page(&format!("/?project={project}"));
+    assert!(page.contains("Use it"), "{page}");
+}
+
+#[cfg(feature = "serve")]
+#[test]
 fn the_desk_shows_each_chosen_language_side_by_side_and_folds_the_others_until_all_are_chosen() {
     let scratch = Scratch::new("languages");
     let name = unique("languages");
