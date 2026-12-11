@@ -1014,9 +1014,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let db = dir.join("lightbox.db");
-        let process = Process {
-            db: Some(db.clone()),
-        };
+        let process = Process::new(Some(db.clone()));
         {
             let mut store = open(&process).unwrap();
             let flows = r#"[{"name":"Open","description":"Starts","steps":[{"name":"Start","description":"First","screen":"home","state":"start"}]}]"#;
