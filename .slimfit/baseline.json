@@ -407,6 +407,14 @@
       "commits_90d": 20,
       "commits_total": 20,
       "reason": "Already deep: four public command handlers (submit, awaited, feedback, done) hide immediate SQLite transactions, review validation, change-log Edit tracking, delivery handoff, and atomic read/done state transitions; its churn followed review and text-item features."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox/src/submit.rs",
+      "prod_lines": 447,
+      "commits_90d": 20,
+      "commits_total": 20,
+      "reason": "Already deep: five public functions (batch, emptied, text, project, declaring) hide all client-side filesystem walking, manifest/flow/excuse parsing, deleted-directory path resolution, and the private git module behind pure lightbox-core outputs; its churn followed add/text/trailer features."
     }
   ],
   "kept_spans": [
