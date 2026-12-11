@@ -80,32 +80,33 @@ fn poll_until(
     let deadline = Instant::now() + limit;
     let mut outage: Option<(Instant, Duration)> = None;
     loop {
-        match transport(Request::Awaited { review }) {
+        let answer = transport(Request::Awaited { review });
+        let now = Instant::now();
+        let left = deadline.saturating_duration_since(now);
+        let pause = match answer {
             Answer::Waiting(_) => {
                 outage = None;
-                let left = deadline.saturating_duration_since(Instant::now());
                 if left.is_zero() {
                     return Answer::timed_out(review, timeout);
                 }
-                std::thread::sleep(left.min(poll));
+                left.min(poll)
             }
             answered if transient(&answered) => {
-                let now = Instant::now();
                 let (since, delay) = match outage {
                     Some((since, delay)) => (since, (delay * 2).min(retry_cap)),
                     None => (now, poll),
                 };
                 outage = Some((since, delay));
-                let left = deadline.saturating_duration_since(now);
                 let window = (since + retry_window).saturating_duration_since(now);
                 let wait = left.min(window);
                 if wait.is_zero() {
                     return answered;
                 }
-                std::thread::sleep(wait.min(delay));
+                wait.min(delay)
             }
             answered => return answered,
-        }
+        };
+        std::thread::sleep(pause);
     }
 }
 

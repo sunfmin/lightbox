@@ -24,6 +24,7 @@ use agent_cli_runtime::Refusal;
 use agent_cli_runtime::serve::{Authenticator, Headers};
 use lightbox_core::view::{
     BodyKind, body_kind, command_accepts, is_cross_site, is_loopback_host, is_loopback_origin,
+    refused_headers,
 };
 use lightbox_core::{Answer, NOTICED, VERSION_HEADER};
 use lightbox_service as service;
@@ -78,7 +79,6 @@ pub fn serve(process: service::Process, address: SocketAddr) -> Result<(), Answe
         "{}",
         json(&Answer::Serving { serving })
     );
-    let woken = wake_on(front_addr, &draining);
     let accept_draining = Arc::clone(&draining);
     let accepting = thread::spawn(move || {
         while !accept_draining.load(Ordering::SeqCst) {
@@ -106,9 +106,9 @@ pub fn serve(process: service::Process, address: SocketAddr) -> Result<(), Answe
         lightbox_core::outdated(call.identity.version.as_deref())
             .unwrap_or_else(|| service::handle(&process, request, input, events))
     });
-    // Ensure front stops accepting and drain any active browser page requests.
+    // Wake `front.accept()`, close the listener, and drain active page requests.
     draining.store(true, Ordering::SeqCst);
-    let _ = woken.join();
+    let _ = TcpStream::connect_timeout(&front_addr, POLL);
     let _ = accepting.join();
     if let Some(handler) = handler {
         signal_hook::low_level::unregister(handler);
@@ -118,18 +118,6 @@ pub fn serve(process: service::Process, address: SocketAddr) -> Result<(), Answe
         thread::sleep(Duration::from_millis(10));
     }
     Ok(())
-}
-
-/// A thread that, once `draining` is set, connects to `address` once so
-/// `front.accept()` returns and closes the listener promptly.
-fn wake_on(address: SocketAddr, draining: &Arc<AtomicBool>) -> thread::JoinHandle<()> {
-    let draining = Arc::clone(draining);
-    thread::spawn(move || {
-        while !draining.load(Ordering::SeqCst) {
-            thread::sleep(POLL);
-        }
-        let _ = TcpStream::connect_timeout(&address, POLL);
-    })
 }
 
 /// One in-flight request counted while this guard lives.
@@ -175,22 +163,14 @@ impl Authenticator for Releases {
     }
 
     fn authenticate(&self, headers: &Headers<'_>) -> Result<Caller, Refusal> {
-        if !headers.get("Host").is_some_and(is_loopback_host) {
-            return Err(Refusal::Forbidden {
-                message: String::from("Host header must be loopback"),
-            });
-        }
-        if headers.get("Sec-Fetch-Site").is_some_and(is_cross_site) {
-            return Err(Refusal::Forbidden {
-                message: String::from("cross-site requests are refused"),
-            });
-        }
-        if headers
+        let host_ok = headers.get("Host").is_some_and(is_loopback_host);
+        let cross_site = headers.get("Sec-Fetch-Site").is_some_and(is_cross_site);
+        let origin_ok = !headers
             .get("Origin")
-            .is_some_and(|origin| !is_loopback_origin(origin))
-        {
+            .is_some_and(|origin| !is_loopback_origin(origin));
+        if let Some(message) = refused_headers(host_ok, cross_site, origin_ok) {
             return Err(Refusal::Forbidden {
-                message: String::from("Origin header must be loopback"),
+                message: String::from(message),
             });
         }
         let body = headers

@@ -56,14 +56,10 @@ pub fn converse<G>(
 /// `Content-Type` on `POST /api/*`) before dispatching to [`post`] or
 /// [`answered`].
 fn respond(process: &Process, head: &http::Head, body: &mut dyn std::io::Read) -> Answered {
-    if !head.host_ok {
-        return json_error(403, "Host header must be loopback");
-    }
-    if head.cross_site {
-        return json_error(403, "cross-site requests are refused");
-    }
-    if !head.origin_ok {
-        return json_error(403, "Origin header must be loopback");
+    if let Some(message) =
+        lightbox_core::view::refused_headers(head.host_ok, head.cross_site, head.origin_ok)
+    {
+        return json_error(403, message);
     }
     if head.method == "POST" && POSTS.contains(&head.target.as_str()) {
         let is_json = !head.duplicate_content_type
@@ -86,17 +82,14 @@ fn respond(process: &Process, head: &http::Head, body: &mut dyn std::io::Read) -
 /// The most bytes a submitted review's `Request` may be.
 const REVIEW_LIMIT: u64 = 1024 * 1024;
 
-/// What the page posts to one of [`POSTS`]: the body, that command's `Request`, answered by the one `handle` with its
+/// What the page posts to one of [`POSTS`]: the body, already bounded to
+/// [`REVIEW_LIMIT`] by `web::http`, answered by the one `handle` with its
 /// `Answer`, as the command's path answers it.
 fn post(process: &Process, body: &mut dyn std::io::Read) -> Answered {
     use agent_cli_runtime::Outcome;
     let mut bytes = Vec::new();
-    let mut limited = std::io::Read::take(body, REVIEW_LIMIT + 1);
-    if std::io::Read::read_to_end(&mut limited, &mut bytes).is_err() {
+    if std::io::Read::read_to_end(body, &mut bytes).is_err() {
         return json_error(400, "the review could not be read");
-    }
-    if bytes.len() as u64 > REVIEW_LIMIT {
-        return json_error(413, "a review is at most 1 MiB");
     }
     use lightbox_core::Request::{self, Deliver, Submit};
     let answer = match serde_json::from_slice(&bytes) {

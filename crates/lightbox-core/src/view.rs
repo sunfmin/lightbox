@@ -66,21 +66,26 @@ fn is_port(port: &str) -> bool {
 /// Whether `host` is a loopback `Host` header value: `127.0.0.1`, `[::1]`
 /// or `localhost`, with an optional `:port`.
 pub fn is_loopback_host(host: &str) -> bool {
-    if let Some(rest) = host.strip_prefix("[::1]") {
-        return match rest.strip_prefix(':') {
-            Some(port) => is_port(port),
-            None => rest.is_empty(),
+    let (loopback, port) = if let Some(rest) = host.strip_prefix("[::1]") {
+        match rest.strip_prefix(':') {
+            Some(port) => (true, Some(port)),
+            None => (rest.is_empty(), None),
+        }
+    } else {
+        let (name, port) = match host.split_once(':') {
+            Some((name, port)) => (name, Some(port)),
+            None => (host, None),
         };
-    }
-    let (name, port) = match host.split_once(':') {
-        Some((name, port)) => (name, Some(port)),
-        None => (host, None),
+        (
+            name == "127.0.0.1" || name.eq_ignore_ascii_case("localhost"),
+            port,
+        )
     };
-    let loopback = name == "127.0.0.1" || name.eq_ignore_ascii_case("localhost");
-    match port {
-        Some(port) => loopback && is_port(port),
-        None => loopback,
-    }
+    loopback
+        && match port {
+            Some(port) => is_port(port),
+            None => true,
+        }
 }
 
 /// Whether `origin` is a loopback `Origin` header value (`http://` or
@@ -101,6 +106,20 @@ pub fn is_cross_site(value: &str) -> bool {
     value.trim().eq_ignore_ascii_case("cross-site")
 }
 
+/// The reason a request's `Host`, `Sec-Fetch-Site` or `Origin` header is
+/// refused, in that order; none when all pass.
+pub fn refused_headers(host_ok: bool, cross_site: bool, origin_ok: bool) -> Option<&'static str> {
+    if !host_ok {
+        Some("Host header must be loopback")
+    } else if cross_site {
+        Some("cross-site requests are refused")
+    } else if !origin_ok {
+        Some("Origin header must be loopback")
+    } else {
+        None
+    }
+}
+
 /// The media type part of a `Content-Type` header, before any `;` parameters.
 fn media_type_of(content_type: &str) -> &str {
     match content_type.split_once(';') {
@@ -111,7 +130,7 @@ fn media_type_of(content_type: &str) -> &str {
 
 /// Whether `content_type` is `application/json` (parameters aside).
 pub fn is_json(content_type: &str) -> bool {
-    media_type_of(content_type).eq_ignore_ascii_case("application/json")
+    body_kind(content_type) == Some(BodyKind::Json)
 }
 
 /// What body media type a command request carries.
