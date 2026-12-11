@@ -52,7 +52,9 @@ pub fn deliver(process: &Process, review: i64) -> Result<Option<Redelivered>, Re
         }
         (_, Some(_)) if asks && !awaited => match checkouts() {
             Ok(checkouts) => route(project.as_deref(), awaited, asks, &checkouts),
-            Err(reason) => Route::Undelivered { reason },
+            Err(error) => Route::Undelivered {
+                reason: error.message(),
+            },
         },
         _ => route(project.as_deref(), awaited, asks, &[]),
     };
@@ -304,10 +306,40 @@ pub(crate) fn read(connection: &Connection, review: i64) -> Result<Option<Submit
         .map_err(failed)
 }
 
+/// Why `factorium checkout list` could not answer its checkouts.
+pub(crate) enum CheckoutsError {
+    /// `factorium` is not on `PATH`.
+    Missing(String),
+    /// `factorium` failed to run, exited non-zero, or printed invalid JSON.
+    Failed(String),
+}
+
+impl CheckoutsError {
+    fn message(self) -> String {
+        match self {
+            CheckoutsError::Missing(message) | CheckoutsError::Failed(message) => message,
+        }
+    }
+}
+
 /// The checkouts `factorium checkout list` answers, each with its origin;
 /// or why they cannot be had.
-pub(crate) fn checkouts() -> Result<Vec<Checkout>, String> {
-    let listed = list(&["checkout", "list"])?;
+pub(crate) fn checkouts() -> Result<Vec<Checkout>, CheckoutsError> {
+    let args = ["checkout", "list"];
+    let name = shown(TRACKER, &args);
+    let output = Command::new(TRACKER)
+        .args(args)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|error| {
+            let message = format!("{name} did not run: {error}");
+            if error.kind() == std::io::ErrorKind::NotFound {
+                CheckoutsError::Missing(message)
+            } else {
+                CheckoutsError::Failed(message)
+            }
+        })?;
+    let listed = parse_list(&name, output).map_err(CheckoutsError::Failed)?;
     let mut checkouts = Vec::new();
     for row in listed.as_array().into_iter().flatten() {
         let (Some(name), Some(path)) = (row["name"].as_str(), row["path"].as_str()) else {
@@ -364,8 +396,13 @@ fn filed(checkout: &str, review: i64, issue: &Issue) -> Delivery {
 /// Runs `TRACKER` with `args` and parses its stdout as a JSON array;
 /// or why it cannot be had.
 fn list(args: &[&str]) -> Result<serde_json::Value, String> {
-    let listed = run(TRACKER, args, None)?;
-    let name = shown(TRACKER, args);
+    parse_list(&shown(TRACKER, args), spawn(TRACKER, args, None)?)
+}
+
+/// Checks `output` of the run `name` names and parses its stdout as a JSON
+/// array; or why it cannot be had.
+fn parse_list(name: &str, output: Output) -> Result<serde_json::Value, String> {
+    let listed = checked(name, output)?;
     let value: serde_json::Value = serde_json::from_slice(&listed.stdout)
         .map_err(|error| format!("{name} answered no JSON: {error}"))?;
     if !value.is_array() {
