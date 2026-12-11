@@ -12,7 +12,6 @@ use std::process::{Command, Output, Stdio};
 use agent_cli_runtime::Refusal;
 use agent_cli_runtime::changes::Log;
 use lightbox_core::Delivery;
-use lightbox_core::agent::TRACKER;
 use lightbox_core::delivery::{
     Checkout, Issue, Redelivered, Route, added, comment, duplicates, issue, joinable, route,
     takes_no_work, titled,
@@ -40,17 +39,17 @@ pub fn deliver(process: &Process, review: i64) -> Result<Option<Redelivered>, Re
         awaited,
         asks,
         was,
-        mut asked,
-        mut filing,
+        mut underway,
     }) = read
     else {
         return Ok(None);
     };
+    let tracker = process.tracker();
     let routed = match (&was, &project) {
         (Delivery::Delivered { .. }, _) => {
             return Ok(Some(Redelivered::of(review, was.clone(), &was)));
         }
-        (_, Some(_)) if asks && !awaited => match checkouts() {
+        (_, Some(_)) if asks && !awaited => match checkouts(tracker) {
             Ok(checkouts) => route(project.as_deref(), awaited, asks, &checkouts),
             Err(error) => Route::Undelivered {
                 reason: error.message(),
@@ -68,23 +67,17 @@ pub fn deliver(process: &Process, review: i64) -> Result<Option<Redelivered>, Re
         Route::Issue { checkout } => {
             let project = project.unwrap_or_default();
             placed(
+                tracker,
                 store.connection(),
                 &checkout,
                 review,
                 &project,
                 &was,
-                &mut asked,
-                &mut filing,
+                &mut underway,
             )?
         }
     };
-    keep(
-        store.connection(),
-        review,
-        &delivery,
-        asked.as_deref(),
-        filing.as_deref(),
-    )?;
+    keep(store.connection(), review, &delivery, &underway)?;
     Ok(Some(Redelivered::of(review, delivery, &was)))
 }
 
@@ -100,18 +93,32 @@ fn turn(process: &Process) -> Result<File, Refusal> {
         .map_err(|error| io(&path, &error))
 }
 
-/// Writes where review `review` went, `asked`, the issue it was sent to as
-/// a comment, and, while it is not delivered, `filing`, the checkout it was
-/// being filed on, with its change.
+/// Where a delivery of a review got to before its answer was had: the
+/// next delivery looks there first, so the review never gets a second home.
+#[derive(Debug, Default)]
+pub(crate) struct Underway {
+    /// The issue it was last sent to as a comment, unless that was refused.
+    asked: Option<String>,
+    /// The checkout it was last being filed on as a new issue, unless it
+    /// was delivered since.
+    filing: Option<String>,
+}
+
+/// Writes where review `review` went, with where it is `underway`, the
+/// checkout it was being filed on only while it is not delivered, with its
+/// change.
 fn keep(
     connection: &mut Connection,
     review: i64,
     delivery: &Delivery,
-    asked: Option<&str>,
-    filing: Option<&str>,
+    underway: &Underway,
 ) -> Result<(), Refusal> {
     let (state, issue, reason) = delivery.parts();
-    let filing = filing.filter(|_| !matches!(delivery, Delivery::Delivered { .. }));
+    let asked = underway.asked.as_deref();
+    let filing = underway
+        .filing
+        .as_deref()
+        .filter(|_| !matches!(delivery, Delivery::Delivered { .. }));
     let mut transaction = connection
         .transaction_with_behavior(Immediate)
         .map_err(failed)?;
@@ -129,19 +136,18 @@ fn keep(
 
 /// Review `review` joined, as a comment, to the newest issue of `checkout`
 /// an earlier review of `project` went to that still takes work; filed as a
-/// new one when none does; or undelivered, with why. `asked`, the issue a
-/// comment was last made on, and `filing`, the checkout an issue is filed
-/// on, are in the store before the comment is made or the issue filed,
-/// beside where the review `was`: where its answer was not had, the next
-/// delivery looks there first, so the review never gets a second home.
+/// new one when none does; or undelivered, with why. Where it is
+/// `underway`, the issue a comment is made on or the checkout an issue is
+/// filed on, is in the store before the comment is made or the issue filed,
+/// beside where the review `was`. `tracker` is the program run as factorium.
 fn placed(
+    tracker: &str,
     connection: &mut Connection,
     checkout: &str,
     review: i64,
     project: &str,
     was: &Delivery,
-    asked: &mut Option<String>,
-    filing: &mut Option<String>,
+    underway: &mut Underway,
 ) -> Result<Delivery, Refusal> {
     let text = comment(review);
     let undelivered = |reason| Ok(Delivery::Undelivered { reason });
@@ -151,16 +157,16 @@ fn placed(
             joined: true,
         })
     };
-    if let Some(issue) = asked.as_deref() {
-        match holds(issue, &text) {
+    if let Some(issue) = underway.asked.as_deref() {
+        match holds(tracker, issue, &text) {
             Ok(true) => return delivered(issue),
-            Ok(false) => *asked = None,
+            Ok(false) => underway.asked = None,
             Err(reason) => return undelivered(reason),
         }
     }
     let new = issue(review, project);
-    if let Some(on) = filing.take() {
-        match list(&["issue", "list", on.as_str(), "--closed"]) {
+    if let Some(on) = underway.filing.take() {
+        match list(tracker, &["issue", "list", on.as_str(), "--closed"]) {
             Ok(listed) => {
                 if let Some(number) = titled(&listed, &new.title) {
                     return Ok(Delivery::Delivered {
@@ -170,20 +176,20 @@ fn placed(
                 }
             }
             Err(reason) => {
-                *filing = Some(on);
+                underway.filing = Some(on);
                 return undelivered(reason);
             }
         }
     }
     let reviews = issues(connection, project)?;
-    let open = match list(&["issue", "list", checkout]) {
+    let open = match list(tracker, &["issue", "list", checkout]) {
         Ok(listed) => listed,
         Err(reason) => return undelivered(reason),
     };
     for number in joinable(checkout, &reviews, &open) {
         let issue = format!("{checkout}#{number}");
-        *asked = Some(issue.clone());
-        keep(connection, review, was, asked.as_deref(), filing.as_deref())?;
+        underway.asked = Some(issue.clone());
+        keep(connection, review, was, underway)?;
         let number = number.to_string();
         let args = [
             "issue",
@@ -193,26 +199,26 @@ fn placed(
             &text,
             "--unless-landing",
         ];
-        match spawn(TRACKER, &args, None) {
-            Ok(output) if takes_no_work(&answer(&output)) => *asked = None,
+        match spawn(tracker, &args, None) {
+            Ok(output) if takes_no_work(&answer(&output)) => underway.asked = None,
             commented => {
-                return match commented.and_then(|output| checked(&shown(TRACKER, &args), output)) {
+                return match commented.and_then(|output| checked(&shown(tracker, &args), output)) {
                     Ok(_) => delivered(&issue),
                     Err(reason) => undelivered(reason),
                 };
             }
         }
     }
-    *filing = Some(checkout.to_owned());
-    keep(connection, review, was, asked.as_deref(), filing.as_deref())?;
-    Ok(filed(checkout, review, &new))
+    underway.filing = Some(checkout.to_owned());
+    keep(connection, review, was, underway)?;
+    Ok(filed(tracker, checkout, review, &new))
 }
 
 /// Whether `issue`, `<checkout>#<n>`, holds the comment `text`; or why that
-/// cannot be had.
-fn holds(issue: &str, text: &str) -> Result<bool, String> {
+/// cannot be had, asked of `tracker`.
+fn holds(tracker: &str, issue: &str, text: &str) -> Result<bool, String> {
     let (checkout, number) = issue.rsplit_once('#').unwrap_or((issue, ""));
-    let shown = answer(&run(TRACKER, &["issue", "show", checkout, number], None)?);
+    let shown = answer(&run(tracker, &["issue", "show", checkout, number], None)?);
     let Some(comments) = shown["comments"].as_array() else {
         return Err(format!(
             "`factorium issue show` answered no comments of {issue}"
@@ -261,11 +267,8 @@ pub(crate) struct Submitted {
     asks: bool,
     /// Where it went so far.
     pub was: Delivery,
-    /// The issue it was last sent to as a comment, unless that was refused.
-    asked: Option<String>,
-    /// The checkout it was last being filed on as a new issue, unless it
-    /// was delivered since.
-    filing: Option<String>,
+    /// Where a delivery of it got to before its answer was had.
+    underway: Underway,
 }
 
 /// Submitted review `review`; none when the store holds no such review.
@@ -296,8 +299,7 @@ pub(crate) fn read(connection: &Connection, review: i64) -> Result<Option<Submit
                     awaited,
                     asks,
                     was,
-                    asked,
-                    filing,
+                    underway: Underway { asked, filing },
                 }))
             },
         )
@@ -322,12 +324,12 @@ impl CheckoutsError {
     }
 }
 
-/// The checkouts `factorium checkout list` answers, each with its origin;
-/// or why they cannot be had.
-pub(crate) fn checkouts() -> Result<Vec<Checkout>, CheckoutsError> {
+/// The checkouts `factorium checkout list` answers, run as `tracker`, each
+/// with its origin; or why they cannot be had.
+pub(crate) fn checkouts(tracker: &str) -> Result<Vec<Checkout>, CheckoutsError> {
     let args = ["checkout", "list"];
-    let name = shown(TRACKER, &args);
-    let output = Command::new(TRACKER)
+    let name = shown(tracker, &args);
+    let output = Command::new(tracker)
         .args(args)
         .stdin(Stdio::null())
         .output()
@@ -360,11 +362,12 @@ pub(crate) fn checkouts() -> Result<Vec<Checkout>, CheckoutsError> {
 /// Review `review` filed as an issue on `checkout`: delivered as it, or
 /// undelivered with what factorium said. Refused `maybe_duplicate`, it is
 /// filed again naming each issue the refusal lists distinct: a person's
-/// review is no worker's finding.
-fn filed(checkout: &str, review: i64, issue: &Issue) -> Delivery {
+/// review is no worker's finding. `tracker` is the program run as
+/// factorium.
+fn filed(tracker: &str, checkout: &str, review: i64, issue: &Issue) -> Delivery {
     let Issue { title, body } = issue;
     let args = ["issue", "add", checkout, title, "--body-file", "-"];
-    let first = spawn(TRACKER, &args, Some(body));
+    let first = spawn(tracker, &args, Some(body));
     let whys: Vec<String> = match &first {
         Ok(output) => duplicates(&answer(output), checkout),
         Err(_) => Vec::new(),
@@ -381,9 +384,9 @@ fn filed(checkout: &str, review: i64, issue: &Issue) -> Delivery {
         for why in &whys {
             again.extend(["--distinct-from", why]);
         }
-        spawn(TRACKER, &again, Some(body))
+        spawn(tracker, &again, Some(body))
     };
-    match answered.and_then(|output| checked(&shown(TRACKER, &args), output)) {
+    match answered.and_then(|output| checked(&shown(tracker, &args), output)) {
         Ok(output) => added(
             checkout,
             &answer(&output),
@@ -393,10 +396,10 @@ fn filed(checkout: &str, review: i64, issue: &Issue) -> Delivery {
     }
 }
 
-/// Runs `TRACKER` with `args` and parses its stdout as a JSON array;
+/// Runs `tracker` with `args` and parses its stdout as a JSON array;
 /// or why it cannot be had.
-fn list(args: &[&str]) -> Result<serde_json::Value, String> {
-    parse_list(&shown(TRACKER, args), spawn(TRACKER, args, None)?)
+fn list(tracker: &str, args: &[&str]) -> Result<serde_json::Value, String> {
+    parse_list(&shown(tracker, args), spawn(tracker, args, None)?)
 }
 
 /// Checks `output` of the run `name` names and parses its stdout as a JSON

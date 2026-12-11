@@ -21,6 +21,9 @@ impl Scratch {
     fn process(&self) -> Process {
         Process {
             db: Some(self.0.join("lightbox.db")),
+            // A factorium of this store's own that is not there: no
+            // checkouts, whoever runs the test.
+            tracker: Some(self.0.join("factorium").display().to_string()),
         }
     }
 
