@@ -336,6 +336,15 @@
       "function": "head",
       "hash": "ba2d0fe693953416",
       "reason": "head is private behind serve's TcpListener interface and handles partial TCP peeks, poll timeouts while draining on SIGTERM, and EINTR/socket errors; reaching it through serve requires real TCP sockets, sleeps, or signals, so no fast test can assert what these lines decide."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox/src/serve.rs",
+      "start": 161,
+      "end": 166,
+      "function": "Releases::anyone",
+      "hash": "1c4fcef0026466c9",
+      "reason": "Releases::anyone is required by agent_cli_runtime::serve::Authenticator but unreachable on every user path because Releases::open returns &[]; it cannot be deleted and no test through serve's interface can reach it."
     }
   ],
   "kept_mutants": [
