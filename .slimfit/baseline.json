@@ -340,6 +340,18 @@
       "seconds": 1.979,
       "suite_seconds": 34.101,
       "reason": "Removed the stray slow sleep marker after the concurrent-delivery check (saving 1.2s of wall time); the remaining CPU time is real lightbox and stand-in factorium process spawns verifying concurrent locking, issue joining across states, project isolation, rollover, failed comments, and crash recovery."
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-core::decide::a_card_on_the_desk_is_its_steps_states_and_pictures_told_apart_by_its_largest_change",
+      "hash": "d3551e67bcb591d2",
+      "reason": "Its assertions do not map onto the tie test: it asserts the card's key, the steps numbered with a gap step stateless, the representative first and the language not chosen folded, a state's name made readable, what was said of a picture and its outline, and the card told by the largest change. The setups conflict: the tie test needs two equal changes to be the largest; this one's 900-pixel change would tell the card, so a merged card could no longer check the tie."
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-core::gap::a_batch_replaces_what_it_draws_and_its_directories_and_leaves_the_rest",
+      "hash": "1c3dcdeba52eb2cc",
+      "reason": "The binary test covers 2% of what this one runs and asserts none of it: this is the pure decision of which earlier pictures a batch replaces (what it draws, its directories) and which it leaves, asserted case by case in-process; the binary test asserts misplaced Screen-Change lines. Moving these cases into a spawned binary would make them slower and less direct."
     }
   ],
   "kept_files": [
@@ -422,6 +434,14 @@
       "commits_90d": 20,
       "commits_total": 20,
       "reason": "Already deep: five public functions (batch, emptied, text, project, declaring) hide all client-side filesystem walking, manifest/flow/excuse parsing, deleted-directory path resolution, and the private git module behind pure lightbox-core outputs; its churn followed add/text/trailer features."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-core/src/desk.rs",
+      "prod_lines": 523,
+      "commits_90d": 17,
+      "commits_total": 17,
+      "reason": "Deep enough: the one home of the desk's view (Desk, Desked, Laid and their parts) and its pure decisions (laid, narrowed, group, switched, went, short), which both the page and /api/ read so a test reads what the page shows (ADR 0004). Its churn is the desk gaining what it shows; each addition is a field of the one view plus the decision that fills it, which would change together wherever split."
     }
   ],
   "kept_spans": [
