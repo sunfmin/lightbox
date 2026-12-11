@@ -279,6 +279,12 @@
       "test": "lightbox-core::decide::a_card_on_the_desk_is_its_steps_states_and_pictures_told_apart_by_its_largest_change",
       "hash": "d3551e67bcb591d2",
       "reason": "Its assertions do not map onto the tie test: it asserts the card's key, the steps numbered with a gap step stateless, the representative first and the language not chosen folded, a state's name made readable, what was said of a picture and its outline, and the card told by the largest change. The setups conflict: the tie test needs two equal changes to be the largest; this one's 900-pixel change would tell the card, so a merged card could no longer check the tie."
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::web::desk::tests::the_judged_text_items_fold_under_their_count_only_when_there_are_any",
+      "hash": "852fa2c7505f8e51",
+      "reason": "Its assertions do not map onto the switcher test: it asserts no judged row for none, and for four the folded row opening /api/projects/1/judged with its count; the switcher test asserts only how many agents wait. One merged test would hold two unrelated parts of the page, the list's judged row and the switcher, hiding which one failed, to save 6 ms."
     }
   ],
   "kept_files": [
