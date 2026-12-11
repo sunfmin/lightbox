@@ -1159,6 +1159,60 @@ impl Drop for Served {
     }
 }
 
+/// A command whose body comes well after its head, as a loaded host or a
+/// client that writes the two apart sends it, is answered from that body,
+/// never as an empty one; so is a second command sent on
+/// the same connection after a pause.
+#[cfg(feature = "serve")]
+#[test]
+fn serve_reads_a_command_s_body_that_arrives_after_its_head() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    let scratch = Scratch::new("late-body");
+    let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
+    let address = served.url.trim_start_matches("http://");
+    let stream = std::net::TcpStream::connect(address).expect("it answers");
+    stream
+        .set_read_timeout(Some(std::time::Duration::from_secs(10)))
+        .unwrap();
+    let mut writer = stream.try_clone().unwrap();
+    let mut reader = BufReader::new(stream);
+    let body = r#"{"command":"doctor"}"#;
+    for round in 0..2 {
+        let head = format!(
+            "POST /doctor HTTP/1.1\r\nHost: {address}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n",
+            body.len()
+        );
+        writer.write_all(head.as_bytes()).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        writer.write_all(body.as_bytes()).unwrap();
+        let mut status = String::new();
+        reader.read_line(&mut status).unwrap();
+        let mut length = 0;
+        loop {
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            if line == "\r\n" {
+                break;
+            }
+            if let Some((name, value)) = line.split_once(':')
+                && name.eq_ignore_ascii_case("content-length")
+            {
+                length = value.trim().parse().unwrap();
+            }
+        }
+        let mut answer = vec![0; length];
+        reader.read_exact(&mut answer).unwrap();
+        let answer = String::from_utf8_lossy(&answer);
+        assert!(
+            status.starts_with("HTTP/1.1 200 "),
+            "{round}: {status}{answer}"
+        );
+        // A pause between commands, as between two a client sends on one
+        // kept connection.
+        std::thread::sleep(std::time::Duration::from_millis(300));
+    }
+}
+
 #[cfg(feature = "serve")]
 #[test]
 fn serve_answers_the_desk_as_a_page_and_as_json_what_it_names_and_no_other_page() {
