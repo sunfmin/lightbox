@@ -2511,22 +2511,10 @@ impl StandIns {
         std::fs::create_dir_all(&bin).unwrap();
         let calls = scratch.0.join("calls");
         let dir = scratch.0.display();
+        let standin = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/standins/launchctl");
         let launchctl = format!(
-            r#"#!/bin/sh
-echo "launchctl $*" >> {dir}/calls
-case "$1" in
-    print)
-        if test -f {dir}/leaving; then rm {dir}/leaving; exit 0; fi
-        test -f {dir}/loaded ;;
-    bootout) mv {dir}/loaded {dir}/leaving 2>/dev/null ;;
-    bootstrap)
-        if test -f {dir}/refuse; then
-            echo "Bootstrap failed: 5: Input/output error" >&2
-            exit 5
-        fi
-        touch {dir}/loaded ;;
-esac
-"#
+            "#!/bin/sh\nexec env FAKE_LAUNCHCTL_DIR=\"{dir}\" \"{}\" \"$@\"\n",
+            standin.display()
         );
         let mut scripts = vec![("launchctl", launchctl)];
         if orca {
@@ -2785,63 +2773,10 @@ fn tracker(scratch: &Scratch, checkouts: &serde_json::Value) -> PathBuf {
     std::fs::create_dir_all(&bin).unwrap();
     std::fs::write(scratch.0.join("checkouts.json"), checkouts.to_string()).unwrap();
     let dir = scratch.0.display();
+    let standin = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/standins/factorium");
     let script = format!(
-        r#"#!/bin/sh
-cd {dir} || exit 9
-case "$1 $2" in
-    "checkout list")
-        if test -f fail-checkouts; then
-            echo "database is locked" >&2
-            exit 1
-        fi
-        cat checkouts.json ;;
-    "issue add")
-        if test -f slow; then sleep 0.3; fi
-        echo "$*" >> issues
-        n=$(wc -l < issues | tr -d ' ')
-        cat > body-$n
-        case "$*" in
-            *--distinct-from*) ;;
-            *) if test -f duplicate.json; then cat duplicate.json; exit 1; fi ;;
-        esac
-        if test -f fail; then
-            echo "the daemon is not running" >&2
-            exit 3
-        fi
-        echo ready > state-$((n + 40))
-        printf '%s' "$4" > title-$((n + 40))
-        if test -f killed; then kill -9 $PPID; exit 0; fi
-        echo "{{\"number\": $((n + 40))}}" ;;
-    "issue list")
-        if test -f list-out; then cat list-out; exit 0; fi
-        rows=
-        for state in $(ls | grep '^state-'); do
-            n=${{state#state-}}
-            if test "$(cat $state)" != closed || test "$4" = --closed; then
-                title=$(cat title-$n 2>/dev/null)
-                rows="$rows${{rows:+, }}{{\"number\": $n, \"title\": \"$title\"}}"
-            fi
-        done
-        echo "[$rows]" ;;
-    "issue comment")
-        if test "$6" != --unless-landing; then exit 2; fi
-        if test -f deaf; then echo "the daemon is not running" >&2; exit 3; fi
-        state=$(cat state-$4)
-        case $state in
-            landing | closed | waiting_for_human)
-                echo "{{\"error\": {{\"code\": \"$state\", \"message\": \"file a new issue\"}}}}"
-                exit 1 ;;
-        esac
-        text=$(printf '%s\n' "$5" | sed 's/\\/\\\\/g; s/"/\\"/g' | awk '{{printf "%s\\n", $0}}')
-        printf '%s\n' "{{\"text\": \"$text\"}}" >> comments-$4
-        if test -f lost; then kill -9 $$; fi
-        echo "{{\"number\": $4}}" ;;
-    "issue show")
-        touch comments-$4
-        printf '%s\n' "{{\"comments\": [$(paste -s -d , comments-$4)]}}" ;;
-    *) exit 2 ;;
-esac
-"#
+        "#!/bin/sh\nexec env FAKE_FACTORIUM_DIR=\"{dir}\" \"{}\" \"$@\"\n",
+        standin.display()
     );
     let path = bin.join("factorium");
     std::fs::write(&path, script).unwrap();
