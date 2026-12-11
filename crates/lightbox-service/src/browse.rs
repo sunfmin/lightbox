@@ -605,4 +605,14 @@ mod tests {
         let message = refused(read("moved", super::outcome_at));
         assert_eq!(message, "an image's outcome, `moved`");
     }
+
+    #[test]
+    fn a_state_the_store_never_writes_is_an_error_naming_it() {
+        assert_eq!(
+            read("done", super::state_at).unwrap(),
+            lightbox_core::State::Done
+        );
+        let message = refused(read("lost", super::state_at));
+        assert_eq!(message, "a state, `lost`");
+    }
 }
