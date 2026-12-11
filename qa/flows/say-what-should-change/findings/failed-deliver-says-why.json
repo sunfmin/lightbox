@@ -1,0 +1,22 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "failed-deliver-says-why",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "A failed /api/deliver attempt shows the server error beside Deliver again and keeps the review listed",
+  "seen": "The error renders and the review stays listed",
+  "repro": [
+    "open ledger",
+    "fail /api/deliver with 500",
+    "click Deliver again"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-11",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

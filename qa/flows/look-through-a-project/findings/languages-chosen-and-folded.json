@@ -1,0 +1,22 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "languages-chosen-and-folded",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "Choosing languages in details.languages reloads with only the chosen languages shown and folds other-language variants behind details.folded",
+  "seen": "Chosen languages show and other languages fold until unfolded",
+  "repro": [
+    "open harbor",
+    "open details.languages, choose en, and submit",
+    "unfold details.folded and switch to ja"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-11",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}
