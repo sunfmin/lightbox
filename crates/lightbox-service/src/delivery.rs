@@ -160,10 +160,9 @@ fn placed(
     }
     let new = issue(review, project);
     if let Some(on) = filing.take() {
-        let args = ["issue", "list", on.as_str(), "--closed"];
-        match run(TRACKER, &args, None) {
+        match list(&["issue", "list", on.as_str(), "--closed"]) {
             Ok(listed) => {
-                if let Some(number) = titled(&answer(&listed), &new.title) {
+                if let Some(number) = titled(&listed, &new.title) {
                     return Ok(Delivery::Delivered {
                         issue: Some(format!("{on}#{number}")),
                         joined: false,
@@ -177,8 +176,8 @@ fn placed(
         }
     }
     let reviews = issues(connection, project)?;
-    let open = match run(TRACKER, &["issue", "list", checkout], None) {
-        Ok(output) => answer(&output),
+    let open = match list(&["issue", "list", checkout]) {
+        Ok(listed) => listed,
         Err(reason) => return undelivered(reason),
     };
     for number in joinable(checkout, &reviews, &open) {
@@ -246,12 +245,14 @@ const PROJECT: &str = "coalesce((SELECT p.origin FROM projects p JOIN images i O
                      ORDER BY v.id LIMIT 1),
                     (SELECT p.origin FROM text_verdicts tv JOIN texts t ON t.id = tv.text
                      JOIN projects p ON p.id = t.project WHERE tv.review = r.id
-                     ORDER BY t.id LIMIT 1))";
+                     ORDER BY t.id LIMIT 1),
+                    (SELECT p.origin FROM batches b JOIN projects p ON p.id = b.project
+                     WHERE b.id = r.batch))";
 
 /// A submitted review, as its delivery weighs it.
 pub(crate) struct Submitted {
     /// The origin of the first version it judged, commented on, or its
-    /// batch saw, else of the first text item it judged.
+    /// batch saw, else of the first text item it judged, else of its batch.
     pub project: Option<String>,
     /// Whether a `lightbox review` waits on its batch.
     awaited: bool,
@@ -325,31 +326,22 @@ impl CheckoutsError {
 /// or why they cannot be had.
 pub(crate) fn checkouts() -> Result<Vec<Checkout>, CheckoutsError> {
     let args = ["checkout", "list"];
+    let name = shown(TRACKER, &args);
     let output = Command::new(TRACKER)
         .args(args)
         .stdin(Stdio::null())
         .output()
         .map_err(|error| {
-            let message = format!("{} did not run: {error}", shown(TRACKER, &args));
+            let message = format!("{name} did not run: {error}");
             if error.kind() == std::io::ErrorKind::NotFound {
                 CheckoutsError::Missing(message)
             } else {
                 CheckoutsError::Failed(message)
             }
         })?;
-    let listed = checked(&shown(TRACKER, &args), output).map_err(CheckoutsError::Failed)?;
-    let listed: serde_json::Value = serde_json::from_slice(&listed.stdout).map_err(|error| {
-        CheckoutsError::Failed(format!(
-            "`factorium checkout list` answered no JSON: {error}"
-        ))
-    })?;
-    let Some(rows) = listed.as_array() else {
-        return Err(CheckoutsError::Failed(String::from(
-            "`factorium checkout list` answered no list",
-        )));
-    };
+    let listed = parse_list(&name, output).map_err(CheckoutsError::Failed)?;
     let mut checkouts = Vec::new();
-    for row in rows {
+    for row in listed.as_array().into_iter().flatten() {
         let (Some(name), Some(path)) = (row["name"].as_str(), row["path"].as_str()) else {
             continue;
         };
@@ -399,6 +391,24 @@ fn filed(checkout: &str, review: i64, issue: &Issue) -> Delivery {
         ),
         Err(reason) => Delivery::Undelivered { reason },
     }
+}
+
+/// Runs `TRACKER` with `args` and parses its stdout as a JSON array;
+/// or why it cannot be had.
+fn list(args: &[&str]) -> Result<serde_json::Value, String> {
+    parse_list(&shown(TRACKER, args), spawn(TRACKER, args, None)?)
+}
+
+/// Checks `output` of the run `name` names and parses its stdout as a JSON
+/// array; or why it cannot be had.
+fn parse_list(name: &str, output: Output) -> Result<serde_json::Value, String> {
+    let listed = checked(name, output)?;
+    let value: serde_json::Value = serde_json::from_slice(&listed.stdout)
+        .map_err(|error| format!("{name} answered no JSON: {error}"))?;
+    if !value.is_array() {
+        return Err(format!("{name} answered no list"));
+    }
+    Ok(value)
 }
 
 /// What `output` says on stdout, as JSON; null for what is none.
