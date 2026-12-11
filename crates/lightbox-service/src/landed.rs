@@ -17,13 +17,13 @@ use rusqlite::Connection;
 use rusqlite::TransactionBehavior::Immediate;
 
 use crate::changed::Tracked;
-use crate::delivery::{checkouts, run};
+use crate::delivery::{CheckoutsError, checkouts, run};
 use crate::failed;
 
 /// Marks landed, each with its change, every clean batch of `project`, else
 /// of every project, whose commit its project's proving branch reaches now;
-/// answers those of them that wait for their batches to land. When factorium cannot list its checkouts,
-/// none waits.
+/// answers those of them that wait for their batches to land. When factorium
+/// is not on `PATH` or lists no checkouts, none waits; a failure refuses.
 pub fn settle(connection: &mut Connection, project: Option<i64>) -> Result<BTreeSet<i64>, Refusal> {
     let mut waiting = BTreeSet::new();
     let mut landed = Vec::new();
@@ -70,7 +70,8 @@ pub fn landing(connection: &Connection, project: i64) -> Result<BTreeSet<i64>, R
 
 /// `project`, else every project, where it has a checkout with a proving
 /// branch: its id, the checkout's path, and that branch as origin's was last
-/// fetched there. None when factorium cannot list its checkouts.
+/// fetched there. None when factorium is not on `PATH`; an error when it
+/// fails or answers invalid JSON.
 fn proved(
     connection: &Connection,
     project: Option<i64>,
@@ -84,8 +85,10 @@ fn proved(
             .map_err(failed)?;
         rows.collect::<Result<_, _>>().map_err(failed)?
     };
-    let Ok(checkouts) = checkouts() else {
-        return Ok(Vec::new());
+    let checkouts = match checkouts() {
+        Ok(checkouts) => checkouts,
+        Err(CheckoutsError::Missing(_)) => return Ok(Vec::new()),
+        Err(CheckoutsError::Failed(message)) => return Err(Refusal::Store { message }),
     };
     let mut proved = Vec::new();
     for (project, origin) in projects {
