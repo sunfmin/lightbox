@@ -2,6 +2,17 @@
   "name": "lightbox-qa",
   "private": true,
   "description": "The Playwright that trot-cli replays lightbox's own flows with (qa/)",
+  "scripts": {
+    "pictures": "node pictures/pictures.ts",
+    "serve": "node pictures/serve.ts",
+    "test:annotate": "node pictures/annotate.ts",
+    "test:chosen": "node pictures/chosen.ts",
+    "test:panel": "node pictures/panel.ts",
+    "test:receipt": "node pictures/receipt.ts",
+    "test:kept": "node pictures/kept.ts",
+    "test:stop": "node pictures/stop.ts",
+    "test:pictures": "node pictures/annotate.ts && node pictures/chosen.ts && node pictures/panel.ts && node pictures/receipt.ts && node pictures/stop.ts && node pictures/kept.ts"
+  },
   "devDependencies": {
     "@playwright/test": "1.65.2"
   }

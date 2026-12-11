@@ -18,6 +18,5 @@ target/
 /.claude/skills/rolesmith-rust-cli-coder/
 # rolesmith: end
 pictures/out
-__pycache__/
 node_modules/
 .trot-cli/

@@ -1,7 +1,7 @@
 # This repo's documents, each under its kind (`docfit check --help`).
-# `shots`, `harbor` and `ledger` are factorium checkouts the tests' and the
+# `shots`, `harbor`, `ledger` and `tall` are factorium checkouts the tests' and the
 # fixture store's stand-in trackers name, no trackers.
-not_issue_refs = ["shots", "harbor", "ledger"]
+not_issue_refs = ["shots", "harbor", "ledger", "tall"]
 
 # The manual's topics, code the binary prints.
 ignore = ["crates/lightbox-core/src/**"]
