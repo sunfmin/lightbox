@@ -1,0 +1,29 @@
+{
+  "tip": "6c2ca8bf0f709672740913578564e7dbc62d5e7c",
+  "from": "ee8b6dfadbace10a2251cca9977c900edb431b5b",
+  "pool": 13,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox/src/web/desk.rs:531:45: replace * with + in crop",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web/desk.rs:531:45: replace * with / in crop",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web/desk.rs:29:5: replace page -> String with \"xyzzy\".into()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web/desk.rs:531:60: replace * with + in crop",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web/desk.rs:531:49: replace / with % in crop",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
