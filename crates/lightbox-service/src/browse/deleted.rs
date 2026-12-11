@@ -134,7 +134,7 @@ pub fn of(process: &Process, name: &str) -> Result<Option<Deleted>, Refusal> {
 /// What is deleted of project `id`.
 pub fn page(process: &Process, id: i64) -> Result<Option<Deleted>, Refusal> {
     let mut store = open(process)?;
-    let landing = settle(store.connection(), Some(id))?;
+    let landing = settle(process, store.connection(), Some(id))?;
     let connection = store.connection();
     let Some(project) = project(connection, id)? else {
         return Ok(None);

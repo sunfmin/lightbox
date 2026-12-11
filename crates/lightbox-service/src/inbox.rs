@@ -48,7 +48,7 @@ struct Gathered {
 
 /// Reads [`Gathered`] from the store.
 fn gathered(process: &Process, connection: &mut Connection) -> Result<Gathered, Refusal> {
-    let landing = settle(connection, None)?;
+    let landing = settle(process, connection, None)?;
     let mut deleted = BTreeMap::new();
     for (project, _) in listed(connection)? {
         deleted.insert(project.id, gone(connection, project.id, &landing)?);
@@ -1014,7 +1014,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let db = dir.join("lightbox.db");
-        let process = Process::new(Some(db.clone()));
+        let mut process = Process::new(Some(db.clone()));
+        // A factorium of this store's own that is not there: no checkouts,
+        // whoever runs the test.
+        process.tracker = Some(dir.join("factorium").display().to_string());
         {
             let mut store = open(&process).unwrap();
             let flows = r#"[{"name":"Open","description":"Starts","steps":[{"name":"Start","description":"First","screen":"home","state":"start"}]}]"#;

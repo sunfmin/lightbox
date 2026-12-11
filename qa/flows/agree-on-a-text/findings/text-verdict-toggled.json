@@ -1,0 +1,23 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "text-verdict-toggled",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "A text item verdict in the review column toggles between Accept and Ignore via Ignore instead / Accept instead, and can be removed",
+  "seen": "It toggles and removes cleanly",
+  "repro": [
+    "open almanac",
+    "accept the text item",
+    "click Ignore instead then Accept instead in the review column",
+    "click Remove"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-11",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

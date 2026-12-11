@@ -29,8 +29,10 @@ impl Scratch {
         Scratch(dir)
     }
 
-    fn db(&self) -> PathBuf {
-        self.0.join("lightbox.db")
+    fn process(&self) -> Process {
+        let mut process = Process::new(Some(self.0.join("lightbox.db")));
+        process.tracker = Some(self.0.join("factorium").display().to_string());
+        process
     }
 }
 
@@ -141,7 +143,7 @@ fn claims_in(dir: &std::path::Path) -> Vec<PathBuf> {
 #[test]
 fn exif_rotated_jpeg_records_upright_size_allows_upright_annotations_and_diffs_without_resize() {
     let scratch = Scratch::new("exif");
-    let process = Process::new(Some(scratch.db())).serving();
+    let process = scratch.process().serving();
 
     // Raw 60x40 JPEGs with EXIF orientations 6 (90° CW) and 8 (270° CW) display as 40x60.
     let Answer::Added(added1) = answer(
@@ -287,7 +289,7 @@ fn exif_rotated_jpeg_records_upright_size_allows_upright_annotations_and_diffs_w
 #[test]
 fn cli_inbox_leaves_no_claims_and_concurrent_desk_requests_measure_cleanly() {
     let scratch = Scratch::new("claims");
-    let cli = Process::new(Some(scratch.db()));
+    let cli = scratch.process();
     let names: Vec<String> = (0..6).map(|i| format!("pic-{i}.png")).collect();
     let v1: Vec<(&str, Vec<u8>)> = names
         .iter()
@@ -358,7 +360,7 @@ fn cli_inbox_leaves_no_claims_and_concurrent_desk_requests_measure_cleanly() {
     }
 
     // Serving process handles concurrent desk requests through its bounded worker cleanly.
-    let serving = Process::new(Some(scratch.db())).serving();
+    let serving = scratch.process().serving();
     std::thread::scope(|scope| {
         for _ in 0..8 {
             let serving = serving.clone();

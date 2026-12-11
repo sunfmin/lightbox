@@ -1,0 +1,21 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "screen-change-shown",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "A changed picture displays its commit Screen-Change text over it, and one without a trailer says no agent said what changed",
+  "seen": "Commit Screen-Change texts render over changed pictures",
+  "repro": [
+    "open pilot Share a chart and Measure a depth",
+    "open harbor Signed in"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-11",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

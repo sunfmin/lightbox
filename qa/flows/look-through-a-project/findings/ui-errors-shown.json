@@ -1,0 +1,22 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "ui-errors-shown",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "Failed /api/display, /api/languages, and /deleted requests render error feedback in place, and a failed /deleted unfold retries when opened again",
+  "seen": "Each error renders in place and /deleted retries",
+  "repro": [
+    "fail /api/display and click Narrow",
+    "fail /api/languages and submit the picker",
+    "fail /deleted once, unfold Deleted, then close and unfold again"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-11",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

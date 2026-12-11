@@ -1,0 +1,10 @@
+{
+  "tree": "6bdc9a3d6543d9f5dbf65e9b6990bbd6c1deffd7+d1fba762150c532c",
+  "lines": 425,
+  "serves": "lightbox#6",
+  "considered": "Weighed migrating serve onto agent_cli_runtime::serve::Server::pages(...) to delete Relay, head(), and web/http.rs; kept them because pinned agent-cli-runtime lacks keep-alive idle timeouts, drains unread bodies unconditionally on 413, and Authenticator::authenticate lacks method/path to enforce Content-Type on command POSTs without rejecting page GETs.",
+  "reviewer": "codex:01a26545-7987-7950-8661-50c94a1358f7:default",
+  "author": "agy:48e39752-69af-5c3c-918d-fb12207c7ca0:default",
+  "cut": "In crates/lightbox-core/src/view.rs, have is_json reuse body_kind and share the optional-port check across all loopback host forms. In crates/lightbox/src/serve.rs and crates/lightbox/src/web.rs, share the ordered Host, Sec-Fetch-Site, and Origin rejection messages while retaining each parser’s header handling. In crates/lightbox/src/web.rs, keep the early REVIEW_LIMIT check and remove post’s second size check and nested take because web/http.rs already bounds the reader by the accepted Content-Length. In crates/lightbox/src/serve.rs, poll a nonblocking front listener using the existing POLL interval and delete wake_on and its join. In crates/lightbox/src/review.rs, calculate the remaining overall time once per poll and share the sleep, preserving the separate timeout and outage answers.",
+  "answer": "Applied all five cuts: is_json now reuses body_kind and is_loopback_host shares the port check; lightbox_core::view::refused_headers shares the ordered Host/Sec-Fetch-Site/Origin refusal messages between serve.rs and web.rs; removed the duplicate take and REVIEW_LIMIT check from web::post; deleted wake_on and its join thread in serve.rs, waking the blocking front.accept() directly via TcpStream::connect_timeout on shutdown instead of polling a nonblocking listener (avoiding 50ms accept-poll latency across browser fetches and tests); unified remaining-time computation and sleep in review::poll_until."
+}

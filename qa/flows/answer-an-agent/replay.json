@@ -1,55 +1,61 @@
 {
   "kind": "trot-cli.replay",
   "version": 1,
-  "commit": "cd384abfc187038233653edf288da703e5552be4",
+  "commit": "bbb50a10e4fa6ac9ec7a01127015d8833e4cd8e9",
   "verdict": "green",
   "findings": [
     {
       "id": "awaited-first",
       "result": "passed",
-      "commit": "cd384abfc187038233653edf288da703e5552be4",
+      "commit": "bbb50a10e4fa6ac9ec7a01127015d8833e4cd8e9",
       "red": null
     },
     {
       "id": "awaited-judged",
       "result": "passed",
-      "commit": "cd384abfc187038233653edf288da703e5552be4",
+      "commit": "bbb50a10e4fa6ac9ec7a01127015d8833e4cd8e9",
       "red": null
     },
     {
       "id": "awaited-line-leaves",
       "result": "passed",
-      "commit": "cd384abfc187038233653edf288da703e5552be4",
+      "commit": "bbb50a10e4fa6ac9ec7a01127015d8833e4cd8e9",
       "red": null
     },
     {
       "id": "batch-alone",
       "result": "passed",
-      "commit": "cd384abfc187038233653edf288da703e5552be4",
+      "commit": "bbb50a10e4fa6ac9ec7a01127015d8833e4cd8e9",
       "red": null
     },
     {
       "id": "batch-keeps-no-place",
       "result": "passed",
-      "commit": "cd384abfc187038233653edf288da703e5552be4",
+      "commit": "bbb50a10e4fa6ac9ec7a01127015d8833e4cd8e9",
       "red": null
     },
     {
       "id": "no-verdict-unasked",
       "result": "passed",
-      "commit": "cd384abfc187038233653edf288da703e5552be4",
+      "commit": "bbb50a10e4fa6ac9ec7a01127015d8833e4cd8e9",
       "red": null
     },
     {
       "id": "only-its-batch",
       "result": "passed",
-      "commit": "cd384abfc187038233653edf288da703e5552be4",
+      "commit": "bbb50a10e4fa6ac9ec7a01127015d8833e4cd8e9",
       "red": null
     },
     {
       "id": "review-ends",
       "result": "passed",
-      "commit": "cd384abfc187038233653edf288da703e5552be4",
+      "commit": "bbb50a10e4fa6ac9ec7a01127015d8833e4cd8e9",
+      "red": null
+    },
+    {
+      "id": "waiting-fails-fast",
+      "result": "passed",
+      "commit": "bbb50a10e4fa6ac9ec7a01127015d8833e4cd8e9",
       "red": null
     }
   ],

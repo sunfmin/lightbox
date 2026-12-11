@@ -1,0 +1,22 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "draft-edited-and-removed",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "A drafted comment can be edited and removed both from the review column and from its numbered mark tag on the picture",
+  "seen": "Both edit and remove paths update the draft and marks",
+  "repro": [
+    "comment on a picture",
+    "edit the comment in #review and via its +1 mark tag",
+    "add a second comment, remove one from #review and the other from its +1 mark tag"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-11",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

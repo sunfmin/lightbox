@@ -18,16 +18,21 @@ use rusqlite::TransactionBehavior::Immediate;
 
 use crate::changed::Tracked;
 use crate::delivery::{CheckoutsError, checkouts, run};
-use crate::failed;
+use crate::{Process, failed};
 
 /// Marks landed, each with its change, every clean batch of `project`, else
 /// of every project, whose commit its project's proving branch reaches now;
-/// answers those of them that wait for their batches to land. When factorium
-/// is not on `PATH` or lists no checkouts, none waits; a failure refuses.
-pub fn settle(connection: &mut Connection, project: Option<i64>) -> Result<BTreeSet<i64>, Refusal> {
+/// answers those of them that wait for their batches to land. When
+/// `process`'s factorium is not there or lists no checkouts, none waits; a
+/// failure refuses.
+pub fn settle(
+    process: &Process,
+    connection: &mut Connection,
+    project: Option<i64>,
+) -> Result<BTreeSet<i64>, Refusal> {
     let mut waiting = BTreeSet::new();
     let mut landed = Vec::new();
-    for (project, path, proving) in proved(connection, project)? {
+    for (project, path, proving) in proved(process, connection, project)? {
         waiting.insert(project);
         for (commit, batches) in unlanded(connection, project)? {
             let args = [
@@ -63,16 +68,21 @@ pub fn settle(connection: &mut Connection, project: Option<i64>) -> Result<BTree
 
 /// Whether `project` waits for its batches to land, as [`settle`] answers it,
 /// and marks none.
-pub fn landing(connection: &Connection, project: i64) -> Result<BTreeSet<i64>, Refusal> {
-    let proved = proved(connection, Some(project))?.into_iter();
+pub fn landing(
+    process: &Process,
+    connection: &Connection,
+    project: i64,
+) -> Result<BTreeSet<i64>, Refusal> {
+    let proved = proved(process, connection, Some(project))?.into_iter();
     Ok(proved.map(|(project, _, _)| project).collect())
 }
 
 /// `project`, else every project, where it has a checkout with a proving
 /// branch: its id, the checkout's path, and that branch as origin's was last
-/// fetched there. None when factorium is not on `PATH`; an error when it
-/// fails or answers invalid JSON.
+/// fetched there. None when `process`'s factorium is not there; an error
+/// when it fails or answers invalid JSON.
 fn proved(
+    process: &Process,
     connection: &Connection,
     project: Option<i64>,
 ) -> Result<Vec<(i64, String, String)>, Refusal> {
@@ -85,7 +95,7 @@ fn proved(
             .map_err(failed)?;
         rows.collect::<Result<_, _>>().map_err(failed)?
     };
-    let checkouts = match checkouts() {
+    let checkouts = match checkouts(process.tracker()) {
         Ok(checkouts) => checkouts,
         Err(CheckoutsError::Missing(_)) => return Ok(Vec::new()),
         Err(CheckoutsError::Failed(message)) => return Err(Refusal::Store { message }),

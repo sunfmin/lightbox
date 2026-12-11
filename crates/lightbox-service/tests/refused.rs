@@ -19,7 +19,11 @@ impl Scratch {
     }
 
     fn process(&self) -> Process {
-        Process::new(Some(self.0.join("lightbox.db")))
+        let mut process = Process::new(Some(self.0.join("lightbox.db")));
+        // A factorium of this store's own that is not there: no
+        // checkouts, whoever runs the test.
+        process.tracker = Some(self.0.join("factorium").display().to_string());
+        process
     }
 
     /// `request`, answered on this store.

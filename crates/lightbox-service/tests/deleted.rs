@@ -45,13 +45,21 @@ fn run(paths: &[&str]) -> Request {
     }
 }
 
+/// The process of a store in `dir`, its factorium one of the test's own
+/// that is not there: no checkouts, whoever runs the test.
+fn process(dir: &std::path::Path) -> Process {
+    let mut process = Process::new(Some(dir.join("lightbox.db")));
+    process.tracker = Some(dir.join("factorium").display().to_string());
+    process
+}
+
 #[test]
 fn a_picture_no_manifest_names_is_deleted_under_its_directory() {
     let name = format!("{}-deleted-{}", env!("CARGO_PKG_NAME"), std::process::id());
     let dir = std::env::temp_dir().join(name);
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let process = Process::new(Some(dir.join("lightbox.db")));
+    let process = process(&dir);
     for paths in [&["out/a.gif", "out/b.gif"][..], &["out/a.gif"]] {
         let added = answer(&process, run(paths));
         assert!(matches!(added, Answer::Added(_)), "{added:?}");
@@ -78,7 +86,7 @@ fn the_pictures_dropped_last_are_listed_first_and_those_dropped_together_by_path
     let dir = std::env::temp_dir().join(name);
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let process = Process::new(Some(dir.join("lightbox.db")));
+    let process = process(&dir);
     let all = &["out/a.gif", "out/b.gif", "out/d.gif", "out/c.gif"][..];
     for paths in [all, &["out/a.gif", "out/b.gif"], &["out/a.gif"]] {
         let added = answer(&process, run(paths));
@@ -107,7 +115,7 @@ fn an_out_of_order_older_commit_in_a_detached_worktree_does_not_delete_newer_pic
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let db = dir.join("lightbox.db");
-    let process = Process::new(Some(db.clone()));
+    let process = process(&dir);
 
     let flow = lightbox_core::Flow {
         name: "onboarding".into(),

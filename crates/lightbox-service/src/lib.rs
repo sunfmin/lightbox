@@ -47,12 +47,16 @@ use lightbox_core::{Answer, Request};
 
 /// What the process that runs `handle` was given, on its own machine: where
 /// its store is (`--db`; else `lightbox`'s environment or XDG data
-/// directory, as the runtime finds it), and, in `serve`, the bounded
-/// background worker that measures picture differences.
+/// directory, as the runtime finds it), the factorium it runs, and, in
+/// `serve`, the bounded background worker that measures picture differences.
 #[derive(Clone, Debug, Default)]
 pub struct Process {
     /// `--db`.
     pub db: Option<PathBuf>,
+    /// The program run as factorium, for its checkouts and to deliver
+    /// reviews; None runs `factorium` as `PATH` finds it. One that is not
+    /// there reads as no factorium on this host.
+    pub tracker: Option<String>,
     differences: Option<difference::Worker>,
 }
 
@@ -62,6 +66,7 @@ impl Process {
     pub fn new(db: Option<PathBuf>) -> Self {
         Process {
             db,
+            tracker: None,
             differences: None,
         }
     }
@@ -79,6 +84,13 @@ impl Process {
         if let Some(worker) = &self.differences {
             worker.stop();
         }
+    }
+
+    /// The program run as factorium.
+    pub(crate) fn tracker(&self) -> &str {
+        self.tracker
+            .as_deref()
+            .unwrap_or(lightbox_core::agent::TRACKER)
     }
 }
 
@@ -183,7 +195,7 @@ fn doctor(process: &Process) -> Answer {
     let read = Store::open(BINARY, process.db.as_deref(), STEPS).and_then(|mut store| {
         Ok((
             report(process, &mut store)?,
-            alternating(store.connection())?,
+            alternating(process, store.connection())?,
         ))
     });
     let store = match read {
@@ -249,7 +261,10 @@ fn report(process: &Process, store: &mut Store) -> Result<StoreReport, Refusal> 
 /// left out; no batch is marked landed, as `doctor` changes nothing.
 ///
 /// [`RECENT`]: lightbox_core::RECENT
-fn alternating(connection: &rusqlite::Connection) -> Result<Vec<Finding>, Refusal> {
+fn alternating(
+    process: &Process,
+    connection: &rusqlite::Connection,
+) -> Result<Vec<Finding>, Refusal> {
     let mut statement = connection
         .prepare(
             "SELECT p.origin, i.path, p.id, i.id, bi.variants FROM (SELECT image, batch, variants,
@@ -273,7 +288,11 @@ fn alternating(connection: &rusqlite::Connection) -> Result<Vec<Finding>, Refusa
     sets.retain(|_, sets| lightbox_core::alternates(sets));
     let owners: BTreeSet<i64> = sets.keys().map(|(_, _, owner, _)| *owner).collect();
     for owner in owners {
-        let gone = browse::deleted::gone(connection, owner, &landed::landing(connection, owner)?)?;
+        let gone = browse::deleted::gone(
+            connection,
+            owner,
+            &landed::landing(process, connection, owner)?,
+        )?;
         sets.retain(|(_, _, _, image), _| !gone.images.contains_key(image));
     }
     Ok((sets.iter())
@@ -341,7 +360,7 @@ fn add(process: &Process, batch: Batch, dry_run: bool, awaited: bool) -> Result<
         true => (BTreeMap::new(), Vec::new()),
         false => (
             alignment::agreed(process, store.connection(), &project, &read)?,
-            gap::gaps(store.connection(), &project, &batch)?,
+            gap::gaps(process, store.connection(), &project, &batch)?,
         ),
     };
     let mut transaction = write(&mut store, dry_run)?;
@@ -691,6 +710,8 @@ fn persist(
 /// Writes `bytes` as the file `name` in `dir`, a blob or a thumbnail,
 /// unless it is there: written whole beside it under a name of its own,
 /// this thread's, flushed, then moved over, so it is never there in part.
+/// A move that fails while the file is there lost a race to a writer of the
+/// same name, whose bytes are the same: stored all the same.
 fn stored(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), Refusal> {
     let file = dir.join(name);
     if file.exists() {
@@ -709,7 +730,7 @@ fn stored(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), Refusal> {
     }
     if let Err(error) = std::fs::rename(&partial, &file) {
         let _ = std::fs::remove_file(&partial);
-        if error.kind() == std::io::ErrorKind::AlreadyExists && file.exists() {
+        if file.exists() {
             return Ok(());
         }
         return Err(io(&file, &error));
