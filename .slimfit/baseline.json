@@ -273,6 +273,12 @@
       "test": "lightbox::binary::add_names_each_screen_state_changed_visibly_until_a_commit_says_what_changed",
       "hash": "e4c083c7d365d20e",
       "reason": "Its assertions do not map onto the misplaced-trailers test: this one asserts which screen states stay undescribed across drawings and commits (variants, a faint change, a loose picture, a commit naming a screen, a later change asked again) and the texts each version keeps; the other asserts only lines outside the trailers named as misplaced. Their setups conflict: the other's commits put Screen-Change lines on the same pictures, which would describe what this one asserts is still undescribed."
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-core::decide::a_card_on_the_desk_is_its_steps_states_and_pictures_told_apart_by_its_largest_change",
+      "hash": "d3551e67bcb591d2",
+      "reason": "Its assertions do not map onto the tie test: it asserts the card's key, the steps numbered with a gap step stateless, the representative first and the language not chosen folded, a state's name made readable, what was said of a picture and its outline, and the card told by the largest change. The setups conflict: the tie test needs two equal changes to be the largest; this one's 900-pixel change would tell the card, so a merged card could no longer check the tie."
     }
   ],
   "kept_files": [
