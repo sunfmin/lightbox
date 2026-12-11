@@ -1,0 +1,7 @@
+{
+  "tree": "8fc498c0b6f2fa1faabb61530a2123c9feabf027+d1fba762150c532c",
+  "picker": "codex:01a26611-5850-7451-af0f-38bf9726136e:default",
+  "author": "claude-code:7d753327-2564-5f61-8a0e-7035d44bb7b2:opus",
+  "none": "Both candidates replace the function body with Default::default(), which requires a Default implementation for Answer.",
+  "added_lines": 4
+}

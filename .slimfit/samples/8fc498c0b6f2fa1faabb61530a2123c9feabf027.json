@@ -1,0 +1,17 @@
+{
+  "tip": "8fc498c0b6f2fa1faabb61530a2123c9feabf027",
+  "from": "dd6b27ae539b97edf05c9f1f167c1a7f6f9541a9",
+  "pool": 2,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox-service/src/agent.rs:122:5: replace uninstall -> Answer with Default::default()",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-service/src/agent.rs:131:5: replace removed -> Answer with Default::default()",
+        "outcome": "unviable"
+      }
+    ]
+  }
+}
