@@ -677,6 +677,55 @@ mod tests {
     }
 
     #[test]
+    fn aligned_cards_fold_in_a_details_group_while_other_groups_stay_open() {
+        use lightbox_core::alignment::Group;
+        use lightbox_core::desk::Laid;
+        let card = |key: &str, name: &str, group: Group| Laid {
+            key: key.to_owned(),
+            kind: "directory".to_owned(),
+            name: name.to_owned(),
+            description: String::new(),
+            group,
+            steps: Vec::new(),
+            telling: None,
+        };
+        let mut view = desk(News::default());
+        let open = view.open.as_mut().unwrap();
+        open.cards
+            .push(card("directory:changed", "Changed card", Group::Changed));
+        open.cards
+            .push(card("directory:aligned", "Aligned card", Group::Aligned));
+        let page = drawn(&view);
+        let aligned = page
+            .split_once("<details class=group>")
+            .and_then(|(_, rest)| rest.split_once("</details>"))
+            .expect("aligned group folded in <details class=group>")
+            .0;
+        assert!(
+            aligned.starts_with(
+                "<summary><span class=\"dot aligned\" aria-hidden=true></span> Aligned <span class=quiet>1</span></summary><ol>"
+            ),
+            "{aligned}"
+        );
+        assert!(aligned.contains("Aligned card"), "{aligned}");
+        assert!(!aligned.contains("Changed card"), "{aligned}");
+
+        let changed = page
+            .split_once("<section class=group>")
+            .and_then(|(_, rest)| rest.split_once("</section>"))
+            .expect("changed group open in <section class=group>")
+            .0;
+        assert!(
+            changed.starts_with(
+                "<h2><span class=\"dot changed\" aria-hidden=true></span> Changed since you looked <span class=quiet>1</span></h2><ol>"
+            ),
+            "{changed}"
+        );
+        assert!(changed.contains("Changed card"), "{changed}");
+        assert!(!changed.contains("Aligned card"), "{changed}");
+    }
+
+    #[test]
     fn small_image_crop_multiplies_before_dividing() {
         use lightbox_core::alignment::{Alignment, Group};
         use lightbox_core::desk::{Drawn, Laid, Pic, Placed, Telling};

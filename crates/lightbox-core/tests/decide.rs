@@ -561,6 +561,21 @@ fn a_review_that_times_out_names_itself_and_exits_with_its_own_code() {
 }
 
 #[test]
+fn a_runtime_refused_answer_keeps_its_exit_code_status_and_json_shape() {
+    use agent_cli_runtime::{Outcome, Refusal, Refused};
+    let refused = Refused::from(Refusal::BadRequest {
+        message: String::from("bad cursor"),
+    });
+    let expected_exit = refused.exit_code();
+    let expected_status = refused.http_status();
+    let expected_json = serde_json::to_value(&refused).unwrap();
+    let answer = Answer::from(refused);
+    assert_eq!(Outcome::exit_code(&answer), expected_exit);
+    assert_eq!(Outcome::http_status(&answer), expected_status);
+    assert_eq!(serde_json::to_value(&answer).unwrap(), expected_json);
+}
+
+#[test]
 fn a_review_goes_to_the_first_checkout_of_its_project_else_nowhere_with_why() {
     use lightbox_core::Delivery;
     use lightbox_core::delivery::{self, Checkout, Route, route};

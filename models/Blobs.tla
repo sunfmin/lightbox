@@ -3,7 +3,7 @@
    adds running at once, each of the same picture, so of one blob. `persist`
    sequences writing each new blob whole under a name of its own and renaming
    it over (`stored`; one that finds the name there skips its write, and a
-   concurrent `AlreadyExists` rename treats the existing blob as named),
+   concurrent rename error when the file already exists treats the existing blob as named),
    inserting the uncommitted rows, flushing the blobs' directory (`named`:
    Unix-only `sync_all` on `blobs/` and its parent; Windows flushes no
    directory, so the power-failure durability guarantee modeled by `Flush`

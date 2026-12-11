@@ -2,11 +2,11 @@
   "suites": {
     "rust": {
       "prod_lines": 11585,
-      "test_lines": 11046,
-      "tests": 176,
+      "test_lines": 11101,
+      "tests": 177,
       "failures": 0,
       "test_seconds": 0.197,
-      "covered_lines": 7314,
+      "covered_lines": 7321,
       "uncovered_lines": 58
     }
   },
@@ -267,6 +267,72 @@
       "seconds": 0.7949999999999999,
       "suite_seconds": 37.756,
       "reason": "Its time is a real lightbox serve, three real repos, and a real lightbox review run to its 1s timeout; the awaited review first in the switcher exists only once that real process times out"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::binary::a_picture_s_alignment_follows_its_looks_its_comments_and_what_landed",
+      "hash": "210d38a280469141",
+      "reason": "checks the alignment lifecycle (3 looks across half-hour windows to aligned, unlanded add naming aligned pictures, landed baseline skipping unlanded v2, inbox counts and desk news, replacing a done note after look, and done --summary with verdict done_looks in changes --since); the other test checks done-before-fix and dirty/unlanded sibling batches not blocking acted, so merging would tangle their branch and look histories and hide which behaviour failed"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::binary::add_names_each_screen_state_changed_visibly_until_a_commit_says_what_changed",
+      "hash": "e4c083c7d365d20e",
+      "reason": "checks visible vs faint changes across variants and loose pictures, initial commit text retention, multiline Unicode trailers, screen-level prefixes, and per-version texts arrays; the other test checks misplaced Screen-Change lines outside git trailers, whose commits would alter the version text histories asserted here and hide which behaviour failed"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::binary::review_times_out_with_its_own_code_and_the_review_is_read_later_never_delivered",
+      "hash": "0006bd0527ad384d",
+      "reason": "checks invalid --timeout refusal, missing orca, review exiting 3 on timeout, late submission marked delivered without an issue, feedback reading it, and batches.awaited; the other test requires serve to restart while review stays alive and exits 0, so the two setups conflict"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-service::inbox::tests::awaited_reads_project_from_batches_even_for_empty_batches",
+      "hash": "84b5dc73593e969a",
+      "reason": "10ms in-memory SQLite unit test asserting awaited() reads b.project even for an empty batch with no batch_images rows; the binary restart test always adds an image and never queries an empty awaited batch"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-service::inbox::tests::counted_pairs_seq_and_batch_from_one_winning_row",
+      "hash": "a08d7464289c3f55",
+      "reason": "10ms in-memory SQLite unit test asserting counted() pairs winning seq=2 with its own batch=10 rather than max(batch)=11 carrying older seq=1; the binary alignment test never constructs an out-of-order higher batch with an older seq"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-service::thumbnail::tests::dimensions_matches_decoded_for_every_jpeg_exif_orientation",
+      "hash": "aff903bf7bc1f555",
+      "reason": "10ms unit test verifying lightbox_core::dimensions agrees with thumbnail::decoded (real JPEG decode + apply_orientation) for all EXIF orientations 1..=8 in LE and BE; lightbox-core has no image crate and its test only checks synthetic SOF0 bytes"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::web::desk::tests::the_judged_text_items_fold_under_their_count_only_when_there_are_any",
+      "hash": "852fa2c7505f8e51",
+      "reason": "fast in-memory HTML unit test asserting <details class=judged> appears only when judged > 0 and shows the count; the switcher test checks awaited agent pluralization and asserts nothing about judged texts, so merging saves no setup and would hide which feature failed"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::review::tests::poll_stops_after_retry_window_on_persistent_outage_and_immediately_on_other_refusals",
+      "hash": "7f7324d4c2bc53d7",
+      "reason": "7ms unit test asserting poll_until gives up after retry_window on persistent unreachable and stops immediately after 1 call on non-transient NotFound; the other test checks transient recovery to feedback, with different transport stubs and no shared setup"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::binary::a_landed_run_of_a_directory_deletes_what_it_lacks_until_one_draws_it_again",
+      "kind": "slow-test",
+      "hash": "bf2e55c0de300fc8",
+      "seconds": 2.375,
+      "suite_seconds": 36.894,
+      "reason": "Its time is a real lightbox serve, real git repo and second worktree, and real lightbox binary invocations checking each deletion rule (partial, unlanded, landed, re-drawn with verdict, older worktree, removed flows and steps, loose files, and desk/API responses); shrinking it would drop end-to-end process and git ancestry checks."
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::binary::a_review_joins_the_newest_review_issue_of_its_project_that_takes_work_else_is_filed",
+      "kind": "slow-test",
+      "hash": "70256ea6976910e5",
+      "seconds": 1.979,
+      "suite_seconds": 34.101,
+      "reason": "Removed the stray slow sleep marker after the concurrent-delivery check (saving 1.2s of wall time); the remaining CPU time is real lightbox and stand-in factorium process spawns verifying concurrent locking, issue joining across states, project isolation, rollover, failed comments, and crash recovery."
     }
   ],
   "kept_files": [
@@ -325,6 +391,59 @@
       "commits_90d": 22,
       "commits_total": 22,
       "reason": "Already deep: two public functions, inbox and desk, worked out from one read of the store (gathered) so they agree; the dealing into cards behind them is the module's own work and would leak if split"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox/src/web/desk.rs",
+      "prod_lines": 482,
+      "commits_90d": 22,
+      "commits_total": 22,
+      "reason": "Already deep: its interface is one function (page) plus ENTER, hiding the entire desk HTML rendering (switcher, news, switches, language picker, groups, batch view, asks bar, crops, embedded JSON) over pure Desk data with no I/O or pass-throughs; its churn followed desk features."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-service/src/review.rs",
+      "prod_lines": 463,
+      "commits_90d": 20,
+      "commits_total": 20,
+      "reason": "Already deep: four public command handlers (submit, awaited, feedback, done) hide immediate SQLite transactions, review validation, change-log Edit tracking, delivery handoff, and atomic read/done state transitions; its churn followed review and text-item features."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox/src/submit.rs",
+      "prod_lines": 447,
+      "commits_90d": 20,
+      "commits_total": 20,
+      "reason": "Already deep: five public functions (batch, emptied, text, project, declaring) hide all client-side filesystem walking, manifest/flow/excuse parsing, deleted-directory path resolution, and the private git module behind pure lightbox-core outputs; its churn followed add/text/trailer features."
+    }
+  ],
+  "kept_spans": [
+    {
+      "suite": "rust",
+      "file": "crates/lightbox/src/serve.rs",
+      "start": 309,
+      "end": 323,
+      "function": "head",
+      "hash": "ba2d0fe693953416",
+      "reason": "head is private behind serve's TcpListener interface and handles partial TCP peeks, poll timeouts while draining on SIGTERM, and EINTR/socket errors; reaching it through serve requires real TCP sockets, sleeps, or signals, so no fast test can assert what these lines decide."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox/src/serve.rs",
+      "start": 161,
+      "end": 166,
+      "function": "Releases::anyone",
+      "hash": "1c4fcef0026466c9",
+      "reason": "Releases::anyone is required by agent_cli_runtime::serve::Authenticator but unreachable on every user path because Releases::open returns &[]; it cannot be deleted and no test through serve's interface can reach it."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-service/src/agent.rs",
+      "start": 127,
+      "end": 129,
+      "function": "uninstall",
+      "hash": "3fd0636df3daafe9",
+      "reason": "uninstall reads HOME from the process environment and spawns id and launchctl; reaching std::fs::remove_file's non-NotFound error arm safely requires a subprocess with isolated HOME and stub launchctl on PATH, which is a slow process-spawn test against host tooling."
     }
   ],
   "kept_mutants": [
@@ -363,8 +482,8 @@
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 184,
-      "test_seconds": 57.471
+      "uncovered_lines": 177,
+      "test_seconds": 34.101
     }
   }
 }
