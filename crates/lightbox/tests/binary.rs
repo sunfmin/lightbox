@@ -4773,6 +4773,17 @@ fn add_empty_refuses_unreadable_directory_or_subdirectory_without_recording_a_ba
         assert_eq!(batches_of_project(), before);
     }
 
+    // A path whose parent cannot be searched is not known missing: its
+    // lookup fails, and that failure is the refusal, never an empty directory.
+    {
+        let _restore = Restore(top.clone());
+        std::fs::set_permissions(&top, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let (answer, code) = add(&scratch, &[&top.join("gone")], &["--empty"]);
+        assert_ne!(code, 0, "a path under an unsearchable dir must be refused: {answer}");
+        assert!(answer.to_string().contains("Permission denied"), "{answer}");
+        assert_eq!(batches_of_project(), before);
+    }
+
     // Readable directory containing an unreadable subdirectory must be refused without recording a batch.
     {
         let _restore = Restore(sub.clone());

@@ -663,6 +663,8 @@ fn persist(
 /// Writes `bytes` as the file `name` in `dir`, a blob or a thumbnail,
 /// unless it is there: written whole beside it under a name of its own,
 /// this thread's, flushed, then moved over, so it is never there in part.
+/// A move that fails while the file is there lost a race to a writer of the
+/// same name, whose bytes are the same: stored all the same.
 fn stored(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), Refusal> {
     let file = dir.join(name);
     if file.exists() {
@@ -681,7 +683,7 @@ fn stored(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), Refusal> {
     }
     if let Err(error) = std::fs::rename(&partial, &file) {
         let _ = std::fs::remove_file(&partial);
-        if error.kind() == std::io::ErrorKind::AlreadyExists && file.exists() {
+        if file.exists() {
             return Ok(());
         }
         return Err(io(&file, &error));
