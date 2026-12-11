@@ -1,0 +1,22 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "changes-refreshes-after-send",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "Comparing a picture with a non-baseline version refreshes What changed after sending a comment clears the cached past",
+  "seen": "It does",
+  "repro": [
+    "open a picture with 3 versions and compare with v1",
+    "comment and send",
+    "check What changed after closing the receipt"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-11",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

@@ -160,6 +160,14 @@ test('[finding:only-its-batch] submitting an agent\'s review leaves what is writ
   await page.keyboard.press('Escape');
   await expect(panel(page).locator('.record')).toHaveCount(1);
   await expect(panel(page)).toContainText('Of an older batch');
+  const verdicts = await page.evaluate(() =>
+    Object.keys(localStorage)
+      .filter((key) => key.startsWith('lightbox-draft-'))
+      .flatMap((key) => Object.values(JSON.parse(localStorage.getItem(key) ?? '{}').images).map((one: any) => one.verdict)),
+  );
+  expect(verdicts).toEqual([null]);
+  await panel(page).locator('.record').getByRole('button', { name: 'Remove' }).click();
+  await expect(panel(page)).toBeHidden();
 });
 
 test('[finding:no-verdict-unasked] a batch no agent waits on takes comments and no verdict', async ({ page }) => {

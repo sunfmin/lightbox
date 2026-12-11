@@ -1,0 +1,21 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "arrows-scroll-without-states",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "ArrowUp and ArrowDown scroll normally on single-state tall pictures and on the text items list",
+  "seen": "They do",
+  "repro": [
+    "open a single-state tall picture and press ArrowDown",
+    "open Text to agree on in a short window and press ArrowDown"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-11",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

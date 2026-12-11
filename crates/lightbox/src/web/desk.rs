@@ -66,11 +66,11 @@ pub(super) fn page(out: &mut String, view: &Desk) -> String {
     picker(out, language, &view.languages);
     out.push_str("</div></section></div>");
     let json = serde_json::to_string(view).unwrap_or_default();
-    // In a script element only `</` ends it early.
+    // Escape `<` so neither `</script>` nor `<!--` + `<script>` breaks script parsing.
     let _ = write!(
         out,
         "<script type=application/json id=laid>{}</script>",
-        json.replace("</", "<\\/")
+        json.replace('<', "\\u003c")
     );
     open.map_or_else(
         || say(language, "The desk").to_owned(),
@@ -528,7 +528,7 @@ fn crop(card: &Laid) -> String {
     let (class, (x, y, across, down)) = match told.area {
         Some(area) => ("told", (area.x, area.y, area.width, area.height)),
         // The top, as wide as the crop shows it whole.
-        None => ("told whole", (0, 0, width / 8 * 5, width / 32 * 15)),
+        None => ("told whole", (0, 0, width * 5 / 8, width * 15 / 32)),
     };
     format!(
         "<span class=\"{class}\"><span class=crop data-sha256={sha} data-width={width} data-height={height} \
@@ -646,5 +646,94 @@ mod tests {
         let whole = drawn(&view);
         let back = "2 pictures of them unchanged. <a href=\"/?batch=7\">Only what it changed</a>";
         assert!(whole.contains(back), "{whole}");
+    }
+
+    #[test]
+    fn laid_json_escapes_script_comment_sequences_and_roundtrips() {
+        let payload = "<!--<script>alert(1)</script>";
+        let mut view = desk(News::default());
+        let open = view.open.as_mut().unwrap();
+        open.texts.push(lightbox_core::view::TextShown {
+            id: 1,
+            title: "t".to_owned(),
+            body: payload.to_owned(),
+            submitter: "a".to_owned(),
+            branch: None,
+            commit: None,
+            created_at: 0,
+            image: None,
+            verdict: None,
+            note: None,
+        });
+        open.changes.insert(1, vec![payload.to_owned()]);
+        let page = drawn(&view);
+        let start = "<script type=application/json id=laid>";
+        let after = page.split_once(start).expect("laid script present").1;
+        let json = after.split_once("</script>").expect("closing tag").0;
+        assert!(!json.contains('<'), "raw '<' inside #laid: {json}");
+        let parsed: Desk = serde_json::from_str(json).expect("#laid parses as Desk JSON");
+        assert_eq!(parsed.open.as_ref().unwrap().texts[0].body, payload);
+        assert_eq!(parsed.open.as_ref().unwrap().changes[&1], vec![payload]);
+    }
+
+    #[test]
+    fn small_image_crop_multiplies_before_dividing() {
+        use lightbox_core::alignment::{Alignment, Group};
+        use lightbox_core::desk::{Drawn, Laid, Pic, Placed, Telling};
+        use lightbox_core::view::Version;
+        let card = Laid {
+            key: "directory:tiny".to_owned(),
+            kind: "directory".to_owned(),
+            name: "tiny".to_owned(),
+            description: String::new(),
+            group: Group::Aligned,
+            steps: vec![Placed {
+                number: None,
+                name: "icon".to_owned(),
+                description: String::new(),
+                gap: false,
+                states: vec![Drawn {
+                    state: String::new(),
+                    only: None,
+                    pictures: vec![Pic {
+                        image: 1,
+                        path: "icon.png".to_owned(),
+                        variant: String::new(),
+                        version: Version {
+                            seq: 1,
+                            sha256: "00".repeat(32),
+                            width: 10,
+                            height: 10,
+                            scale: 1,
+                            batch: 1,
+                            created_at: 0,
+                            previous: None,
+                            verdict: None,
+                            texts: Vec::new(),
+                        },
+                        baseline: None,
+                        alignment: Alignment::default(),
+                        looked: Alignment::default(),
+                        outcome: None,
+                        unseen: false,
+                        said: None,
+                        outline: None,
+                        seen: None,
+                    }],
+                    folded: Vec::new(),
+                }],
+            }],
+            telling: Some(Telling {
+                step: 0,
+                state: 0,
+                picture: 0,
+                area: None,
+            }),
+        };
+        let html = super::crop(&card);
+        assert!(
+            html.contains("&quot;width&quot;:6,&quot;height&quot;:4"),
+            "{html}"
+        );
     }
 }

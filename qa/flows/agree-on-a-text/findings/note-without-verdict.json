@@ -1,0 +1,23 @@
+{
+  "kind": "trot-cli.finding",
+  "version": 1,
+  "id": "note-without-verdict",
+  "type": "baseline",
+  "severity": null,
+  "should_hold": "Typing a note on an unjudged text item without choosing Accept or Ignore shows Accept and Ignore actions in the review column and never sends an empty review",
+  "seen": "It does",
+  "repro": [
+    "open harbor",
+    "open \"Text to agree on\"",
+    "type a note without clicking Accept or Ignore",
+    "click Send"
+  ],
+  "history": [
+    {
+      "status": "open",
+      "at": "2026-12-11",
+      "issue": null,
+      "reason": null
+    }
+  ]
+}

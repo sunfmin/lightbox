@@ -15,6 +15,26 @@ test('[finding:judged-text-read] the text items judged are folded under their ro
   await picture(page, '[step:读已判定的文本]');
 });
 
+test('[finding:note-without-verdict] typing a note on an unjudged text item without Accept or Ignore never sends an empty review', async ({ page }) => {
+  await desk(page, 'harbor');
+  await page.locator('a.listed', { hasText: 'Text to agree on' }).click();
+  const submitted: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/submit')) submitted.push(request.postData() ?? '');
+  });
+  const first = page.locator('.work article', { hasText: 'The tides say which harbour' });
+  await first.getByPlaceholder('Why: an ignore needs it').fill('Needs clarification');
+  const record = panel(page).locator('.record.text');
+  await expect(record).toContainText('Choose Accept or Ignore');
+  await expect(record.getByRole('button', { name: 'Accept' })).toBeVisible();
+  await expect(record.getByRole('button', { name: 'Ignore' })).toBeVisible();
+  await panel(page).getByRole('button', { name: /^Send/ }).click();
+  await expect(panel(page)).toContainText('Not sent: Choose Accept or Ignore');
+  expect(submitted).toEqual([]);
+  await record.getByRole('button', { name: 'Remove' }).click();
+  await expect(panel(page)).toBeHidden();
+});
+
 test('[finding:text-verdict-toggled] a text item verdict toggles in the review column with Ignore instead and Accept instead, and can be removed', async ({ page }) => {
   await desk(page, 'almanac');
   const item = page.locator('.work article', { hasText: "A year's moons fit one page" });
