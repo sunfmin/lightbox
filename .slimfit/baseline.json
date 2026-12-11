@@ -325,6 +325,14 @@
       "commits_90d": 22,
       "commits_total": 22,
       "reason": "Already deep: two public functions, inbox and desk, worked out from one read of the store (gathered) so they agree; the dealing into cards behind them is the module's own work and would leak if split"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox/src/web/desk.rs",
+      "prod_lines": 482,
+      "commits_90d": 22,
+      "commits_total": 22,
+      "reason": "Deep enough: one entry, page(out, view), draws the whole desk as HTML from lightbox_core::desk's view; every decision (groups, telling, counts) is the core's, and the helpers here are private steps of that one drawing. Its churn is the desk gaining features (themes, languages, one batch, deleted and judged rows), each landing as its own rows in this one page; splitting it would spread one page's markup over modules that all change together."
     }
   ],
   "kept_mutants": [
