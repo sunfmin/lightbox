@@ -285,6 +285,12 @@
       "test": "lightbox::web::desk::tests::the_judged_text_items_fold_under_their_count_only_when_there_are_any",
       "hash": "852fa2c7505f8e51",
       "reason": "Its assertions do not map onto the switcher test: it asserts no judged row for none, and for four the folded row opening /api/projects/1/judged with its count; the switcher test asserts only how many agents wait. One merged test would hold two unrelated parts of the page, the list's judged row and the switcher, hiding which one failed, to save 6 ms."
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-core::gap::a_batch_replaces_what_it_draws_and_its_directories_and_leaves_the_rest",
+      "hash": "1c3dcdeba52eb2cc",
+      "reason": "The binary test covers 2% of what this one runs and asserts none of it: this is the pure decision of which earlier pictures a batch replaces (what it draws, its directories) and which it leaves, asserted case by case in-process; the binary test asserts misplaced Screen-Change lines. Moving these cases into a spawned binary would make them slower and less direct."
     }
   ],
   "kept_files": [
