@@ -3582,10 +3582,31 @@ fn as_launchd_starts(plist: &Path) -> Command {
 fn install_refuses_without_a_port_base_and_names_launchctl_s_refusal() {
     let scratch = Scratch::new("install-refused");
     let stand_ins = StandIns::new(&scratch, false);
+    let plist = stand_ins
+        .home
+        .join("Library/LaunchAgents/orca-studio.lightbox.plist");
+
+    // Without DEV_PORT_BASE, install refuses with no_port and runs nothing.
     let (answer, code) = run(stand_ins.binary(&scratch, &["install"], None));
     assert_eq!((&answer["faults"][0]["code"], code), (&"no_port".into(), 2));
     assert!(stand_ins.take().is_empty(), "nothing is loaded");
 
+    // Without launchctl on PATH, install fails without creating a stray plist.
+    let mut no_launchctl = binary(&scratch, &["install"]);
+    no_launchctl
+        .env("HOME", &stand_ins.home)
+        .env("PATH", "/usr/bin")
+        .env("DEV_PORT_BASE", "7000");
+    let (answer, code) = run(no_launchctl);
+    assert_eq!(
+        (&answer["faults"][0]["code"], code),
+        (&"install_failed".into(), 1),
+        "without launchctl: {answer}"
+    );
+    assert!(!plist.exists(), "stray plist written without launchctl");
+
+    // When bootstrap fails on a fresh install, launchctl's refusal is named
+    // and the newly created plist is removed.
     std::fs::write(scratch.0.join("refuse"), "").unwrap();
     let (answer, code) = run(stand_ins.binary(&scratch, &["install"], Some(7000)));
     assert_eq!(answer["faults"][0]["code"], "install_failed", "{answer}");
@@ -3594,6 +3615,48 @@ fn install_refuses_without_a_port_base_and_names_launchctl_s_refusal() {
     assert!(error.contains("Bootstrap failed: 5"), "{answer}");
     let fix = answer["faults"][0]["fix"].as_str().unwrap();
     assert!(fix.contains("launchctl print"), "{answer}");
+    assert!(
+        !plist.exists(),
+        "stray plist left after fresh bootstrap failure"
+    );
+    std::fs::remove_file(scratch.0.join("refuse")).unwrap();
+
+    // Invoked via a relative path to a symlink, ProgramArguments[0] is
+    // absolutized while preserving the symlink; then a failed re-install
+    // keeps the existing plist.
+    #[cfg(unix)]
+    {
+        let rel_dir = scratch.0.join("rel-bin");
+        std::fs::create_dir_all(&rel_dir).unwrap();
+        let symlink = rel_dir.join("lightbox");
+        std::os::unix::fs::symlink(BINARY, &symlink).unwrap();
+        let mut relative = binary_at(Path::new("./rel-bin/lightbox"), &scratch, &["install"]);
+        relative
+            .current_dir(&scratch.0)
+            .env("HOME", &stand_ins.home)
+            .env("PATH", format!("{}:/usr/bin:/bin", stand_ins.bin.display()))
+            .env("DEV_PORT_BASE", "7000");
+        let (answer, code) = run(relative);
+        assert_eq!(code, 0, "relative symlink install: {answer}");
+        let read = launchd_reads(&plist);
+        assert_eq!(
+            read["ProgramArguments"][0],
+            symlink.to_str().unwrap(),
+            "{read}"
+        );
+
+        std::fs::write(scratch.0.join("refuse"), "").unwrap();
+        let (answer, code) = run(stand_ins.binary(&scratch, &["install"], Some(7000)));
+        assert_eq!(
+            (&answer["faults"][0]["code"], code),
+            (&"install_failed".into(), 1),
+            "re-install failure: {answer}"
+        );
+        assert!(
+            plist.exists(),
+            "existing plist was removed on failed re-install"
+        );
+    }
 }
 
 #[cfg(feature = "serve")]
@@ -7018,76 +7081,6 @@ fn review_on_server_survives_a_serve_restart_and_returns_feedback() {
     assert_eq!(
         answer["feedback"][0]["text"], "survived restart",
         "{answer}"
-    );
-}
-
-#[cfg(all(feature = "serve", unix))]
-#[test]
-fn install_writes_absolute_symlink_path_and_cleans_up_plist_on_failure() {
-    let scratch = Scratch::new("install-hardened");
-    let stand_ins = StandIns::new(&scratch, false);
-    let plist = stand_ins
-        .home
-        .join("Library/LaunchAgents/orca-studio.lightbox.plist");
-
-    // Without launchctl on PATH, install fails without creating a stray plist.
-    let mut no_launchctl = binary(&scratch, &["install"]);
-    no_launchctl
-        .env("HOME", &stand_ins.home)
-        .env("PATH", "/usr/bin")
-        .env("DEV_PORT_BASE", "7000");
-    let (answer, code) = run(no_launchctl);
-    assert_eq!(
-        (&answer["faults"][0]["code"], code),
-        (&"install_failed".into(), 1)
-    );
-    assert!(!plist.exists(), "stray plist written without launchctl");
-
-    // When bootstrap fails on a fresh install, the newly created plist is removed.
-    std::fs::write(scratch.0.join("refuse"), "").unwrap();
-    let (answer, code) = run(stand_ins.binary(&scratch, &["install"], Some(7000)));
-    assert_eq!(
-        (&answer["faults"][0]["code"], code),
-        (&"install_failed".into(), 1)
-    );
-    assert!(
-        !plist.exists(),
-        "stray plist left after fresh bootstrap failure"
-    );
-    std::fs::remove_file(scratch.0.join("refuse")).unwrap();
-
-    // Invoked via a relative path to a symlink, ProgramArguments[0] is
-    // absolutized while preserving the symlink.
-    let rel_dir = scratch.0.join("rel-bin");
-    std::fs::create_dir_all(&rel_dir).unwrap();
-    let symlink = rel_dir.join("lightbox");
-    std::os::unix::fs::symlink(BINARY, &symlink).unwrap();
-    let mut relative = binary_at(Path::new("./rel-bin/lightbox"), &scratch, &["install"]);
-    relative
-        .current_dir(&scratch.0)
-        .env("HOME", &stand_ins.home)
-        .env("PATH", format!("{}:/usr/bin:/bin", stand_ins.bin.display()))
-        .env("DEV_PORT_BASE", "7000");
-    let (answer, code) = run(relative);
-    assert_eq!(code, 0, "{answer}");
-    let read = launchd_reads(&plist);
-    assert_eq!(
-        read["ProgramArguments"][0],
-        symlink.to_str().unwrap(),
-        "{read}"
-    );
-
-    // When bootstrap fails on a re-install where a plist already existed,
-    // the existing plist is not deleted.
-    std::fs::write(scratch.0.join("refuse"), "").unwrap();
-    let (answer, code) = run(stand_ins.binary(&scratch, &["install"], Some(7000)));
-    assert_eq!(
-        (&answer["faults"][0]["code"], code),
-        (&"install_failed".into(), 1)
-    );
-    assert!(
-        plist.exists(),
-        "existing plist was removed on failed re-install"
     );
 }
 

@@ -2,8 +2,8 @@
   "suites": {
     "rust": {
       "prod_lines": 11585,
-      "test_lines": 11107,
-      "tests": 178,
+      "test_lines": 11100,
+      "tests": 177,
       "failures": 0,
       "test_seconds": 0.197,
       "covered_lines": 7321,
@@ -267,6 +267,24 @@
       "seconds": 0.7949999999999999,
       "suite_seconds": 37.756,
       "reason": "Its time is a real lightbox serve, three real repos, and a real lightbox review run to its 1s timeout; the awaited review first in the switcher exists only once that real process times out"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::binary::a_picture_s_alignment_follows_its_looks_its_comments_and_what_landed",
+      "hash": "210d38a280469141",
+      "reason": "checks the alignment lifecycle (3 looks across half-hour windows to aligned, unlanded add naming aligned pictures, landed baseline skipping unlanded v2, inbox counts and desk news, replacing a done note after look, and done --summary with verdict done_looks in changes --since); the other test checks done-before-fix and dirty/unlanded sibling batches not blocking acted, so merging would tangle their branch and look histories and hide which behaviour failed"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::binary::add_names_each_screen_state_changed_visibly_until_a_commit_says_what_changed",
+      "hash": "e4c083c7d365d20e",
+      "reason": "checks visible vs faint changes across variants and loose pictures, initial commit text retention, multiline Unicode trailers, screen-level prefixes, and per-version texts arrays; the other test checks misplaced Screen-Change lines outside git trailers, whose commits would alter the version text histories asserted here and hide which behaviour failed"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::binary::review_times_out_with_its_own_code_and_the_review_is_read_later_never_delivered",
+      "hash": "0006bd0527ad384d",
+      "reason": "checks invalid --timeout refusal, missing orca, review exiting 3 on timeout, late submission marked delivered without an issue, feedback reading it, and batches.awaited; the other test requires serve to restart while review stays alive and exits 0, so the two setups conflict"
     }
   ],
   "kept_files": [
@@ -393,7 +411,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 177,
-      "test_seconds": 37.233
+      "test_seconds": 38.382
     }
   }
 }
