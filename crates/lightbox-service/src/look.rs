@@ -136,36 +136,57 @@ pub(crate) fn said(
 }
 
 /// What was said ([`SAID`]) of each image something was said of. The change
-/// of one done has landed once `landed`, the latest batch that drew each
-/// image and counts (ADR 0015), is no older than the latest that had drawn it
-/// by then.
+/// of one done has landed once `landed`, the latest version and batch that
+/// drew each image and counts (ADR 0015), is newer than the version remarked
+/// on and no clean, non-awaited batch descending from it had drawn a newer
+/// version by then without landing.
 pub(crate) fn remarks(
     connection: &Connection,
-    landed: impl Fn(i64) -> Option<i64>,
+    landed: impl Fn(i64) -> Option<(i64, i64)>,
 ) -> Result<BTreeMap<i64, Vec<Remark>>, Refusal> {
     let mut statement = connection
         .prepare(&format!(
-            "{SAID} SELECT image, id > 0, state = 'done', done_at, done_looks,
-                 (SELECT max(b.id) FROM batch_images bi JOIN batches b ON b.id = bi.batch
-                  WHERE bi.image = said.image AND b.created_at <= said.done_at)
-             FROM said"
+            "{SAID} SELECT image, seq, id > 0, state = 'done', done_at, done_looks FROM said"
         ))
+        .map_err(failed)?;
+    let mut pending = connection
+        .prepare(
+            "SELECT EXISTS (
+                 SELECT 1 FROM batch_images bi
+                 JOIN batches b ON b.id = bi.batch
+                 JOIN versions v ON v.id = bi.version
+                 WHERE bi.image = ?1 AND b.dirty = 0 AND b.awaited = 0 AND b.landed = 0
+                   AND b.created_at <= ?2 AND v.seq > ?3
+                   AND EXISTS (SELECT 1 FROM json_each(b.descends) WHERE value = ?4)
+             )",
+        )
         .map_err(failed)?;
     let mut rows = statement.query([]).map_err(failed)?;
     let mut remarks: BTreeMap<i64, Vec<Remark>> = BTreeMap::new();
     while let Some(row) = rows.next().map_err(failed)? {
-        let image = row.get(0).map_err(failed)?;
-        let drawn: Option<i64> = row.get(5).map_err(failed)?;
-        let done = Done {
-            at: row.get(3).map_err(failed)?,
-            looks: row.get(4).map_err(failed)?,
-            landed: drawn <= landed(image),
+        let image: i64 = row.get(0).map_err(failed)?;
+        let seq: i64 = row.get(1).map_err(failed)?;
+        let comment: bool = row.get(2).map_err(failed)?;
+        let is_done: bool = row.get(3).map_err(failed)?;
+        let done = if is_done {
+            let at: i64 = row.get(4).map_err(failed)?;
+            let looks: u32 = row.get(5).map_err(failed)?;
+            let landed = match landed(image) {
+                Some((landed_seq, landed_batch)) if landed_seq > seq => !pending
+                    .query_row(params![image, at, landed_seq, landed_batch], |row| {
+                        row.get::<_, bool>(0)
+                    })
+                    .map_err(failed)?,
+                _ => false,
+            };
+            Some(Done { at, looks, landed })
+        } else {
+            None
         };
-        let remark = Remark {
-            comment: row.get(1).map_err(failed)?,
-            done: row.get::<_, bool>(2).map_err(failed)?.then_some(done),
-        };
-        remarks.entry(image).or_default().push(remark);
+        remarks
+            .entry(image)
+            .or_default()
+            .push(Remark { comment, done });
     }
     Ok(remarks)
 }
