@@ -620,8 +620,7 @@ fn states<'a>(counted: &'a [Counted], chosen: &[String]) -> States<'a> {
         }
     }
     for (shows, images) in states.iter_mut() {
-        let stands = images.iter().any(|one| !folds(&one.variant, chosen));
-        if apart.contains(shows) && !stands {
+        if apart.contains(shows) && images.iter().all(|one| folds(&one.variant, chosen)) {
             images.clear();
         }
     }

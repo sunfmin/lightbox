@@ -1,0 +1,10 @@
+{
+  "tree": "3409cacbaea93504e7b0c8e7fe27e1975230ede2+0cef73c435bcbea2",
+  "lines": 89,
+  "serves": "lightbox#179",
+  "considered": "reusing batch() for --empty (its image collection and worktree grouping assume images), repo() for the worktree and origin, and keeping each batch's project derived from its pictures (impossible for a batch with none)",
+  "reviewer": "codex:01a2626c-e417-7f53-9cf1-f88b904d8731:default",
+  "author": "claude-code:124f8b0b-d303-5672-a074-03add0d869ad:opus",
+  "cut": "In crates/lightbox/src/lib.rs and crates/lightbox/src/submit.rs, dispatch --empty directly to emptied and keep batch’s existing partial boolean for add and review, deleting Run and drew. In crates/lightbox-service/src/inbox.rs, inline the fallback check as apart.contains(shows) && images.iter().all(|one| folds(&one.variant, chosen)) and keep images.clear() so the state remains present.",
+  "answer": "Made both cuts: Run and drew deleted, --empty dispatched to submit::emptied, batch keeps its partial bool; the fallback check inlined as named. What remains is emptied with its path resolution, the batches.project migration and the card rule, which the issue asks for."
+}

@@ -656,7 +656,10 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
             partial: Partial { partial },
             empty,
             dry_run: agent_help::DryRun { dry_run },
-        } => match submit::batch(&paths, submitter_or_user(submitter), drew(partial, empty)) {
+        } => match match empty {
+            true => submit::emptied(&paths, submitter_or_user(submitter)),
+            false => submit::batch(&paths, submitter_or_user(submitter), partial),
+        } {
             Ok(batch) => Request::Add { batch, dry_run },
             Err(refused) => return Printed::Answer(refused),
         },
@@ -697,11 +700,10 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
                 Ok(pages) => pages,
                 Err(refused) => return Printed::Answer(refused),
             };
-            let batch =
-                match submit::batch(&paths, submitter_or_user(submitter), drew(partial, false)) {
-                    Ok(batch) => batch,
-                    Err(refused) => return Printed::Answer(refused),
-                };
+            let batch = match submit::batch(&paths, submitter_or_user(submitter), partial) {
+                Ok(batch) => batch,
+                Err(refused) => return Printed::Answer(refused),
+            };
             let answer = review::wait(&transport, batch, &pages, (&timeout, seconds));
             return Printed::Answer(answer);
         }
@@ -791,15 +793,6 @@ fn one_of<T: Clone + Send + Sync + 'static, const N: usize>(
     use clap::builder::TypedValueParser;
     clap::builder::PossibleValuesParser::new(names)
         .try_map(move |name| named(&name).ok_or("no such value"))
-}
-
-/// What a run drew, as `--partial` and `--empty` say.
-fn drew(partial: bool, empty: bool) -> submit::Run {
-    match (partial, empty) {
-        (_, true) => submit::Run::Empty,
-        (true, false) => submit::Run::Partial,
-        (false, false) => submit::Run::Whole,
-    }
 }
 
 /// Who submits a batch: `--submitter`, else the user's name.

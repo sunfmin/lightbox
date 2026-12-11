@@ -14,25 +14,10 @@ use lightbox_core::{
     IMAGE_PART, Image, MANIFEST, Manifest, Shot, Text, is_image,
 };
 
-/// What a run of the paths given to `add` drew.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Run {
-    /// Its whole suite: the batch speaks for each directory given.
-    Whole,
-    /// Part of its suite: the batch speaks for no directory.
-    Partial,
-    /// Nothing: the directories given hold no image any more, and the
-    /// batch speaks for each of them.
-    Empty,
-}
-
 /// The batch of the images under `paths`, submitted by `submitter`, which
-/// speaks for each directory of them as `run` says; or the refusal naming
-/// every path that cannot be in it.
-pub fn batch(paths: &[PathBuf], submitter: String, run: Run) -> Result<Batch, Answer> {
-    if run == Run::Empty {
-        return emptied(paths, submitter);
-    }
+/// speaks for each directory of them unless `partial`; or the refusal
+/// naming every path that cannot be in it.
+pub fn batch(paths: &[PathBuf], submitter: String, partial: bool) -> Result<Batch, Answer> {
     let mut faults = Vec::new();
     let mut files = BTreeSet::new();
     for path in paths {
@@ -93,7 +78,7 @@ pub fn batch(paths: &[PathBuf], submitter: String, run: Run) -> Result<Batch, An
         let Some(from_root) = from_root(&root, &path) else {
             continue;
         };
-        if path.is_dir() && run == Run::Whole {
+        if path.is_dir() && !partial {
             directories.insert(from_root.clone());
         }
         given.push(from_root);
@@ -113,7 +98,7 @@ pub fn batch(paths: &[PathBuf], submitter: String, run: Run) -> Result<Batch, An
 /// The batch that says each directory of `paths` holds no image any more,
 /// submitted by `submitter`; or the refusal: a file, a directory that
 /// holds an image, or paths not in one worktree with an origin.
-fn emptied(paths: &[PathBuf], submitter: String) -> Result<Batch, Answer> {
+pub fn emptied(paths: &[PathBuf], submitter: String) -> Result<Batch, Answer> {
     let mut found: Option<(PathBuf, String)> = None;
     let mut directories = BTreeSet::new();
     for path in paths {
