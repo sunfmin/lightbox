@@ -320,6 +320,7 @@ mod tests {
     use std::time::{Duration, SystemTime};
 
     use super::{ABANDONED, Worker, measure_claimed, measured, name};
+    use crate::Process;
 
     /// Measures `pair` with a claim on it made `age` ago, in a directory of
     /// its own: whether the pair was kept, and whether the claim is left.
@@ -411,4 +412,49 @@ mod tests {
         assert_eq!(MAX_ACTIVE.load(Ordering::SeqCst), 1);
         assert_eq!(CALLS.load(Ordering::SeqCst), pairs.len());
     }
+
+    /// A measure that takes a while: counts each start and each end, so a
+    /// test sees whether a stop waited for it.
+    static STARTED: AtomicUsize = AtomicUsize::new(0);
+    static ENDED: AtomicUsize = AtomicUsize::new(0);
+    fn slow(_: &Path, _: &Path, _: &(String, String)) {
+        STARTED.fetch_add(1, Ordering::SeqCst);
+        std::thread::sleep(Duration::from_millis(100));
+        ENDED.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// Starts a worker on one slow pair and returns once it is in flight,
+    /// with the count of ends before it.
+    fn in_flight() -> (Worker, usize) {
+        let ended = ENDED.load(Ordering::SeqCst);
+        let started = STARTED.load(Ordering::SeqCst);
+        let worker = Worker::with(slow);
+        let pair = vec![("a".to_owned(), format!("b-{started}"))];
+        worker.enqueue(PathBuf::from("b"), PathBuf::from("k"), pair);
+        while STARTED.load(Ordering::SeqCst) == started {
+            std::thread::yield_now();
+        }
+        (worker, ended)
+    }
+
+    #[test]
+    fn stopping_a_serving_process_waits_for_its_in_flight_measurement() {
+        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        let (worker, ended) = in_flight();
+        let mut process = Process::new(None);
+        process.differences = Some(worker);
+        process.stop();
+        assert_eq!(ENDED.load(Ordering::SeqCst), ended + 1);
+    }
+
+    #[test]
+    fn dropping_the_last_worker_handle_waits_for_its_in_flight_measurement() {
+        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        let (worker, ended) = in_flight();
+        drop(worker);
+        assert_eq!(ENDED.load(Ordering::SeqCst), ended + 1);
+    }
+
+    /// The two tests above share `slow`'s counts.
+    static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
 }

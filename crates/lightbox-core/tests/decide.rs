@@ -264,6 +264,18 @@ fn jpeg_exif_orientation_swaps_dimensions_for_quarter_turns() {
         assert_eq!(dimensions(&jpeg), Some((300, 200)));
     }
     assert_eq!(dimensions(b"\xff\xd8\xff\xe0\x00\x01\xff\xc0"), None);
+
+    // A SHORT entry of another tag (ImageWidth, 0x0100) whose value reads as a
+    // quarter turn is not taken for the orientation that follows it.
+    let mut payload = b"Exif\0\0II\x2a\x00\x08\x00\x00\x00\x02\x00".to_vec();
+    payload.extend_from_slice(b"\x00\x01\x03\x00\x01\x00\x00\x00\x06\x00\x00\x00");
+    payload.extend_from_slice(b"\x12\x01\x03\x00\x01\x00\x00\x00\x01\x00\x00\x00");
+    let jpeg = [&b"\xff\xd8"[..], &app1(&payload), sof].concat();
+    assert_eq!(dimensions(&jpeg), Some((300, 200)));
+
+    // A segment of length 2, only its length, is empty, not malformed.
+    let jpeg = [&b"\xff\xd8\xff\xe0\x00\x02"[..], sof].concat();
+    assert_eq!(dimensions(&jpeg), Some((300, 200)));
 }
 
 #[test]

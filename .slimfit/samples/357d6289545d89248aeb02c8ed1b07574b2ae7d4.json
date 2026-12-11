@@ -1,0 +1,29 @@
+{
+  "tip": "357d6289545d89248aeb02c8ed1b07574b2ae7d4",
+  "from": "af3312c0a7a85f782630b2c2e8cca66f76b922c6",
+  "pool": 48,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox-core/src/image.rs:21:5: replace dimensions -> Option<(u32, u32)> with Some((0, 0))",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-core/src/image.rs:84:5: replace jpeg -> Option<(u32, u32)> with Some((0, 0))",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/difference.rs:84:9: replace Worker::enqueue with ()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/difference.rs:137:5: replace run_measured with ()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-core/src/image.rs:84:5: replace jpeg -> Option<(u32, u32)> with Some((1, 1))",
+        "outcome": "killed"
+      }
+    ]
+  }
+}

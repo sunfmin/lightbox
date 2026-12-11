@@ -1,0 +1,34 @@
+{
+  "tree": "357d6289545d89248aeb02c8ed1b07574b2ae7d4+905a24010cdec8f4",
+  "picker": "codex:01a26576-7fb3-7600-9053-3770a6d6e61d:default",
+  "author": "claude-code:6075916c-00c9-5740-9410-6447051948b3:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox-core/src/image.rs:109:27: replace < with <= in jpeg",
+        "why": "The malformed length-one fixture does not check that a valid empty APP segment with length two still lets the parser reach the frame.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-core/src/image.rs:142:40: replace && with || in exif_swaps",
+        "why": "The unrelated Make entry has type ASCII, so the fixtures may miss a non-Orientation SHORT entry being treated as an orientation.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-service/src/lib.rs:84:9: replace Process::stop with ()",
+        "why": "The serving tests wait for results before stopping, so they may miss whether stop itself waits for an in-flight measurement to release its claim.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-service/src/difference.rs:130:9: replace <impl Drop for WorkerInner>::drop with ()",
+        "why": "The worker tests call stop explicitly, so dropping the last worker handle without stopping it could leave its thread alive undetected.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 204
+}
