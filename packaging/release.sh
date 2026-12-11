@@ -200,15 +200,29 @@ toolchain() {
         echo "release: building needs rustup: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh" >&2
         exit 1
     }
-    # shellcheck disable=SC2046 # the --target flags are words
-    # llvm-tools: the release profile strips debug info with rust-objcopy,
-    # which without it finds no libLLVM and leaves the binary unstripped.
-    rustup toolchain install "$TOOLCHAIN" --no-self-update --profile minimal --component llvm-tools \
-        $(for t in "$@"; do printf ' --target %s' "$t"; done) >/dev/null 2>&1 || {
-        echo "release: rustup could not install $TOOLCHAIN with the targets $*:" >&2
-        echo "    rustup toolchain install $TOOLCHAIN --profile minimal --component llvm-tools$(for t in "$@"; do printf ' --target %s' "$t"; done)" >&2
-        exit 1
-    }
+    need=
+    if ! rustup component list --installed --toolchain "$TOOLCHAIN" 2>/dev/null | grep -q '^llvm-tools'; then
+        need=yes
+    else
+        installed=$(rustup target list --installed --toolchain "$TOOLCHAIN" 2>/dev/null) || installed=
+        for t in "$@"; do
+            echo "$installed" | grep -qx "$t" || {
+                need=yes
+                break
+            }
+        done
+    fi
+    if [ -n "$need" ]; then
+        # shellcheck disable=SC2046 # the --target flags are words
+        # llvm-tools: the release profile strips debug info with rust-objcopy,
+        # which without it finds no libLLVM and leaves the binary unstripped.
+        rustup toolchain install "$TOOLCHAIN" --no-self-update --profile minimal --component llvm-tools \
+            $(for t in "$@"; do printf ' --target %s' "$t"; done) >/dev/null 2>&1 || {
+            echo "release: rustup could not install $TOOLCHAIN with the targets $*:" >&2
+            echo "    rustup toolchain install $TOOLCHAIN --profile minimal --component llvm-tools$(for t in "$@"; do printf ' --target %s' "$t"; done)" >&2
+            exit 1
+        }
+    fi
     RUSTUP_TOOLCHAIN=$TOOLCHAIN
     export RUSTUP_TOOLCHAIN
     PATH="$(dirname "$(rustup which cargo)"):$PATH"
