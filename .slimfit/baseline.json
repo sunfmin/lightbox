@@ -399,6 +399,14 @@
       "commits_90d": 22,
       "commits_total": 22,
       "reason": "Already deep: its interface is one function (page) plus ENTER, hiding the entire desk HTML rendering (switcher, news, switches, language picker, groups, batch view, asks bar, crops, embedded JSON) over pure Desk data with no I/O or pass-throughs; its churn followed desk features."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-service/src/review.rs",
+      "prod_lines": 463,
+      "commits_90d": 20,
+      "commits_total": 20,
+      "reason": "Already deep: four public command handlers (submit, awaited, feedback, done) hide immediate SQLite transactions, review validation, change-log Edit tracking, delivery handoff, and atomic read/done state transitions; its churn followed review and text-item features."
     }
   ],
   "kept_spans": [
