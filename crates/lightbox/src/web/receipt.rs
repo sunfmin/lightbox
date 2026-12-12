@@ -205,3 +205,26 @@ fn progress(language: Language, state: State, note: Option<&str>) -> String {
         badge(language, state.as_str())
     )
 }
+
+#[cfg(test)]
+#[test]
+fn pending_receipt_shows_a_localized_badge_without_offering_a_retry() {
+    let view = Receipt {
+        review: lightbox_core::view::ReviewRow {
+            id: 1,
+            summary: String::new(),
+            submitted_at: 0,
+            delivery: Delivery::Pending,
+        },
+        batch: None,
+        summary_state: State::Unread,
+        summary_note: None,
+        filed: None,
+        comment: None,
+        images: vec![],
+        texts: vec![],
+    };
+    let page = drawn(&view, Language::Zh);
+    assert!(page.contains("class=\"badge undelivered\">尚未送达<"));
+    assert!(!page.contains("class=deliver "));
+}

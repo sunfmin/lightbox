@@ -158,16 +158,15 @@ fn work(queue: &Queue, measure: fn(&Path, &Path, &(String, String))) {
     }
 }
 
-/// Fills in each comparison `view` walks with its difference, as far as it is
-/// known: another size at once, from the versions' sizes, the rest as
-/// kept; then queues those not yet kept on `process`'s background worker, if
-/// it has one.
-pub(crate) fn fill(process: &Process, view: impl FnOnce(Each<'_>)) -> Result<(), Refusal> {
+/// Fills the selected comparisons with known differences (ADR 0020).
+/// Reports size changes immediately and reads the rest from the cache.
+/// Queues missing pairs when `process` has a background worker.
+pub(crate) fn fill<'a>(
+    process: &Process,
+    comparisons: impl Iterator<Item = &'a mut Compared>,
+) -> Result<(), Refusal> {
     let kept = beside(process, "differences")?;
-    let mut unknown: Vec<(String, String)> = Vec::new();
-    view(&mut |compared| {
-        unknown.extend(known(&kept, compared));
-    });
+    let unknown: Vec<_> = comparisons.filter_map(|one| known(&kept, one)).collect();
     if !unknown.is_empty()
         && let Some(worker) = &process.differences
     {
@@ -309,9 +308,6 @@ fn decoded(bytes: &[u8]) -> Option<Pixels> {
     let rgba = picture.into_rgba8();
     Some(Pixels::new(rgba.dimensions(), rgba.into_raw()))
 }
-
-/// What [`fill`] does to each comparison a view holds.
-pub(crate) type Each<'a> = &'a mut dyn FnMut(&mut Compared);
 
 #[cfg(test)]
 mod tests {

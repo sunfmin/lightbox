@@ -143,69 +143,51 @@ mod tests {
     }
 
     #[test]
-    fn poll_survives_transient_unreachable_and_server_outdated_then_returns_feedback() {
-        let step = Cell::new(0usize);
-        let answer = poll_until(
-            &|_| {
-                let current = step.get();
-                step.set(current + 1);
-                match current {
-                    0 => Answer::Waiting(Waiting {
-                        waiting: 7,
-                        batch: 3,
-                    }),
-                    1 | 2 => unreachable(),
-                    3 => outdated(),
-                    4 => Answer::Waiting(Waiting {
-                        waiting: 7,
-                        batch: 3,
-                    }),
-                    _ => feedback(),
-                }
-            },
-            7,
-            "5s",
-            Duration::from_secs(5),
-            Duration::from_millis(5),
-            Duration::from_millis(200),
-            Duration::from_millis(20),
-        );
-        assert_eq!(answer, feedback());
-        assert_eq!(step.get(), 6);
-    }
+    fn poll_retries_transient_outages_until_recovery_or_the_retry_limit() {
+        let poll = |replies: &[Answer], window, cap| {
+            let calls = Cell::new(0);
+            let answer = poll_until(
+                &|_| {
+                    let at = calls.get();
+                    calls.set(at + 1);
+                    replies[at.min(replies.len() - 1)].clone()
+                },
+                7,
+                "5s",
+                Duration::from_secs(5),
+                Duration::from_millis(5),
+                Duration::from_millis(window),
+                Duration::from_millis(cap),
+            );
+            (answer, calls.get())
+        };
 
-    #[test]
-    fn poll_stops_after_retry_window_on_persistent_outage_and_immediately_on_other_refusals() {
-        let answer = poll_until(
-            &|_| unreachable(),
-            7,
-            "5s",
-            Duration::from_secs(5),
-            Duration::from_millis(5),
-            Duration::from_millis(25),
-            Duration::from_millis(10),
-        );
-        assert!(matches!(answer, Answer::Runtime(_)), "{answer:?}");
+        let waiting = Answer::Waiting(Waiting {
+            waiting: 7,
+            batch: 3,
+        });
+        let recovery = [
+            waiting.clone(),
+            unreachable(),
+            unreachable(),
+            outdated(),
+            waiting,
+            feedback(),
+        ];
+        let (answer, calls) = poll(&recovery, 200, 20);
+        assert_eq!(answer, feedback(), "feedback after restart");
+        assert_eq!(calls, 6, "poll through both transient refusals");
 
-        let calls = Cell::new(0usize);
+        let (answer, _) = poll(&[unreachable()], 25, 10);
+        assert_eq!(answer, unreachable(), "persistent outage");
+
         let not_found = Answer::refused(vec![Fault::new(
             Refusal::NotFound,
             String::from("gone"),
             String::from("check"),
         )]);
-        let answer = poll_until(
-            &|_| {
-                calls.set(calls.get() + 1);
-                not_found.clone()
-            },
-            7,
-            "5s",
-            Duration::from_secs(5),
-            Duration::from_millis(5),
-            Duration::from_millis(200),
-            Duration::from_millis(20),
-        );
-        assert_eq!(answer, not_found);
-        assert_eq!(calls.get(), 1);
+        let (answer, calls) = poll(std::slice::from_ref(&not_found), 200, 20);
+        assert_eq!(answer, not_found, "non-transient refusal");
+        assert_eq!(calls, 1, "no retry for a missing review");
     }
 }

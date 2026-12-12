@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 11592,
-      "test_lines": 11271,
-      "tests": 184,
+      "prod_lines": 11593,
+      "test_lines": 11314,
+      "tests": 186,
       "failures": 0,
       "test_seconds": 0.197,
-      "covered_lines": 7346,
+      "covered_lines": 7351,
       "uncovered_lines": 58
     }
   },
@@ -319,12 +319,6 @@
     },
     {
       "suite": "rust",
-      "test": "lightbox::review::tests::poll_stops_after_retry_window_on_persistent_outage_and_immediately_on_other_refusals",
-      "hash": "7f7324d4c2bc53d7",
-      "reason": "7ms unit test asserting poll_until gives up after retry_window on persistent unreachable and stops immediately after 1 call on non-transient NotFound; the other test checks transient recovery to feedback, with different transport stubs and no shared setup"
-    },
-    {
-      "suite": "rust",
       "test": "lightbox::binary::a_landed_run_of_a_directory_deletes_what_it_lacks_until_one_draws_it_again",
       "kind": "slow-test",
       "hash": "bf2e55c0de300fc8",
@@ -540,6 +534,24 @@
       "function": "holds",
       "hash": "ed176aab7e05401f",
       "reason": "holds reads the answer of a real factorium process (issue show) and refuses one without comments; reaching it needs a spawned tracker, so no fast test can assert what these lines decide"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox/src/serve.rs",
+      "start": 58,
+      "end": 60,
+      "function": "serve (closure)",
+      "hash": "098d56d28daa845d",
+      "reason": "The serve command reports the requested address and OS error only when the real TCP listener fails to bind or read its local address. A network-free test cannot induce that failure through serve."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-service/src/agent.rs",
+      "start": 91,
+      "end": 92,
+      "function": "install (closure)",
+      "hash": "5a89e7ada3e0d587",
+      "reason": "Writing the LaunchAgent plist in install requires launchctl on PATH and a successful id -u child process first. A process-free test cannot reach the write failure through install or check its path and OS error."
     }
   ],
   "kept_mutants": [
@@ -578,8 +590,8 @@
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 155,
-      "test_seconds": 38.554
+      "uncovered_lines": 147,
+      "test_seconds": 34.315
     }
   }
 }

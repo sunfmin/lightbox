@@ -173,6 +173,31 @@ pub struct Judged {
     pub comments: Vec<Remark>,
 }
 
+impl Judged {
+    /// One fault for a missing version (`size` is absent), otherwise one
+    /// for each comment outside the version's pixels.
+    pub fn version_faults(&self, size: Option<(u32, u32)>) -> Vec<Fault> {
+        let Some((width, height)) = size else {
+            return vec![Fault::not_found(&self.name())];
+        };
+        let mut faults = Vec::new();
+        for remark in &self.comments {
+            if !inside(remark.geometry, width, height) {
+                let message = format!(
+                    "a comment on {} is not on its {width}×{height} pixels",
+                    self.name()
+                );
+                faults.push(Fault::bad_review(message));
+            }
+        }
+        faults
+    }
+
+    fn name(&self) -> String {
+        format!("image {} version {}", self.image, self.version)
+    }
+}
+
 /// A comment as the person writes it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(flux), derive(schemars::JsonSchema))]
@@ -185,8 +210,8 @@ pub struct Remark {
 /// What `review` holds that no store can take, each a fault: no version,
 /// no text item and no summary at all, a version judged twice, a version
 /// with neither a verdict nor a comment, a comment with no text, and what
-/// [`crate::text::judged_faults`] finds of its text items. Whether each
-/// version is there, and each comment on it, the store answers.
+/// [`crate::text::judged_faults`] finds of its text items. With sizes from
+/// the store, [`Judged::version_faults`] checks each version.
 pub fn faults(review: &Review) -> Vec<Fault> {
     let mut faults = Vec::new();
     if review.images.is_empty() && review.texts.is_empty() && review.summary.trim().is_empty() {
@@ -197,7 +222,7 @@ pub fn faults(review: &Review) -> Vec<Fault> {
     let mut seen: Vec<(i64, i64)> = Vec::new();
     for judged in &review.images {
         let at = (judged.image, judged.version);
-        let named = format!("image {} version {}", judged.image, judged.version);
+        let named = judged.name();
         if seen.contains(&at) {
             faults.push(Fault::bad_review(format!("{named} is judged twice")));
         }
@@ -223,13 +248,6 @@ impl Fault {
             "judge each version once, with a verdict or a comment, each comment with text, on the image",
         );
         Fault::new(Refusal::BadReview, message, fix)
-    }
-
-    /// A comment on `named` (image `n` version `m`) past its edges,
-    /// `width` by `height`.
-    pub fn outside(named: &str, width: u32, height: u32) -> Fault {
-        let message = format!("a comment on {named} is not on its {width}×{height} pixels");
-        Fault::bad_review(message)
     }
 
     /// `what`, a review, a comment, a batch or a version, is not in the

@@ -39,21 +39,21 @@ const POLL: Duration = Duration::from_millis(50);
 /// before the relay drops it.
 const HEAD_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// Where `serve` listens: `listen`, else loopback at `port`, else at the
-/// port `DEV_PORT_BASE` names; refused with none of them.
-pub fn address(listen: Option<String>, port: Option<u16>) -> Result<SocketAddr, Answer> {
+/// Serves the pages and commands from `process` on loopback (ADR 0004).
+/// Uses `listen`, else `port`, else the port derived from `DEV_PORT_BASE`.
+/// Refuses an invalid address before binding. Prints where it listens,
+/// then drains active requests on SIGTERM for up to `DRAIN`.
+pub fn serve(
+    process: service::Process,
+    listen: Option<String>,
+    port: Option<u16>,
+) -> Result<(), Answer> {
     let listen = match (listen, port) {
         (Some(listen), _) => listen,
         (None, Some(port)) => format!("127.0.0.1:{port}"),
         (None, None) => format!("127.0.0.1:{}", crate::default_port()?),
     };
-    Ok(agent_cli_runtime::listen(&listen, false)?)
-}
-
-/// Listens on `address`, prints where, and serves the pages and the
-/// commands with `process`'s store until it is sent SIGTERM, draining both
-/// active command and page requests up to `DRAIN`.
-pub fn serve(process: service::Process, address: SocketAddr) -> Result<(), Answer> {
+    let address = agent_cli_runtime::listen(&listen, false)?;
     let failed = |error: io::Error| Refusal::ListenFailed {
         listen: address.to_string(),
         message: error.to_string(),
