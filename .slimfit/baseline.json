@@ -370,6 +370,18 @@
       "test": "lightbox::web::desk::tests::small_image_crop_multiplies_before_dividing",
       "hash": "7e8f0562239ce921",
       "reason": "it asserts crop multiplies before dividing on a 10x10 picture (6x4 area); the binary language/theme test shares 1% of its lines and asserts nothing of the crop"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-service::difference::tests::stopping_a_serving_process_waits_for_its_in_flight_measurement",
+      "hash": "85dad0f7f7ecc495",
+      "reason": "it asserts Process::stop waits for the in-flight measurement; the CLI inbox test asserts no claims are left and measurements are clean, never what stop waits for"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-service::difference::tests::dropping_the_last_worker_handle_waits_for_its_in_flight_measurement",
+      "hash": "f53d560a7d35a8be",
+      "reason": "it asserts dropping the last Worker handle waits for its in-flight measurement; the concurrent-enqueue test stops the worker explicitly and asserts one thread and deduplication, never the drop"
     }
   ],
   "kept_files": [
