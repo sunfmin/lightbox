@@ -487,6 +487,14 @@
       "commits_90d": 17,
       "commits_total": 17,
       "reason": "Deep enough: the one home of the desk's view (Desk, Desked, Laid and their parts) and its pure decisions (laid, narrowed, group, switched, went, short), which both the page and /api/ read so a test reads what the page shows (ADR 0004). Its churn is the desk gaining what it shows; each addition is a field of the one view plus the decision that fills it, which would change together wherever split."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-service/src/delivery.rs",
+      "prod_lines": 374,
+      "commits_90d": 22,
+      "commits_total": 22,
+      "reason": "already deep: one public entry, deliver (plus read and checkouts for the desk), hides locking, joining, filing, maybe-duplicates and crash recovery behind it; the decisions live in lightbox_core::delivery and only spawn starts factorium; its churn is ADR 0033's delivery rules settling, not a shallow interface"
     }
   ],
   "kept_spans": [
