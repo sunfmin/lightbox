@@ -178,8 +178,11 @@ mod tests {
         assert_eq!(answer, feedback(), "feedback after restart");
         assert_eq!(calls, 6, "poll through both transient refusals");
 
-        let (answer, _) = poll(&[unreachable()], 25, 10);
+        let (answer, calls) = poll(&[unreachable()], 25, 10);
         assert_eq!(answer, unreachable(), "persistent outage");
+        // Retries back off (5ms, then 10ms) instead of spinning: about 4
+        // attempts in the 25ms window.
+        assert!(calls <= 6, "backs off during an outage: {calls} attempts");
 
         let not_found = Answer::refused(vec![Fault::new(
             Refusal::NotFound,

@@ -1,0 +1,28 @@
+{
+  "tree": "13d180d33ea66cdf2dabec75764fc3f7b01ba2a5+178932bc9b6c0a72",
+  "picker": "codex:01a26c34-0084-7b71-82d8-5ef4174984e4:default",
+  "author": "claude-code:427215b0-45f1-5a38-a53a-f44621aa5100:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox/src/review.rs:96:60: replace * with / in poll_until",
+        "why": "The merged test checks the recovered answer and call count, but it does not measure retry spacing or count attempts during a persistent outage.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-service/src/difference.rs:168:5: replace fill -> Result<(), Refusal> with Ok(())",
+        "why": "The inbox can still return its cards successfully when comparison enrichment is skipped, so desk and batch tests that only check card contents may miss it.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/lightbox/src/review.rs:146: poll_survives_transient_unreachable_and_server_outdated_then_returns_feedback",
+      "crates/lightbox/src/review.rs:178: poll_stops_after_retry_window_on_persistent_outage_and_immediately_on_other_refusals"
+    ]
+  },
+  "added_lines": 49
+}
