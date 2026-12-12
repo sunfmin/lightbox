@@ -1,15 +1,20 @@
-# What truefit holds here: each promise a decision makes, tied to the test
-# that keeps it (`truefit --help`, "truefit promise"). A decision lives in an
-# ADR, docs/adr/<number>-<title>.md. CLAUDE.md is not a source: it tells the
+# What truefit holds here, all of it judged by `truefit check` in gate.sh
+# (`truefit check --help`).
+#
+# Each promise a decision makes, tied to the test that keeps it (`truefit
+# --help`, "truefit promise"). A decision lives in an ADR,
+# docs/adr/<number>-<title>.md. CLAUDE.md is not a source: it tells the
 # tool's agents what to do, and promises nothing of the tool.
 [promises]
 sources = ["docs/adr/*.md"]
 # nextest prints `<binary> <test>`; truefit matches a name after `::`. The
-# build with `serve` lists its tests too, which only it has. The browser's
-# tests, e2e/, are listed by the finding each names: `trot-cli check` holds
-# each script to its passed trial, and `trot-cli replay` runs them, outside
-# the gate.
-tests = "cargo nextest list --workspace --features lightbox/serve --message-format oneline | sed 's/ /::/' && sed -nE 's/^test\\(.\\[finding:([a-z0-9-]+)\\].*/e2e::\\1/p' e2e/*.spec.ts"
+# list is taken whole before sed reads it, so a suite that does not build
+# fails this command, never an empty list behind sed's exit 0. The build
+# with `serve` lists its tests too, which only it has. The browser's tests,
+# e2e/, are listed by the finding each names: `trot-cli check` holds each
+# script to its passed trial, and `trot-cli replay` runs them, outside the
+# gate.
+tests = "list=$(cargo nextest list --workspace --features lightbox/serve --message-format oneline) && printf '%s\\n' \"$list\" | sed 's/ /::/' && sed -nE 's/^test\\(.\\[finding:([a-z0-9-]+)\\].*/e2e::\\1/p' e2e/*.spec.ts"
 
 [[promise]]
 name = "same-content-stored-once"

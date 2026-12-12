@@ -41,10 +41,21 @@ docfit check
 # browser: `trot-cli replay` does, outside the gate.
 trot-cli check --open
 
-# Each stand-in truefit.toml declares answers its cases (`truefit --help`,
-# "truefit contract"); with none declared yet, the first one declared is
-# held here.
-truefit contract
+# Every tie truefit judges without the real system, in one run (`truefit
+# check --help`): each stand-in found, under tests/standins/ or a directory
+# truefit.toml's `[contract] standins` adds, declared and answering its
+# cases; each promise a decision makes checked by its test. A tool with
+# neither passes. The real programs, the models and the simulations are none
+# of it: `truefit next --all` names what they owe, at idle. A truefit older
+# than 0.1.44, the first with `check`, is refused here naming the
+# upgrade, never run in an older step's place.
+truefit_said=$(truefit --version 2>&1) || truefit_said="no truefit: $truefit_said"
+truefit_has=$(printf '%s\n' "$truefit_said" | sed -n 's/^truefit \([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p')
+if [ "$(printf '%s\n' 0.1.44 "$truefit_has" | sort -t. -k1,1n -k2,2n -k3,3n | sed -n 1p)" != 0.1.44 ]; then
+    echo "gate: \`truefit check\` needs truefit 0.1.44 or newer, and this is: $truefit_said. Upgrade it: brew upgrade sunfmin/tap/truefit (or brew install sunfmin/tap/truefit); a CI that installs it from a pinned tap commit (TAP_REV in .github/workflows/gate.yml) moves that commit to one that has it." >&2
+    exit 1
+fi
+truefit check
 
 # The tests, the real binary's among them, run by slimfit in place of
 # `cargo nextest run`: it holds the change to its baseline (`slimfit help
