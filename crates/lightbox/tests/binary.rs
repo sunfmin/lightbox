@@ -3062,8 +3062,14 @@ fn a_review_is_one_issue_on_its_checkout_past_a_maybe_duplicate_else_undelivered
         batches.push(answer["batch"].clone());
     }
     let served = Served::spawn(local(&["serve", "--port", "0"], &with_tracker)).expect("it serves");
-    let image = |batch: &serde_json::Value| pictures(&batch_on(&served, batch))[0]["image"].clone();
-    let (ours_image, stray_image) = (image(&batches[0]), image(&batches[1]));
+    // The image and project ids stay fixed across deliveries. Read each
+    // batch once, then ask for the current desk at each assertion.
+    let ids = |batch: &serde_json::Value| {
+        let open = batch_on(&served, batch);
+        (open["project"].clone(), pictures(&open)[0]["image"].clone())
+    };
+    let (ours_project, ours_image) = ids(&batches[0]);
+    let (stray_project, stray_image) = ids(&batches[1]);
     let post = |path: &str, request: serde_json::Value| {
         let (status, _, answer) = served.call("POST", path, &request.to_string());
         let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
@@ -3096,17 +3102,12 @@ fn a_review_is_one_issue_on_its_checkout_past_a_maybe_duplicate_else_undelivered
 
     // The reviews the desk says were not delivered, at the batch's project,
     // and that project's page.
-    let undelivered = |batch: &serde_json::Value| -> Vec<serde_json::Value> {
-        let open = desked(&served, &batch_on(&served, batch)["project"]);
+    let undelivered = |project: &serde_json::Value| -> Vec<serde_json::Value> {
+        let open = desked(&served, project);
         let reviews = open["undelivered"].as_array().cloned().unwrap_or_default();
         reviews.iter().map(|review| review["id"].clone()).collect()
     };
-    let desk = |batch: &serde_json::Value| {
-        served.page(&format!(
-            "/?project={}",
-            batch_on(&served, batch)["project"]
-        ))
-    };
+    let desk = |project: &serde_json::Value| served.page(&format!("/?project={project}"));
 
     // A review that only passes: no issue, and nothing to deliver again. Its
     // receipt says so, and the desk lists it among none not delivered.
@@ -3124,7 +3125,7 @@ fn a_review_is_one_issue_on_its_checkout_past_a_maybe_duplicate_else_undelivered
         !receipt.contains("Not delivered") && !receipt.contains("class=deliver"),
         "{receipt}"
     );
-    let html = desk(&batches[0]);
+    let html = desk(&ours_project);
     assert!(!html.contains("class=deliver"), "only passed: {html}");
     let (again, code) = deliver(&passed["review"]);
     assert_eq!(
@@ -3161,7 +3162,7 @@ fn a_review_is_one_issue_on_its_checkout_past_a_maybe_duplicate_else_undelivered
     );
     let receipt = served.page(&format!("/receipts/{review}"));
     assert!(receipt.contains("shots#41"), "{receipt}");
-    assert!(undelivered(&batches[0]).is_empty());
+    assert!(undelivered(&ours_project).is_empty());
 
     // A project no checkout's origin is: no issue, undelivered, the reason
     // on the desk.
@@ -3170,8 +3171,8 @@ fn a_review_is_one_issue_on_its_checkout_past_a_maybe_duplicate_else_undelivered
     let reason = strayed["delivery"]["reason"].as_str().unwrap();
     assert!(reason.contains(&format!("{name}-stray")), "{reason}");
     assert_eq!(issues().len(), 1, "no second issue");
-    assert_eq!(undelivered(&batches[1]), [strayed["review"].clone()]);
-    let html = desk(&batches[1]);
+    assert_eq!(undelivered(&stray_project), [strayed["review"].clone()]);
+    let html = desk(&stray_project);
     assert!(
         html.contains("Undelivered</span>") && html.contains(reason),
         "{html}"
@@ -3190,10 +3191,10 @@ fn a_review_is_one_issue_on_its_checkout_past_a_maybe_duplicate_else_undelivered
         "{reason}"
     );
     assert!(reason.contains("the daemon is not running"), "{reason}");
-    assert_eq!(undelivered(&batches[0]), std::slice::from_ref(&again));
+    assert_eq!(undelivered(&ours_project), std::slice::from_ref(&again));
     let button = format!("<button type=button class=deliver data-review={again}>");
     for html in [
-        desk(&batches[0]),
+        desk(&ours_project),
         served.page(&format!("/receipts/{again}")),
     ] {
         assert!(html.contains(&button), "{html}");
@@ -3220,7 +3221,7 @@ fn a_review_is_one_issue_on_its_checkout_past_a_maybe_duplicate_else_undelivered
     let unchanged = serde_json::json!({"review": again, "delivery": expected, "changed": false});
     assert_eq!(deliver(&again), (unchanged, 0));
     assert_eq!(issues().len(), 3, "no issue filed twice");
-    let html = desk(&batches[0]);
+    let html = desk(&ours_project);
     assert!(!html.contains("class=deliver"), "{html}");
     let (answer, code) = deliver(&i64::MAX.into());
     assert_eq!(
