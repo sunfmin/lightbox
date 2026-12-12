@@ -9,6 +9,11 @@ use crate::alignment::{Alignment, Level, Mark};
 use crate::language::speaks;
 use crate::{Delivery, Geometry, State, TextVerdict, Verdict};
 
+#[doc = include_str!("access.md")]
+#[derive(agent_help::Topic)]
+#[topic(name = "access")]
+pub struct Access;
+
 /// The port `lightbox serve` listens on with no `--port`: `DEV_PORT_BASE`
 /// (`base`) plus 95; none without a base, or past the last port.
 pub fn port(base: Option<&str>) -> Option<u16> {

@@ -404,6 +404,8 @@ enum Command {
     ///
     /// It listens on 127.0.0.1 at `--port`, else at the port base `DEV_PORT_BASE` names plus 95, and refuses with neither (`no_port`); `--listen` names the whole address instead, and one that is not loopback is refused (`not_loopback`). It prints `{"serving": "http://<address>"}` once it listens.
     ///
+    /// To open the desk from another device or diagnose HTTP 403 or 415, see [`lightbox help access`](help:access).
+    ///
     /// A `GET` of any path but `/healthz` and `/readyz` is for a person's browser. There is one page, the desk; the rest is what it reads. Any other path answers 404:
     ///
     /// - `/`: the desk, one project at a time: the one last open in that browser, where the person left it; `/?project=<id>` opens that one, and an id the store does not hold the first of `"projects"`. Its view is JSON at `/api/`, with the same query, and carries the pictures of the one project only. `"projects"` lists every project for the switcher, `{"id", "project", "name", "news": {"awaited", "texts", "acted", "changed"}}` each, by what its list begins with, then by name: `name` is the repo's alone, `owner/repo` where two share it, and `news` counts the reviews agents wait on, the text items, the pictures whose comments were acted on and not looked at since, and those changed visibly since the person looked. `"open"` is the project shown: `awaited`, the reviews agents wait on; `undelivered`, the reviews that reached nobody, with why; `texts`, the text items to agree on; `cards`; `clashes`, the pictures that are a clash (`lightbox add --help`), each with its `variants`, the `against` variant set and `since`; `judged`, how many text items were judged, left out for none; and `deleted`, `{"flows": <n>, "pictures": <n>}`, how many of each its tests no longer draw. `"said"` names each level and mark in words, `"languages"` and `"display"` are what is chosen.
@@ -441,6 +443,8 @@ enum Command {
     ///
     /// It reads and writes the machine it runs on, never a server's. It writes `~/Library/LaunchAgents/orca-studio.lightbox.plist`, the agent `orca-studio.lightbox`: loaded only in the Background session, started at load and again whenever it ends, it runs this binary, by its absolute path, as `serve --port <DEV_PORT_BASE plus 95> --db <the store this run finds>`, logging to `~/Library/Logs/lightbox/serve.log`, with the `PATH` this run has (launchd's own, `/usr/bin:/bin:/usr/sbin:/sbin`, holds no Homebrew, so `serve` could not run `factorium` to deliver a review): run it from a shell whose `PATH` finds `factorium`. It boots the agent out of `user/<UID>` and waits for it to go, then bootstraps it there. Run again, it writes the plist anew and reloads it.
     ///
+    /// To reach the installed server from another device, see [`lightbox help access`](help:access).
+    ///
     /// An upgrade reaches the running `serve` with no one restarting it: it looks every {const:NOTICED} seconds whether the file at the path it was started by (the plist's; a Homebrew link moves to the new version) was replaced or is gone, and once it is, takes no new command, answers those it is answering (at most {const:DRAIN} s more), and exits; launchd starts it again at once, from the new file. So the commands are answered by the new binary within {const:NOTICED} seconds of the upgrade and that drain. Meanwhile a command from a newer client is refused `server_outdated` (`lightbox serve --help`), and `lightbox doctor` names a `serve` of another release than its own.
     ///
     /// It answers `{"label": "orca-studio.lightbox", "plist": "<path>", "installed": true, "url": "http://127.0.0.1:<port>"}`; `lightbox doctor` then says whether `serve` answers there. With `--off`, `"installed": false` and `"url": null`: the agent is booted out and its plist removed, so no boot loader starts it again; the plist is there only while the person wants it.
@@ -456,6 +460,8 @@ enum Command {
     /// Opens the desk in Orca, else answers their address.
     ///
     /// It reads the machine it runs on: `serve` at `DEV_PORT_BASE` plus 95, as `lightbox install` runs it. It refuses when nothing answers there (`not_serving`), the fix `lightbox install`, and with no port base (`no_port`).
+    ///
+    /// For the steps on a phone or another computer, see [`lightbox help access`](help:access).
     ///
     /// With `orca` on the `PATH`, it runs `orca tab create --url <page>` and answers `{"url": "<page>", "orca": true, "ssh": null}`. Without it, or when it fails, it answers `{"url": "<page>", "orca": false, "ssh": "ssh -L <port>:127.0.0.1:<port> <this host>"}`: the page to open, and the line that brings it to another machine's browser. The page is the desk, `http://127.0.0.1:<port>/`; with `--batch` the desk at that batch alone, `/?batch=<id>`; with `--inbox` the desk at that project, `/?project=<id>`, as `lightbox inbox` answers its `page`.
     #[cfg(feature = "serve")]
@@ -494,6 +500,7 @@ enum DbCommand {
 fn help() -> Help {
     let help = Help::new(Cli::command())
         .topic::<lightbox_core::flow::Method>()
+        .topic::<lightbox_core::view::Access>()
         .table::<Refusal>("refusal")
         .table::<agent_cli_runtime::Refusal>("runtime_refusal")
         .constant("TIMED_OUT", Refusal::TimedOut.exit_code().get())
