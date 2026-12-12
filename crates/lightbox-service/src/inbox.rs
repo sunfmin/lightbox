@@ -230,9 +230,7 @@ fn batched(
         counted.extend(in_batch(connection, &batch, row)?);
     }
     let mut counted = in_chosen(connection, counted, image)?;
-    difference::fill(process, |each| {
-        counted.iter_mut().for_each(|one| each(&mut one.compared));
-    })?;
+    difference::fill(process, counted.iter_mut().map(|one| &mut one.compared))?;
     let flows = declared(connection, id)?;
     let cards = deal(connection, project, &counted, &flows, false)?;
     Ok(Some(Desked {
@@ -303,9 +301,7 @@ fn desked(
     let landing = &gathered.landing;
     let deleted = gathered.gone.get(&id);
     let mut counted = gathered.images.remove(&id).unwrap_or_default();
-    difference::fill(process, |each| {
-        counted.iter_mut().for_each(|one| each(&mut one.compared));
-    })?;
+    difference::fill(process, counted.iter_mut().map(|one| &mut one.compared))?;
     Ok(Desked {
         project: id,
         batch: None,
@@ -448,10 +444,8 @@ fn counted_images(
     deleted: &BTreeMap<i64, deleted::Found>,
 ) -> Result<Vec<Counted>, Refusal> {
     let mut all = in_chosen(connection, drawn(connection, landing, None, deleted)?, None)?;
-    difference::fill(process, |each| {
-        let moved = all.iter_mut().filter(|one| one.moved());
-        moved.for_each(|one| each(&mut one.compared));
-    })?;
+    let moved = all.iter_mut().filter(|one| one.moved());
+    difference::fill(process, moved.map(|one| &mut one.compared))?;
     weigh(connection, &mut all)?;
     Ok(all)
 }
