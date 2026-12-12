@@ -503,6 +503,14 @@
       "commits_90d": 16,
       "commits_total": 16,
       "reason": "already deep: the pure decisions of delivery (route, issue and comment text, joinable, duplicates, added, Redelivered) behind small functions the service calls, each tested at that interface; splitting or merging would spread one concept, delivery, over more modules"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-core/src/changed.rs",
+      "prod_lines": 166,
+      "commits_90d": 16,
+      "commits_total": 16,
+      "reason": "a catalogue, one struct per kind of thing lightbox changes as 'lightbox changes' holds it; each change of the store adds or alters its record here, which is the churn; it holds no logic to deepen, and moving the records apart would spread one concept, the change log's shape"
     }
   ],
   "kept_spans": [
