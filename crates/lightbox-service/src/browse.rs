@@ -623,10 +623,11 @@ mod tests {
             .execute_batch(
                 "CREATE TABLE reviews (id INTEGER, summary TEXT, submitted_at INTEGER,
                      delivery TEXT, issue TEXT, reason TEXT, asked INTEGER);
-                 INSERT INTO reviews VALUES (1, 'kept', 5, 'delivered', 'app#7', NULL, NULL),
-                     (2, 'lost', 6, 'mislaid', NULL, NULL, NULL);",
+                 INSERT INTO reviews VALUES (2, 'lost', 6, 'mislaid', NULL, NULL, NULL);",
             )
             .unwrap();
+        let kept = "INSERT INTO reviews VALUES (1, 'kept', 5, 'delivered', ?1, NULL, NULL)";
+        connection.execute(kept, ["app#7"]).unwrap();
         let read = super::reviews(&connection, "r.id = ?1", [1]).unwrap();
         let delivered = lightbox_core::Delivery::Delivered {
             issue: Some("app#7".into()),
