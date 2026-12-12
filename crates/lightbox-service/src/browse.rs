@@ -615,4 +615,31 @@ mod tests {
         let message = refused(read("lost", super::state_at));
         assert_eq!(message, "a state, `lost`");
     }
+
+    #[test]
+    fn a_review_s_delivery_the_store_never_writes_is_an_error_naming_it() {
+        let connection = Connection::open_in_memory().unwrap();
+        connection
+            .execute_batch(
+                "CREATE TABLE reviews (id INTEGER, summary TEXT, submitted_at INTEGER,
+                     delivery TEXT, issue TEXT, reason TEXT, asked INTEGER);
+                 INSERT INTO reviews VALUES (1, 'kept', 5, 'delivered', 'app#7', NULL, NULL),
+                     (2, 'lost', 6, 'mislaid', NULL, NULL, NULL);",
+            )
+            .unwrap();
+        let read = super::reviews(&connection, "r.id = ?1", [1]).unwrap();
+        let delivered = lightbox_core::Delivery::Delivered {
+            issue: Some("app#7".into()),
+            joined: false,
+        };
+        assert_eq!(read[0].delivery, delivered);
+        let refusal = super::reviews(&connection, "r.id = ?1", [2]).unwrap_err();
+        let agent_cli_runtime::Refusal::Store { message } = refusal else {
+            panic!("not refused as the store's: {refusal:?}");
+        };
+        assert!(
+            message.contains("a review's delivery, `mislaid`"),
+            "{message}"
+        );
+    }
 }
