@@ -642,4 +642,29 @@ mod tests {
             "{message}"
         );
     }
+
+    #[test]
+    fn a_comment_s_geometry_off_the_picture_s_grid_is_an_error() {
+        let geometry = |x: i64, width: Option<i64>| {
+            let connection = Connection::open_in_memory().unwrap();
+            connection.query_row("SELECT ?1, 2, ?2, ?2", (x, width), |row| {
+                crate::review::geometry_at(row, 0)
+            })
+        };
+        let region = lightbox_core::Geometry::Region {
+            x: 1,
+            y: 2,
+            width: 3,
+            height: 3,
+        };
+        assert_eq!(geometry(1, Some(3)).unwrap(), region);
+        let point = lightbox_core::Geometry::Point { x: 1, y: 2 };
+        assert_eq!(geometry(1, None).unwrap(), point);
+        match geometry(-1, None) {
+            Err(rusqlite::Error::InvalidColumnType(0, message, rusqlite::types::Type::Integer)) => {
+                assert_eq!(message, "a comment's geometry");
+            }
+            other => panic!("not refused as column 0's geometry: {other:?}"),
+        }
+    }
 }
