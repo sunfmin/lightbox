@@ -580,6 +580,25 @@ fn version(row: &Row<'_>) -> rusqlite::Result<Version> {
 mod tests {
     use rusqlite::{Connection, Row};
 
+    #[test]
+    fn malformed_flows_name_the_batch_and_parse_error() {
+        let connection = Connection::open_in_memory().unwrap();
+        connection
+            .execute_batch(
+                "CREATE TABLE batches (id INTEGER, flows TEXT);
+                 INSERT INTO batches VALUES (42, '[');",
+            )
+            .unwrap();
+        let refusal = super::declared(&connection, 42).unwrap_err();
+        let agent_cli_runtime::Refusal::Store { message } = refusal else {
+            panic!("{refusal:?}");
+        };
+        assert!(
+            message.contains("batch 42 recorded flows that do not parse: EOF"),
+            "{message}"
+        );
+    }
+
     /// What `at` reads of column 0 of a row holding `text`.
     fn read<T>(text: &str, at: fn(&Row<'_>, usize) -> rusqlite::Result<T>) -> rusqlite::Result<T> {
         let connection = Connection::open_in_memory().unwrap();
