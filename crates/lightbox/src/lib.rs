@@ -778,7 +778,12 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
             }
         }
         #[cfg(feature = "serve")]
-        Command::Serve { port, listen } => return serve(process.clone(), listen, port),
+        Command::Serve { port, listen } => {
+            return match serve::serve(process, listen, port) {
+                Ok(()) => Printed::Done(0),
+                Err(refused) => Printed::Answer(refused),
+            };
+        }
         #[cfg(feature = "serve")]
         Command::Install { off: true } => return Printed::Answer(service::agent::uninstall()),
         #[cfg(feature = "serve")]
@@ -825,17 +830,6 @@ fn show(url: &str) -> bool {
         .args(["tab", "create", "--url", url])
         .output()
         .is_ok_and(|output| output.status.success())
-}
-
-/// `lightbox serve`: listens where `listen` or `port` say, and serves the
-/// pages and the `handle` of this process until it is sent SIGTERM.
-#[cfg(feature = "serve")]
-fn serve(process: service::Process, listen: Option<String>, port: Option<u16>) -> Printed {
-    let served = serve::address(listen, port).and_then(|address| serve::serve(process, address));
-    match served {
-        Ok(()) => Printed::Done(0),
-        Err(refused) => Printed::Answer(refused),
-    }
 }
 
 /// The port `serve` answers on at the default port, refused when nothing
