@@ -615,4 +615,67 @@ mod tests {
         let message = refused(read("lost", super::state_at));
         assert_eq!(message, "a state, `lost`");
     }
+
+    #[test]
+    fn a_review_s_delivery_the_store_never_writes_is_an_error_naming_it() {
+        let connection = Connection::open_in_memory().unwrap();
+        connection
+            .execute_batch(
+                "CREATE TABLE reviews (id INTEGER, summary TEXT, submitted_at INTEGER,
+                     delivery TEXT, issue TEXT, reason TEXT, asked INTEGER);
+                 INSERT INTO reviews VALUES (2, 'lost', 6, 'mislaid', NULL, NULL, NULL);",
+            )
+            .unwrap();
+        let kept = "INSERT INTO reviews VALUES (1, 'kept', 5, 'delivered', ?1, NULL, NULL)";
+        connection.execute(kept, ["app#7"]).unwrap();
+        let read = super::reviews(&connection, "r.id = ?1", [1]).unwrap();
+        let delivered = lightbox_core::Delivery::Delivered {
+            issue: Some("app#7".into()),
+            joined: false,
+        };
+        assert_eq!(read[0].delivery, delivered);
+        let refusal = super::reviews(&connection, "r.id = ?1", [2]).unwrap_err();
+        let agent_cli_runtime::Refusal::Store { message } = refusal else {
+            panic!("not refused as the store's: {refusal:?}");
+        };
+        assert!(
+            message.contains("a review's delivery, `mislaid`"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn a_text_verdict_the_store_never_writes_is_an_error_naming_it() {
+        assert_eq!(
+            read("ignore", crate::review::text_verdict_at).unwrap(),
+            lightbox_core::TextVerdict::Ignore
+        );
+        let message = refused(read("shrug", crate::review::text_verdict_at));
+        assert_eq!(message, "a text item's verdict, `shrug`");
+    }
+
+    #[test]
+    fn a_comment_s_geometry_off_the_picture_s_grid_is_an_error() {
+        let geometry = |x: i64, width: Option<i64>| {
+            let connection = Connection::open_in_memory().unwrap();
+            connection.query_row("SELECT ?1, 2, ?2, ?2", (x, width), |row| {
+                crate::review::geometry_at(row, 0)
+            })
+        };
+        let region = lightbox_core::Geometry::Region {
+            x: 1,
+            y: 2,
+            width: 3,
+            height: 3,
+        };
+        assert_eq!(geometry(1, Some(3)).unwrap(), region);
+        let point = lightbox_core::Geometry::Point { x: 1, y: 2 };
+        assert_eq!(geometry(1, None).unwrap(), point);
+        match geometry(-1, None) {
+            Err(rusqlite::Error::InvalidColumnType(0, message, rusqlite::types::Type::Integer)) => {
+                assert_eq!(message, "a comment's geometry");
+            }
+            other => panic!("not refused as column 0's geometry: {other:?}"),
+        }
+    }
 }

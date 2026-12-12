@@ -352,6 +352,51 @@
       "test": "lightbox-core::gap::a_batch_replaces_what_it_draws_and_its_directories_and_leaves_the_rest",
       "hash": "1c3dcdeba52eb2cc",
       "reason": "The binary test covers 2% of what this one runs and asserts none of it: this is the pure decision of which earlier pictures a batch replaces (what it draws, its directories) and which it leaves, asserted case by case in-process; the binary test asserts misplaced Screen-Change lines. Moving these cases into a spawned binary would make them slower and less direct."
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::web::desk::tests::laid_json_escapes_script_comment_sequences_and_roundtrips",
+      "hash": "ab244206dd3d280c",
+      "reason": "it asserts the laid JSON escapes '<' and parses back to the same texts and changes; the judged-items test asserts only the fold and its count, so no assertion maps, and a merge would hide which of the two failed"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::web::desk::tests::the_switcher_counts_the_agents_that_wait_past_one",
+      "hash": "2bdbc820dfbae08f",
+      "reason": "it asserts the switcher's words for one and for three agents waiting; the laid-JSON test asserts escaping only, so no assertion maps, and a merge would hide which behaviour failed"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::web::desk::tests::small_image_crop_multiplies_before_dividing",
+      "hash": "7e8f0562239ce921",
+      "reason": "it asserts crop multiplies before dividing on a 10x10 picture (6x4 area); the binary language/theme test shares 1% of its lines and asserts nothing of the crop"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-service::difference::tests::stopping_a_serving_process_waits_for_its_in_flight_measurement",
+      "hash": "85dad0f7f7ecc495",
+      "reason": "it asserts Process::stop waits for the in-flight measurement; the CLI inbox test asserts no claims are left and measurements are clean, never what stop waits for"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-service::difference::tests::dropping_the_last_worker_handle_waits_for_its_in_flight_measurement",
+      "hash": "f53d560a7d35a8be",
+      "reason": "it asserts dropping the last Worker handle waits for its in-flight measurement; the concurrent-enqueue test stops the worker explicitly and asserts one thread and deduplication, never the drop"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-core::decide::a_zero_dimension_header_or_png_without_ihdr_has_no_size",
+      "hash": "6a27b43108210055",
+      "reason": "it asserts dimensions is None for zero width/height in every format (PNG, GIF87/89, JPEG SOF0, WebP VP8) and for a non-IHDR first chunk; the service's refused test checks one picture of each kind at the add's interface, in another crate, so most of its assertions do not map and the setups cannot merge"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::binary::a_picture_s_alignment_follows_its_looks_its_comments_and_what_landed",
+      "kind": "slow-test",
+      "hash": "210d38a280469141",
+      "seconds": 3.25,
+      "suite_seconds": 74.639,
+      "reason": "its time is the real binary as agents run it: a served lightbox, about thirty add/look/done/inbox processes, git commits and update-ref of what landed, and a stand-in tracker on PATH; alignment follows landing in git and the served desk, so a cheaper in-process version would no longer check that path"
     }
   ],
   "kept_files": [
@@ -442,6 +487,30 @@
       "commits_90d": 17,
       "commits_total": 17,
       "reason": "Deep enough: the one home of the desk's view (Desk, Desked, Laid and their parts) and its pure decisions (laid, narrowed, group, switched, went, short), which both the page and /api/ read so a test reads what the page shows (ADR 0004). Its churn is the desk gaining what it shows; each addition is a field of the one view plus the decision that fills it, which would change together wherever split."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-service/src/delivery.rs",
+      "prod_lines": 374,
+      "commits_90d": 22,
+      "commits_total": 22,
+      "reason": "already deep: one public entry, deliver (plus read and checkouts for the desk), hides locking, joining, filing, maybe-duplicates and crash recovery behind it; the decisions live in lightbox_core::delivery and only spawn starts factorium; its churn is ADR 0033's delivery rules settling, not a shallow interface"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-core/src/delivery.rs",
+      "prod_lines": 211,
+      "commits_90d": 16,
+      "commits_total": 16,
+      "reason": "already deep: the pure decisions of delivery (route, issue and comment text, joinable, duplicates, added, Redelivered) behind small functions the service calls, each tested at that interface; splitting or merging would spread one concept, delivery, over more modules"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-core/src/changed.rs",
+      "prod_lines": 166,
+      "commits_90d": 16,
+      "commits_total": 16,
+      "reason": "a catalogue, one struct per kind of thing lightbox changes as 'lightbox changes' holds it; each change of the store adds or alters its record here, which is the churn; it holds no logic to deepen, and moving the records apart would spread one concept, the change log's shape"
     }
   ],
   "kept_spans": [
@@ -462,6 +531,15 @@
       "function": "Releases::anyone",
       "hash": "1c4fcef0026466c9",
       "reason": "Releases::anyone is required by agent_cli_runtime::serve::Authenticator but unreachable on every user path because Releases::open returns &[]; it cannot be deleted and no test through serve's interface can reach it."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-service/src/delivery.rs",
+      "start": 223,
+      "end": 225,
+      "function": "holds",
+      "hash": "ed176aab7e05401f",
+      "reason": "holds reads the answer of a real factorium process (issue show) and refuses one without comments; reaching it needs a spawned tracker, so no fast test can assert what these lines decide"
     }
   ],
   "kept_mutants": [

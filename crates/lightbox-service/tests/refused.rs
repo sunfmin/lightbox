@@ -264,3 +264,22 @@ fn doctor_counts_no_blob_still_being_written() {
         (&1.into(), &10.into())
     );
 }
+
+#[test]
+fn a_picture_past_the_versions_the_store_can_count_is_refused_and_records_nothing() {
+    let scratch = Scratch::new("count");
+    let added = scratch.add();
+    assert!(error(&added).is_null(), "{added:?}");
+    let recorded = scratch.rows();
+    // Its one version numbered the last the store can count.
+    rusqlite::Connection::open(scratch.0.join("lightbox.db"))
+        .unwrap()
+        .execute("UPDATE versions SET seq = ?1", [i64::MAX])
+        .unwrap();
+    let batch = batch(&[("a.gif", b"GIF89a\x08\0\x04\0")]);
+    let dry_run = false;
+    let changed = scratch.answer(Request::Add { batch, dry_run });
+    let told = "the store: a.gif has as many versions as the store can count";
+    assert_eq!(error(&changed), told);
+    assert_eq!(scratch.rows(), recorded);
+}
