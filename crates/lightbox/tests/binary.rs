@@ -2727,6 +2727,10 @@ fn a_review_submitted_to_the_server_is_read_once_and_marked_done() {
         (status, &refused["faults"][0]["code"]),
         (400, &"bad_review".into())
     );
+    assert_eq!(
+        refused["faults"][0]["message"],
+        format!("a comment on image {image} version 3 is not on its 40×30 pixels")
+    );
     let (status, refused) = command(serde_json::json!({
         "batch": null, "summary": "",
         "images": [{"image": image, "version": 9, "verdict": "pass", "comments": []}],

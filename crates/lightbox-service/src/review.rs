@@ -6,7 +6,7 @@ use agent_cli_runtime::Refusal;
 use agent_cli_runtime::changes::{Edit, Log};
 use agent_cli_runtime::db::Store;
 use lightbox_core::changed::{Comment, Judgement, Review as ReviewRow, TextJudgement};
-use lightbox_core::review::{faults, inside};
+use lightbox_core::review::faults;
 use lightbox_core::{
     Answer, Delivery, Doable, Fault, Geometry, Marked, MarkedSummary, MarkedText, Review, State,
     Submitted, Summary, TextRead, TextVerdict, Unread, Verdict, Waiting,
@@ -36,25 +36,17 @@ pub fn submit(process: &Process, review: Review) -> Result<Answer, Refusal> {
     // Each judged version's row and size, in the review's order.
     let mut versions = Vec::new();
     for judged in &review.images {
-        let named = format!("image {} version {}", judged.image, judged.version);
-        let row: Option<(i64, u32, u32)> = transaction
+        let row: Option<(i64, (u32, u32))> = transaction
             .query_row(
                 "SELECT id, width, height FROM versions WHERE image = ?1 AND seq = ?2",
                 params![judged.image, judged.version],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                |row| Ok((row.get(0)?, (row.get(1)?, row.get(2)?))),
             )
             .optional()
             .map_err(failed)?;
-        let Some((id, width, height)) = row else {
-            faults.push(Fault::not_found(&named));
-            continue;
-        };
-        let off = judged
-            .comments
-            .iter()
-            .filter(|remark| !inside(remark.geometry, width, height));
-        faults.extend(off.map(|_| Fault::outside(&named, width, height)));
-        versions.push(id);
+        let (id, size) = row.unzip();
+        faults.extend(judged.version_faults(size));
+        versions.extend(id);
     }
     // Each text item there, and judged by no review before (ADR 0013).
     for judged in &review.texts {
