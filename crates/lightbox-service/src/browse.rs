@@ -644,6 +644,16 @@ mod tests {
     }
 
     #[test]
+    fn a_text_verdict_the_store_never_writes_is_an_error_naming_it() {
+        assert_eq!(
+            read("ignore", crate::review::text_verdict_at).unwrap(),
+            lightbox_core::TextVerdict::Ignore
+        );
+        let message = refused(read("shrug", crate::review::text_verdict_at));
+        assert_eq!(message, "a text item's verdict, `shrug`");
+    }
+
+    #[test]
     fn a_comment_s_geometry_off_the_picture_s_grid_is_an_error() {
         let geometry = |x: i64, width: Option<i64>| {
             let connection = Connection::open_in_memory().unwrap();
