@@ -1,0 +1,7 @@
+{
+  "tree": "82060f61bf843bcf94db15467bb01452a8f1e733+d1fba762150c532c",
+  "picker": "codex:01a26ba0-7687-7ce1-8a3f-41a58ef7cbeb:default",
+  "author": "claude-code:808acc29-3367-513d-9fe3-81106c6e0573:opus",
+  "none": "The sole mutant replaces the entire help builder, so a failure would give little evidence that the tests check whether the new access topic is registered.",
+  "added_lines": 5
+}
