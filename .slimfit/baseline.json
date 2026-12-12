@@ -352,6 +352,24 @@
       "test": "lightbox-core::gap::a_batch_replaces_what_it_draws_and_its_directories_and_leaves_the_rest",
       "hash": "1c3dcdeba52eb2cc",
       "reason": "The binary test covers 2% of what this one runs and asserts none of it: this is the pure decision of which earlier pictures a batch replaces (what it draws, its directories) and which it leaves, asserted case by case in-process; the binary test asserts misplaced Screen-Change lines. Moving these cases into a spawned binary would make them slower and less direct."
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::web::desk::tests::laid_json_escapes_script_comment_sequences_and_roundtrips",
+      "hash": "ab244206dd3d280c",
+      "reason": "it asserts the laid JSON escapes '<' and parses back to the same texts and changes; the judged-items test asserts only the fold and its count, so no assertion maps, and a merge would hide which of the two failed"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::web::desk::tests::the_switcher_counts_the_agents_that_wait_past_one",
+      "hash": "2bdbc820dfbae08f",
+      "reason": "it asserts the switcher's words for one and for three agents waiting; the laid-JSON test asserts escaping only, so no assertion maps, and a merge would hide which behaviour failed"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::web::desk::tests::small_image_crop_multiplies_before_dividing",
+      "hash": "7e8f0562239ce921",
+      "reason": "it asserts crop multiplies before dividing on a 10x10 picture (6x4 area); the binary language/theme test shares 1% of its lines and asserts nothing of the crop"
     }
   ],
   "kept_files": [
