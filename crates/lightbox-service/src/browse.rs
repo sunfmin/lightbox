@@ -599,6 +599,26 @@ mod tests {
         );
     }
 
+    #[test]
+    fn title_uses_the_flow_of_the_last_batch_that_named_the_image() {
+        let connection = Connection::open_in_memory().unwrap();
+        connection
+            .execute_batch(
+                r#"CREATE TABLE batches (id INTEGER, flows TEXT);
+                   CREATE TABLE batch_images (batch INTEGER, image INTEGER, screen TEXT, state TEXT);
+                   INSERT INTO batch_images VALUES
+                     (1, 7, 'cart', 'empty'), (2, 7, 'cart', 'full'), (3, 7, NULL, NULL);
+                   INSERT INTO batches VALUES (2, '[{"name":"Checkout","description":"Buy items",
+                     "steps":[{"screen":"cart","state":"full","name":"Review order",
+                               "description":"Confirm items"}]}]');"#,
+            )
+            .unwrap();
+        assert_eq!(
+            super::titled(&connection, 7, "cart.png").unwrap(),
+            "Checkout, Review order"
+        );
+    }
+
     /// What `at` reads of column 0 of a row holding `text`.
     fn read<T>(text: &str, at: fn(&Row<'_>, usize) -> rusqlite::Result<T>) -> rusqlite::Result<T> {
         let connection = Connection::open_in_memory().unwrap();
