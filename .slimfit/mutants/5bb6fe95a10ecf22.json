@@ -1,0 +1,7 @@
+{
+  "tree": "82060f61bf843bcf94db15467bb01452a8f1e733+d1fba762150c532c",
+  "picker": "agy:3cf12412-dc48-4407-94ce-7f9509ffe009:default",
+  "author": "codex:aa46f28c-424b-589b-b35f-0045fcc66415:default",
+  "none": "The change only adds a help topic and doc comments with no logic or decisions, and the sole candidate replaces help() -> Help with Default::default(), which is unlikely to build for Help::new(Cli::command()) and would break all existing help behavior rather than test the added topic.",
+  "added_lines": 5
+}
