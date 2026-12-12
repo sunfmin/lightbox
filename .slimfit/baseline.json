@@ -382,6 +382,12 @@
       "test": "lightbox-service::difference::tests::dropping_the_last_worker_handle_waits_for_its_in_flight_measurement",
       "hash": "f53d560a7d35a8be",
       "reason": "it asserts dropping the last Worker handle waits for its in-flight measurement; the concurrent-enqueue test stops the worker explicitly and asserts one thread and deduplication, never the drop"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-core::decide::a_zero_dimension_header_or_png_without_ihdr_has_no_size",
+      "hash": "6a27b43108210055",
+      "reason": "it asserts dimensions is None for zero width/height in every format (PNG, GIF87/89, JPEG SOF0, WebP VP8) and for a non-IHDR first chunk; the service's refused test checks one picture of each kind at the add's interface, in another crate, so most of its assertions do not map and the setups cannot merge"
     }
   ],
   "kept_files": [
