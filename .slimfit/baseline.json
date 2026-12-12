@@ -495,6 +495,14 @@
       "commits_90d": 22,
       "commits_total": 22,
       "reason": "already deep: one public entry, deliver (plus read and checkouts for the desk), hides locking, joining, filing, maybe-duplicates and crash recovery behind it; the decisions live in lightbox_core::delivery and only spawn starts factorium; its churn is ADR 0033's delivery rules settling, not a shallow interface"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-core/src/delivery.rs",
+      "prod_lines": 211,
+      "commits_90d": 16,
+      "commits_total": 16,
+      "reason": "already deep: the pure decisions of delivery (route, issue and comment text, joinable, duplicates, added, Redelivered) behind small functions the service calls, each tested at that interface; splitting or merging would spread one concept, delivery, over more modules"
     }
   ],
   "kept_spans": [
