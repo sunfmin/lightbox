@@ -2,11 +2,11 @@
   "suites": {
     "rust": {
       "prod_lines": 11592,
-      "test_lines": 11271,
-      "tests": 184,
+      "test_lines": 11311,
+      "tests": 186,
       "failures": 0,
       "test_seconds": 0.197,
-      "covered_lines": 7346,
+      "covered_lines": 7354,
       "uncovered_lines": 58
     }
   },
@@ -319,12 +319,6 @@
     },
     {
       "suite": "rust",
-      "test": "lightbox::review::tests::poll_stops_after_retry_window_on_persistent_outage_and_immediately_on_other_refusals",
-      "hash": "7f7324d4c2bc53d7",
-      "reason": "7ms unit test asserting poll_until gives up after retry_window on persistent unreachable and stops immediately after 1 call on non-transient NotFound; the other test checks transient recovery to feedback, with different transport stubs and no shared setup"
-    },
-    {
-      "suite": "rust",
       "test": "lightbox::binary::a_landed_run_of_a_directory_deletes_what_it_lacks_until_one_draws_it_again",
       "kind": "slow-test",
       "hash": "bf2e55c0de300fc8",
@@ -596,8 +590,8 @@
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 155,
-      "test_seconds": 38.554
+      "uncovered_lines": 147,
+      "test_seconds": 34.116
     }
   }
 }
