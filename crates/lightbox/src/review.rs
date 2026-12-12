@@ -180,9 +180,8 @@ mod tests {
 
         let (answer, calls) = poll(&[unreachable()], 25, 10);
         assert_eq!(answer, unreachable(), "persistent outage");
-        // Retries back off (5ms, then 10ms) instead of spinning: about 4
-        // attempts in the 25ms window.
-        assert!(calls <= 6, "backs off during an outage: {calls} attempts");
+        // Backoff allows requests at 0, 5, 15 and 25 ms. Late wakes can only reduce the count.
+        assert!(calls <= 4, "{calls} requests in a 25 ms outage");
 
         let not_found = Answer::refused(vec![Fault::new(
             Refusal::NotFound,
