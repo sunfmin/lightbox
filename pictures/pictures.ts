@@ -1626,7 +1626,31 @@ export async function picture(
   pages: PageSpec[],
   out: string,
 ): Promise<void> {
+  // Name the entire run before its first capture. If a later page fails,
+  // every picture already on disk still has its screen, state and variants.
+  const allPages: PageSpec[] = [
+    ...pages,
+    ['desk', 'all-aligned', '/', null, 'unfold'],
+    ['desk', 'empty', '/', null, null],
+  ];
   const images: Record<string, unknown> = {};
+  const plan = allPages.map(([screen, state, pagePath, draft, action]) => {
+    const shots = [];
+    for (const [width, pixels] of Object.entries(WIDTHS)) {
+      for (const appearance of APPEARANCES) {
+        const name = `${width}-${appearance}/${screen}-${state}.png`;
+        images[name] = { screen, state, variants: { width, appearance } };
+        shots.push({ pixels, appearance, path: join(out, name) });
+      }
+    }
+    return { screen, state, pagePath, draft, action, shots };
+  });
+  mkdirSync(out, { recursive: true });
+  writeFileSync(
+    join(out, 'lightbox.json'),
+    JSON.stringify({ kind: 'lightbox.manifest', version: 1, images }, null, 1),
+  );
+
   const emptyEnv: EnvMap = { ...fixture.env, LIGHTBOX_DB: join(fixture.scratch, 'empty', 'lightbox.db') };
   const served = await Served.start(fixture, fixture.env);
   const bare = await Served.start(fixture, emptyEnv);
@@ -1634,12 +1658,7 @@ export async function picture(
   try {
     await measured(served.url);
     const elsewhere: Record<string, Served> = { empty: bare, 'all-aligned': quiet };
-    const allPages: PageSpec[] = [
-      ...pages,
-      ['desk', 'all-aligned', '/', null, 'unfold'],
-      ['desk', 'empty', '/', null, null],
-    ];
-    for (const [pageName, state, pagePath, draft, action] of allPages) {
+    for (const { screen, state, pagePath, draft, action, shots } of plan) {
       fixture.run(['languages', ...(CHOSEN[state] ?? ['--every'])]);
       const [shown, shade] = SWITCHED[state] ?? ['wide', 'light'];
       fixture.run([
@@ -1651,24 +1670,14 @@ export async function picture(
         '--language',
         state === 'in-chinese' ? 'zh' : 'en',
       ]);
-      const baseUrl = (elsewhere[state] ?? served).url + pagePath;
-      for (const [widthName, pixels] of Object.entries(WIDTHS)) {
-        for (const appearance of APPEARANCES) {
-          const name = `${widthName}-${appearance}/${pageName}-${state}.png`;
-          if (pageName === 'receipt' || action === 'look') {
-            // Written on a store of its own, so each picture is of the same
-            // write and no other page has it.
-            await fixture.copied(async (own) => {
-              await shoot(browser, own.url + pagePath, pixels, appearance, draft, action, join(out, name));
-            });
-          } else {
-            await shoot(browser, baseUrl, pixels, appearance, draft, action, join(out, name));
-          }
-          images[name] = {
-            screen: pageName,
-            state,
-            variants: { width: widthName, appearance },
-          };
+      for (const { pixels, appearance, path } of shots) {
+        const capture = (server: Served) =>
+          shoot(browser, server.url + pagePath, pixels, appearance, draft, action, path);
+        if (screen === 'receipt' || action === 'look') {
+          // Each write starts from the same store and affects no other page.
+          await fixture.copied(capture);
+        } else {
+          await capture(elsewhere[state] ?? served);
         }
       }
     }
@@ -1677,11 +1686,6 @@ export async function picture(
     await bare.close();
     await served.close();
   }
-  mkdirSync(out, { recursive: true });
-  writeFileSync(
-    join(out, 'lightbox.json'),
-    JSON.stringify({ kind: 'lightbox.manifest', version: 1, images }, null, 1),
-  );
 }
 
 /**
