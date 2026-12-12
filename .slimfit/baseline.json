@@ -549,6 +549,15 @@
       "function": "serve (closure)",
       "hash": "098d56d28daa845d",
       "reason": "The serve command reports the requested address and OS error only when the real TCP listener fails to bind or read its local address. A network-free test cannot induce that failure through serve."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-service/src/agent.rs",
+      "start": 91,
+      "end": 92,
+      "function": "install (closure)",
+      "hash": "5a89e7ada3e0d587",
+      "reason": "Writing the LaunchAgent plist in install requires launchctl on PATH and a successful id -u child process first. A process-free test cannot reach the write failure through install or check its path and OS error."
     }
   ],
   "kept_mutants": [
