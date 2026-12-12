@@ -462,6 +462,15 @@
       "function": "Releases::anyone",
       "hash": "1c4fcef0026466c9",
       "reason": "Releases::anyone is required by agent_cli_runtime::serve::Authenticator but unreachable on every user path because Releases::open returns &[]; it cannot be deleted and no test through serve's interface can reach it."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-service/src/delivery.rs",
+      "start": 223,
+      "end": 225,
+      "function": "holds",
+      "hash": "ed176aab7e05401f",
+      "reason": "holds reads the answer of a real factorium process (issue show) and refuses one without comments; reaching it needs a spawned tracker, so no fast test can assert what these lines decide"
     }
   ],
   "kept_mutants": [
