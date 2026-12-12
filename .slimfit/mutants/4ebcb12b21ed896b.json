@@ -1,0 +1,34 @@
+{
+  "tree": "13d180d33ea66cdf2dabec75764fc3f7b01ba2a5+aa586578a066d836",
+  "picker": "agy:44f26fc2-d8d6-461d-96d0-6c2989e32983:default",
+  "author": "codex:1b610e0b-a09d-5ef6-bd86-1b99381708a5:default",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox/src/review.rs:96:60: replace * with / in poll_until",
+        "why": "Shrinking backoff instead of growing it still finishes within the merged test's 200ms recovery window with 6 calls, and the persistent-outage case ignores call count and timing.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-core/src/lib.rs:1212:13: delete match arm (1, Some(fault)) in Answer::refused",
+        "why": "The merged poll test compares Answer::refused only to itself while transient and binary tests inspect faults[0], so dropping single-fault formatting may go unnoticed.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/difference.rs:168:5: replace fill -> Result<(), Refusal> with Ok(())",
+        "why": "Turning refactored difference::fill into a no-op leaves batch and desk endpoints succeeding and survives unless tests assert populated difference fields or background queueing.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/lightbox/src/review.rs:146: poll_survives_transient_unreachable_and_server_outdated_then_returns_feedback",
+      "crates/lightbox/src/review.rs:178: poll_stops_after_retry_window_on_persistent_outage_and_immediately_on_other_refusals"
+    ]
+  },
+  "added_lines": 49
+}

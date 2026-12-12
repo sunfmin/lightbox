@@ -1,0 +1,49 @@
+{
+  "tip": "13d180d33ea66cdf2dabec75764fc3f7b01ba2a5",
+  "from": "3671227032e05efde43889a7d39e8bd77dfd924b",
+  "pool": 15,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox-service/src/review.rs:25:5: replace submit -> Result<Answer, Refusal> with Ok(Default::default())",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-service/src/inbox.rs:193:5: replace batched -> Result<Option<Desked>, Refusal> with Ok(None)",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/inbox.rs:301:5: replace desked -> Result<Desked, Refusal> with Ok(Default::default())",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox/src/serve.rs:51:5: replace serve -> Result<(), Answer> with Ok(())",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-core/src/review.rs:216:5: replace faults -> Vec<Fault> with vec![Default::default()]",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-core/src/review.rs:185:16: delete ! in Judged::version_faults",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/inbox.rs:446:5: replace counted_images -> Result<Vec<Counted>, Refusal> with Ok(vec![Default::default()])",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox/src/lib.rs:569:5: replace run -> Printed with Default::default()",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-core/src/review.rs:197:9: replace Judged::name -> String with String::new()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-core/src/review.rs:180:9: replace Judged::version_faults -> Vec<Fault> with vec![Default::default()]",
+        "outcome": "unviable"
+      }
+    ]
+  }
+}

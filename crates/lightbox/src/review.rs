@@ -178,8 +178,10 @@ mod tests {
         assert_eq!(answer, feedback(), "feedback after restart");
         assert_eq!(calls, 6, "poll through both transient refusals");
 
-        let (answer, _) = poll(&[unreachable()], 25, 10);
+        let (answer, calls) = poll(&[unreachable()], 25, 10);
         assert_eq!(answer, unreachable(), "persistent outage");
+        // Backoff allows requests at 0, 5, 15 and 25 ms. Late wakes can only reduce the count.
+        assert!(calls <= 4, "{calls} requests in a 25 ms outage");
 
         let not_found = Answer::refused(vec![Fault::new(
             Refusal::NotFound,
