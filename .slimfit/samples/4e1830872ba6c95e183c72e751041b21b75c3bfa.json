@@ -1,0 +1,21 @@
+{
+  "tip": "4e1830872ba6c95e183c72e751041b21b75c3bfa",
+  "from": "08b40625194be4f6e6af7113021d033c2a7104a1",
+  "pool": 3,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox-service/src/lib.rs:568:5: replace persist -> Result<Vec<Edit>, Refusal> with Ok(vec![])",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/lib.rs:568:5: replace persist -> Result<Vec<Edit>, Refusal> with Ok(vec![Default::default()])",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-service/src/described.rs:88:5: replace written -> String with \"xyzzy\".into()",
+        "outcome": "killed"
+      }
+    ]
+  }
+}

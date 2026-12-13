@@ -1,0 +1,16 @@
+{
+  "tree": "4e1830872ba6c95e183c72e751041b21b75c3bfa+d1fba762150c532c",
+  "picker": "codex:01a2700b-bfaa-7d62-bd24-f610a58d2ad2:default",
+  "author": "claude-code:633f15f1-88e7-505f-ba5a-4f4264954d9a:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox-service/src/described.rs:88:5: replace written -> String with String::new()",
+        "why": "The new read tests use hand-written JSON, so an empty string written for a nonempty list of commit descriptions could escape them.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 3
+}
