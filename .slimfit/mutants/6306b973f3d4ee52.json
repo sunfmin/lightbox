@@ -1,0 +1,16 @@
+{
+  "tree": "4e1830872ba6c95e183c72e751041b21b75c3bfa+d1fba762150c532c",
+  "picker": "agy:3472ef76-3d55-4e0b-a3ae-84d7f8002f37:default",
+  "author": "codex:e0309747-6163-58b4-837c-e4b5f3aa6864:default",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox-service/src/described.rs:88:5: replace written -> String with String::new()",
+        "why": "Tests whether persisted commit texts written by the changed described::written helper are read back and verified, as an empty string can survive if unread or treated as empty on load.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 3
+}
