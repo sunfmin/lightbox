@@ -82,11 +82,10 @@ pub(crate) fn undescribed(
     Ok((names.into_iter().collect(), named))
 }
 
-/// `texts` as the store writes them.
-pub(crate) fn written(texts: &[Said]) -> Result<String, Refusal> {
-    serde_json::to_string(texts).map_err(|error| Refusal::Store {
-        message: format!("what the commits said could not be written: {error}"),
-    })
+/// `texts` as the store writes them. A list of commits and texts, all
+/// strings, always writes as JSON.
+pub(crate) fn written(texts: &[Said]) -> String {
+    serde_json::to_string(texts).unwrap_or_default()
 }
 
 /// What the store wrote as JSON, read back.
@@ -94,4 +93,23 @@ fn json<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, Refusal> {
     serde_json::from_str(text).map_err(|error| Refusal::Store {
         message: format!("what the commits said, `{text}`, does not read: {error}"),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use agent_cli_runtime::Refusal;
+
+    #[test]
+    fn what_the_store_wrote_that_does_not_read_is_refused_quoting_it() {
+        let read: Vec<String> = super::json(r#"["Title: wider"]"#).unwrap();
+        assert_eq!(read, ["Title: wider"]);
+        let refusal = super::json::<Vec<String>>("[").unwrap_err();
+        let Refusal::Store { message } = refusal else {
+            panic!("not refused as the store's: {refusal:?}");
+        };
+        assert!(
+            message.starts_with("what the commits said, `[`, does not read: EOF"),
+            "{message}"
+        );
+    }
 }

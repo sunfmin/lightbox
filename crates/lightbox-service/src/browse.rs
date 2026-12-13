@@ -600,6 +600,24 @@ mod tests {
     }
 
     #[test]
+    fn a_version_whose_texts_do_not_parse_is_an_error_naming_their_column() {
+        let connection = Connection::open_in_memory().unwrap();
+        let version = |texts: &str| {
+            connection.query_row(
+                "SELECT 1, 'abc', 2, 3, 4, 5, NULL, NULL, 0, 0, '', 1, ?1",
+                [texts],
+                super::version,
+            )
+        };
+        let said = r#"[{"commit":"c1","text":"wider"}]"#;
+        assert_eq!(version(said).unwrap().texts.len(), 1);
+        match version("[") {
+            Err(rusqlite::Error::FromSqlConversionFailure(12, rusqlite::types::Type::Text, _)) => {}
+            other => panic!("not refused as column 12's text: {other:?}"),
+        }
+    }
+
+    #[test]
     fn title_uses_the_flow_of_the_last_batch_that_named_the_image() {
         let connection = Connection::open_in_memory().unwrap();
         connection

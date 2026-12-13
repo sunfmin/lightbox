@@ -262,3 +262,22 @@ fn group<T>(
     };
     &mut groups[at]
 }
+
+#[cfg(test)]
+mod tests {
+    use agent_cli_runtime::Refusal;
+
+    #[test]
+    fn what_a_batch_recorded_that_does_not_parse_names_the_batch_and_the_text() {
+        let read: Vec<String> = super::parsed(7, r#"["shots"]"#).unwrap();
+        assert_eq!(read, ["shots"]);
+        let refusal = super::parsed::<Vec<String>>(7, "[").unwrap_err();
+        let Refusal::Store { message } = refusal else {
+            panic!("not refused as the store's: {refusal:?}");
+        };
+        assert!(
+            message.starts_with("batch 7 recorded `[`, which does not parse: EOF"),
+            "{message}"
+        );
+    }
+}
