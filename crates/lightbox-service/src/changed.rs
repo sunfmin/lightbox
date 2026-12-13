@@ -146,3 +146,32 @@ impl<T: Row> Tracked<T> {
 pub fn created<T: Row>(connection: &Connection, id: i64) -> Result<Option<Edit>, Refusal> {
     Tracked::<T> { id, before: None }.after(connection)
 }
+
+#[cfg(test)]
+mod tests {
+    use agent_cli_runtime::Refusal;
+    use lightbox_core::changed::Look;
+    use rusqlite::Connection;
+
+    #[test]
+    fn a_row_that_does_not_read_as_its_kind_is_refused_naming_the_kind() {
+        let connection = Connection::open_in_memory().unwrap();
+        connection
+            .execute_batch(
+                "CREATE TABLE looks (image INTEGER, count, version INTEGER,
+                     counted_at INTEGER, looked_at INTEGER);
+                 INSERT INTO looks VALUES (1, 2, 3, 4, 5), (6, 'many', 3, 4, 5);",
+            )
+            .unwrap();
+        let look = super::read::<Look>(&connection, 1).unwrap().unwrap();
+        assert_eq!(look.count, 2);
+        let refusal = super::read::<Look>(&connection, 6).unwrap_err();
+        let Refusal::Store { message } = refusal else {
+            panic!("not refused as the store's: {refusal:?}");
+        };
+        assert!(
+            message.starts_with("a look the store holds does not read: invalid type"),
+            "{message}"
+        );
+    }
+}
