@@ -572,12 +572,9 @@ fn persist(
     let told: BTreeSet<&str> = batch.told.iter().map(|one| one.commit.as_str()).collect();
     // The flows as the repo declared them, as a JSON array; null without a
     // flow file.
-    let flows = (batch.declared.flows.as_ref())
-        .map(serde_json::to_string)
-        .transpose()
-        .map_err(|error| Refusal::Store {
-            message: format!("the batch's flows could not be written: {error}"),
-        })?;
+    let flows = batch.declared.flows.as_ref().map(|flows| {
+        serde_json::to_string(flows).expect("flows and steps contain only strings and lists")
+    });
     transaction
         .execute(
             "INSERT OR IGNORE INTO projects (origin) VALUES (?1)",
