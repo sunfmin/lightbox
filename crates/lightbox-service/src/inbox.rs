@@ -8,7 +8,7 @@ use agent_cli_runtime::Refusal;
 use lightbox_core::alignment::{against, aligned, differs, looked};
 use lightbox_core::card::{Home, home};
 use lightbox_core::changed::Look;
-use lightbox_core::deleted::{Count, kept};
+use lightbox_core::deleted::Count;
 use lightbox_core::described::since;
 use lightbox_core::desk::{
     Batched, Clashing, Desk, Desked, Laid, News, Stand, Switched, clashing, laid, narrowed, said,
@@ -36,8 +36,6 @@ use crate::{Process, difference, failed, now, rendered_in, settings, text, varia
 /// project's pictures as the person chose to see them, its text items and
 /// the reviews awaited.
 struct Gathered {
-    /// The projects whose batches count once landed (ADR 0015).
-    landing: BTreeSet<i64>,
     /// What is deleted of each project (ADR 0016), read once.
     gone: BTreeMap<i64, deleted::Found>,
     images: BTreeMap<i64, Vec<Counted>>,
@@ -63,7 +61,6 @@ fn gathered(process: &Process, connection: &mut Connection) -> Result<Gathered, 
         reviews.entry(id).or_default().push(awaited);
     }
     Ok(Gathered {
-        landing,
         gone: deleted,
         images,
         texts: texts
@@ -138,7 +135,7 @@ pub fn desk(process: &Process, asked: Asked) -> Result<Option<Desk>, Refusal> {
     for (project, name) in listed(connection)? {
         let images = (gathered.images.get(&project.id)).map_or(&[][..], Vec::as_slice);
         let deleted = gathered.gone.get(&project.id);
-        let cards = cards(connection, project.id, images, &gathered.landing, deleted)?;
+        let cards = cards(connection, project.id, images, deleted)?;
         let mut news = News {
             group: cards.first().map(|card| card.group).unwrap_or_default(),
             awaited: gathered.awaited.get(&project.id).map_or(0, |awaited| {
@@ -298,7 +295,6 @@ fn desked(
     id: i64,
     gathered: &mut Gathered,
 ) -> Result<Desked, Refusal> {
-    let landing = &gathered.landing;
     let deleted = gathered.gone.get(&id);
     let mut counted = gathered.images.remove(&id).unwrap_or_default();
     difference::fill(process, counted.iter_mut().map(|one| &mut one.compared))?;
@@ -310,7 +306,7 @@ fn desked(
             Some(project) => undelivered(connection, &project)?,
             None => Vec::new(),
         },
-        cards: cards(connection, id, &counted, landing, deleted)?,
+        cards: cards(connection, id, &counted, deleted)?,
         texts: text::shown(connection, id, true)?,
         judged: text::judged(connection, id)?,
         clashes: clashes(connection, &counted)?,
@@ -342,12 +338,11 @@ fn cards(
     connection: &Connection,
     id: i64,
     counted: &[Counted],
-    landing: &BTreeSet<i64>,
     deleted: Option<&deleted::Found>,
 ) -> Result<Vec<Laid>, Refusal> {
-    let flows = declared_flows(connection, id, landing, deleted)?;
+    let flows = deleted.map_or(&[][..], |found| found.kept.as_slice());
     // A flow no test draws yet is in the list too.
-    let mut cards = deal(connection, id, counted, &flows, true)?;
+    let mut cards = deal(connection, id, counted, flows, true)?;
     cards.sort_by_key(|card| card.group);
     Ok(cards)
 }
@@ -487,7 +482,7 @@ fn drawn(
     by_image.retain(|(image, owner, _), _| {
         !deleted
             .get(owner)
-            .is_some_and(|found| found.images.contains_key(image))
+            .is_some_and(|found| found.contains_image(*image))
     });
     let mut named = named(connection, landing, project)?;
     let clashed = clashed(connection)?;
@@ -752,31 +747,6 @@ fn shown(counted: &Counted) -> Shown {
     }
 }
 
-/// The flows of the latest batch of project `project` the inbox counts
-/// that declared any, but those deleted (ADR 0016); none when none did.
-fn declared_flows(
-    connection: &Connection,
-    project: i64,
-    landing: &BTreeSet<i64>,
-    deleted: Option<&deleted::Found>,
-) -> Result<Vec<Flow>, Refusal> {
-    let batch: Option<i64> = connection
-        .query_row(
-            "SELECT b.id FROM batches b WHERE b.flows IS NOT NULL AND (b.landed = 1 OR NOT ?2)
-             AND b.project = ?1
-             ORDER BY b.id DESC LIMIT 1",
-            params![project, landing.contains(&project)],
-            |row| row.get(0),
-        )
-        .optional()
-        .map_err(failed)?;
-    let Some(batch) = batch else {
-        return Ok(Vec::new());
-    };
-    let deleted = deleted.map_or(&[][..], |found| found.flows.as_slice());
-    Ok(kept(declared(connection, batch)?, deleted))
-}
-
 /// The versions a batch found a clash (ADR 0010), each by its image and
 /// number.
 fn clashed(connection: &Connection) -> Result<BTreeSet<(i64, i64)>, Refusal> {
@@ -1024,7 +994,9 @@ mod tests {
                          VALUES (1, 1, 1, 'aa', 4, 4), (2, 2, 1, 'bb', 4, 4);
                      INSERT INTO batches (id, worktree, created_at, submitter, flows, directories, project)
                          VALUES (1, '/w', 1, 't', '{flows}', '[\"out\"]', 1),
-                                (2, '/w', 2, 't', '{flows}', '[\"out\"]', 2);
+                                (2, '/w', 2, 't', '{flows}', '[\"out\"]', 2),
+                                (3, '/w', 3, 't', NULL, '[]', 1),
+                                (4, '/w', 4, 't', NULL, '[]', 2);
                      INSERT INTO batch_images (batch, image, version, outcome)
                          VALUES (1, 1, 1, 'new'), (2, 2, 2, 'new');"
                 ))
@@ -1034,7 +1006,9 @@ mod tests {
         let view = desk(&process, Asked::Project(None)).unwrap();
         let mut calls = take_gone_calls();
         let _ = std::fs::remove_dir_all(&dir);
-        assert!(view.is_some());
+        // Later batches without a flow file leave the last declaration in force.
+        let open = view.unwrap().open.unwrap();
+        assert!(open.cards.iter().any(|card| card.key == "flow:Open"));
         calls.sort();
         assert_eq!(calls, [1, 2]);
     }

@@ -293,7 +293,7 @@ fn alternating(
             owner,
             &landed::landing(process, connection, owner)?,
         )?;
-        sets.retain(|(_, _, _, image), _| !gone.images.contains_key(image));
+        sets.retain(|(_, _, _, image), _| !gone.contains_image(*image));
     }
     Ok((sets.iter())
         .map(|((project, path, _, _), sets)| Finding::alternating(project, path, sets))
@@ -572,12 +572,9 @@ fn persist(
     let told: BTreeSet<&str> = batch.told.iter().map(|one| one.commit.as_str()).collect();
     // The flows as the repo declared them, as a JSON array; null without a
     // flow file.
-    let flows = (batch.declared.flows.as_ref())
-        .map(serde_json::to_string)
-        .transpose()
-        .map_err(|error| Refusal::Store {
-            message: format!("the batch's flows could not be written: {error}"),
-        })?;
+    let flows = batch.declared.flows.as_ref().map(|flows| {
+        serde_json::to_string(flows).expect("flows and steps contain only strings and lists")
+    });
     transaction
         .execute(
             "INSERT OR IGNORE INTO projects (origin) VALUES (?1)",
@@ -793,6 +790,18 @@ fn io(path: &Path, error: &std::io::Error) -> Refusal {
 #[cfg(test)]
 mod tests {
     use super::stored;
+
+    #[test]
+    fn malformed_variant_names_the_batch_picture_and_bad_value() {
+        let refusal = super::variant_set("{", 42, "cart.png").unwrap_err();
+        let agent_cli_runtime::Refusal::Store { message } = refusal else {
+            panic!("{refusal:?}");
+        };
+        assert!(
+            message.starts_with("batch 42 read the variant `{` of cart.png: EOF"),
+            "{message}"
+        );
+    }
 
     #[test]
     fn stored_removes_partial_file_when_rename_fails() {

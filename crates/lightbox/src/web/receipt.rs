@@ -1,18 +1,18 @@
-//! A submitted review's receipt as HTML: where it went, then everything the
-//! agent reads of it, then the issue's body or the comment on it, folded. The script reads it at
-//! `/receipts/<id>`, and lays it in a dialog over the desk.
+//! The desk supplies a language and a submitted review's receipt.
+//! [`dialog`] draws the empty dialog over the desk. [`drawn`] fills it with
+//! where the review went, everything the agent reads, and the folded issue
+//! or comment. Both render from their arguments alone.
 
 use std::fmt::Write;
 
 use lightbox_core::display::Language;
 use lightbox_core::view::{Receipt, ReceiptImage, batch_page};
 use lightbox_core::{Delivery, Geometry, State, Verdict};
-pub use lightbox_service::receipt::receipt;
 
 use super::{badge, badged, deliver_again, escape, fill, say, time};
 
 /// The dialog the script shows receipts in.
-pub fn dialog(language: Language) -> String {
+pub(super) fn dialog(language: Language) -> String {
     format!(
         "<dialog class=receipts aria-labelledby=receipts-title>\
          <header><h2 id=receipts-title>{title}</h2>\
@@ -23,7 +23,7 @@ pub fn dialog(language: Language) -> String {
 }
 
 /// The receipt `view`, drawn in `language`.
-pub fn drawn(view: &Receipt, language: Language) -> String {
+pub(super) fn drawn(view: &Receipt, language: Language) -> String {
     let say = |text| say(language, text);
     let mut receipt = String::new();
     let out = &mut receipt;
