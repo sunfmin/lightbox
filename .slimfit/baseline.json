@@ -521,6 +521,14 @@
       "commits_90d": 12,
       "commits_total": 12,
       "reason": "Already deep: three entries (fill, measure_now, Worker) hide the cache in differences/, the size shortcut, the cross-process claim with its takeover past ABANDONED, and a bounded deduplicating single-thread worker that stops cleanly. Its tests reach the claim helpers because the claim race between processes cannot be staged through fill without a second process; the measurement itself is lightbox_core::difference's"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-core/src/review.rs",
+      "prod_lines": 252,
+      "commits_90d": 10,
+      "commits_total": 10,
+      "reason": "Already deep and cohesive: the review vocabulary (Verdict, Geometry, State, Review, Judged, Remark and the answers submit, feedback and done print) with the one validation every store write relies on, faults and inside; each type is the wire shape of a command, so splitting by type would spread one concept over many small modules. Its churn is the review feature growing, not a leak"
     }
   ],
   "kept_spans": [
