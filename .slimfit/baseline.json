@@ -505,6 +505,14 @@
       "commits_90d": 16,
       "commits_total": 16,
       "reason": "a catalogue, one struct per kind of thing lightbox changes as 'lightbox changes' holds it; each change of the store adds or alters its record here, which is the churn; it holds no logic to deepen, and moving the records apart would spread one concept, the change log's shape"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox/src/serve.rs",
+      "prod_lines": 246,
+      "commits_90d": 11,
+      "commits_total": 11,
+      "reason": "Already deep: one function, serve, hides the front listener, the relay that splits pages from commands by their first request, the commands' guarded authenticator, the binary watch that drains on upgrade (ADR 0008) and the SIGTERM drain; every pure decision (loopback Host and Origin, cross-site, Content-Type, is_page, outdated) already lives in lightbox_core. Its churn is the serving protocol's, not a leak: splitting it would only add pass-through seams"
     }
   ],
   "kept_spans": [
