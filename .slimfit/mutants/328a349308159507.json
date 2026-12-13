@@ -1,0 +1,40 @@
+{
+  "tree": "573abe69f7ae23b157e46852566e5b5f7ce82899+d1fba762150c532c",
+  "picker": "agy:3d3ea93e-e132-4db4-ac74-3c3cd78f9c7d:default",
+  "author": "codex:d9760db2-2227-5b95-9732-bde1ee595ec6:default",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox/src/web.rs:158:13: delete match arm Some(Ok(review)) in answered",
+        "why": "Drops the /receipts/<id> HTML route updated to call receipt directly; survives if tests only cover receipt rendering or the JSON endpoint.",
+        "outcome": "unviable",
+        "first_outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:203:9: delete match arm [\"reviews\", review] in opened",
+        "why": "Drops the /api/reviews/<id> JSON route updated to call receipt directly; survives if HTTP tests only fetch the HTML receipt dialog.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/lib.rs:296:43: delete ! in alternating",
+        "why": "Inverts the deleted-image filter in doctor's alternating check so only deleted images are kept; survives if no test asserts alternating findings on live images.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/gap.rs:88:39: replace || with && in drawn",
+        "why": "Stops gap::drawn from skipping deleted images unless they also lack shows and a matching run directory; survives if gap tests do not cover deleted images.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/gap.rs:88:62: delete ! in drawn",
+        "why": "Flips the run-directory check for unshown pictures in gap::drawn; survives if tests do not distinguish shows.is_none() images inside versus outside run directories.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 40
+}
