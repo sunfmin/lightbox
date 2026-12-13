@@ -1,0 +1,41 @@
+{
+  "tip": "573abe69f7ae23b157e46852566e5b5f7ce82899",
+  "from": "43085b31ece4415eb785aaa673873274af5390ef",
+  "pool": 21,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox-service/src/gap.rs:61:5: replace drawn -> Result<Vec<Drawn>, Refusal> with Ok(vec![Default::default()])",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox/src/web.rs:200:5: replace opened -> Result<Option<serde_json::Value>, Refusal> with Ok(None)",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/inbox.rs:477:5: replace drawn -> Result<Vec<Counted>, Refusal> with Ok(vec![Default::default()])",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-service/src/inbox.rs:131:5: replace desk -> Result<Option<Desk>, Refusal> with Ok(None)",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/browse/deleted.rs:66:5: replace gone -> Result<Found, Refusal> with Ok(Default::default())",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/lightbox-service/src/inbox.rs:343:5: replace cards -> Result<Vec<Laid>, Refusal> with Ok(vec![])",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/inbox.rs:477:5: replace drawn -> Result<Vec<Counted>, Refusal> with Ok(vec![])",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/gap.rs:88:59: replace && with || in drawn",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
