@@ -10,6 +10,7 @@ use lightbox_core::display::Language;
 use lightbox_core::thumbnail::{Width, widths};
 use lightbox_core::view::POSTS;
 use lightbox_service::inbox::{self, Asked};
+use lightbox_service::receipt::receipt;
 use lightbox_service::{Process, browse, settings, thumbnail};
 
 mod desk;
@@ -154,7 +155,7 @@ fn answered(process: &Process, method: &str, url: &str) -> Answered {
         None if path == "/" => desk(process, query).map(|view| view.map(|view| html(page(&view)))),
         // What the script lays over the desk of a review submitted.
         None => match path.strip_prefix("/receipts/").map(str::parse) {
-            Some(Ok(review)) => receipt::receipt(process, review).and_then(|view| {
+            Some(Ok(review)) => receipt(process, review).and_then(|view| {
                 let language = settings::display(process, None, None, None, None)?.language;
                 Ok(view.map(|view| html(receipt::drawn(&view, language))))
             }),
@@ -200,7 +201,7 @@ fn opened(
     Ok(match parts.as_slice() {
         [""] => desk(process, query)?.map(|view| serde_json::json!(view)),
         ["reviews", review] => match review.parse() {
-            Ok(review) => receipt::receipt(process, review)?.map(|view| serde_json::json!(view)),
+            Ok(review) => receipt(process, review)?.map(|view| serde_json::json!(view)),
             Err(_) => None,
         },
         ["images", image, "versions", seq, "past"] => match (image.parse(), seq.parse()) {
