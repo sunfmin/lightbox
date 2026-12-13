@@ -795,6 +795,18 @@ mod tests {
     use super::stored;
 
     #[test]
+    fn malformed_variant_names_the_batch_picture_and_bad_value() {
+        let refusal = super::variant_set("{", 42, "cart.png").unwrap_err();
+        let agent_cli_runtime::Refusal::Store { message } = refusal else {
+            panic!("{refusal:?}");
+        };
+        assert!(
+            message.starts_with("batch 42 read the variant `{` of cart.png: EOF"),
+            "{message}"
+        );
+    }
+
+    #[test]
     fn stored_removes_partial_file_when_rename_fails() {
         let name = format!(
             "{}-stored-cleanup-{}",
