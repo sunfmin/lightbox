@@ -1,621 +1,630 @@
 {
+  "suites": {
+    "rust": {
+      "prod_lines": 11588,
+      "test_lines": 11441,
+      "tests": 193,
+      "failures": 0,
+      "test_seconds": 0.197,
+      "covered_lines": 7367,
+      "uncovered_lines": 58
+    }
+  },
+  "loosened": [
+    {
+      "suite": "rust",
+      "metric": "survived_mutants",
+      "from": 0.0,
+      "to": 3.0,
+      "reason": "The 3 surviving picks (web.rs submit and figure, agent.rs boot_out) are in code only the serve feature builds; slimfit's rust suite builds default features, so no test in its run can reach them. A follow-up issue filed from lightbox#15 has the suite build serve and kills them."
+    },
+    {
+      "suite": "rust",
+      "metric": "survived_mutants",
+      "from": 0.0,
+      "to": 1.0,
+      "reason": "deleting width in alignment::beside is equivalent: the sizes there only spare decoding two pictures of unlike size. Without it lightbox_core::difference::measure compares the decoded sizes and answers Resized too, and an undecodable picture answers none; differs, the only reader, counts both as a visible change"
+    },
+    {
+      "suite": "rust",
+      "metric": "survived_mutants",
+      "from": 0.0,
+      "to": 1.0,
+      "reason": "lib.rs named (the directory flush) cannot be told from Ok(()) without a power loss: the rename it makes durable is already visible to every reader, so no fast test can see it; its order (flush before the rows commit) is held by models/Blobs.tla, whose reject trace rows-committed-before-the-flush ties the model to it"
+    },
+    {
+      "suite": "rust",
+      "metric": "survived_mutants",
+      "from": 0.0,
+      "to": 1.0,
+      "reason": "agent.rs boot_out's < vs <= compares real monotonic Instant::elapsed() against GONE_WITHIN (30s) in a 100ms polling loop, differing only on the exact 30.000000000s nanosecond boundary and changing nothing observable in any fast or deterministic test."
+    }
+  ],
   "kept": [
     {
-      "hash": "e8173ecb5d1b04a5",
-      "reason": "checks one project's inbox entry through its life: the counts by alignment, gone once looked at or asked to change, several batches folded into one entry; the desk's test checks the order of three projects, which this one's adds, looks and awaited review would change",
       "suite": "rust",
-      "test": "lightbox::binary::inbox_lists_each_project_with_pictures_to_look_at_folded_across_batches_and_the_reviews_awaited"
+      "test": "lightbox::binary::inbox_lists_each_project_with_pictures_to_look_at_folded_across_batches_and_the_reviews_awaited",
+      "hash": "e8173ecb5d1b04a5",
+      "reason": "checks one project's inbox entry through its life: the counts by alignment, gone once looked at or asked to change, several batches folded into one entry; the desk's test checks the order of three projects, which this one's adds, looks and awaited review would change"
     },
     {
+      "suite": "rust",
+      "test": "lightbox::binary::a_flow_file_lays_each_flow_s_steps_in_order_a_gap_marked_and_a_batch_those_it_drew",
       "hash": "eb2ef3826e832b24",
-      "reason": "checks the exact versions each step shows, a step no picture draws and a batch's own steps, all in one language; the other needs a project whose most used variant is not its flow's: its pictures would change every step's list here",
-      "suite": "rust",
-      "test": "lightbox::binary::a_flow_file_lays_each_flow_s_steps_in_order_a_gap_marked_and_a_batch_those_it_drew"
+      "reason": "checks the exact versions each step shows, a step no picture draws and a batch's own steps, all in one language; the other needs a project whose most used variant is not its flow's: its pictures would change every step's list here"
     },
     {
+      "suite": "rust",
+      "test": "lightbox::binary::add_s_help_describes_the_manifest",
       "hash": "fce892162bfe16ad",
-      "reason": "checks the text of 'add --help'; the other reads 'lightbox --help' against the skill, only in a build with serve. The two share no setup, so a merge saves no run and the client build would lose this check",
-      "suite": "rust",
-      "test": "lightbox::binary::add_s_help_describes_the_manifest"
+      "reason": "checks the text of 'add --help'; the other reads 'lightbox --help' against the skill, only in a build with serve. The two share no setup, so a merge saves no run and the client build would lose this check"
     },
     {
+      "suite": "rust",
+      "test": "lightbox::binary::an_unknown_argument_is_refused_with_its_fix_and_exits_2",
       "hash": "3eda7bee758491af",
-      "reason": "the only check that an argument clap does not know is named in the error, its fix sending to --help; the other's usage refusal is of two arguments that conflict. They share no setup, so a merge saves no run",
-      "suite": "rust",
-      "test": "lightbox::binary::an_unknown_argument_is_refused_with_its_fix_and_exits_2"
+      "reason": "the only check that an argument clap does not know is named in the error, its fix sending to --help; the other's usage refusal is of two arguments that conflict. They share no setup, so a merge saves no run"
     },
     {
+      "suite": "rust",
+      "test": "lightbox::binary::version_answers_the_release_it_was_built_as",
       "hash": "c5ef1613380bd8f3",
-      "reason": "the only check of what --version prints, against the release it was built as, in every build; the other reads --help, only in a build with serve. They share no setup, so a merge saves no run",
-      "suite": "rust",
-      "test": "lightbox::binary::version_answers_the_release_it_was_built_as"
+      "reason": "the only check of what --version prints, against the release it was built as, in every build; the other reads --help, only in a build with serve. They share no setup, so a merge saves no run"
     },
     {
+      "suite": "rust",
+      "test": "lightbox::binary::every_command_the_skill_names_is_in_help",
       "hash": "a4cfb67b957f28d8",
-      "reason": "the only check that each command the skill names is in --help, on the build with serve, which alone lists them all; the other follows changes, in every build, and looks for one command. A merge would hide which failed, to save one run of --help",
-      "suite": "rust",
-      "test": "lightbox::binary::every_command_the_skill_names_is_in_help"
+      "reason": "the only check that each command the skill names is in --help, on the build with serve, which alone lists them all; the other follows changes, in every build, and looks for one command. A merge would hide which failed, to save one run of --help"
     },
     {
+      "suite": "rust",
+      "test": "lightbox::binary::the_desk_opens_one_project_and_its_switcher_lists_every_one_an_awaited_review_first",
       "hash": "568d4bfca28da1f6",
-      "reason": "Its assertions are of the switcher across three projects (its order with an awaited review first, then by name; the desk opened at no or an unknown project; another project's news marked elsewhere), the empty desk's page and a new picture's crop: the inbox test holds one project and asserts none of them. A merge would build both setups into one test and hide which behaviour failed.",
-      "suite": "rust",
-      "test": "lightbox::binary::the_desk_opens_one_project_and_its_switcher_lists_every_one_an_awaited_review_first"
+      "reason": "Its assertions are of the switcher across three projects (its order with an awaited review first, then by name; the desk opened at no or an unknown project; another project's news marked elsewhere), the empty desk's page and a new picture's crop: the inbox test holds one project and asserts none of them. A merge would build both setups into one test and hide which behaviour failed."
     },
     {
+      "suite": "rust",
+      "test": "lightbox-core::decide::a_changed_corner_gives_its_box_and_share",
       "hash": "792b1e08f1a95edd",
-      "reason": "A pure test of milliseconds: the corner's box and share with its last pixel off in alpha alone, 1.0% said and the outline; the binary test asserts a change's word and outline on one picture, none of these bounds",
-      "suite": "rust",
-      "test": "lightbox-core::decide::a_changed_corner_gives_its_box_and_share"
+      "reason": "A pure test of milliseconds: the corner's box and share with its last pixel off in alpha alone, 1.0% said and the outline; the binary test asserts a change's word and outline on one picture, none of these bounds"
     },
     {
+      "suite": "rust",
+      "test": "lightbox-core::decide::a_comment_holds_a_picture_until_its_change_lands_and_its_looks_count_from_there",
       "hash": "eceba3d1fef3e02c",
-      "reason": "A pure test of milliseconds: every combination of an open, done, done-and-landed comment with changed or not, a verdict alone no comment, and looks counted after landing; the alignment binary test asserts one commented picture only",
-      "suite": "rust",
-      "test": "lightbox-core::decide::a_comment_holds_a_picture_until_its_change_lands_and_its_looks_count_from_there"
+      "reason": "A pure test of milliseconds: every combination of an open, done, done-and-landed comment with changed or not, a verdict alone no comment, and looks counted after landing; the alignment binary test asserts one commented picture only"
     },
     {
+      "suite": "rust",
+      "test": "lightbox-core::decide::a_comment_is_on_the_image_only_on_its_pixels",
       "hash": "f534acbbc5c1dde1",
-      "reason": "A pure test of milliseconds: the pixel bounds of points and regions, a region of no rows and one past u32::MAX; the binary test submits one point inside",
-      "suite": "rust",
-      "test": "lightbox-core::decide::a_comment_is_on_the_image_only_on_its_pixels"
+      "reason": "A pure test of milliseconds: the pixel bounds of points and regions, a region of no rows and one past u32::MAX; the binary test submits one point inside"
     },
     {
+      "suite": "rust",
+      "test": "lightbox-core::decide::a_look_within_half_an_hour_of_the_one_last_counted_is_not_counted_but_moves_the_version",
       "hash": "8d6ba1159ff97ea8",
-      "reason": "A pure test of milliseconds: the half-hour window counted from the one counted, a new version moving it, and a clock set back; the binary test asserts one look counted once",
-      "suite": "rust",
-      "test": "lightbox-core::decide::a_look_within_half_an_hour_of_the_one_last_counted_is_not_counted_but_moves_the_version"
+      "reason": "A pure test of milliseconds: the half-hour window counted from the one counted, a new version moving it, and a clock set back; the binary test asserts one look counted once"
     },
     {
+      "suite": "rust",
+      "test": "lightbox-core::decide::a_new_version_only_when_the_content_differs_from_the_one_measured_against",
       "hash": "f92de66784433c8e",
-      "reason": "A pure test of milliseconds: unchanged and changed against an earlier version than the latest, and no next past i64::MAX; the binary test asserts one sibling batch",
-      "suite": "rust",
-      "test": "lightbox-core::decide::a_new_version_only_when_the_content_differs_from_the_one_measured_against"
+      "reason": "A pure test of milliseconds: unchanged and changed against an earlier version than the latest, and no next past i64::MAX; the binary test asserts one sibling batch"
     },
     {
+      "suite": "rust",
+      "test": "lightbox-core::decide::a_new_version_of_another_variant_set_is_a_clash_and_only_one_named_by_two_manifests",
       "hash": "fe42158b5fb7e8bb",
-      "reason": "A pure test of milliseconds: apart for each side with and without a manifest, and the same content unchanged though another set; the binary clash test asserts one clash",
-      "suite": "rust",
-      "test": "lightbox-core::decide::a_new_version_of_another_variant_set_is_a_clash_and_only_one_named_by_two_manifests"
+      "reason": "A pure test of milliseconds: apart for each side with and without a manifest, and the same content unchanged though another set; the binary clash test asserts one clash"
     },
     {
+      "suite": "rust",
+      "test": "lightbox-core::decide::a_path_is_under_a_directory_by_whole_parts_and_every_path_under_the_root",
       "hash": "77737bc82667fd2d",
-      "reason": "A pure test of milliseconds: under by whole parts (out-mac is not under out), a file under itself and every path under the root; the binary test takes one file",
-      "suite": "rust",
-      "test": "lightbox-core::decide::a_path_is_under_a_directory_by_whole_parts_and_every_path_under_the_root"
+      "reason": "A pure test of milliseconds: under by whole parts (out-mac is not under out), a file under itself and every path under the root; the binary test takes one file"
     },
     {
+      "suite": "rust",
+      "test": "lightbox-core::decide::a_picture_is_aligned_from_its_third_look_until_it_changes_visibly",
       "hash": "fd95fda5bf52afcc",
-      "reason": "A pure test of milliseconds: the levels at one, two, three and six looks, lapsed only once aligned; the comment test it overlaps asserts comments, not these counts",
-      "suite": "rust",
-      "test": "lightbox-core::decide::a_picture_is_aligned_from_its_third_look_until_it_changes_visibly"
+      "reason": "A pure test of milliseconds: the levels at one, two, three and six looks, lapsed only once aligned; the comment test it overlaps asserts comments, not these counts"
     },
     {
+      "suite": "rust",
+      "test": "lightbox-core::decide::a_picture_scaled_down_keeps_its_ratio_and_is_never_enlarged",
       "hash": "cc5cc1c9973ca560",
-      "reason": "A pure test of milliseconds: the rounding of 1217.5, never no height, never enlarged at equal width, and the widths refused; the binary thumbnail test serves 560 of one ratio",
-      "suite": "rust",
-      "test": "lightbox-core::decide::a_picture_scaled_down_keeps_its_ratio_and_is_never_enlarged"
+      "reason": "A pure test of milliseconds: the rounding of 1217.5, never no height, never enlarged at equal width, and the widths refused; the binary thumbnail test serves 560 of one ratio"
     },
     {
+      "suite": "rust",
+      "test": "lightbox-core::decide::a_review_that_times_out_names_itself_and_exits_with_its_own_code",
       "hash": "3705585cefd0cc15",
-      "reason": "A pure test of milliseconds: the timed-out answer's message, fix and exit code 3 as built; the binary test asserts the exit code of a real wait",
-      "suite": "rust",
-      "test": "lightbox-core::decide::a_review_that_times_out_names_itself_and_exits_with_its_own_code"
+      "reason": "A pure test of milliseconds: the timed-out answer's message, fix and exit code 3 as built; the binary test asserts the exit code of a real wait"
     },
     {
+      "suite": "rust",
+      "test": "lightbox-core::decide::a_state_s_pictures_follow_its_chosen_order_and_a_tie_in_change_tells_the_card_by_the_first",
       "hash": "12756cc64b1cdfd1",
-      "reason": "A pure test of milliseconds: a state's pictures in the order chosen beside its representative, and a tie in change told by the first; the card test has no tie and no beside order",
-      "suite": "rust",
-      "test": "lightbox-core::decide::a_state_s_pictures_follow_its_chosen_order_and_a_tie_in_change_tells_the_card_by_the_first"
+      "reason": "A pure test of milliseconds: a state's pictures in the order chosen beside its representative, and a tie in change told by the first; the card test has no tie and no beside order"
     },
     {
+      "suite": "rust",
+      "test": "lightbox-core::decide::an_image_is_unjudged_since_the_first_version_after_the_latest_one_judged",
       "hash": "27be628d721687fa",
-      "reason": "A pure test of milliseconds: unjudged with none, never judged, and since the first version after a pass or a needs change; the binary test reads one review later",
-      "suite": "rust",
-      "test": "lightbox-core::decide::an_image_is_unjudged_since_the_first_version_after_the_latest_one_judged"
+      "reason": "A pure test of milliseconds: unjudged with none, never judged, and since the first version after a pass or a needs change; the binary test reads one review later"
     },
     {
+      "suite": "rust",
+      "test": "lightbox-core::decide::equal_pictures_but_for_one_faint_pixel_are_no_visible_change",
       "hash": "84b30794b10dd2ea",
-      "reason": "A pure test of milliseconds: one faint pixel and equal pictures unseen, said and outlined as none; the binary test asserts a seen change",
-      "suite": "rust",
-      "test": "lightbox-core::decide::equal_pictures_but_for_one_faint_pixel_are_no_visible_change"
+      "reason": "A pure test of milliseconds: one faint pixel and equal pictures unseen, said and outlined as none; the binary test asserts a seen change"
     },
     {
+      "suite": "rust",
+      "test": "lightbox-core::decide::the_port_is_dev_port_base_plus_95_and_none_without_a_base",
       "hash": "f9c574e3a246ef9c",
-      "reason": "A pure test of milliseconds: the base with whitespace, past the last port and not a number; the binary test serves one base",
-      "suite": "rust",
-      "test": "lightbox-core::decide::the_port_is_dev_port_base_plus_95_and_none_without_a_base"
+      "reason": "A pure test of milliseconds: the base with whitespace, past the last port and not a number; the binary test serves one base"
     },
     {
-      "hash": "e0e907ea1dd58d57",
+      "suite": "rust",
+      "test": "lightbox::binary::the_desk_shows_the_width_and_appearance_chosen_wide_and_light_until_one_is",
       "kind": "slow-test",
-      "reason": "Its time is the real binary's runs beside a served desk: display chosen from the page's POST and read back by the command in another process, one change of the store seen by changes --since, the refusal's exit code 2, and the desk's HTML pressed buttons; each is a process an agent or the page runs, which an in-process test would not check.",
+      "hash": "e0e907ea1dd58d57",
       "seconds": 0.631,
-      "suite": "rust",
       "suite_seconds": 36.077,
-      "test": "lightbox::binary::the_desk_shows_the_width_and_appearance_chosen_wide_and_light_until_one_is"
+      "reason": "Its time is the real binary's runs beside a served desk: display chosen from the page's POST and read back by the command in another process, one change of the store seen by changes --since, the refusal's exit code 2, and the desk's HTML pressed buttons; each is a process an agent or the page runs, which an in-process test would not check."
     },
     {
+      "suite": "rust",
+      "test": "lightbox::binary::the_desk_shows_each_chosen_language_side_by_side_and_folds_the_others_until_all_are_chosen",
+      "kind": "slow-test",
       "hash": "b16fa22577428774",
-      "kind": "slow-test",
-      "reason": "Its time is the real binary's runs beside a served desk: languages chosen from the page's POST and read back by the command in another process, one change of the store seen by changes --since, the usage refusal's exit code 2, and the inbox and pages folding what is not chosen; each is a process an agent or the page runs, which an in-process test would not check.",
       "seconds": 0.612,
-      "suite": "rust",
       "suite_seconds": 36.077,
-      "test": "lightbox::binary::the_desk_shows_each_chosen_language_side_by_side_and_folds_the_others_until_all_are_chosen"
+      "reason": "Its time is the real binary's runs beside a served desk: languages chosen from the page's POST and read back by the command in another process, one change of the store seen by changes --since, the usage refusal's exit code 2, and the inbox and pages folding what is not chosen; each is a process an agent or the page runs, which an in-process test would not check."
     },
     {
-      "hash": "f9b001b5f13e6c3c",
-      "reason": "Its assertions (which version each branch's batch is measured against, across sibling branches, a reset and a worktree off main) map to none of the worktrees test's, which asserts the shared history and what a batch records; folding them would change the history the worktrees test reads and hide which behaviour failed",
       "suite": "rust",
-      "test": "lightbox::binary::a_batch_is_measured_against_the_version_its_commit_descends_from_not_a_sibling_s"
+      "test": "lightbox::binary::a_batch_is_measured_against_the_version_its_commit_descends_from_not_a_sibling_s",
+      "hash": "f9b001b5f13e6c3c",
+      "reason": "Its assertions (which version each branch's batch is measured against, across sibling branches, a reset and a worktree off main) map to none of the worktrees test's, which asserts the shared history and what a batch records; folding them would change the history the worktrees test reads and hide which behaviour failed"
     },
     {
+      "suite": "rust",
+      "test": "lightbox::binary::the_desk_shows_the_width_and_appearance_chosen_wide_and_light_until_one_is",
       "hash": "e0e907ea1dd58d57",
-      "reason": "Its assertions (the width and appearance chosen, the state only in the dark marked, the narrowing of what waits, the buttons pressed) map to none of the cards test's; its manifest's variants would change the cards test's counts of states and pictures never looked at",
-      "suite": "rust",
-      "test": "lightbox::binary::the_desk_shows_the_width_and_appearance_chosen_wide_and_light_until_one_is"
+      "reason": "Its assertions (the width and appearance chosen, the state only in the dark marked, the narrowing of what waits, the buttons pressed) map to none of the cards test's; its manifest's variants would change the cards test's counts of states and pictures never looked at"
     },
     {
+      "suite": "rust",
+      "test": "lightbox::binary::re_adding_unchanged_files_makes_no_version_and_a_changed_one_makes_version_2",
       "hash": "82750d27eac188e7",
-      "reason": "Its assertions (an unchanged re-add makes no version, a non-image skipped, width and height answered, the batch's members each with its outcome) map to none of the worktrees test's; that test's history across two worktrees would change were this one's images and re-adds folded in",
-      "suite": "rust",
-      "test": "lightbox::binary::re_adding_unchanged_files_makes_no_version_and_a_changed_one_makes_version_2"
+      "reason": "Its assertions (an unchanged re-add makes no version, a non-image skipped, width and height answered, the batch's members each with its outcome) map to none of the worktrees test's; that test's history across two worktrees would change were this one's images and re-adds folded in"
     },
     {
+      "suite": "rust",
+      "test": "lightbox::tests::the_manual_cites_no_decision_record",
       "hash": "284068d800a66af1",
-      "reason": "It asserts no line of the manual cites an ADR; the binary's manual test asserts only words of add and flows, never what is absent, and is a slow process spawn where this is in-process",
-      "suite": "rust",
-      "test": "lightbox::tests::the_manual_cites_no_decision_record"
+      "reason": "It asserts no line of the manual cites an ADR; the binary's manual test asserts only words of add and flows, never what is absent, and is a slow process spawn where this is in-process"
     },
     {
+      "suite": "rust",
+      "test": "lightbox::tests::the_manual_is_whole",
       "hash": "f0c8eb438d7538c7",
-      "reason": "It asserts agent_help::check passes on the whole manual (every command documented); the ADR test only greps the manual's text and asserts nothing of its wholeness",
-      "suite": "rust",
-      "test": "lightbox::tests::the_manual_is_whole"
+      "reason": "It asserts agent_help::check passes on the whole manual (every command documented); the ADR test only greps the manual's text and asserts nothing of its wholeness"
     },
     {
+      "suite": "rust",
+      "test": "lightbox::tests::the_command_tree_is_well_formed",
       "hash": "c363e9f8e0606702",
-      "reason": "It asserts clap's debug_assert on the command tree, which no other test calls; the manual test renders help but never runs clap's own consistency checks",
-      "suite": "rust",
-      "test": "lightbox::tests::the_command_tree_is_well_formed"
+      "reason": "It asserts clap's debug_assert on the command tree, which no other test calls; the manual test renders help but never runs clap's own consistency checks"
     },
     {
+      "suite": "rust",
+      "test": "lightbox-core::gap::a_step_no_picture_shows_and_a_screen_in_no_flow_are_gaps",
       "hash": "7c3e63219a3f5922",
-      "reason": "It asserts the exact gaps (screen in no flow, steps without a picture, by name) gap computes; the binary test asserts add's answer for other inputs, through a process spawn, and does not map these cases",
-      "suite": "rust",
-      "test": "lightbox-core::gap::a_step_no_picture_shows_and_a_screen_in_no_flow_are_gaps"
+      "reason": "It asserts the exact gaps (screen in no flow, steps without a picture, by name) gap computes; the binary test asserts add's answer for other inputs, through a process spawn, and does not map these cases"
     },
     {
+      "suite": "rust",
+      "test": "lightbox-core::gap::pictures_with_no_flow_file_are_one_gap_and_those_no_manifest_names_another",
       "hash": "08f2af6a82cc8b78",
-      "reason": "It asserts no flow file and unnamed pictures are two separate gaps; the binary test reaches these lines (share 0) without asserting that split, and is a slow process spawn",
-      "suite": "rust",
-      "test": "lightbox-core::gap::pictures_with_no_flow_file_are_one_gap_and_those_no_manifest_names_another"
+      "reason": "It asserts no flow file and unnamed pictures are two separate gaps; the binary test reaches these lines (share 0) without asserting that split, and is a slow process spawn"
     },
     {
+      "suite": "rust",
+      "test": "lightbox-core::decide::a_delivery_that_changed_answers_it_cannot_be_undone_and_why_and_one_that_did_not_no_undo",
       "hash": "d53d44ea73ae36ee",
-      "reason": "It asserts a changed delivery answers Undo::Irreversible with why naming the issue, printed as a null undo, and an unchanged one no undo; the binary join test asserts where reviews go, never the undo answer",
-      "suite": "rust",
-      "test": "lightbox-core::decide::a_delivery_that_changed_answers_it_cannot_be_undone_and_why_and_one_that_did_not_no_undo"
+      "reason": "It asserts a changed delivery answers Undo::Irreversible with why naming the issue, printed as a null undo, and an unchanged one no undo; the binary join test asserts where reviews go, never the undo answer"
     },
     {
+      "suite": "rust",
+      "test": "lightbox::binary::alignment_answers_each_picture_s_level_and_what_was_said_and_marks_nothing_read",
+      "kind": "slow-test",
       "hash": "6148d448dc9179a1",
-      "kind": "slow-test",
-      "reason": "Its time is the real binary run as a process for each step a person and an agent take (add, looks, submit, feedback, done, alignment from below the worktree, refused outside a repo) against a real git repo; every spawn is an assertion of what that command answers",
       "seconds": 1.195,
-      "suite": "rust",
       "suite_seconds": 37.756,
-      "test": "lightbox::binary::alignment_answers_each_picture_s_level_and_what_was_said_and_marks_nothing_read"
+      "reason": "Its time is the real binary run as a process for each step a person and an agent take (add, looks, submit, feedback, done, alignment from below the worktree, refused outside a repo) against a real git repo; every spawn is an assertion of what that command answers"
     },
     {
+      "suite": "rust",
+      "test": "lightbox::binary::inbox_lists_each_project_with_pictures_to_look_at_folded_across_batches_and_the_reviews_awaited",
+      "kind": "slow-test",
       "hash": "e8173ecb5d1b04a5",
-      "kind": "slow-test",
-      "reason": "Its time is a real lightbox serve and the real binary as a client over HTTP, and a real lightbox review run to its 1s timeout; cheaper would not test the client-server inbox nor the timed-out review staying awaited",
       "seconds": 0.843,
-      "suite": "rust",
       "suite_seconds": 37.756,
-      "test": "lightbox::binary::inbox_lists_each_project_with_pictures_to_look_at_folded_across_batches_and_the_reviews_awaited"
+      "reason": "Its time is a real lightbox serve and the real binary as a client over HTTP, and a real lightbox review run to its 1s timeout; cheaper would not test the client-server inbox nor the timed-out review staying awaited"
     },
     {
+      "suite": "rust",
+      "test": "lightbox::binary::a_batch_is_measured_against_the_version_its_commit_descends_from_not_a_sibling_s",
+      "kind": "slow-test",
       "hash": "f9b001b5f13e6c3c",
-      "kind": "slow-test",
-      "reason": "Its time is real git (worktrees, sibling commits, a reset) and the real binary reading the commit's ancestry from it; each add asserts the version measured against, and a stand-in for git would not test reading the real ancestry",
       "seconds": 1.333,
-      "suite": "rust",
       "suite_seconds": 37.756,
-      "test": "lightbox::binary::a_batch_is_measured_against_the_version_its_commit_descends_from_not_a_sibling_s"
+      "reason": "Its time is real git (worktrees, sibling commits, a reset) and the real binary reading the commit's ancestry from it; each add asserts the version measured against, and a stand-in for git would not test reading the real ancestry"
     },
     {
+      "suite": "rust",
+      "test": "lightbox::binary::the_desk_opens_one_project_and_its_switcher_lists_every_one_an_awaited_review_first",
+      "kind": "slow-test",
       "hash": "568d4bfca28da1f6",
-      "kind": "slow-test",
-      "reason": "Its time is a real lightbox serve, three real repos, and a real lightbox review run to its 1s timeout; the awaited review first in the switcher exists only once that real process times out",
       "seconds": 0.7949999999999999,
-      "suite": "rust",
       "suite_seconds": 37.756,
-      "test": "lightbox::binary::the_desk_opens_one_project_and_its_switcher_lists_every_one_an_awaited_review_first"
+      "reason": "Its time is a real lightbox serve, three real repos, and a real lightbox review run to its 1s timeout; the awaited review first in the switcher exists only once that real process times out"
     },
     {
-      "hash": "210d38a280469141",
-      "reason": "checks the alignment lifecycle (3 looks across half-hour windows to aligned, unlanded add naming aligned pictures, landed baseline skipping unlanded v2, inbox counts and desk news, replacing a done note after look, and done --summary with verdict done_looks in changes --since); the other test checks done-before-fix and dirty/unlanded sibling batches not blocking acted, so merging would tangle their branch and look histories and hide which behaviour failed",
       "suite": "rust",
-      "test": "lightbox::binary::a_picture_s_alignment_follows_its_looks_its_comments_and_what_landed"
+      "test": "lightbox::binary::a_picture_s_alignment_follows_its_looks_its_comments_and_what_landed",
+      "hash": "210d38a280469141",
+      "reason": "checks the alignment lifecycle (3 looks across half-hour windows to aligned, unlanded add naming aligned pictures, landed baseline skipping unlanded v2, inbox counts and desk news, replacing a done note after look, and done --summary with verdict done_looks in changes --since); the other test checks done-before-fix and dirty/unlanded sibling batches not blocking acted, so merging would tangle their branch and look histories and hide which behaviour failed"
     },
     {
+      "suite": "rust",
+      "test": "lightbox::binary::add_names_each_screen_state_changed_visibly_until_a_commit_says_what_changed",
       "hash": "e4c083c7d365d20e",
-      "reason": "checks visible vs faint changes across variants and loose pictures, initial commit text retention, multiline Unicode trailers, screen-level prefixes, and per-version texts arrays; the other test checks misplaced Screen-Change lines outside git trailers, whose commits would alter the version text histories asserted here and hide which behaviour failed",
-      "suite": "rust",
-      "test": "lightbox::binary::add_names_each_screen_state_changed_visibly_until_a_commit_says_what_changed"
+      "reason": "checks visible vs faint changes across variants and loose pictures, initial commit text retention, multiline Unicode trailers, screen-level prefixes, and per-version texts arrays; the other test checks misplaced Screen-Change lines outside git trailers, whose commits would alter the version text histories asserted here and hide which behaviour failed"
     },
     {
+      "suite": "rust",
+      "test": "lightbox::binary::review_times_out_with_its_own_code_and_the_review_is_read_later_never_delivered",
       "hash": "0006bd0527ad384d",
-      "reason": "checks invalid --timeout refusal, missing orca, review exiting 3 on timeout, late submission marked delivered without an issue, feedback reading it, and batches.awaited; the other test requires serve to restart while review stays alive and exits 0, so the two setups conflict",
-      "suite": "rust",
-      "test": "lightbox::binary::review_times_out_with_its_own_code_and_the_review_is_read_later_never_delivered"
+      "reason": "checks invalid --timeout refusal, missing orca, review exiting 3 on timeout, late submission marked delivered without an issue, feedback reading it, and batches.awaited; the other test requires serve to restart while review stays alive and exits 0, so the two setups conflict"
     },
     {
+      "suite": "rust",
+      "test": "lightbox-service::inbox::tests::awaited_reads_project_from_batches_even_for_empty_batches",
       "hash": "84b5dc73593e969a",
-      "reason": "10ms in-memory SQLite unit test asserting awaited() reads b.project even for an empty batch with no batch_images rows; the binary restart test always adds an image and never queries an empty awaited batch",
-      "suite": "rust",
-      "test": "lightbox-service::inbox::tests::awaited_reads_project_from_batches_even_for_empty_batches"
+      "reason": "10ms in-memory SQLite unit test asserting awaited() reads b.project even for an empty batch with no batch_images rows; the binary restart test always adds an image and never queries an empty awaited batch"
     },
     {
+      "suite": "rust",
+      "test": "lightbox-service::inbox::tests::counted_pairs_seq_and_batch_from_one_winning_row",
       "hash": "a08d7464289c3f55",
-      "reason": "10ms in-memory SQLite unit test asserting counted() pairs winning seq=2 with its own batch=10 rather than max(batch)=11 carrying older seq=1; the binary alignment test never constructs an out-of-order higher batch with an older seq",
-      "suite": "rust",
-      "test": "lightbox-service::inbox::tests::counted_pairs_seq_and_batch_from_one_winning_row"
+      "reason": "10ms in-memory SQLite unit test asserting counted() pairs winning seq=2 with its own batch=10 rather than max(batch)=11 carrying older seq=1; the binary alignment test never constructs an out-of-order higher batch with an older seq"
     },
     {
+      "suite": "rust",
+      "test": "lightbox-service::thumbnail::tests::dimensions_matches_decoded_for_every_jpeg_exif_orientation",
       "hash": "aff903bf7bc1f555",
-      "reason": "10ms unit test verifying lightbox_core::dimensions agrees with thumbnail::decoded (real JPEG decode + apply_orientation) for all EXIF orientations 1..=8 in LE and BE; lightbox-core has no image crate and its test only checks synthetic SOF0 bytes",
-      "suite": "rust",
-      "test": "lightbox-service::thumbnail::tests::dimensions_matches_decoded_for_every_jpeg_exif_orientation"
+      "reason": "10ms unit test verifying lightbox_core::dimensions agrees with thumbnail::decoded (real JPEG decode + apply_orientation) for all EXIF orientations 1..=8 in LE and BE; lightbox-core has no image crate and its test only checks synthetic SOF0 bytes"
     },
     {
+      "suite": "rust",
+      "test": "lightbox::web::desk::tests::the_judged_text_items_fold_under_their_count_only_when_there_are_any",
       "hash": "852fa2c7505f8e51",
-      "reason": "fast in-memory HTML unit test asserting <details class=judged> appears only when judged > 0 and shows the count; the switcher test checks awaited agent pluralization and asserts nothing about judged texts, so merging saves no setup and would hide which feature failed",
-      "suite": "rust",
-      "test": "lightbox::web::desk::tests::the_judged_text_items_fold_under_their_count_only_when_there_are_any"
+      "reason": "fast in-memory HTML unit test asserting <details class=judged> appears only when judged > 0 and shows the count; the switcher test checks awaited agent pluralization and asserts nothing about judged texts, so merging saves no setup and would hide which feature failed"
     },
     {
+      "suite": "rust",
+      "test": "lightbox::binary::a_landed_run_of_a_directory_deletes_what_it_lacks_until_one_draws_it_again",
+      "kind": "slow-test",
       "hash": "bf2e55c0de300fc8",
-      "kind": "slow-test",
-      "reason": "Its time is a real lightbox serve, real git repo and second worktree, and real lightbox binary invocations checking each deletion rule (partial, unlanded, landed, re-drawn with verdict, older worktree, removed flows and steps, loose files, and desk/API responses); shrinking it would drop end-to-end process and git ancestry checks.",
       "seconds": 2.375,
-      "suite": "rust",
       "suite_seconds": 36.894,
-      "test": "lightbox::binary::a_landed_run_of_a_directory_deletes_what_it_lacks_until_one_draws_it_again"
+      "reason": "Its time is a real lightbox serve, real git repo and second worktree, and real lightbox binary invocations checking each deletion rule (partial, unlanded, landed, re-drawn with verdict, older worktree, removed flows and steps, loose files, and desk/API responses); shrinking it would drop end-to-end process and git ancestry checks."
     },
     {
+      "suite": "rust",
+      "test": "lightbox::binary::a_review_joins_the_newest_review_issue_of_its_project_that_takes_work_else_is_filed",
+      "kind": "slow-test",
       "hash": "70256ea6976910e5",
-      "kind": "slow-test",
-      "reason": "Removed the stray slow sleep marker after the concurrent-delivery check (saving 1.2s of wall time); the remaining CPU time is real lightbox and stand-in factorium process spawns verifying concurrent locking, issue joining across states, project isolation, rollover, failed comments, and crash recovery.",
       "seconds": 1.979,
-      "suite": "rust",
       "suite_seconds": 34.101,
-      "test": "lightbox::binary::a_review_joins_the_newest_review_issue_of_its_project_that_takes_work_else_is_filed"
+      "reason": "Removed the stray slow sleep marker after the concurrent-delivery check (saving 1.2s of wall time); the remaining CPU time is real lightbox and stand-in factorium process spawns verifying concurrent locking, issue joining across states, project isolation, rollover, failed comments, and crash recovery."
     },
     {
+      "suite": "rust",
+      "test": "lightbox-core::decide::a_card_on_the_desk_is_its_steps_states_and_pictures_told_apart_by_its_largest_change",
       "hash": "d3551e67bcb591d2",
-      "reason": "Its assertions do not map onto the tie test: it asserts the card's key, the steps numbered with a gap step stateless, the representative first and the language not chosen folded, a state's name made readable, what was said of a picture and its outline, and the card told by the largest change. The setups conflict: the tie test needs two equal changes to be the largest; this one's 900-pixel change would tell the card, so a merged card could no longer check the tie.",
-      "suite": "rust",
-      "test": "lightbox-core::decide::a_card_on_the_desk_is_its_steps_states_and_pictures_told_apart_by_its_largest_change"
+      "reason": "Its assertions do not map onto the tie test: it asserts the card's key, the steps numbered with a gap step stateless, the representative first and the language not chosen folded, a state's name made readable, what was said of a picture and its outline, and the card told by the largest change. The setups conflict: the tie test needs two equal changes to be the largest; this one's 900-pixel change would tell the card, so a merged card could no longer check the tie."
     },
     {
+      "suite": "rust",
+      "test": "lightbox-core::gap::a_batch_replaces_what_it_draws_and_its_directories_and_leaves_the_rest",
       "hash": "1c3dcdeba52eb2cc",
-      "reason": "The binary test covers 2% of what this one runs and asserts none of it: this is the pure decision of which earlier pictures a batch replaces (what it draws, its directories) and which it leaves, asserted case by case in-process; the binary test asserts misplaced Screen-Change lines. Moving these cases into a spawned binary would make them slower and less direct.",
-      "suite": "rust",
-      "test": "lightbox-core::gap::a_batch_replaces_what_it_draws_and_its_directories_and_leaves_the_rest"
+      "reason": "The binary test covers 2% of what this one runs and asserts none of it: this is the pure decision of which earlier pictures a batch replaces (what it draws, its directories) and which it leaves, asserted case by case in-process; the binary test asserts misplaced Screen-Change lines. Moving these cases into a spawned binary would make them slower and less direct."
     },
     {
+      "suite": "rust",
+      "test": "lightbox::web::desk::tests::laid_json_escapes_script_comment_sequences_and_roundtrips",
       "hash": "ab244206dd3d280c",
-      "reason": "it asserts the laid JSON escapes '<' and parses back to the same texts and changes; the judged-items test asserts only the fold and its count, so no assertion maps, and a merge would hide which of the two failed",
-      "suite": "rust",
-      "test": "lightbox::web::desk::tests::laid_json_escapes_script_comment_sequences_and_roundtrips"
+      "reason": "it asserts the laid JSON escapes '<' and parses back to the same texts and changes; the judged-items test asserts only the fold and its count, so no assertion maps, and a merge would hide which of the two failed"
     },
     {
+      "suite": "rust",
+      "test": "lightbox::web::desk::tests::the_switcher_counts_the_agents_that_wait_past_one",
       "hash": "2bdbc820dfbae08f",
-      "reason": "it asserts the switcher's words for one and for three agents waiting; the laid-JSON test asserts escaping only, so no assertion maps, and a merge would hide which behaviour failed",
-      "suite": "rust",
-      "test": "lightbox::web::desk::tests::the_switcher_counts_the_agents_that_wait_past_one"
+      "reason": "it asserts the switcher's words for one and for three agents waiting; the laid-JSON test asserts escaping only, so no assertion maps, and a merge would hide which behaviour failed"
     },
     {
+      "suite": "rust",
+      "test": "lightbox::web::desk::tests::small_image_crop_multiplies_before_dividing",
       "hash": "7e8f0562239ce921",
-      "reason": "it asserts crop multiplies before dividing on a 10x10 picture (6x4 area); the binary language/theme test shares 1% of its lines and asserts nothing of the crop",
-      "suite": "rust",
-      "test": "lightbox::web::desk::tests::small_image_crop_multiplies_before_dividing"
+      "reason": "it asserts crop multiplies before dividing on a 10x10 picture (6x4 area); the binary language/theme test shares 1% of its lines and asserts nothing of the crop"
     },
     {
+      "suite": "rust",
+      "test": "lightbox-service::difference::tests::stopping_a_serving_process_waits_for_its_in_flight_measurement",
       "hash": "85dad0f7f7ecc495",
-      "reason": "it asserts Process::stop waits for the in-flight measurement; the CLI inbox test asserts no claims are left and measurements are clean, never what stop waits for",
-      "suite": "rust",
-      "test": "lightbox-service::difference::tests::stopping_a_serving_process_waits_for_its_in_flight_measurement"
+      "reason": "it asserts Process::stop waits for the in-flight measurement; the CLI inbox test asserts no claims are left and measurements are clean, never what stop waits for"
     },
     {
+      "suite": "rust",
+      "test": "lightbox-service::difference::tests::dropping_the_last_worker_handle_waits_for_its_in_flight_measurement",
       "hash": "f53d560a7d35a8be",
-      "reason": "it asserts dropping the last Worker handle waits for its in-flight measurement; the concurrent-enqueue test stops the worker explicitly and asserts one thread and deduplication, never the drop",
-      "suite": "rust",
-      "test": "lightbox-service::difference::tests::dropping_the_last_worker_handle_waits_for_its_in_flight_measurement"
+      "reason": "it asserts dropping the last Worker handle waits for its in-flight measurement; the concurrent-enqueue test stops the worker explicitly and asserts one thread and deduplication, never the drop"
     },
     {
+      "suite": "rust",
+      "test": "lightbox-core::decide::a_zero_dimension_header_or_png_without_ihdr_has_no_size",
       "hash": "6a27b43108210055",
-      "reason": "it asserts dimensions is None for zero width/height in every format (PNG, GIF87/89, JPEG SOF0, WebP VP8) and for a non-IHDR first chunk; the service's refused test checks one picture of each kind at the add's interface, in another crate, so most of its assertions do not map and the setups cannot merge",
-      "suite": "rust",
-      "test": "lightbox-core::decide::a_zero_dimension_header_or_png_without_ihdr_has_no_size"
+      "reason": "it asserts dimensions is None for zero width/height in every format (PNG, GIF87/89, JPEG SOF0, WebP VP8) and for a non-IHDR first chunk; the service's refused test checks one picture of each kind at the add's interface, in another crate, so most of its assertions do not map and the setups cannot merge"
     },
     {
-      "hash": "210d38a280469141",
-      "kind": "slow-test",
-      "reason": "its time is the real binary as agents run it: a served lightbox, about thirty add/look/done/inbox processes, git commits and update-ref of what landed, and a stand-in tracker on PATH; alignment follows landing in git and the served desk, so a cheaper in-process version would no longer check that path",
-      "seconds": 3.25,
       "suite": "rust",
+      "test": "lightbox::binary::a_picture_s_alignment_follows_its_looks_its_comments_and_what_landed",
+      "kind": "slow-test",
+      "hash": "210d38a280469141",
+      "seconds": 3.25,
       "suite_seconds": 74.639,
-      "test": "lightbox::binary::a_picture_s_alignment_follows_its_looks_its_comments_and_what_landed"
+      "reason": "its time is the real binary as agents run it: a served lightbox, about thirty add/look/done/inbox processes, git commits and update-ref of what landed, and a stand-in tracker on PATH; alignment follows landing in git and the served desk, so a cheaper in-process version would no longer check that path"
     }
   ],
   "kept_files": [
     {
-      "commits_90d": 61,
-      "commits_total": 61,
+      "suite": "rust",
       "file": "crates/lightbox/src/web.rs",
       "prod_lines": 212,
-      "reason": "Deep: one function, converse, is its whole interface, with the routes, the reads behind them and their refusals behind it, HTTP in web/http.rs. Its other pages are gone, and what only the desk or only a receipt draws is in web/desk.rs and web/receipt.rs; what is left is the routes and the markup both share. Its churn was those pages.",
-      "suite": "rust"
+      "commits_90d": 61,
+      "commits_total": 61,
+      "reason": "Deep: one function, converse, is its whole interface, with the routes, the reads behind them and their refusals behind it, HTTP in web/http.rs. Its other pages are gone, and what only the desk or only a receipt draws is in web/desk.rs and web/receipt.rs; what is left is the routes and the markup both share. Its churn was those pages."
     },
     {
-      "commits_90d": 46,
-      "commits_total": 46,
+      "suite": "rust",
       "file": "crates/lightbox-core/src/lib.rs",
       "prod_lines": 856,
-      "reason": "Deep enough: it is the one home of the output contract every crate shares, Request, Answer, the refusals with their codes, fixes and exit codes, and the batch's version decision (change, apart, alternates, project). Its churn is each new command adding its Request and Answer variant here, as agent-cli's one-Request design means; the decisions behind them already live in their own modules (alignment, delivery, desk, deleted, ...).",
-      "suite": "rust"
+      "commits_90d": 46,
+      "commits_total": 46,
+      "reason": "Deep enough: it is the one home of the output contract every crate shares, Request, Answer, the refusals with their codes, fixes and exit codes, and the batch's version decision (change, apart, alternates, project). Its churn is each new command adding its Request and Answer variant here, as agent-cli's one-Request design means; the decisions behind them already live in their own modules (alignment, delivery, desk, deleted, ...)."
     },
     {
-      "commits_90d": 54,
-      "commits_total": 54,
+      "suite": "rust",
       "file": "crates/lightbox/src/lib.rs",
       "prod_lines": 572,
-      "reason": "Deep enough: it is the binary's one interface, main(args) to an exit code and one JSON object, holding the clap commands whose doc comments are the help (the tool's manual) and the effects only the shell has (port, install, open, the server's client). Its churn is each new command's arguments and help; what a command decides is in lightbox-core and lightbox-service, the pages in web/.",
-      "suite": "rust"
+      "commits_90d": 54,
+      "commits_total": 54,
+      "reason": "Deep enough: it is the binary's one interface, main(args) to an exit code and one JSON object, holding the clap commands whose doc comments are the help (the tool's manual) and the effects only the shell has (port, install, open, the server's client). Its churn is each new command's arguments and help; what a command decides is in lightbox-core and lightbox-service, the pages in web/."
     },
     {
-      "commits_90d": 45,
-      "commits_total": 45,
+      "suite": "rust",
       "file": "crates/lightbox-service/src/lib.rs",
       "prod_lines": 596,
-      "reason": "Deep enough: its interface is handle and answer, one function every command and the served pages run through, behind which the store, blobs and host sit; with it, add, the write every batch takes, and doctor. Its churn is each new command's arm in handle; the rest of the service is already in its modules (browse, inbox, delivery, alignment, ...).",
-      "suite": "rust"
+      "commits_90d": 45,
+      "commits_total": 45,
+      "reason": "Deep enough: its interface is handle and answer, one function every command and the served pages run through, behind which the store, blobs and host sit; with it, add, the write every batch takes, and doctor. Its churn is each new command's arm in handle; the rest of the service is already in its modules (browse, inbox, delivery, alignment, ...)."
     },
     {
-      "commits_90d": 40,
-      "commits_total": 40,
+      "suite": "rust",
       "file": "crates/lightbox-service/src/browse.rs",
       "prod_lines": 480,
-      "reason": "The crate's one home of reads of the store: each function is one query a page or command needs, and its churn follows the features that add a read; a reader type over them would only move the same queries behind another name",
-      "suite": "rust"
+      "commits_90d": 40,
+      "commits_total": 40,
+      "reason": "The crate's one home of reads of the store: each function is one query a page or command needs, and its churn follows the features that add a read; a reader type over them would only move the same queries behind another name"
     },
     {
-      "commits_90d": 43,
-      "commits_total": 43,
+      "suite": "rust",
       "file": "crates/lightbox-core/src/view.rs",
       "prod_lines": 402,
-      "reason": "The data the desk and the commands answer, one struct per shape, the page's HTML and JSON drawn from the same values (ADR 0004); its churn is the view's shape growing with features, and splitting it would spread one concept over several files",
-      "suite": "rust"
+      "commits_90d": 43,
+      "commits_total": 43,
+      "reason": "The data the desk and the commands answer, one struct per shape, the page's HTML and JSON drawn from the same values (ADR 0004); its churn is the view's shape growing with features, and splitting it would spread one concept over several files"
     },
     {
-      "commits_90d": 22,
-      "commits_total": 22,
+      "suite": "rust",
       "file": "crates/lightbox-service/src/inbox.rs",
       "prod_lines": 747,
-      "reason": "Already deep: two public functions, inbox and desk, worked out from one read of the store (gathered) so they agree; the dealing into cards behind them is the module's own work and would leak if split",
-      "suite": "rust"
-    },
-    {
       "commits_90d": 22,
       "commits_total": 22,
+      "reason": "Already deep: two public functions, inbox and desk, worked out from one read of the store (gathered) so they agree; the dealing into cards behind them is the module's own work and would leak if split"
+    },
+    {
+      "suite": "rust",
       "file": "crates/lightbox/src/web/desk.rs",
       "prod_lines": 482,
-      "reason": "Already deep: its interface is one function (page) plus ENTER, hiding the entire desk HTML rendering (switcher, news, switches, language picker, groups, batch view, asks bar, crops, embedded JSON) over pure Desk data with no I/O or pass-throughs; its churn followed desk features.",
-      "suite": "rust"
-    },
-    {
-      "commits_90d": 20,
-      "commits_total": 20,
-      "file": "crates/lightbox-service/src/review.rs",
-      "prod_lines": 463,
-      "reason": "Already deep: four public command handlers (submit, awaited, feedback, done) hide immediate SQLite transactions, review validation, change-log Edit tracking, delivery handoff, and atomic read/done state transitions; its churn followed review and text-item features.",
-      "suite": "rust"
-    },
-    {
-      "commits_90d": 20,
-      "commits_total": 20,
-      "file": "crates/lightbox/src/submit.rs",
-      "prod_lines": 447,
-      "reason": "Already deep: five public functions (batch, emptied, text, project, declaring) hide all client-side filesystem walking, manifest/flow/excuse parsing, deleted-directory path resolution, and the private git module behind pure lightbox-core outputs; its churn followed add/text/trailer features.",
-      "suite": "rust"
-    },
-    {
-      "commits_90d": 17,
-      "commits_total": 17,
-      "file": "crates/lightbox-core/src/desk.rs",
-      "prod_lines": 523,
-      "reason": "Deep enough: the one home of the desk's view (Desk, Desked, Laid and their parts) and its pure decisions (laid, narrowed, group, switched, went, short), which both the page and /api/ read so a test reads what the page shows (ADR 0004). Its churn is the desk gaining what it shows; each addition is a field of the one view plus the decision that fills it, which would change together wherever split.",
-      "suite": "rust"
-    },
-    {
       "commits_90d": 22,
       "commits_total": 22,
+      "reason": "Already deep: its interface is one function (page) plus ENTER, hiding the entire desk HTML rendering (switcher, news, switches, language picker, groups, batch view, asks bar, crops, embedded JSON) over pure Desk data with no I/O or pass-throughs; its churn followed desk features."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-service/src/review.rs",
+      "prod_lines": 463,
+      "commits_90d": 20,
+      "commits_total": 20,
+      "reason": "Already deep: four public command handlers (submit, awaited, feedback, done) hide immediate SQLite transactions, review validation, change-log Edit tracking, delivery handoff, and atomic read/done state transitions; its churn followed review and text-item features."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox/src/submit.rs",
+      "prod_lines": 447,
+      "commits_90d": 20,
+      "commits_total": 20,
+      "reason": "Already deep: five public functions (batch, emptied, text, project, declaring) hide all client-side filesystem walking, manifest/flow/excuse parsing, deleted-directory path resolution, and the private git module behind pure lightbox-core outputs; its churn followed add/text/trailer features."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-core/src/desk.rs",
+      "prod_lines": 523,
+      "commits_90d": 17,
+      "commits_total": 17,
+      "reason": "Deep enough: the one home of the desk's view (Desk, Desked, Laid and their parts) and its pure decisions (laid, narrowed, group, switched, went, short), which both the page and /api/ read so a test reads what the page shows (ADR 0004). Its churn is the desk gaining what it shows; each addition is a field of the one view plus the decision that fills it, which would change together wherever split."
+    },
+    {
+      "suite": "rust",
       "file": "crates/lightbox-service/src/delivery.rs",
       "prod_lines": 374,
-      "reason": "already deep: one public entry, deliver (plus read and checkouts for the desk), hides locking, joining, filing, maybe-duplicates and crash recovery behind it; the decisions live in lightbox_core::delivery and only spawn starts factorium; its churn is ADR 0033's delivery rules settling, not a shallow interface",
-      "suite": "rust"
+      "commits_90d": 22,
+      "commits_total": 22,
+      "reason": "already deep: one public entry, deliver (plus read and checkouts for the desk), hides locking, joining, filing, maybe-duplicates and crash recovery behind it; the decisions live in lightbox_core::delivery and only spawn starts factorium; its churn is ADR 0033's delivery rules settling, not a shallow interface"
     },
     {
-      "commits_90d": 16,
-      "commits_total": 16,
+      "suite": "rust",
       "file": "crates/lightbox-core/src/delivery.rs",
       "prod_lines": 211,
-      "reason": "already deep: the pure decisions of delivery (route, issue and comment text, joinable, duplicates, added, Redelivered) behind small functions the service calls, each tested at that interface; splitting or merging would spread one concept, delivery, over more modules",
-      "suite": "rust"
-    },
-    {
       "commits_90d": 16,
       "commits_total": 16,
+      "reason": "already deep: the pure decisions of delivery (route, issue and comment text, joinable, duplicates, added, Redelivered) behind small functions the service calls, each tested at that interface; splitting or merging would spread one concept, delivery, over more modules"
+    },
+    {
+      "suite": "rust",
       "file": "crates/lightbox-core/src/changed.rs",
       "prod_lines": 166,
-      "reason": "a catalogue, one struct per kind of thing lightbox changes as 'lightbox changes' holds it; each change of the store adds or alters its record here, which is the churn; it holds no logic to deepen, and moving the records apart would spread one concept, the change log's shape",
-      "suite": "rust"
+      "commits_90d": 16,
+      "commits_total": 16,
+      "reason": "a catalogue, one struct per kind of thing lightbox changes as 'lightbox changes' holds it; each change of the store adds or alters its record here, which is the churn; it holds no logic to deepen, and moving the records apart would spread one concept, the change log's shape"
     },
     {
-      "commits_90d": 11,
-      "commits_total": 11,
+      "suite": "rust",
       "file": "crates/lightbox/src/serve.rs",
       "prod_lines": 246,
-      "reason": "Already deep: one function, serve, hides the front listener, the relay that splits pages from commands by their first request, the commands' guarded authenticator, the binary watch that drains on upgrade (ADR 0008) and the SIGTERM drain; every pure decision (loopback Host and Origin, cross-site, Content-Type, is_page, outdated) already lives in lightbox_core. Its churn is the serving protocol's, not a leak: splitting it would only add pass-through seams",
-      "suite": "rust"
+      "commits_90d": 11,
+      "commits_total": 11,
+      "reason": "Already deep: one function, serve, hides the front listener, the relay that splits pages from commands by their first request, the commands' guarded authenticator, the binary watch that drains on upgrade (ADR 0008) and the SIGTERM drain; every pure decision (loopback Host and Origin, cross-site, Content-Type, is_page, outdated) already lives in lightbox_core. Its churn is the serving protocol's, not a leak: splitting it would only add pass-through seams"
     },
     {
-      "commits_90d": 12,
-      "commits_total": 12,
+      "suite": "rust",
       "file": "crates/lightbox-service/src/difference.rs",
       "prod_lines": 219,
-      "reason": "Already deep: three entries (fill, measure_now, Worker) hide the cache in differences/, the size shortcut, the cross-process claim with its takeover past ABANDONED, and a bounded deduplicating single-thread worker that stops cleanly. Its tests reach the claim helpers because the claim race between processes cannot be staged through fill without a second process; the measurement itself is lightbox_core::difference's",
-      "suite": "rust"
+      "commits_90d": 12,
+      "commits_total": 12,
+      "reason": "Already deep: three entries (fill, measure_now, Worker) hide the cache in differences/, the size shortcut, the cross-process claim with its takeover past ABANDONED, and a bounded deduplicating single-thread worker that stops cleanly. Its tests reach the claim helpers because the claim race between processes cannot be staged through fill without a second process; the measurement itself is lightbox_core::difference's"
     },
     {
-      "commits_90d": 10,
-      "commits_total": 10,
+      "suite": "rust",
       "file": "crates/lightbox-core/src/review.rs",
       "prod_lines": 252,
-      "reason": "Already deep and cohesive: the review vocabulary (Verdict, Geometry, State, Review, Judged, Remark and the answers submit, feedback and done print) with the one validation every store write relies on, faults and inside; each type is the wire shape of a command, so splitting by type would spread one concept over many small modules. Its churn is the review feature growing, not a leak",
-      "suite": "rust"
-    }
-  ],
-  "kept_levels": [
-    {
-      "level": 198.0,
-      "metric": "uncovered_lines",
-      "reason": "The reference is the skeleton's first day (58 to 203 lines); since, the tool grew the desk, alignment, delivery to factorium, deleted pictures and flows. The 249 are 103 spans of 1.5 lines on average, nearly all a store's or the host's refusal (a map_err closure) on those paths; each comes back as its own uncovered task, taken one by one (five of them here, by tests or by one home for a copy).",
-      "suite": "rust"
-    },
-    {
-      "level": 38.64,
-      "metric": "test_seconds",
-      "reason": "The reference is the skeleton's first day (0.2 to 1.1s). The rise is the binary suite every feature since added (add, review and its timeout, the desk served, delivery to a stand-in tracker, alignment, languages, display), each through the real binary as agents run it. Its five slowest were read here: the thumbnail test cut from 3.6s to 1.45s, the four others kept for the real processes and the real timeout they check.",
-      "suite": "rust"
-    }
-  ],
-  "kept_mutants": [
-    {
-      "hash": "6aaf92c9711c4d68",
-      "mutant": "crates/lightbox/src/serve.rs: replace <impl Authenticator for Releases>::open -> &[&str] with Vec::leak(Vec::new())",
-      "reason": "equivalent: the original returns the empty slice &[] and Vec::leak(Vec::new()) is an empty slice too; no caller can tell them apart",
-      "suite": "rust"
-    },
-    {
-      "hash": "c173c71c2fb24389",
-      "mutant": "crates/lightbox/src/serve.rs: replace inode -> u64 with 1",
-      "reason": "equivalent: this inode is the cfg(not(unix)) one, compiled on no unix host, and wherever it is compiled it is a constant compared for equality between two identities, so 0 and 1 give the same answer",
-      "suite": "rust"
-    },
-    {
-      "hash": "52bb2049984890eb",
-      "mutant": "crates/lightbox-service/src/alignment.rs: delete field seq from struct Version expression in beside",
-      "reason": "equivalent: what beside answers is read only by difference::measure_now and alignment::differs, which read the two versions' sha256, width and height, never seq; the field is kept so that the Version names the version drawn, not the one before it",
-      "suite": "rust"
+      "commits_90d": 10,
+      "commits_total": 10,
+      "reason": "Already deep and cohesive: the review vocabulary (Verdict, Geometry, State, Review, Judged, Remark and the answers submit, feedback and done print) with the one validation every store write relies on, faults and inside; each type is the wire shape of a command, so splitting by type would spread one concept over many small modules. Its churn is the review feature growing, not a leak"
     }
   ],
   "kept_spans": [
     {
-      "end": 166,
+      "suite": "rust",
       "file": "crates/lightbox/src/serve.rs",
+      "start": 161,
+      "end": 166,
       "function": "Releases::anyone",
       "hash": "1c4fcef0026466c9",
-      "reason": "Releases::anyone is required by agent_cli_runtime::serve::Authenticator but unreachable on every user path because Releases::open returns &[]; it cannot be deleted and no test through serve's interface can reach it.",
-      "start": 161,
-      "suite": "rust"
+      "reason": "Releases::anyone is required by agent_cli_runtime::serve::Authenticator but unreachable on every user path because Releases::open returns &[]; it cannot be deleted and no test through serve's interface can reach it."
     },
     {
-      "end": 225,
+      "suite": "rust",
       "file": "crates/lightbox-service/src/delivery.rs",
+      "start": 223,
+      "end": 225,
       "function": "holds",
       "hash": "ed176aab7e05401f",
-      "reason": "holds reads the answer of a real factorium process (issue show) and refuses one without comments; reaching it needs a spawned tracker, so no fast test can assert what these lines decide",
-      "start": 223,
-      "suite": "rust"
+      "reason": "holds reads the answer of a real factorium process (issue show) and refuses one without comments; reaching it needs a spawned tracker, so no fast test can assert what these lines decide"
     },
     {
-      "end": 60,
+      "suite": "rust",
       "file": "crates/lightbox/src/serve.rs",
+      "start": 58,
+      "end": 60,
       "function": "serve (closure)",
       "hash": "098d56d28daa845d",
-      "reason": "The serve command reports the requested address and OS error only when the real TCP listener fails to bind or read its local address. A network-free test cannot induce that failure through serve.",
-      "start": 58,
-      "suite": "rust"
+      "reason": "The serve command reports the requested address and OS error only when the real TCP listener fails to bind or read its local address. A network-free test cannot induce that failure through serve."
     },
     {
-      "end": 92,
+      "suite": "rust",
       "file": "crates/lightbox-service/src/agent.rs",
+      "start": 91,
+      "end": 92,
       "function": "install (closure)",
       "hash": "5a89e7ada3e0d587",
-      "reason": "Writing the LaunchAgent plist in install requires launchctl on PATH and a successful id -u child process first. A process-free test cannot reach the write failure through install or check its path and OS error.",
-      "start": 91,
-      "suite": "rust"
+      "reason": "Writing the LaunchAgent plist in install requires launchctl on PATH and a successful id -u child process first. A process-free test cannot reach the write failure through install or check its path and OS error."
     },
     {
-      "end": 323,
+      "suite": "rust",
       "file": "crates/lightbox/src/serve.rs",
+      "start": 309,
+      "end": 323,
       "function": "head",
       "hash": "ba2d0fe693953416",
-      "reason": "head is private behind serve's TcpListener interface and handles partial TCP peeks, poll timeouts while draining on SIGTERM, and EINTR/socket errors; reaching it through serve requires real TCP sockets, sleeps, or signals, so no fast test can assert what these lines decide.",
-      "start": 309,
-      "suite": "rust"
+      "reason": "head is private behind serve's TcpListener interface and handles partial TCP peeks, poll timeouts while draining on SIGTERM, and EINTR/socket errors; reaching it through serve requires real TCP sockets, sleeps, or signals, so no fast test can assert what these lines decide."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox/src/serve.rs",
+      "start": 87,
+      "end": 88,
+      "function": "serve (closure)",
+      "hash": "237efec67dc8c861",
+      "reason": "serve backs off and retries when the OS refuses accept on the live TCP listener. Observing that retry through serve needs both a real socket failure and a timed wait, which a fast network-free test cannot exercise."
     }
   ],
-  "loosened": [
+  "kept_mutants": [
     {
-      "from": 0.0,
-      "metric": "survived_mutants",
-      "reason": "The 3 surviving picks (web.rs submit and figure, agent.rs boot_out) are in code only the serve feature builds; slimfit's rust suite builds default features, so no test in its run can reach them. A follow-up issue filed from lightbox#15 has the suite build serve and kills them.",
       "suite": "rust",
-      "to": 3.0
+      "mutant": "crates/lightbox/src/serve.rs: replace <impl Authenticator for Releases>::open -> &[&str] with Vec::leak(Vec::new())",
+      "hash": "6aaf92c9711c4d68",
+      "reason": "equivalent: the original returns the empty slice &[] and Vec::leak(Vec::new()) is an empty slice too; no caller can tell them apart"
     },
     {
-      "from": 0.0,
-      "metric": "survived_mutants",
-      "reason": "deleting width in alignment::beside is equivalent: the sizes there only spare decoding two pictures of unlike size. Without it lightbox_core::difference::measure compares the decoded sizes and answers Resized too, and an undecodable picture answers none; differs, the only reader, counts both as a visible change",
       "suite": "rust",
-      "to": 1.0
+      "mutant": "crates/lightbox/src/serve.rs: replace inode -> u64 with 1",
+      "hash": "c173c71c2fb24389",
+      "reason": "equivalent: this inode is the cfg(not(unix)) one, compiled on no unix host, and wherever it is compiled it is a constant compared for equality between two identities, so 0 and 1 give the same answer"
     },
     {
-      "from": 0.0,
-      "metric": "survived_mutants",
-      "reason": "lib.rs named (the directory flush) cannot be told from Ok(()) without a power loss: the rename it makes durable is already visible to every reader, so no fast test can see it; its order (flush before the rows commit) is held by models/Blobs.tla, whose reject trace rows-committed-before-the-flush ties the model to it",
       "suite": "rust",
-      "to": 1.0
+      "mutant": "crates/lightbox-service/src/alignment.rs: delete field seq from struct Version expression in beside",
+      "hash": "52bb2049984890eb",
+      "reason": "equivalent: what beside answers is read only by difference::measure_now and alignment::differs, which read the two versions' sha256, width and height, never seq; the field is kept so that the Version names the version drawn, not the one before it"
+    }
+  ],
+  "kept_levels": [
+    {
+      "suite": "rust",
+      "metric": "uncovered_lines",
+      "level": 198.0,
+      "reason": "The reference is the skeleton's first day (58 to 203 lines); since, the tool grew the desk, alignment, delivery to factorium, deleted pictures and flows. The 249 are 103 spans of 1.5 lines on average, nearly all a store's or the host's refusal (a map_err closure) on those paths; each comes back as its own uncovered task, taken one by one (five of them here, by tests or by one home for a copy)."
     },
     {
-      "from": 0.0,
-      "metric": "survived_mutants",
-      "reason": "agent.rs boot_out's < vs <= compares real monotonic Instant::elapsed() against GONE_WITHIN (30s) in a 100ms polling loop, differing only on the exact 30.000000000s nanosecond boundary and changing nothing observable in any fast or deterministic test.",
       "suite": "rust",
-      "to": 1.0
+      "metric": "test_seconds",
+      "level": 38.64,
+      "reason": "The reference is the skeleton's first day (0.2 to 1.1s). The rise is the binary suite every feature since added (add, review and its timeout, the desk served, delivery to a stand-in tracker, alignment, languages, display), each through the real binary as agents run it. Its five slowest were read here: the thumbnail test cut from 3.6s to 1.45s, the four others kept for the real processes and the real timeout they check."
     }
   ],
   "measured": {
     "rust": {
-      "test_seconds": 64.624,
-      "uncovered_lines": 134
-    }
-  },
-  "suites": {
-    "rust": {
-      "covered_lines": 7364,
-      "failures": 0,
-      "prod_lines": 11591,
-      "test_lines": 11393,
-      "test_seconds": 0.197,
-      "tests": 190,
-      "uncovered_lines": 58
+      "uncovered_lines": 129,
+      "test_seconds": 34.829
     }
   }
 }
