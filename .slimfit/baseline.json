@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 11588,
-      "test_lines": 11441,
+      "prod_lines": 11580,
+      "test_lines": 11444,
       "tests": 193,
       "failures": 0,
       "test_seconds": 0.197,
-      "covered_lines": 7367,
+      "covered_lines": 7361,
       "uncovered_lines": 58
     }
   },
@@ -632,7 +632,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 129,
-      "test_seconds": 34.829
+      "test_seconds": 34.8
     }
   }
 }

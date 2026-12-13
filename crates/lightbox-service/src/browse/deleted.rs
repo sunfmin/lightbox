@@ -4,9 +4,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use agent_cli_runtime::Refusal;
+use lightbox_core::Flow;
 use lightbox_core::deleted::{
     Count, Deleted, DeletedDirectory, DeletedFlow, DeletedPicture, DeletedScreen, DeletedState,
-    Gone, GoneFlow, Moment, Run, flows, picture,
+    Gone, GoneFlow, Moment, Run, flows, kept, picture,
 };
 use lightbox_core::language::folds;
 use lightbox_core::view::{Project, directory};
@@ -19,14 +20,22 @@ use crate::landed::settle;
 use crate::language::chosen;
 use crate::{Process, failed};
 
-/// What is deleted of a project: each image by its id, with the number of
-/// the version last drawn, and its flows and steps.
-pub struct Found {
-    pub images: BTreeMap<i64, (i64, Gone)>,
-    pub flows: Vec<GoneFlow>,
+/// One reading of a project's batch history. The desk uses [`Found::count`]
+/// and the flows kept from the latest declaration. The inbox, gap checks
+/// and doctor ask [`Found::contains_image`] which pictures to leave out.
+/// Only the Deleted list needs the versions and batches that dropped them.
+pub(crate) struct Found {
+    images: BTreeMap<i64, (i64, Gone)>,
+    flows: Vec<GoneFlow>,
+    pub kept: Vec<Flow>,
 }
 
 impl Found {
+    /// Whether a later run dropped this image.
+    pub fn contains_image(&self, image: i64) -> bool {
+        self.images.contains_key(&image)
+    }
+
     /// How much it is, as the desk says it.
     pub fn count(&self) -> Count {
         Count {
@@ -49,7 +58,11 @@ pub(crate) fn take_gone_calls() -> Vec<i64> {
 
 /// What of project `id` is deleted: every batch counts unless the project
 /// is in `landing`, then only those landed (ADR 0015).
-pub fn gone(connection: &Connection, id: i64, landing: &BTreeSet<i64>) -> Result<Found, Refusal> {
+pub(crate) fn gone(
+    connection: &Connection,
+    id: i64,
+    landing: &BTreeSet<i64>,
+) -> Result<Found, Refusal> {
     #[cfg(test)]
     GONE_CALLS.with(|calls| calls.borrow_mut().push(id));
     let runs = runs(connection, id, landing.contains(&id))?;
@@ -77,7 +90,17 @@ pub fn gone(connection: &Connection, id: i64, landing: &BTreeSet<i64>) -> Result
         }
     }
     let flows = flows(&runs);
-    Ok(Found { images, flows })
+    // A missing flow file declares nothing. An empty one replaces the last.
+    let declared = runs
+        .into_iter()
+        .rev()
+        .find_map(|run| run.flows)
+        .unwrap_or_default();
+    Ok(Found {
+        images,
+        kept: kept(declared, &flows),
+        flows,
+    })
 }
 
 /// Project `id`'s batches that count, the first first: with `landed`, only

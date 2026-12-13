@@ -293,7 +293,7 @@ fn alternating(
             owner,
             &landed::landing(process, connection, owner)?,
         )?;
-        sets.retain(|(_, _, _, image), _| !gone.images.contains_key(image));
+        sets.retain(|(_, _, _, image), _| !gone.contains_image(*image));
     }
     Ok((sets.iter())
         .map(|((project, path, _, _), sets)| Finding::alternating(project, path, sets))

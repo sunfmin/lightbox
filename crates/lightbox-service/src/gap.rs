@@ -85,7 +85,7 @@ fn drawn(connection: &Connection, id: i64, landing: &BTreeSet<i64>) -> Result<Ve
             let given: Vec<String> = parsed(batch, &directories)?;
             Ok(given.iter().any(|given| under(&path, given)))
         };
-        if gone.images.contains_key(&image) || (shows.is_none() && !run()?) {
+        if gone.contains_image(image) || (shows.is_none() && !run()?) {
             continue;
         }
         let variant = match variants {
