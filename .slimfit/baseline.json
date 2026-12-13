@@ -513,6 +513,14 @@
       "commits_90d": 11,
       "commits_total": 11,
       "reason": "Already deep: one function, serve, hides the front listener, the relay that splits pages from commands by their first request, the commands' guarded authenticator, the binary watch that drains on upgrade (ADR 0008) and the SIGTERM drain; every pure decision (loopback Host and Origin, cross-site, Content-Type, is_page, outdated) already lives in lightbox_core. Its churn is the serving protocol's, not a leak: splitting it would only add pass-through seams"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-service/src/difference.rs",
+      "prod_lines": 219,
+      "commits_90d": 12,
+      "commits_total": 12,
+      "reason": "Already deep: three entries (fill, measure_now, Worker) hide the cache in differences/, the size shortcut, the cross-process claim with its takeover past ABANDONED, and a bounded deduplicating single-thread worker that stops cleanly. Its tests reach the claim helpers because the claim race between processes cannot be staged through fill without a second process; the measurement itself is lightbox_core::difference's"
     }
   ],
   "kept_spans": [
