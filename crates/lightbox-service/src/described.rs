@@ -82,11 +82,10 @@ pub(crate) fn undescribed(
     Ok((names.into_iter().collect(), named))
 }
 
-/// `texts` as the store writes them.
-pub(crate) fn written(texts: &[Said]) -> Result<String, Refusal> {
-    serde_json::to_string(texts).map_err(|error| Refusal::Store {
-        message: format!("what the commits said could not be written: {error}"),
-    })
+/// `texts` as the store writes them. A list of commits and texts, all
+/// strings, always writes as JSON.
+pub(crate) fn written(texts: &[Said]) -> String {
+    serde_json::to_string(texts).unwrap_or_default()
 }
 
 /// What the store wrote as JSON, read back.

@@ -658,7 +658,7 @@ fn persist(
             transaction
                 .execute(
                     "UPDATE versions SET texts = ?2 WHERE id = ?1",
-                    rusqlite::params![version, described::written(texts)?],
+                    rusqlite::params![version, described::written(texts)],
                 )
                 .map_err(failed)?;
         }
