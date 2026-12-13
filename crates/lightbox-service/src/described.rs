@@ -94,3 +94,22 @@ fn json<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, Refusal> {
         message: format!("what the commits said, `{text}`, does not read: {error}"),
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use agent_cli_runtime::Refusal;
+
+    #[test]
+    fn what_the_store_wrote_that_does_not_read_is_refused_quoting_it() {
+        let read: Vec<String> = super::json(r#"["Title: wider"]"#).unwrap();
+        assert_eq!(read, ["Title: wider"]);
+        let refusal = super::json::<Vec<String>>("[").unwrap_err();
+        let Refusal::Store { message } = refusal else {
+            panic!("not refused as the store's: {refusal:?}");
+        };
+        assert!(
+            message.starts_with("what the commits said, `[`, does not read: EOF"),
+            "{message}"
+        );
+    }
+}
