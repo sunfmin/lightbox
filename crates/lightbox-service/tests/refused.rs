@@ -122,7 +122,10 @@ fn a_blob_the_file_system_refuses_is_told_by_its_path_and_records_nothing() {
 fn a_failed_blob_write_names_and_removes_the_partial_file_before_retry() {
     let scratch = Scratch::new("blob-write");
     let batch = batch(&[("a.gif", GIF)]);
-    let Answer::Added(plan) = scratch.answer(Request::Add { batch, dry_run: true }) else {
+    let Answer::Added(plan) = scratch.answer(Request::Add {
+        batch,
+        dry_run: true,
+    }) else {
         panic!("dry run refused");
     };
     let blobs = scratch.0.join("blobs");
@@ -137,6 +140,21 @@ fn a_failed_blob_write_names_and_removes_the_partial_file_before_retry() {
     assert_eq!(error(&scratch.add()), told);
     assert!(std::fs::read_dir(&blobs).unwrap().next().is_none());
     assert!(matches!(scratch.add(), Answer::Added(_)));
+}
+
+#[test]
+fn languages_reports_a_missing_settings_row() {
+    let scratch = Scratch::new("settings");
+    let read = || scratch.answer(Request::Languages { choose: None });
+    assert!(matches!(read(), Answer::Languages(_)));
+    rusqlite::Connection::open(scratch.0.join("lightbox.db"))
+        .unwrap()
+        .execute("DELETE FROM settings", [])
+        .unwrap();
+    assert_eq!(
+        error(&read()),
+        "the store: the store holds no row of settings"
+    );
 }
 
 #[test]
