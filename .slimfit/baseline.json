@@ -557,6 +557,14 @@
       "commits_90d": 12,
       "commits_total": 12,
       "reason": "The desk needs an empty dialog before submission and a rendered receipt afterwards. dialog and drawn take only the language and, for drawn, the Receipt. Routes own store reads. Moving delivery badges, retry rules, escaped notes and crops out would spread rendering across callers. Tests check the rendered HTML through drawn and the served page."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-service/src/browse/deleted.rs",
+      "prod_lines": 234,
+      "commits_90d": 9,
+      "commits_total": 9,
+      "reason": "One reading of batch history gives the desk its remaining flows and counts, and lets inbox, doctor and gap checks ask whether an image was dropped. Found hides version and drop records. Only the Deleted list expands them into groups. The desk test counts reads to guard the once-per-project cost. Splitting this by caller would duplicate the landing and ancestry rules."
     }
   ],
   "kept_spans": [
