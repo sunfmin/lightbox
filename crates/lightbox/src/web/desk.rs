@@ -613,6 +613,18 @@ mod tests {
     }
 
     #[test]
+    fn the_switcher_counts_pictures_acted_on_separately_from_changes() {
+        let mut view = desk(News {
+            acted: 2,
+            changed: 5,
+            ..News::default()
+        });
+        assert!(drawn(&view).contains(">2 acted on · 5 changed<"));
+        view.display.language = lightbox_core::display::Language::Zh;
+        assert!(drawn(&view).contains(">2 个已处理 · 5 个有改动<"));
+    }
+
+    #[test]
     fn the_judged_text_items_fold_under_their_count_only_when_there_are_any() {
         let mut view = desk(News::default());
         assert!(!drawn(&view).contains("class=judged"));
