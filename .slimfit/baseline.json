@@ -611,6 +611,15 @@
       "function": "rooted",
       "hash": "a15eac67be8fb343",
       "reason": "alignment and next must report no_origin with the root and a fix when a nonempty Git URL such as / normalizes to no project. Both entry points read the root and origin from Git subprocesses. Testing project normalization alone cannot check this refusal."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox/src/submit.rs",
+      "start": 256,
+      "end": 257,
+      "function": "repo",
+      "hash": "592037a4c2a503bd",
+      "reason": "add-text, add --empty, alignment and next must name the requested directory and the root to fix when origin is missing. Through submit this requires git rev-parse to succeed before git remote get-url origin fails. A process-free test cannot observe that combination."
     }
   ],
   "kept_mutants": [
