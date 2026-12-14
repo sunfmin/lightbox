@@ -602,6 +602,15 @@
       "function": "emptied",
       "hash": "167e9cf3fed56c8e",
       "reason": "add --empty must refuse to retire directories from different worktrees together. Before emptied can compare the two roots and name both in many_worktrees it runs git rev-parse and git remote get-url for each directory. No process-free call through submit can supply those roots."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox/src/submit.rs",
+      "start": 244,
+      "end": 245,
+      "function": "rooted",
+      "hash": "a15eac67be8fb343",
+      "reason": "alignment and next must report no_origin with the root and a fix when a nonempty Git URL such as / normalizes to no project. Both entry points read the root and origin from Git subprocesses. Testing project normalization alone cannot check this refusal."
     }
   ],
   "kept_mutants": [
