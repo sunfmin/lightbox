@@ -1,6 +1,19 @@
 # What this tool chose at `agent-cli new`, and the skeleton it was made from:
 # `agent-cli help capabilities`.
 name = "lightbox"
-skeleton = 24
+skeleton = 25
 with = ["db", "serve"]
 release = true
+# What the tool does for an agent, the one sentence `brew` and `scoop` show:
+# a release refuses to publish one that breaks a rule `agent-cli help release`
+# names. The binary's Cargo.toml copies it.
+desc = "Puts screens before a person for review and brings their feedback back as issues"
+
+# packaging/release.sh took skeleton 25's desc and skill checks and the
+# formula's agent marks in its own words: its `--dry-run`
+# prints the formula's lines that name and mark the tool beside each build's
+# cargo command, where the skeleton's `dry-run <vX.Y.Z>` prints the whole
+# formula.
+[[taken]]
+file = "packaging/release.sh"
+skeleton = 25
