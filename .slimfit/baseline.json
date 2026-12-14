@@ -2,11 +2,11 @@
   "suites": {
     "rust": {
       "prod_lines": 11580,
-      "test_lines": 11444,
-      "tests": 193,
+      "test_lines": 11455,
+      "tests": 194,
       "failures": 0,
       "test_seconds": 0.197,
-      "covered_lines": 7361,
+      "covered_lines": 7363,
       "uncovered_lines": 58
     }
   },
@@ -391,6 +391,18 @@
       "seconds": 3.25,
       "suite_seconds": 74.639,
       "reason": "its time is the real binary as agents run it: a served lightbox, about thirty add/look/done/inbox processes, git commits and update-ref of what landed, and a stand-in tracker on PATH; alignment follows landing in git and the served desk, so a cheaper in-process version would no longer check that path"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-service::refused::a_blob_the_file_system_refuses_is_told_by_its_path_and_records_nothing",
+      "hash": "e5cea90d6004e73b",
+      "reason": "A regular file at blobs forces directory creation to fail on every platform. Only this test checks that directory path, its OS error and zero rows together. The Unix partial-write test requires blobs to be a directory containing a dangling symlink, so it cannot reach this failure."
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-service::refused::a_failed_blob_write_names_and_removes_the_partial_file_before_retry",
+      "hash": "f019746b9b9a243b",
+      "reason": "The Unix symlink forces a write failure before the batch_images insert. This test checks the partial path and OS error, an empty directory after cleanup and a successful retry. The SQLite trigger requires a successful blob write, checks its own abort message and rollback, and would abort that retry."
     }
   ],
   "kept_files": [
@@ -667,8 +679,8 @@
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 129,
-      "test_seconds": 36.393
+      "uncovered_lines": 127,
+      "test_seconds": 35.159
     }
   }
 }
