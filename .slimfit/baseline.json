@@ -620,6 +620,15 @@
       "function": "repo",
       "hash": "592037a4c2a503bd",
       "reason": "add-text, add --empty, alignment and next must name the requested directory and the root to fix when origin is missing. Through submit this requires git rev-parse to succeed before git remote get-url origin fails. A process-free test cannot observe that combination."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox/src/web/http.rs",
+      "start": 153,
+      "end": 154,
+      "function": "begun",
+      "hash": "ad560e032aa68381",
+      "reason": "serve waits for the next request on a keep-alive connection. It retries an interrupted read and closes on other non-timeout errors. The only entry point, converse, takes a TcpStream. A network-free test cannot produce either socket error through it."
     }
   ],
   "kept_mutants": [
