@@ -1,6 +1,6 @@
 [package]
 name = "lightbox"
-description = "The lightbox binary: parses a command into a Request, carries it to handle, prints its Answer"
+description = "Puts screens before a person for review and brings their feedback back as issues"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
