@@ -593,6 +593,15 @@
       "function": "serve (closure)",
       "hash": "237efec67dc8c861",
       "reason": "serve backs off and retries when the OS refuses accept on the live TCP listener. Observing that retry through serve needs both a real socket failure and a timed wait, which a fast network-free test cannot exercise."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox/src/submit.rs",
+      "start": 124,
+      "end": 125,
+      "function": "emptied",
+      "hash": "167e9cf3fed56c8e",
+      "reason": "add --empty must refuse to retire directories from different worktrees together. Before emptied can compare the two roots and name both in many_worktrees it runs git rev-parse and git remote get-url for each directory. No process-free call through submit can supply those roots."
     }
   ],
   "kept_mutants": [
