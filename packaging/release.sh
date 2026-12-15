@@ -55,10 +55,11 @@
 #                             last dispatched, then takes away the tag it pushed. Run
 #                             again, it publishes the same again
 #   release.sh --dry-run      refused as build is unless the desc and the skill
-#                             are as vet says; then the cargo command each
-#                             binary is built with, the commands its help must
-#                             list, and the formula's lines that name and mark
-#                             the tool; builds nothing
+#                             are as vet says; then the command each binary
+#                             is built with (`xwin` is this file's function),
+#                             the commands its help must list, and the
+#                             formula's lines that name and mark the tool;
+#                             builds nothing
 #   release.sh serves <file>  exit 0 if the binary's --help lists every command
 #                             of SERVES; else 1, naming those it lacks
 #   release.sh signed <file>  exit 0 if the file is universal and its signature
@@ -191,17 +192,39 @@ target() {
     esac
 }
 
-# build_line <target>: the cargo command that builds the released binary for
-# a Rust target on a Mac: zig is Linux's linker and libc, and cargo-xwin links
-# Windows against the MSVC CRT and the Windows SDK, which it downloads into its
-# cache the first time.
+# xwin <subcommand> <argument>...: `cargo xwin <subcommand>`, whatever clang
+# the caller's PATH finds first. cargo-xwin compiles C with clang-cl, on a Mac
+# a link in its cache to the first clang on PATH but /usr/bin's (else
+# xcrun's), rewritten by each run: in the cache every tree on the host
+# shares, one run whose PATH finds a clang that fails as clang-cl (mise's
+# shim of a clang it does not have) breaks every tree's Windows C until
+# another repoints it. So the link is in this tree's own cache, to xcrun's
+# clang, first on PATH; the MSVC CRT and SDK it downloads once stay the
+# shared cache's.
+xwin() {
+    case "$(uname -s)" in
+    Darwin) shared=$HOME/Library/Caches/cargo-xwin ;;
+    *) shared=${XDG_CACHE_HOME:-$HOME/.cache}/cargo-xwin ;;
+    esac
+    own=$PWD/target/cargo-xwin
+    mkdir -p "$shared/xwin" "$own/bin"
+    ln -sfn "$shared/xwin" "$own/xwin"
+    clang=$(xcrun --find clang 2>/dev/null) || clang=
+    [ -z "$clang" ] || ln -sfn "$clang" "$own/bin/clang"
+    env XWIN_CACHE_DIR="$own" PATH="$own/bin:$PATH" cargo xwin "$@"
+}
+
+# build_line <target>: the command that builds the released binary for a Rust
+# target on a Mac: zig is Linux's linker and libc, and cargo-xwin, run by
+# `xwin`, links Windows against the MSVC CRT and the Windows SDK, which it
+# downloads into its cache the first time.
 build_line() {
     case "$1" in
-    *-linux-*) b=zigbuild ;;
+    *-linux-*) b="cargo zigbuild" ;;
     *-windows-*) b="xwin build" ;;
-    *) b=build ;;
+    *) b="cargo build" ;;
     esac
-    echo "cargo $b --release --locked --quiet -p $NAME $FEATURES --target $1"
+    echo "$b --release --locked --quiet -p $NAME $FEATURES --target $1"
 }
 
 # serves <file>: fails, naming what it lacks, unless the binary's --help lists
@@ -311,7 +334,7 @@ check() {
             env CRATE_CC_NO_DEFAULTS=1 "CC_$v=zig cc -target $(echo "$t" | sed 's/-unknown//')" "AR_$v=zig ar" \
                 cargo check --workspace --locked --quiet $FEATURES --target "$t" || fails "$p"
             ;;
-        windows-*) cargo xwin check --workspace --locked --quiet $FEATURES --target "$t" || fails "$p" ;;
+        windows-*) xwin check --workspace --locked --quiet $FEATURES --target "$t" || fails "$p" ;;
         esac
     done
 }
