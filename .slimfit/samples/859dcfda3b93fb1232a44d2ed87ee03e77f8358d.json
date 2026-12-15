@@ -1,0 +1,39 @@
+{
+  "tip": "859dcfda3b93fb1232a44d2ed87ee03e77f8358d",
+  "from": "3fec8de7b67c925cb54becd59e25ab79ef6ae892",
+  "pool": 6,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox-core/src/gap.rs:121:5: replace gaps -> Vec<Gap> with vec![Default::default()]",
+        "outcome": "unviable",
+        "at": "2:5"
+      },
+      {
+        "name": "crates/lightbox-core/src/gap.rs:224:27: replace match guard chosen.is_empty() || within(language, wanted) with false in labels",
+        "outcome": "killed",
+        "at": "4:27"
+      },
+      {
+        "name": "crates/lightbox-core/src/gap.rs:121:5: replace gaps -> Vec<Gap> with vec![]",
+        "outcome": "killed",
+        "at": "2:5"
+      },
+      {
+        "name": "crates/lightbox-core/src/gap.rs:209:16: delete ! in gaps",
+        "outcome": "killed",
+        "at": "90:16"
+      },
+      {
+        "name": "crates/lightbox-core/src/gap.rs:222:5: replace labels -> Option<Gap> with Some(Default::default())",
+        "outcome": "unviable",
+        "at": "2:5"
+      },
+      {
+        "name": "crates/lightbox-core/src/gap.rs:222:5: replace labels -> Option<Gap> with None",
+        "outcome": "killed",
+        "at": "2:5"
+      }
+    ]
+  }
+}
