@@ -1,0 +1,33 @@
+{
+  "tree": "859dcfda3b93fb1232a44d2ed87ee03e77f8358d+d1fba762150c532c",
+  "picker": "agy:b50628b0-dde0-4783-8b8c-96ab7d3fb5e6:default",
+  "author": "agy:178b1e59-36b3-5161-90d1-b6c4d796f63c:default",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox-core/src/language.rs:90:12: replace && with || in within",
+        "why": "Dropping `(&[], ..., &[\"zh-Hans\"])` removed the only unmet case in `tests/gap.rs` longer than `wanted` with `-` at `wanted.len()`, which may leave `&&` in `within` unexercised.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-core/src/gap.rs:224:45: replace || with && in labels",
+        "why": "Directly tests the new disjunction so empty `chosen` accepts any declared language while non-empty `chosen` still accepts a matching one.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-core/src/gap.rs:224:27: replace match guard chosen.is_empty() || within(language, wanted) with true in labels",
+        "why": "Checks that widening the match guard for empty `chosen` does not also accept mismatched declared languages when a language is chosen.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/lightbox-core/tests/gap.rs:300: labels_are_wanted_in_the_first_language_chosen_else_in_english"
+    ]
+  },
+  "added_lines": 4
+}

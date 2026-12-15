@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 11580,
-      "test_lines": 11444,
+      "prod_lines": 11581,
+      "test_lines": 11448,
       "tests": 193,
       "failures": 0,
       "test_seconds": 0.197,
-      "covered_lines": 7361,
+      "covered_lines": 7366,
       "uncovered_lines": 58
     }
   },
@@ -579,15 +579,6 @@
     {
       "suite": "rust",
       "file": "crates/lightbox/src/serve.rs",
-      "start": 309,
-      "end": 323,
-      "function": "head",
-      "hash": "ba2d0fe693953416",
-      "reason": "head is private behind serve's TcpListener interface and handles partial TCP peeks, poll timeouts while draining on SIGTERM, and EINTR/socket errors; reaching it through serve requires real TCP sockets, sleeps, or signals, so no fast test can assert what these lines decide."
-    },
-    {
-      "suite": "rust",
-      "file": "crates/lightbox/src/serve.rs",
       "start": 87,
       "end": 88,
       "function": "serve (closure)",
@@ -631,8 +622,8 @@
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 129,
-      "test_seconds": 36.393
+      "uncovered_lines": 125,
+      "test_seconds": 64.586
     }
   }
 }
