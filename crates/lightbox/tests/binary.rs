@@ -2300,7 +2300,14 @@ fn add_tells_the_gaps_once_its_batch_lands_and_next_those_of_what_landed() {
     land();
     assert_eq!(here(&["next", "--all"])["tasks"], serde_json::json!([]));
 
+    // With no language chosen the labels stay in the one the file declares:
+    // another host of the repo may have chosen it.
+    flows("zh-Hans");
+    assert_eq!(here(&["next", "--all"])["tasks"], serde_json::json!([]));
+    assert_eq!(here(&["add", "--dry-run", "shots"]).get("gaps"), None);
+
     // The labels follow the first language the person chose.
+    flows("en");
     here(&["languages", "zh", "en"]);
     let wrong = ["label-language"];
     assert_eq!(kinds(&here(&["next", "--all"])["tasks"]), wrong);
