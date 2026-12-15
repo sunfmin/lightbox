@@ -297,7 +297,7 @@ fn an_excuse_with_its_reason_closes_its_gap_and_one_without_or_of_what_is_gone_i
 }
 
 #[test]
-fn labels_are_wanted_in_the_first_language_chosen_else_in_english() {
+fn labels_are_wanted_in_the_first_language_chosen_else_in_any_declared() {
     let pictures = [shot("search", "results", &[])];
     let wrong = |language: Option<&str>, chosen: &[&str]| {
         let mut declared = walks(&[("search", "results")]);
@@ -315,7 +315,7 @@ fn labels_are_wanted_in_the_first_language_chosen_else_in_english() {
         ),
         (&["zh", "en"], &["zh", "zh-Hans"], &["en"]),
         (&["zh-Hans"], &["zh-Hans"], &["zh", "zh-Hant"]),
-        (&[], &["en", "en-US"], &["zh-Hans"]),
+        (&[], &["en", "en-US", "zh-Hans"], &[]),
     ] {
         for language in met {
             assert!(!wrong(Some(language), chosen), "{language} of {chosen:?}");
