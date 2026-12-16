@@ -2,11 +2,11 @@
   "suites": {
     "rust": {
       "prod_lines": 11581,
-      "test_lines": 11448,
+      "test_lines": 11494,
       "tests": 193,
       "failures": 0,
       "test_seconds": 0.197,
-      "covered_lines": 7366,
+      "covered_lines": 7378,
       "uncovered_lines": 58
     }
   },
@@ -355,12 +355,6 @@
     },
     {
       "suite": "rust",
-      "test": "lightbox::web::desk::tests::the_switcher_counts_the_agents_that_wait_past_one",
-      "hash": "2bdbc820dfbae08f",
-      "reason": "it asserts the switcher's words for one and for three agents waiting; the laid-JSON test asserts escaping only, so no assertion maps, and a merge would hide which behaviour failed"
-    },
-    {
-      "suite": "rust",
       "test": "lightbox::web::desk::tests::small_image_crop_multiplies_before_dividing",
       "hash": "7e8f0562239ce921",
       "reason": "it asserts crop multiplies before dividing on a 10x10 picture (6x4 area); the binary language/theme test shares 1% of its lines and asserts nothing of the crop"
@@ -667,8 +661,8 @@
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 125,
-      "test_seconds": 64.586
+      "uncovered_lines": 113,
+      "test_seconds": 41.964
     }
   }
 }
