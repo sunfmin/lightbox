@@ -767,6 +767,18 @@ fn files_outside_a_repo_or_in_a_repo_without_origin_are_refused_each_named() {
             .iter()
             .any(|row| row["origin"].as_str().unwrap().contains(&name))
     );
+    // Asked from there, what reads a project is refused so too.
+    let refused_in = |dir: &Path| {
+        let mut command = binary(&scratch, &["alignment"]);
+        command.current_dir(dir);
+        let (answer, code) = run(command);
+        let fault = &answer["faults"][0];
+        assert_eq!((&fault["code"], code), (&"no_origin".into(), 1), "{answer}");
+        (fault["message"].clone(), fault["fix"].clone())
+    };
+    let root = bare.display();
+    let message = format!(". is in the repo {root}, which has no remote origin");
+    assert_eq!(refused_in(&bare), (message.into(), fix.into()));
 }
 
 #[cfg(unix)]
