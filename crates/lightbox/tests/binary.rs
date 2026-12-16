@@ -779,6 +779,12 @@ fn files_outside_a_repo_or_in_a_repo_without_origin_are_refused_each_named() {
     let root = bare.display();
     let message = format!(". is in the repo {root}, which has no remote origin");
     assert_eq!(refused_in(&bare), (message.into(), fix.into()));
+    // An origin that names no project is none, the repo named for it.
+    let nameless = repo(&scratch, "nameless", Some("/"));
+    let root = nameless.display();
+    let message = format!("{root} is in the repo {root}, which has no remote origin");
+    let fix = format!("git -C '{root}' remote add origin <url>");
+    assert_eq!(refused_in(&nameless), (message.into(), fix.into()));
 }
 
 #[cfg(unix)]
