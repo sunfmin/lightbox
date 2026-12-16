@@ -565,6 +565,14 @@
       "commits_90d": 9,
       "commits_total": 9,
       "reason": "Already deep: gone is the one reading of a project's batch history that the desk, the inbox, gap and doctor share through Found, and of and page answer the Deleted list by project name and by id; the queries, the latest picture of each dropped step and the grouping stay behind them, and what is deleted is decided in lightbox_core::deleted. Its churn followed deletion's rules as they grew."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-service/src/agent.rs",
+      "prod_lines": 175,
+      "commits_90d": 8,
+      "commits_total": 8,
+      "reason": "Already deep: install, uninstall, report and two probes of a port hide launchctl, id, plutil, the wait for a bootout, the plist's rollback and the health requests; what the plist holds and what doctor makes of the state are pure, in lightbox_core::agent. Its churn was install's first days and one hardening."
     }
   ],
   "kept_spans": [
