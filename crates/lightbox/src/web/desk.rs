@@ -613,6 +613,20 @@ mod tests {
     }
 
     #[test]
+    fn the_switcher_says_each_kind_of_news_there_is_in_order() {
+        let news = News {
+            awaited: 1,
+            texts: 2,
+            acted: 3,
+            changed: 4,
+            ..News::default()
+        };
+        let said = ">An agent waits · 2 text items · 3 acted on · 4 changed<";
+        let page = drawn(&desk(news));
+        assert!(page.contains(said), "{page}");
+    }
+
+    #[test]
     fn the_judged_text_items_fold_under_their_count_only_when_there_are_any() {
         let mut view = desk(News::default());
         assert!(!drawn(&view).contains("class=judged"));
