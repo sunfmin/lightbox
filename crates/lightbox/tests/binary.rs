@@ -403,6 +403,10 @@ fn images_of_two_worktrees_in_one_add_are_refused_each_worktree_named() {
     for root in [&one, &two] {
         assert!(message.contains(root.to_str().unwrap()), "{fault}");
     }
+    // So are directories said to be empty.
+    let gone = [one.join("gone"), two.join("gone")];
+    let (emptied, code) = add(&scratch, &[&gone[0], &gone[1]], &["--empty"]);
+    assert_eq!((&emptied["faults"][0], code), (fault, 1), "{emptied}");
 }
 
 #[test]
