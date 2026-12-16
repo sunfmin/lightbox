@@ -557,6 +557,14 @@
       "commits_90d": 12,
       "commits_total": 12,
       "reason": "Already deep: two functions, dialog and drawn, are its whole interface, pure from a Receipt and a language to HTML, hiding where each delivery went, the verdicts, the comments with their crops and the folded issue text; the markup shared with the desk is web.rs's. Its churn was the pages that went, the languages and the delivery states."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-service/src/browse/deleted.rs",
+      "prod_lines": 234,
+      "commits_90d": 9,
+      "commits_total": 9,
+      "reason": "Already deep: gone is the one reading of a project's batch history that the desk, the inbox, gap and doctor share through Found, and of and page answer the Deleted list by project name and by id; the queries, the latest picture of each dropped step and the grouping stay behind them, and what is deleted is decided in lightbox_core::deleted. Its churn followed deletion's rules as they grew."
     }
   ],
   "kept_spans": [
