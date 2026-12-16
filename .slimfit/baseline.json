@@ -2,11 +2,11 @@
   "suites": {
     "rust": {
       "prod_lines": 11581,
-      "test_lines": 11448,
+      "test_lines": 11494,
       "tests": 193,
       "failures": 0,
       "test_seconds": 0.197,
-      "covered_lines": 7366,
+      "covered_lines": 7378,
       "uncovered_lines": 58
     }
   },
@@ -355,12 +355,6 @@
     },
     {
       "suite": "rust",
-      "test": "lightbox::web::desk::tests::the_switcher_counts_the_agents_that_wait_past_one",
-      "hash": "2bdbc820dfbae08f",
-      "reason": "it asserts the switcher's words for one and for three agents waiting; the laid-JSON test asserts escaping only, so no assertion maps, and a merge would hide which behaviour failed"
-    },
-    {
-      "suite": "rust",
       "test": "lightbox::web::desk::tests::small_image_crop_multiplies_before_dividing",
       "hash": "7e8f0562239ce921",
       "reason": "it asserts crop multiplies before dividing on a 10x10 picture (6x4 area); the binary language/theme test shares 1% of its lines and asserts nothing of the crop"
@@ -391,6 +385,18 @@
       "seconds": 3.25,
       "suite_seconds": 74.639,
       "reason": "its time is the real binary as agents run it: a served lightbox, about thirty add/look/done/inbox processes, git commits and update-ref of what landed, and a stand-in tracker on PATH; alignment follows landing in git and the served desk, so a cheaper in-process version would no longer check that path"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-service::refused::a_blob_the_file_system_refuses_is_told_by_its_path_and_records_nothing",
+      "hash": "e5cea90d6004e73b",
+      "reason": "the only check that a blobs directory that cannot be made is told by that directory's path and leaves no row, on every platform; the other starts from a directory that is there, fails a later step (creating the partial file) and runs only on unix. One test over both would hide which step's refusal broke, to save 0.04s"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-service::refused::a_failed_blob_write_names_and_removes_the_partial_file_before_retry",
+      "hash": "f019746b9b9a243b",
+      "reason": "the only check that a blob whose partial file cannot be created is told by the partial's path, leaves nothing in blobs and lets the next add succeed; the other's refusal is SQLite's, by a trigger that refuses every add, so the retry this one asserts could not pass on its setup"
     }
   ],
   "kept_files": [
@@ -537,6 +543,30 @@
       "commits_90d": 16,
       "commits_total": 16,
       "reason": "Eight row kinds share decoding, missing-row handling, no-op suppression and edit construction. Tracked carries the id and prior value across a transaction. A newly generated id needs created, while look already has both values for edit. Recent changes are row projections and a refusal test. Splitting them would spread the same policy over the writers, which the changes and cursor tests already exercise together."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox/src/web/receipt.rs",
+      "prod_lines": 184,
+      "commits_90d": 12,
+      "commits_total": 12,
+      "reason": "Already deep: two functions, dialog and drawn, are its whole interface, pure from a Receipt and a language to HTML, hiding where each delivery went, the verdicts, the comments with their crops and the folded issue text; the markup shared with the desk is web.rs's. Its churn was the pages that went, the languages and the delivery states."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-service/src/browse/deleted.rs",
+      "prod_lines": 234,
+      "commits_90d": 9,
+      "commits_total": 9,
+      "reason": "Already deep: gone is the one reading of a project's batch history that the desk, the inbox, gap and doctor share through Found, and of and page answer the Deleted list by project name and by id; the queries, the latest picture of each dropped step and the grouping stay behind them, and what is deleted is decided in lightbox_core::deleted. Its churn followed deletion's rules as they grew."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-service/src/agent.rs",
+      "prod_lines": 175,
+      "commits_90d": 8,
+      "commits_total": 8,
+      "reason": "Already deep: install, uninstall, report and two probes of a port hide launchctl, id, plutil, the wait for a bootout, the plist's rollback and the health requests; what the plist holds and what doctor makes of the state are pure, in lightbox_core::agent. Its churn was install's first days and one hardening."
     }
   ],
   "kept_spans": [
@@ -584,6 +614,15 @@
       "function": "serve (closure)",
       "hash": "237efec67dc8c861",
       "reason": "serve backs off and retries when the OS refuses accept on the live TCP listener. Observing that retry through serve needs both a real socket failure and a timed wait, which a fast network-free test cannot exercise."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox/src/serve.rs",
+      "start": 322,
+      "end": 323,
+      "function": "head",
+      "hash": "b5e13daed82e3fdf",
+      "reason": "The OS interrupting or refusing a peek on a live connection: no client of serve can cause either on demand, so a fast test could not assert the retry or the give-up. The rest of head's span, the late and parted first line and the silent connection at SIGTERM, is asserted by tests."
     }
   ],
   "kept_mutants": [
@@ -616,14 +655,14 @@
     {
       "suite": "rust",
       "metric": "test_seconds",
-      "level": 34.829,
-      "reason": "The 25-test reference grew to 190 tests including real CLI, server, git ancestry, deletion, alignment and review delivery. 4e18308 added four store corruption checks before a3f1e3b recorded 64.624s and ae2f8e6 carried it forward. The five named retry and parsing tests used 0.021s together on a 193-test rerun, versus 33.65 of 34.829s in binary tests. Cutting those checks would lose failure cases without explaining the spike."
+      "level": 64.586,
+      "reason": "The rise past the level accepted before is the host's load, not the tests. The same 193 tests, with 4 test lines between the first and the last, measured 34.8s and 36.4s on 2026-12-13, 64.6s on 2026-12-15 and 43.1s on 2026-12-17, no crate's code changed between the last two. What the older rise bought stands: tests of the real CLI, server, git ancestry, deletion and delivery."
     }
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 125,
-      "test_seconds": 64.586
+      "uncovered_lines": 113,
+      "test_seconds": 41.964
     }
   }
 }

@@ -403,6 +403,10 @@ fn images_of_two_worktrees_in_one_add_are_refused_each_worktree_named() {
     for root in [&one, &two] {
         assert!(message.contains(root.to_str().unwrap()), "{fault}");
     }
+    // So are directories said to be empty.
+    let gone = [one.join("gone"), two.join("gone")];
+    let (emptied, code) = add(&scratch, &[&gone[0], &gone[1]], &["--empty"]);
+    assert_eq!((&emptied["faults"][0], code), (fault, 1), "{emptied}");
 }
 
 #[test]
@@ -763,6 +767,24 @@ fn files_outside_a_repo_or_in_a_repo_without_origin_are_refused_each_named() {
             .iter()
             .any(|row| row["origin"].as_str().unwrap().contains(&name))
     );
+    // Asked from there, what reads a project is refused so too.
+    let refused_in = |dir: &Path| {
+        let mut command = binary(&scratch, &["alignment"]);
+        command.current_dir(dir);
+        let (answer, code) = run(command);
+        let fault = &answer["faults"][0];
+        assert_eq!((&fault["code"], code), (&"no_origin".into(), 1), "{answer}");
+        (fault["message"].clone(), fault["fix"].clone())
+    };
+    let root = bare.display();
+    let message = format!(". is in the repo {root}, which has no remote origin");
+    assert_eq!(refused_in(&bare), (message.into(), fix.into()));
+    // An origin that names no project is none, the repo named for it.
+    let nameless = repo(&scratch, "nameless", Some("/"));
+    let root = nameless.display();
+    let message = format!("{root} is in the repo {root}, which has no remote origin");
+    let fix = format!("git -C '{root}' remote add origin <url>");
+    assert_eq!(refused_in(&nameless), (message.into(), fix.into()));
 }
 
 #[cfg(unix)]
@@ -1162,7 +1184,8 @@ impl Drop for Served {
 /// A command whose body comes well after its head, as a loaded host or a
 /// client that writes the two apart sends it, is answered from that body,
 /// never as an empty one; so is a second command sent on
-/// the same connection after a pause.
+/// the same connection after a pause. A page whose first line comes as
+/// late, and in parts, is answered as the page.
 #[cfg(feature = "serve")]
 #[test]
 fn serve_reads_a_command_s_body_that_arrives_after_its_head() {
@@ -1176,14 +1199,23 @@ fn serve_reads_a_command_s_body_that_arrives_after_its_head() {
         .unwrap();
     let mut writer = stream.try_clone().unwrap();
     let mut reader = BufReader::new(stream);
+    // Beside it a page's request, silent through the first pause below, its
+    // first line then sent in two parts with the second pause between.
+    let mut paged = std::net::TcpStream::connect(address).expect("it answers");
+    paged
+        .set_read_timeout(Some(std::time::Duration::from_secs(10)))
+        .unwrap();
+    let line = format!("GET / HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n");
+    let parts = line.split_at(2);
     let body = r#"{"command":"doctor"}"#;
-    for round in 0..2 {
+    for (round, part) in [parts.0, parts.1].into_iter().enumerate() {
         let head = format!(
             "POST /doctor HTTP/1.1\r\nHost: {address}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n",
             body.len()
         );
         writer.write_all(head.as_bytes()).unwrap();
         std::thread::sleep(std::time::Duration::from_millis(300));
+        paged.write_all(part.as_bytes()).unwrap();
         writer.write_all(body.as_bytes()).unwrap();
         let mut status = String::new();
         reader.read_line(&mut status).unwrap();
@@ -1211,6 +1243,10 @@ fn serve_reads_a_command_s_body_that_arrives_after_its_head() {
         // kept connection.
         std::thread::sleep(std::time::Duration::from_millis(300));
     }
+    let mut page = String::new();
+    paged.read_to_string(&mut page).unwrap();
+    assert!(page.starts_with("HTTP/1.1 200 "), "{page}");
+    assert!(page.contains("Content-Type: text/html"), "{page}");
 }
 
 #[cfg(feature = "serve")]
@@ -7066,6 +7102,11 @@ esac
         );
         std::thread::sleep(Duration::from_millis(10));
     }
+    // A connection that has sent nothing is let go at once, not waited on
+    // for the 10 s its first line may take.
+    let address = served.url.trim_start_matches("http://");
+    let _silent = std::net::TcpStream::connect(address).expect("it answers");
+    let connected = Instant::now();
     let pid = served.child.id().to_string();
     assert!(
         Command::new("kill")
@@ -7084,6 +7125,8 @@ esac
     );
     let exit = served.child.wait().unwrap();
     assert!(exit.success(), "serve drained and exited 0: {exit:?}");
+    let waited = connected.elapsed();
+    assert!(waited < Duration::from_secs(10), "{waited:?}");
 }
 
 #[cfg(all(feature = "serve", feature = "remote"))]

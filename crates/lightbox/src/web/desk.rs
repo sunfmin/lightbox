@@ -599,17 +599,28 @@ mod tests {
     }
 
     #[test]
-    fn the_switcher_counts_the_agents_that_wait_past_one() {
+    fn the_switcher_says_each_kind_of_news_there_is_in_order_agents_counted_past_one() {
         let one = News {
             awaited: 1,
             ..News::default()
         };
-        let three = News {
+        let all = News {
             awaited: 3,
+            texts: 2,
+            acted: 4,
+            changed: 5,
             ..News::default()
         };
-        assert!(drawn(&desk(one)).contains(">An agent waits<"));
-        assert!(drawn(&desk(three)).contains(">3 agents wait<"));
+        for (news, said) in [
+            (one, ">An agent waits<"),
+            (
+                all,
+                ">3 agents wait · 2 text items · 4 acted on · 5 changed<",
+            ),
+        ] {
+            let page = drawn(&desk(news));
+            assert!(page.contains(said), "{said}: {page}");
+        }
     }
 
     #[test]
