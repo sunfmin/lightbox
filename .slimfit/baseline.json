@@ -549,6 +549,14 @@
       "commits_90d": 16,
       "commits_total": 16,
       "reason": "Eight row kinds share decoding, missing-row handling, no-op suppression and edit construction. Tracked carries the id and prior value across a transaction. A newly generated id needs created, while look already has both values for edit. Recent changes are row projections and a refusal test. Splitting them would spread the same policy over the writers, which the changes and cursor tests already exercise together."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox/src/web/receipt.rs",
+      "prod_lines": 184,
+      "commits_90d": 12,
+      "commits_total": 12,
+      "reason": "Already deep: two functions, dialog and drawn, are its whole interface, pure from a Receipt and a language to HTML, hiding where each delivery went, the verdicts, the comments with their crops and the folded issue text; the markup shared with the desk is web.rs's. Its churn was the pages that went, the languages and the delivery states."
     }
   ],
   "kept_spans": [
