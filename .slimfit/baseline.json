@@ -620,6 +620,15 @@
       "function": "serve (closure)",
       "hash": "237efec67dc8c861",
       "reason": "serve backs off and retries when the OS refuses accept on the live TCP listener. Observing that retry through serve needs both a real socket failure and a timed wait, which a fast network-free test cannot exercise."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox/src/serve.rs",
+      "start": 322,
+      "end": 323,
+      "function": "head",
+      "hash": "b5e13daed82e3fdf",
+      "reason": "The OS interrupting or refusing a peek on a live connection: no client of serve can cause either on demand, so a fast test could not assert the retry or the give-up. The rest of head's span, the late and parted first line and the silent connection at SIGTERM, is asserted by tests."
     }
   ],
   "kept_mutants": [
