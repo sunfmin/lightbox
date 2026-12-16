@@ -391,6 +391,18 @@
       "seconds": 3.25,
       "suite_seconds": 74.639,
       "reason": "its time is the real binary as agents run it: a served lightbox, about thirty add/look/done/inbox processes, git commits and update-ref of what landed, and a stand-in tracker on PATH; alignment follows landing in git and the served desk, so a cheaper in-process version would no longer check that path"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-service::refused::a_blob_the_file_system_refuses_is_told_by_its_path_and_records_nothing",
+      "hash": "e5cea90d6004e73b",
+      "reason": "the only check that a blobs directory that cannot be made is told by that directory's path and leaves no row, on every platform; the other starts from a directory that is there, fails a later step (creating the partial file) and runs only on unix. One test over both would hide which step's refusal broke, to save 0.04s"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-service::refused::a_failed_blob_write_names_and_removes_the_partial_file_before_retry",
+      "hash": "f019746b9b9a243b",
+      "reason": "the only check that a blob whose partial file cannot be created is told by the partial's path, leaves nothing in blobs and lets the next add succeed; the other's refusal is SQLite's, by a trigger that refuses every add, so the retry this one asserts could not pass on its setup"
     }
   ],
   "kept_files": [
