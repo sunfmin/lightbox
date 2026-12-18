@@ -1,0 +1,54 @@
+{
+  "tip": "e3c29c2a44a9b8837f893d7c504faf821dfa6d66",
+  "from": "f75eed889a78b27240aa0ec640760b18dca69272",
+  "pool": 15,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox-core/src/lib.rs:843:29: replace match guard sha == sha256 || unseen with true in change",
+        "outcome": "killed",
+        "at": "15:29"
+      },
+      {
+        "name": "crates/lightbox-service/src/lib.rs:334:5: replace add -> Result<Answer, Refusal> with Ok(Default::default())",
+        "outcome": "unviable",
+        "at": "2:5"
+      },
+      {
+        "name": "crates/lightbox-core/src/lib.rs:836:5: replace change -> Option<(Change, i64)> with Some((Default::default(), 1))",
+        "outcome": "unviable",
+        "at": "8:5"
+      },
+      {
+        "name": "crates/lightbox-core/src/lib.rs:836:5: replace change -> Option<(Change, i64)> with Some((Default::default(), -1))",
+        "outcome": "unviable",
+        "at": "8:5"
+      },
+      {
+        "name": "crates/lightbox-core/src/lib.rs:843:43: replace || with && in change",
+        "outcome": "killed",
+        "at": "15:43"
+      },
+      {
+        "name": "crates/lightbox-service/src/difference.rs:304:16: replace == with != in unseen",
+        "outcome": "killed",
+        "at": "4:16"
+      },
+      {
+        "name": "crates/lightbox-core/src/lib.rs:843:33: replace == with != in change",
+        "outcome": "killed",
+        "at": "15:33"
+      },
+      {
+        "name": "crates/lightbox-core/src/lib.rs:836:5: replace change -> Option<(Change, i64)> with Some((Default::default(), 0))",
+        "outcome": "unviable",
+        "at": "8:5"
+      },
+      {
+        "name": "crates/lightbox-core/src/lib.rs:836:5: replace change -> Option<(Change, i64)> with None",
+        "outcome": "killed",
+        "at": "8:5"
+      }
+    ]
+  }
+}
