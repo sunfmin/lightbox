@@ -386,7 +386,12 @@ fn add(process: &Process, batch: Batch, dry_run: bool, awaited: bool) -> Result<
             .as_ref()
             .and_then(|measured| measured.rendered.clone());
         let apart = lightbox_core::apart(rendered.as_deref(), variants.as_deref());
-        let Some((outcome, version)) = lightbox_core::change(pair, last, &image.sha256, apart)
+        // Decoded only when the bytes differ from those measured against.
+        let unseen = pair.is_some_and(|(_, kept)| {
+            kept != image.sha256 && difference::unseen(&blobs, kept, image.bytes)
+        });
+        let Some((outcome, version)) =
+            lightbox_core::change(pair, last, &image.sha256, apart, unseen)
         else {
             return Err(Refusal::Store {
                 message: format!("{} has as many versions as the store can count", image.path),
@@ -400,12 +405,17 @@ fn add(process: &Process, batch: Batch, dry_run: bool, awaited: bool) -> Result<
             _ => None,
         };
         let said = described::describe(&batch.told, image, outcome, measured.as_ref())?;
+        // Unchanged, the batch saw the version kept, its bytes too.
+        let sha256 = match (outcome, pair) {
+            (lightbox_core::Change::Unchanged, Some((_, kept))) => kept,
+            _ => image.sha256.as_str(),
+        };
         let one = Seen {
             path: image.path.clone(),
             outcome,
             version,
             against: measured.as_ref().map(|measured| measured.seq),
-            sha256: image.sha256.clone(),
+            sha256: sha256.to_owned(),
             width: image.width,
             height: image.height,
             clash,

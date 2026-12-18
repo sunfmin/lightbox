@@ -58,7 +58,7 @@ Only what no user comes to may be excused, in `lightbox.excuses.json` at the rep
 
 ## 5. Write the labels in the person's language
 
-Labels are each flow's and step's `name` and `description`. Write them all in one language: the first under `chosen` in what `lightbox languages` answers, English when it is empty. Say which in the flow file's `language`, such as `"language": "zh-Hans"`; a chosen `zh` is met by `zh-Hans` or `zh-Hant`. `screen` and `state` stay the code's own names, untranslated.
+Labels are each flow's and step's `name` and `description`. Write them all in one language: the first under `chosen` in what `lightbox languages` answers. When it is empty, keep the language the flow file declares, which another host of the repo may have chosen, and write a file that declares none in English. Say which in the flow file's `language`, such as `"language": "zh-Hans"`; a chosen `zh` is met by `zh-Hans` or `zh-Hant`. `screen` and `state` stay the code's own names, untranslated.
 
 A name says what the user does ("Pick a time"), a description what they then see, in the product's own words.
 
@@ -71,7 +71,7 @@ Commit, run the screenshot tests, then `lightbox add <the directory they write>`
 - `no-flow-file`: there are pictures and no flow file. Steps 1 to 5.
 - `screen-in-no-flow`: step 4.
 - `step-without-picture`: no picture shows the step's screen state. Write a screenshot test that draws it; when a picture shows it under another name, use that name. Remove the step only when the product has no such step, never because it has no picture.
-- `label-language`: step 5. The labels are written again when the person's first language changes.
+- `label-language`: step 5. The flow file declares no `language`, or one that is not the person's first. The labels are written again when that first language changes; with none chosen, whatever language the file declares is no gap.
 - `bad-excuse`: give the reason, or remove the excuse.
 
 A picture the tests no longer draw counts for none of them (`lightbox deleted --help`). Done when no gap is left but a `step-without-picture` whose test you cannot write now: leave the step, and it stays reported.

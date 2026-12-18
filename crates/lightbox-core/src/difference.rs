@@ -1,7 +1,7 @@
 //! How much a version's picture differs from its baseline's, and where
 //! (ADR 0020): the pixels an eye can find different and the box that holds
-//! them, or that its size changed. "Changed" alone means only that the
-//! bytes differ.
+//! them, or that its size changed. A picture no pixel of which differs
+//! visibly makes no version (ADR 0034).
 
 use serde::{Deserialize, Serialize};
 

@@ -403,6 +403,10 @@ fn images_of_two_worktrees_in_one_add_are_refused_each_worktree_named() {
     for root in [&one, &two] {
         assert!(message.contains(root.to_str().unwrap()), "{fault}");
     }
+    // So are directories said to be empty.
+    let gone = [one.join("gone"), two.join("gone")];
+    let (emptied, code) = add(&scratch, &[&gone[0], &gone[1]], &["--empty"]);
+    assert_eq!((&emptied["faults"][0], code), (fault, 1), "{emptied}");
 }
 
 #[test]
@@ -465,6 +469,55 @@ fn re_adding_unchanged_files_makes_no_version_and_a_changed_one_makes_version_2(
     let members = members.filter(|row| row["batch"] == again["batch"]);
     let outcomes: Vec<&serde_json::Value> = members.map(|row| &row["outcome"]).collect();
     assert_eq!(outcomes, ["unchanged", "unchanged"]);
+}
+
+#[test]
+fn a_picture_no_pixel_of_which_differs_visibly_is_unchanged_against_the_version_kept() {
+    let scratch = Scratch::new("unseen");
+    let name = unique("unseen");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let project = format!("example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    // A 4 by 3 grey of `shade`, but for one pixel `off` brighter.
+    let drawn = |shade: u8, off: u8| {
+        let picture = image::RgbImage::from_fn(4, 3, |x, y| match (x, y) == (2, 1) {
+            true => image::Rgb([shade + off, shade, shade]),
+            false => image::Rgb([shade; 3]),
+        });
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        let written = picture.write_to(&mut bytes, image::ImageFormat::Png);
+        written.expect("the picture");
+        bytes.into_inner()
+    };
+    let added = |flags: &[&str]| {
+        let (answer, code) = add(&scratch, &[&dir], flags);
+        assert_eq!(code, 0, "{answer}");
+        answer
+    };
+    write(&dir, "glass.png", &drawn(100, 0));
+    let first = added(&[]);
+    let kept = first["images"][0]["sha256"].clone();
+    let blobs = scratch.blobs();
+    // 24 of 255 off is under what an eye finds: that version, and nothing
+    // written, with --dry-run or without.
+    write(&dir, "glass.png", &drawn(100, 24));
+    for flags in [&["--dry-run"][..], &[]] {
+        let faint = added(flags);
+        assert_eq!(outcome(&faint, "glass.png"), ("unchanged".into(), 1));
+        let image = &faint["images"][0];
+        assert_eq!((&image["against"], &image["sha256"]), (&1.into(), &kept));
+    }
+    assert_eq!(history(&export(&scratch), &project, "glass.png").len(), 1);
+    assert_eq!(scratch.blobs(), blobs, "no blob written");
+    // Each run is measured against the kept version, so faint steps do not
+    // add up: 20 and 20 more is 40 off it.
+    write(&dir, "glass.png", &drawn(120, 0));
+    assert_eq!(outcome(&added(&[]), "glass.png"), ("unchanged".into(), 1));
+    write(&dir, "glass.png", &drawn(140, 0));
+    assert_eq!(outcome(&added(&[]), "glass.png"), ("changed".into(), 2));
+    // One pixel 25 off is enough.
+    write(&dir, "glass.png", &drawn(140, 25));
+    assert_eq!(outcome(&added(&[]), "glass.png"), ("changed".into(), 3));
 }
 
 /// Every change `lightbox changes --since <cursor>` answers, each page
@@ -763,6 +816,24 @@ fn files_outside_a_repo_or_in_a_repo_without_origin_are_refused_each_named() {
             .iter()
             .any(|row| row["origin"].as_str().unwrap().contains(&name))
     );
+    // Asked from there, what reads a project is refused so too.
+    let refused_in = |dir: &Path| {
+        let mut command = binary(&scratch, &["alignment"]);
+        command.current_dir(dir);
+        let (answer, code) = run(command);
+        let fault = &answer["faults"][0];
+        assert_eq!((&fault["code"], code), (&"no_origin".into(), 1), "{answer}");
+        (fault["message"].clone(), fault["fix"].clone())
+    };
+    let root = bare.display();
+    let message = format!(". is in the repo {root}, which has no remote origin");
+    assert_eq!(refused_in(&bare), (message.into(), fix.into()));
+    // An origin that names no project is none, the repo named for it.
+    let nameless = repo(&scratch, "nameless", Some("/"));
+    let root = nameless.display();
+    let message = format!("{root} is in the repo {root}, which has no remote origin");
+    let fix = format!("git -C '{root}' remote add origin <url>");
+    assert_eq!(refused_in(&nameless), (message.into(), fix.into()));
 }
 
 #[cfg(unix)]
@@ -1162,7 +1233,8 @@ impl Drop for Served {
 /// A command whose body comes well after its head, as a loaded host or a
 /// client that writes the two apart sends it, is answered from that body,
 /// never as an empty one; so is a second command sent on
-/// the same connection after a pause.
+/// the same connection after a pause. A page whose first line comes as
+/// late, and in parts, is answered as the page.
 #[cfg(feature = "serve")]
 #[test]
 fn serve_reads_a_command_s_body_that_arrives_after_its_head() {
@@ -1176,14 +1248,23 @@ fn serve_reads_a_command_s_body_that_arrives_after_its_head() {
         .unwrap();
     let mut writer = stream.try_clone().unwrap();
     let mut reader = BufReader::new(stream);
+    // Beside it a page's request, silent through the first pause below, its
+    // first line then sent in two parts with the second pause between.
+    let mut paged = std::net::TcpStream::connect(address).expect("it answers");
+    paged
+        .set_read_timeout(Some(std::time::Duration::from_secs(10)))
+        .unwrap();
+    let line = format!("GET / HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n");
+    let parts = line.split_at(2);
     let body = r#"{"command":"doctor"}"#;
-    for round in 0..2 {
+    for (round, part) in [parts.0, parts.1].into_iter().enumerate() {
         let head = format!(
             "POST /doctor HTTP/1.1\r\nHost: {address}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n",
             body.len()
         );
         writer.write_all(head.as_bytes()).unwrap();
         std::thread::sleep(std::time::Duration::from_millis(300));
+        paged.write_all(part.as_bytes()).unwrap();
         writer.write_all(body.as_bytes()).unwrap();
         let mut status = String::new();
         reader.read_line(&mut status).unwrap();
@@ -1211,6 +1292,10 @@ fn serve_reads_a_command_s_body_that_arrives_after_its_head() {
         // kept connection.
         std::thread::sleep(std::time::Duration::from_millis(300));
     }
+    let mut page = String::new();
+    paged.read_to_string(&mut page).unwrap();
+    assert!(page.starts_with("HTTP/1.1 200 "), "{page}");
+    assert!(page.contains("Content-Type: text/html"), "{page}");
 }
 
 #[cfg(feature = "serve")]
@@ -1748,7 +1833,7 @@ fn a_changed_picture_says_how_much_changed_and_outlines_where_beside_the_version
     write(&dir, "resized.png", &drawn(40, 30, &plain));
     add(&scratch);
     // A 10 by 5 corner, bottom right; one pixel 24 of 255 off, which no
-    // eye finds; the size turned.
+    // eye finds, so no version (ADR 0034); the size turned.
     let corner = |x, y| match x >= 90 && y >= 45 {
         true => [0, 0, 0],
         false => [200, 210, 220],
@@ -1768,14 +1853,16 @@ fn a_changed_picture_says_how_much_changed_and_outlines_where_beside_the_version
     let differences = || {
         let images = pictures(&batch_on(&served, &batch));
         let of = |path: &str| {
-            let image = images.iter().find(|image| image["path"] == path).unwrap();
-            (image["said"].clone(), image["outline"].clone())
+            let image = images.iter().find(|image| image["path"] == path);
+            image.map_or_else(Default::default, |image| {
+                (image["said"].clone(), image["outline"].clone())
+            })
         };
         ["corner.png", "faint.png", "resized.png", "new.png"].map(of)
     };
     let mut known = differences();
     for _ in 0..100 {
-        if !known[0].0.is_null() && !known[1].0.is_null() {
+        if !known[0].0.is_null() {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(100));
@@ -1786,7 +1873,8 @@ fn a_changed_picture_says_how_much_changed_and_outlines_where_beside_the_version
         known,
         [
             ("1.0% changed".into(), area.clone()),
-            ("No visible change".into(), serde_json::Value::Null),
+            // Unchanged, it is not among the batch's changes.
+            Default::default(),
             ("Changed size".into(), serde_json::Value::Null),
             Default::default(),
         ]
@@ -2300,7 +2388,14 @@ fn add_tells_the_gaps_once_its_batch_lands_and_next_those_of_what_landed() {
     land();
     assert_eq!(here(&["next", "--all"])["tasks"], serde_json::json!([]));
 
+    // With no language chosen the labels stay in the one the file declares:
+    // another host of the repo may have chosen it.
+    flows("zh-Hans");
+    assert_eq!(here(&["next", "--all"])["tasks"], serde_json::json!([]));
+    assert_eq!(here(&["add", "--dry-run", "shots"]).get("gaps"), None);
+
     // The labels follow the first language the person chose.
+    flows("en");
     here(&["languages", "zh", "en"]);
     let wrong = ["label-language"];
     assert_eq!(kinds(&here(&["next", "--all"])["tasks"]), wrong);
@@ -2390,7 +2485,13 @@ fn the_manual_says_what_changes_visibly_and_what_reads_as_a_variant() {
     };
     let add = help(&["add", "--help"]);
     let threshold = format!("more than {} of 255", lightbox_core::difference::VISIBLE);
-    for word in [threshold.as_str(), "another size", "One pixel is enough"] {
+    let changed = "`changed` as an `outcome` means changed visibly";
+    for word in [
+        threshold.as_str(),
+        "another size",
+        "One pixel is enough",
+        changed,
+    ] {
         assert!(add.contains(word), "no {word} in {add}");
     }
     let flows = help(&["help", "flows"]);
@@ -7061,6 +7162,11 @@ esac
         );
         std::thread::sleep(Duration::from_millis(10));
     }
+    // A connection that has sent nothing is let go at once, not waited on
+    // for the 10 s its first line may take.
+    let address = served.url.trim_start_matches("http://");
+    let _silent = std::net::TcpStream::connect(address).expect("it answers");
+    let connected = Instant::now();
     let pid = served.child.id().to_string();
     assert!(
         Command::new("kill")
@@ -7079,6 +7185,8 @@ esac
     );
     let exit = served.child.wait().unwrap();
     assert!(exit.success(), "serve drained and exited 0: {exit:?}");
+    let waited = connected.elapsed();
+    assert!(waited < Duration::from_secs(10), "{waited:?}");
 }
 
 #[cfg(all(feature = "serve", feature = "remote"))]

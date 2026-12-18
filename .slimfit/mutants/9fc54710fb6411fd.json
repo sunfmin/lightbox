@@ -1,0 +1,7 @@
+{
+  "tree": "e3c29c2a44a9b8837f893d7c504faf821dfa6d66+d1fba762150c532c",
+  "picker": "codex:01a28791-e1d4-7673-9046-100abb6bbd06:default",
+  "author": "claude-code:88994b08-25df-5f84-9d45-b80be347f529:opus",
+  "none": "The shown tests directly check the guard branches, visible and sub-visible changes, and the kept hash returned by add.",
+  "added_lines": 18
+}

@@ -1,7 +1,7 @@
 # What this tool chose at `agent-cli new`, and the skeleton it was made from:
 # `agent-cli help capabilities`.
 name = "lightbox"
-skeleton = 25
+skeleton = 28
 with = ["db", "serve"]
 release = true
 # What the tool does for an agent, the one sentence `brew` and `scoop` show:
@@ -13,7 +13,14 @@ desc = "Puts screens before a person for review and brings their feedback back a
 # formula's agent marks in its own words: its `--dry-run`
 # prints the formula's lines that name and mark the tool beside each build's
 # cargo command, where the skeleton's `dry-run <vX.Y.Z>` prints the whole
-# formula.
+# formula. It took skeleton 26's `prepare` and `publish` with its own retries
+# of a `gh` read that fails.
 [[taken]]
 file = "packaging/release.sh"
-skeleton = 25
+skeleton = 26
+
+# factorium.toml took skeleton 26's `[cut]` word for word; above it stands this
+# tool's own `slow`, where the skeleton has only a comment.
+[[taken]]
+file = "factorium.toml"
+skeleton = 26

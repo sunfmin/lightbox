@@ -207,7 +207,7 @@ pub fn gaps(pictures: &[Drawn], declared: &Declared, chosen: &[String]) -> Vec<G
                 gaps.push(Gap::new(Kind::StepWithoutPicture, summary, undrawn, fix));
             }
             if !flows.is_empty() {
-                gaps.extend(labels(declared.language.as_deref(), wanted(chosen)));
+                gaps.extend(labels(declared.language.as_deref(), chosen));
             }
         }
     }
@@ -215,10 +215,13 @@ pub fn gaps(pictures: &[Drawn], declared: &Declared, chosen: &[String]) -> Vec<G
     gaps
 }
 
-/// The gap of labels written in `language`, when it is not the one `wanted`.
-fn labels(language: Option<&str>, wanted: &str) -> Option<Gap> {
+/// The gap of labels written in `language`, when it is not the one wanted of
+/// a person who chose `chosen`. With none chosen any language declared will
+/// do: the repo's other hosts may have chosen it.
+fn labels(language: Option<&str>, chosen: &[String]) -> Option<Gap> {
+    let wanted = wanted(chosen);
     let summary = match language {
-        Some(language) if within(language, wanted) => return None,
+        Some(language) if chosen.is_empty() || within(language, wanted) => return None,
         Some(language) => format!("the labels of {FLOWS} are in `{language}`, not in `{wanted}`"),
         None => format!("{FLOWS} does not say its labels are in `{wanted}`"),
     };

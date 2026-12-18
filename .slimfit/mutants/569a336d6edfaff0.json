@@ -1,0 +1,39 @@
+{
+  "tree": "92ba0993c49359ed827a175addcd7e39260babd1+d1fba762150c532c",
+  "picker": "codex:01a27fbe-ac87-7f40-8d89-21c75c957d91:default",
+  "author": "claude-code:989fe0d2-f407-5261-a84c-2bbcf9de4c06:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox/src/web/desk.rs:119:21: replace match guard news.is_empty() with false in switcher",
+        "why": "Both fixtures have waiting agents, so the replacement test can pass even if the empty-news branch never runs.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web/desk.rs:166:62: replace == with != in switches",
+        "why": "Reversing the switch comparison can change which option appears selected while preserving both asserted news strings.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web/desk.rs:295:22: replace > with >= in project",
+        "why": "The zero boundary can expose an extra project detail while leaving the switcher summary intact.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-core/src/display.rs:137:9: replace Language::itself -> &'static str with \"\"",
+        "why": "The language option can lose its native-language label while both English news assertions still pass.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/lightbox/src/web/desk.rs:602: the_switcher_counts_the_agents_that_wait_past_one"
+    ]
+  },
+  "added_lines": 0
+}

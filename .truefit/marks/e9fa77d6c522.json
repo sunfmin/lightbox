@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "Undo: `change`'s `unseen` argument always false, in `add`.",
+  "source": "docs/adr/0034-a-change-no-eye-sees-is-no-version.md:15"
+}

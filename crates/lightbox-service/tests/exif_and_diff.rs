@@ -219,7 +219,8 @@ fn exif_rotated_jpeg_records_upright_size_allows_upright_annotations_and_diffs_w
     };
     assert_eq!(faults[0].code, lightbox_core::Refusal::BadReview);
 
-    // Replace both with upright 40x60 PNGs: neither may trigger Difference::Resized.
+    // Replace both with upright 40x60 PNGs: neither may trigger Difference::Resized;
+    // rot270, drawn the same upright, differs by no visible pixel, so is unchanged.
     let Answer::Added(added2) = answer(
         &process,
         Request::Add {
@@ -241,6 +242,14 @@ fn exif_rotated_jpeg_records_upright_size_allows_upright_annotations_and_diffs_w
     ) else {
         panic!("expected Added");
     };
+    let outcomes: Vec<_> = added2.images.iter().map(|one| one.outcome).collect();
+    assert_eq!(
+        outcomes,
+        [
+            lightbox_core::Change::Changed,
+            lightbox_core::Change::Unchanged
+        ]
+    );
 
     let read = || {
         let desk = inbox::desk(
@@ -262,7 +271,7 @@ fn exif_rotated_jpeg_records_upright_size_allows_upright_annotations_and_diffs_w
     };
     let mut known = read();
     for _ in 0..100 {
-        if known[0].0.is_some() && known[1].0.is_some() {
+        if known[0].0.is_some() {
             break;
         }
         std::thread::sleep(Duration::from_millis(20));
@@ -280,7 +289,7 @@ fn exif_rotated_jpeg_records_upright_size_allows_upright_annotations_and_diffs_w
                     height: 6,
                 })
             ),
-            (Some(String::from("No visible change")), None),
+            (None, None),
         ]
     );
     process.stop();
