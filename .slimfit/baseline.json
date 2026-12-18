@@ -415,6 +415,12 @@
       "test": "lightbox-core::decide::content_that_differs_from_the_one_measured_against_by_no_visible_pixel_is_unchanged",
       "hash": "aeb7b47a7cfc25de",
       "reason": "It asserts change() keeps the version measured against when no pixel differs visibly, with and without another variant set, and that a new image is new regardless; the end-to-end binary test it is run over asserts landed metadata, none of these values, so no assertion maps and a merge would join a pure test to a binary-spawning one."
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::web::desk::tests::the_switcher_says_each_kind_of_news_there_is_in_order_agents_counted_past_one",
+      "hash": "74f996164550f18f",
+      "reason": "No assertion maps: it alone asserts the switcher's news line, each kind in order, agents counted past one, in English and Chinese, over three News values; the laid-JSON test draws one default desk and asserts only the #laid script's escaping and round trip. Both only draw a desk, so a merge saves nothing worth hiding which of two unrelated behaviours failed."
     }
   ],
   "kept_files": [
