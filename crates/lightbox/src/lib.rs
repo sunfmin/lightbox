@@ -865,18 +865,7 @@ fn install(process: &service::Process) -> Result<Answer, Answer> {
     // shell's environment.
     let db = service::store(process)?;
     let db = std::path::absolute(&db).unwrap_or(db);
-    let args = vec![
-        String::from("serve"),
-        String::from("--port"),
-        port.to_string(),
-        String::from("--db"),
-        db.to_string_lossy().into_owned(),
-    ];
-    Ok(service::agent::install(
-        &program,
-        &args,
-        lightbox_core::agent::url(port),
-    ))
+    Ok(service::agent::install(&program, &db, port))
 }
 
 /// `lightbox open`: the page of `batch`, or the desk at project `inbox`,

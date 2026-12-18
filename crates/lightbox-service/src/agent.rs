@@ -1,7 +1,8 @@
-//! The LaunchAgent that keeps `lightbox serve` running (ADR 0002): written,
-//! loaded and removed with `launchctl` in the person's Background domain,
-//! `user/<UID>`, and read back for `doctor`. What it holds is
-//! `lightbox_core::agent`'s.
+//! The LaunchAgent that keeps `lightbox serve` running (ADR 0002).
+//! Given the binary, store and port, [`install`] writes the command
+//! launchd runs and returns its address. [`uninstall`] removes the agent.
+//! [`answers`] checks a running server and `report` reads the installed
+//! agent for `doctor`.
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -24,7 +25,7 @@ fn home() -> PathBuf {
 }
 
 /// The agent's plist.
-pub fn plist() -> PathBuf {
+fn plist() -> PathBuf {
     home().join(agent::PLIST)
 }
 
@@ -61,10 +62,16 @@ fn boot_out(domain: &str) {
     }
 }
 
-/// Writes the plist that runs `program` with `args`, on the `PATH` this run
-/// has, and bootstraps it into the Background domain, the agent booted out
-/// first: `url` is where it answers once it runs.
-pub fn install(program: &Path, args: &[String], url: String) -> Answer {
+/// Installs or reloads the Background agent that runs `program` to serve
+/// `db` on `port`. Both paths are absolute since launchd starts in HOME.
+pub fn install(program: &Path, db: &Path, port: u16) -> Answer {
+    let args = [
+        String::from("serve"),
+        String::from("--port"),
+        port.to_string(),
+        String::from("--db"),
+        db.to_string_lossy().into_owned(),
+    ];
     let path_env = std::env::var("PATH").unwrap_or_default();
     if found(&path_env, "launchctl").is_none() {
         return Answer::install_failed("launchctl bootstrap", "launchctl does not run");
@@ -77,7 +84,7 @@ pub fn install(program: &Path, args: &[String], url: String) -> Answer {
     let existed = plist.exists();
     let text = agent::plist(
         &program.to_string_lossy(),
-        args,
+        &args,
         &log.to_string_lossy(),
         &home().to_string_lossy(),
         &path_env,
@@ -98,7 +105,7 @@ pub fn install(program: &Path, args: &[String], url: String) -> Answer {
             label: LABEL.to_owned(),
             plist: path,
             installed: true,
-            url: Some(url),
+            url: Some(agent::url(port)),
         },
         failed => {
             if !existed {
@@ -153,7 +160,7 @@ pub fn answers(port: u16) -> bool {
 
 /// The release `serve` on loopback at `port` runs, as it answers
 /// `/api/version`; none where it answers none.
-pub fn version(port: u16) -> Option<String> {
+fn version(port: u16) -> Option<String> {
     let mut answer = Vec::new();
     get(port, "/api/version")?.read_to_end(&mut answer).ok()?;
     let at = answer.windows(4).position(|end| end == b"\r\n\r\n")?;
@@ -178,7 +185,7 @@ fn get(port: u16, path: &str) -> Option<TcpStream> {
 /// port its plist gives it, else at `port`, the port `serve` takes with no
 /// `--port`, and which release, and where the plist's `PATH` finds
 /// `factorium`.
-pub fn report(port: Option<u16>) -> AgentReport {
+pub(crate) fn report(port: Option<u16>) -> AgentReport {
     let plist = plist();
     let read = read(&plist).unwrap_or_default();
     let arguments = read["ProgramArguments"].as_array().into_iter().flatten();

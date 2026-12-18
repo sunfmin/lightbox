@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 11595,
-      "test_lines": 11564,
+      "prod_lines": 11591,
+      "test_lines": 11576,
       "tests": 195,
       "failures": 0,
       "test_seconds": 0.197,
-      "covered_lines": 7388,
+      "covered_lines": 7385,
       "uncovered_lines": 58
     }
   },
@@ -587,15 +587,6 @@
     },
     {
       "suite": "rust",
-      "file": "crates/lightbox-service/src/agent.rs",
-      "start": 91,
-      "end": 92,
-      "function": "install (closure)",
-      "hash": "5a89e7ada3e0d587",
-      "reason": "Writing the LaunchAgent plist in install requires launchctl on PATH and a successful id -u child process first. A process-free test cannot reach the write failure through install or check its path and OS error."
-    },
-    {
-      "suite": "rust",
       "file": "crates/lightbox/src/serve.rs",
       "start": 87,
       "end": 88,
@@ -611,6 +602,24 @@
       "function": "head",
       "hash": "b5e13daed82e3fdf",
       "reason": "The OS interrupting or refusing a peek on a live connection: no client of serve can cause either on demand, so a fast test could not assert the retry or the give-up. The rest of head's span, the late and parted first line and the silent connection at SIGTERM, is asserted by tests."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox/src/web/http.rs",
+      "start": 153,
+      "end": 154,
+      "function": "begun",
+      "hash": "ad560e032aa68381",
+      "reason": "serve waits for the next request on a keep-alive connection. It retries an interrupted read and closes on other non-timeout errors. The only entry point, converse, takes a TcpStream. A network-free test cannot produce either socket error through it."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-service/src/agent.rs",
+      "start": 98,
+      "end": 99,
+      "function": "install (closure)",
+      "hash": "5a89e7ada3e0d587",
+      "reason": "Writing the LaunchAgent plist in install requires launchctl on PATH and a successful id -u child process first. A process-free test cannot reach the write failure through install or check its path and OS error."
     }
   ],
   "kept_mutants": [
@@ -650,7 +659,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 115,
-      "test_seconds": 48.462
+      "test_seconds": 37.04
     }
   }
 }

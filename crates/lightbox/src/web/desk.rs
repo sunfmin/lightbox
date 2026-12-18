@@ -600,6 +600,7 @@ mod tests {
 
     #[test]
     fn the_switcher_says_each_kind_of_news_there_is_in_order_agents_counted_past_one() {
+        use lightbox_core::display::Language;
         let one = News {
             awaited: 1,
             ..News::default()
@@ -611,14 +612,23 @@ mod tests {
             changed: 5,
             ..News::default()
         };
-        for (news, said) in [
-            (one, ">An agent waits<"),
+        let zh = News {
+            acted: 2,
+            changed: 5,
+            ..News::default()
+        };
+        for (language, news, said) in [
+            (Language::En, one, ">An agent waits<"),
             (
+                Language::En,
                 all,
                 ">3 agents wait · 2 text items · 4 acted on · 5 changed<",
             ),
+            (Language::Zh, zh, ">2 个已处理 · 5 个有改动<"),
         ] {
-            let page = drawn(&desk(news));
+            let mut view = desk(news);
+            view.display.language = language;
+            let page = drawn(&view);
             assert!(page.contains(said), "{said}: {page}");
         }
     }
