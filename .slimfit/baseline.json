@@ -385,6 +385,12 @@
       "test": "lightbox-service::refused::a_failed_blob_write_names_and_removes_the_partial_file_before_retry",
       "hash": "f019746b9b9a243b",
       "reason": "the only check that a blob whose partial file cannot be created is told by the partial's path, leaves nothing in blobs and lets the next add succeed; the other's refusal is SQLite's, by a trigger that refuses every add, so the retry this one asserts could not pass on its setup"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::binary::a_picture_no_pixel_of_which_differs_visibly_is_unchanged_against_the_version_kept",
+      "hash": "0d36eb570a6ab692",
+      "reason": "Its assertions map to none in the add_names_each_screen_state test, which checks undescribed screens and commit texts: it alone asserts a faint change is unchanged with --dry-run and without, against version 1 with the kept sha, writes no blob, is measured against the kept version so faint steps do not add up (120 unchanged, 140 changed), and that one pixel 25 off is changed. A merge would fold visibility threshold into the screen-change-text test and hide which behaviour failed."
     }
   ],
   "kept_files": [
