@@ -3658,9 +3658,8 @@ fn install_refuses_without_a_port_base_and_names_launchctl_s_refusal() {
     );
     std::fs::remove_file(scratch.0.join("refuse")).unwrap();
 
-    // Invoked via a relative path to a symlink, ProgramArguments[0] is
-    // absolutized while preserving the symlink; then a failed re-install
-    // keeps the existing plist.
+    // From launchd's working directory the same link and store must
+    // resolve even when install was given both as relative paths.
     #[cfg(unix)]
     {
         let rel_dir = scratch.0.join("rel-bin");
@@ -3670,18 +3669,21 @@ fn install_refuses_without_a_port_base_and_names_launchctl_s_refusal() {
         let mut relative = binary_at(Path::new("./rel-bin/lightbox"), &scratch, &["install"]);
         relative
             .current_dir(&scratch.0)
+            .env(DB, "relative.db")
             .env("HOME", &stand_ins.home)
             .env("PATH", format!("{}:/usr/bin:/bin", stand_ins.bin.display()))
             .env("DEV_PORT_BASE", "7000");
         let (answer, code) = run(relative);
         assert_eq!(code, 0, "relative symlink install: {answer}");
         let read = launchd_reads(&plist);
+        let db = scratch.0.join("relative.db");
         assert_eq!(
-            read["ProgramArguments"][0],
-            symlink.to_str().unwrap(),
+            read["ProgramArguments"],
+            serde_json::json!([symlink, "serve", "--port", "7095", "--db", db]),
             "{read}"
         );
 
+        // A failed re-install keeps the existing plist.
         std::fs::write(scratch.0.join("refuse"), "").unwrap();
         let (answer, code) = run(stand_ins.binary(&scratch, &["install"], Some(7000)));
         assert_eq!(
