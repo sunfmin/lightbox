@@ -620,6 +620,15 @@
       "function": "install (closure)",
       "hash": "5a89e7ada3e0d587",
       "reason": "Writing the LaunchAgent plist in install requires launchctl on PATH and a successful id -u child process first. A process-free test cannot reach the write failure through install or check its path and OS error."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox/src/web/http.rs",
+      "start": 176,
+      "end": 177,
+      "function": "linger_close",
+      "hash": "7eb61e0f050c4a80",
+      "reason": "The Interrupted arm (EINTR) cannot be provoked from a test, and the Err(_) arm is reached only when the 200ms CLOSE_LINGER read deadline passes or the socket errors: a test reaching it must wait out the linger, and what the arm decides (end the linger at once instead of looping to the same deadline) differs from its mutation only in CPU spent, never in a result or effect a fast test can assert."
     }
   ],
   "kept_mutants": [
