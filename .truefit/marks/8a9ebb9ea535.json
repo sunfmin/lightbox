@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "The kept version stays the one later batches are measured against, so differences under the measure never add up from run to run.",
+  "source": "docs/adr/0034-a-change-no-eye-sees-is-no-version.md:8"
+}

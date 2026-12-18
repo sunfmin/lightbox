@@ -35,6 +35,12 @@ source = "docs/adr/0001-lightbox-design.md:12"
 check = ["test a_new_version_only_when_the_content_differs_from_the_one_measured_against, a_batch_is_measured_against_the_version_its_commit_descends_from_not_a_sibling_s, re_adding_unchanged_files_makes_no_version_and_a_changed_one_makes_version_2"]
 
 [[promise]]
+name = "sub-visible-differences-never-add-up"
+says = "The kept version stays the one later batches are measured against, so differences under the measure never add up from run to run."
+source = "docs/adr/0034-a-change-no-eye-sees-is-no-version.md:8"
+check = ["test a_picture_no_pixel_of_which_differs_visibly_is_unchanged_against_the_version_kept, content_that_differs_from_the_one_measured_against_by_no_visible_pixel_is_unchanged"]
+
+[[promise]]
 name = "ui-on-loopback-only"
 says = "UI: an always-on `lightbox serve` on `127.0.0.1:$DEV_PORT_BASE+95` only (no tailnet/public listen, no login)."
 source = "docs/adr/0001-lightbox-design.md:14"

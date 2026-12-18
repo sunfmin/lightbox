@@ -778,11 +778,11 @@ pub struct Clash {
 pub enum Change {
     /// Its first version.
     New,
-    /// A new version: its content differs from the version it was
+    /// A new version: its picture differs visibly from the version it was
     /// measured against, the one its batch's code descends from.
     Changed,
     /// No version: its content is that of the version it was measured
-    /// against.
+    /// against, or no pixel of it differs visibly from that version's.
     Unchanged,
     /// A new version, as changed, of another variant set than the one the
     /// version it was measured against was rendered in: two pictures
@@ -818,17 +818,20 @@ impl Change {
 /// the version the batch is measured against, the one its own code
 /// descends from (ADR 0001, "Versions"), none for a new image; `last` is
 /// the image's latest version of any branch, 0 for none. A new version
-/// only when the content differs from `against`'s, numbered after `last`;
-/// an image past `i64::MAX` versions is none. A new version of a variant
-/// set `apart` from `against`'s is a clash, not a change. Flux holds it to
-/// the store's numbering: versions count from 1, so the version seen is 1
-/// or past it.
-#[flux_rs::sig(fn(against: Option<(i64{s: 1 <= s}, &str)>, last: i64{l: 0 <= l}, sha256: &str, apart: bool) -> Option<(Change, i64{v: 1 <= v})>)]
+/// only when the content differs from `against`'s and is not `unseen`, no
+/// pixel of it differing visibly from `against`'s ([`difference::measure`]
+/// answers [`difference::Difference::Unseen`], ADR 0034), numbered after
+/// `last`; an image past `i64::MAX` versions is none. A new version of a
+/// variant set `apart` from `against`'s is a clash, not a change. Flux
+/// holds it to the store's numbering: versions count from 1, so the
+/// version seen is 1 or past it.
+#[flux_rs::sig(fn(against: Option<(i64{s: 1 <= s}, &str)>, last: i64{l: 0 <= l}, sha256: &str, apart: bool, unseen: bool) -> Option<(Change, i64{v: 1 <= v})>)]
 pub fn change(
     against: Option<(i64, &str)>,
     last: i64,
     sha256: &str,
     apart: bool,
+    unseen: bool,
 ) -> Option<(Change, i64)> {
     let changed = if apart {
         Change::Clash
@@ -837,7 +840,7 @@ pub fn change(
     };
     match against {
         None => Some((Change::New, next(last)?)),
-        Some((seq, sha)) if sha == sha256 => Some((Change::Unchanged, seq)),
+        Some((seq, sha)) if sha == sha256 || unseen => Some((Change::Unchanged, seq)),
         Some(_) => Some((changed, next(last)?)),
     }
 }

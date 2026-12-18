@@ -471,6 +471,55 @@ fn re_adding_unchanged_files_makes_no_version_and_a_changed_one_makes_version_2(
     assert_eq!(outcomes, ["unchanged", "unchanged"]);
 }
 
+#[test]
+fn a_picture_no_pixel_of_which_differs_visibly_is_unchanged_against_the_version_kept() {
+    let scratch = Scratch::new("unseen");
+    let name = unique("unseen");
+    let origin = format!("https://example.test/lightbox-tests/{name}");
+    let project = format!("example.test/lightbox-tests/{name}");
+    let dir = repo(&scratch, "repo", Some(&origin));
+    // A 4 by 3 grey of `shade`, but for one pixel `off` brighter.
+    let drawn = |shade: u8, off: u8| {
+        let picture = image::RgbImage::from_fn(4, 3, |x, y| match (x, y) == (2, 1) {
+            true => image::Rgb([shade + off, shade, shade]),
+            false => image::Rgb([shade; 3]),
+        });
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        let written = picture.write_to(&mut bytes, image::ImageFormat::Png);
+        written.expect("the picture");
+        bytes.into_inner()
+    };
+    let added = |flags: &[&str]| {
+        let (answer, code) = add(&scratch, &[&dir], flags);
+        assert_eq!(code, 0, "{answer}");
+        answer
+    };
+    write(&dir, "glass.png", &drawn(100, 0));
+    let first = added(&[]);
+    let kept = first["images"][0]["sha256"].clone();
+    let blobs = scratch.blobs();
+    // 24 of 255 off is under what an eye finds: that version, and nothing
+    // written, with --dry-run or without.
+    write(&dir, "glass.png", &drawn(100, 24));
+    for flags in [&["--dry-run"][..], &[]] {
+        let faint = added(flags);
+        assert_eq!(outcome(&faint, "glass.png"), ("unchanged".into(), 1));
+        let image = &faint["images"][0];
+        assert_eq!((&image["against"], &image["sha256"]), (&1.into(), &kept));
+    }
+    assert_eq!(history(&export(&scratch), &project, "glass.png").len(), 1);
+    assert_eq!(scratch.blobs(), blobs, "no blob written");
+    // Each run is measured against the kept version, so faint steps do not
+    // add up: 20 and 20 more is 40 off it.
+    write(&dir, "glass.png", &drawn(120, 0));
+    assert_eq!(outcome(&added(&[]), "glass.png"), ("unchanged".into(), 1));
+    write(&dir, "glass.png", &drawn(140, 0));
+    assert_eq!(outcome(&added(&[]), "glass.png"), ("changed".into(), 2));
+    // One pixel 25 off is enough.
+    write(&dir, "glass.png", &drawn(140, 25));
+    assert_eq!(outcome(&added(&[]), "glass.png"), ("changed".into(), 3));
+}
+
 /// Every change `lightbox changes --since <cursor>` answers, each page
 /// read until one answers none.
 fn changes_since(scratch: &Scratch, cursor: &str) -> Vec<serde_json::Value> {
@@ -1784,7 +1833,7 @@ fn a_changed_picture_says_how_much_changed_and_outlines_where_beside_the_version
     write(&dir, "resized.png", &drawn(40, 30, &plain));
     add(&scratch);
     // A 10 by 5 corner, bottom right; one pixel 24 of 255 off, which no
-    // eye finds; the size turned.
+    // eye finds, so no version (ADR 0034); the size turned.
     let corner = |x, y| match x >= 90 && y >= 45 {
         true => [0, 0, 0],
         false => [200, 210, 220],
@@ -1804,14 +1853,16 @@ fn a_changed_picture_says_how_much_changed_and_outlines_where_beside_the_version
     let differences = || {
         let images = pictures(&batch_on(&served, &batch));
         let of = |path: &str| {
-            let image = images.iter().find(|image| image["path"] == path).unwrap();
-            (image["said"].clone(), image["outline"].clone())
+            let image = images.iter().find(|image| image["path"] == path);
+            image.map_or_else(Default::default, |image| {
+                (image["said"].clone(), image["outline"].clone())
+            })
         };
         ["corner.png", "faint.png", "resized.png", "new.png"].map(of)
     };
     let mut known = differences();
     for _ in 0..100 {
-        if !known[0].0.is_null() && !known[1].0.is_null() {
+        if !known[0].0.is_null() {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(100));
@@ -1822,7 +1873,8 @@ fn a_changed_picture_says_how_much_changed_and_outlines_where_beside_the_version
         known,
         [
             ("1.0% changed".into(), area.clone()),
-            ("No visible change".into(), serde_json::Value::Null),
+            // Unchanged, it is not among the batch's changes.
+            Default::default(),
             ("Changed size".into(), serde_json::Value::Null),
             Default::default(),
         ]
@@ -2433,7 +2485,13 @@ fn the_manual_says_what_changes_visibly_and_what_reads_as_a_variant() {
     };
     let add = help(&["add", "--help"]);
     let threshold = format!("more than {} of 255", lightbox_core::difference::VISIBLE);
-    for word in [threshold.as_str(), "another size", "One pixel is enough"] {
+    let changed = "`changed` as an `outcome` means changed visibly";
+    for word in [
+        threshold.as_str(),
+        "another size",
+        "One pixel is enough",
+        changed,
+    ] {
         assert!(add.contains(word), "no {word} in {add}");
     }
     let flows = help(&["help", "flows"]);
