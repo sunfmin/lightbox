@@ -607,6 +607,14 @@
       "commits_90d": 6,
       "commits_total": 6,
       "reason": "Deep enough: ADR 0026's alignment as pure decisions, aligned() folding looks, remarks and done into a level and mark behind one call, with looked(), since(), against(), differs() and Asked::holds() each a rule the service's store and the desk both apply, and the answer types of alignment. Its churn was the alignment feature landing (lightbox#124/#126/#128); no pass-through or shallow wrapper is left to fold."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-core/src/image.rs",
+      "prod_lines": 150,
+      "commits_90d": 7,
+      "commits_total": 7,
+      "reason": "Deep: three public functions (is_image, dimensions, media_type) hide every format's header parsing (PNG IHDR, GIF, JPEG segments with EXIF orientation, WebP VP8/VP8L/VP8X) and their byte readers, kept here so Flux checks them. Its churn was header validation and EXIF orientation landing (lightbox#5) and its growth-review cuts."
     }
   ],
   "kept_spans": [
