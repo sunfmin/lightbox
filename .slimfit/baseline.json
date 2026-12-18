@@ -2,8 +2,8 @@
   "suites": {
     "rust": {
       "prod_lines": 11591,
-      "test_lines": 11576,
-      "tests": 195,
+      "test_lines": 11567,
+      "tests": 194,
       "failures": 0,
       "test_seconds": 0.197,
       "covered_lines": 7385,
@@ -385,6 +385,42 @@
       "test": "lightbox-service::refused::a_failed_blob_write_names_and_removes_the_partial_file_before_retry",
       "hash": "f019746b9b9a243b",
       "reason": "the only check that a blob whose partial file cannot be created is told by the partial's path, leaves nothing in blobs and lets the next add succeed; the other's refusal is SQLite's, by a trigger that refuses every add, so the retry this one asserts could not pass on its setup"
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::binary::a_picture_no_pixel_of_which_differs_visibly_is_unchanged_against_the_version_kept",
+      "hash": "0d36eb570a6ab692",
+      "reason": "Its assertions map to none in the add_names_each_screen_state test, which checks undescribed screens and commit texts: it alone asserts a faint change is unchanged with --dry-run and without, against version 1 with the kept sha, writes no blob, is measured against the kept version so faint steps do not add up (120 unchanged, 140 changed), and that one pixel 25 off is changed. A merge would fold visibility threshold into the screen-change-text test and hide which behaviour failed."
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-service::refused::a_row_sqlite_refuses_is_told_in_its_words_and_records_nothing",
+      "hash": "11ab3d25889ecd67",
+      "reason": "It alone asserts a refusal SQLite raises on the last row add writes (a trigger on batch_images) is told in SQLite's words and rolls back every row; the blob-write test fails before any row is written and asserts the partial file's path, its removal and a retry. The setups conflict: with the blob write failing, the row trigger is never reached."
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-core::decide::a_new_version_of_another_variant_set_is_a_clash_and_only_one_named_by_two_manifests",
+      "hash": "076a79f62701b8e2",
+      "reason": "It works apart() and change() by hand over every case of both (each pair of manifests named or not; a clash, the same content and a new image under another variant set); the end-to-end binary test it is run over goes through one of those paths and asserts none of these values, so no assertion maps, and a merge would join a 3ms pure test to a binary-spawning one."
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-core::decide::a_new_version_only_when_the_content_differs_from_the_one_measured_against",
+      "hash": "9516c16635d8577c",
+      "reason": "It asserts change()'s version number in each case by hand: new is 1, unchanged keeps the version measured against, a change after an earlier version follows the latest (5 to 6), and i64::MAX has no next. The refused-store test only reaches the overflow through the service and asserts its refusal, not these numbers; no assertion but the overflow maps, and a merge would join a pure test to a store-building one."
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-core::decide::content_that_differs_from_the_one_measured_against_by_no_visible_pixel_is_unchanged",
+      "hash": "aeb7b47a7cfc25de",
+      "reason": "It asserts change() keeps the version measured against when no pixel differs visibly, with and without another variant set, and that a new image is new regardless; the end-to-end binary test it is run over asserts landed metadata, none of these values, so no assertion maps and a merge would join a pure test to a binary-spawning one."
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox::web::desk::tests::the_switcher_says_each_kind_of_news_there_is_in_order_agents_counted_past_one",
+      "hash": "74f996164550f18f",
+      "reason": "No assertion maps: it alone asserts the switcher's news line, each kind in order, agents counted past one, in English and Chinese, over three News values; the laid-JSON test draws one default desk and asserts only the #laid script's escaping and round trip. Both only draw a desk, so a merge saves nothing worth hiding which of two unrelated behaviours failed."
     }
   ],
   "kept_files": [
@@ -555,6 +591,30 @@
       "commits_90d": 8,
       "commits_total": 8,
       "reason": "Already deep: install, uninstall, report and two probes of a port hide launchctl, id, plutil, the wait for a bootout, the plist's rollback and the health requests; what the plist holds and what doctor makes of the state are pure, in lightbox_core::agent. Its churn was install's first days and one hardening."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-core/src/agent.rs",
+      "prod_lines": 126,
+      "commits_90d": 10,
+      "commits_total": 10,
+      "reason": "Deep enough: the LaunchAgent of ADR 0002 as pure data, its plist (escaped), the port read back from its arguments, the page and tunnel open shows, and doctor's findings from its state, behind AgentReport::findings; the effects (launchctl, the file) are lightbox-service's agent.rs. Its churn was features adding a field and its finding (PATH's factorium, the release serve answers), each landing in its one home here; url, page and tunnel are each the one home of a string three callers share."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-core/src/alignment.rs",
+      "prod_lines": 210,
+      "commits_90d": 6,
+      "commits_total": 6,
+      "reason": "Deep enough: ADR 0026's alignment as pure decisions, aligned() folding looks, remarks and done into a level and mark behind one call, with looked(), since(), against(), differs() and Asked::holds() each a rule the service's store and the desk both apply, and the answer types of alignment. Its churn was the alignment feature landing (lightbox#124/#126/#128); no pass-through or shallow wrapper is left to fold."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-core/src/image.rs",
+      "prod_lines": 150,
+      "commits_90d": 7,
+      "commits_total": 7,
+      "reason": "Deep: three public functions (is_image, dimensions, media_type) hide every format's header parsing (PNG IHDR, GIF, JPEG segments with EXIF orientation, WebP VP8/VP8L/VP8X) and their byte readers, kept here so Flux checks them. Its churn was header validation and EXIF orientation landing (lightbox#5) and its growth-review cuts."
     }
   ],
   "kept_spans": [
@@ -620,6 +680,15 @@
       "function": "install (closure)",
       "hash": "5a89e7ada3e0d587",
       "reason": "Writing the LaunchAgent plist in install requires launchctl on PATH and a successful id -u child process first. A process-free test cannot reach the write failure through install or check its path and OS error."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox/src/web/http.rs",
+      "start": 176,
+      "end": 177,
+      "function": "linger_close",
+      "hash": "7eb61e0f050c4a80",
+      "reason": "The Interrupted arm (EINTR) cannot be provoked from a test, and the Err(_) arm is reached only when the 200ms CLOSE_LINGER read deadline passes or the socket errors: a test reaching it must wait out the linger, and what the arm decides (end the linger at once instead of looping to the same deadline) differs from its mutation only in CPU spent, never in a result or effect a fast test can assert."
     }
   ],
   "kept_mutants": [
@@ -659,7 +728,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 115,
-      "test_seconds": 47.745
+      "test_seconds": 40.408
     }
   }
 }
