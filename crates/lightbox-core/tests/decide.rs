@@ -36,27 +36,42 @@ fn an_origin_s_project_drops_scheme_user_port_and_dot_git() {
 
 #[test]
 fn a_new_version_only_when_the_content_differs_from_the_one_measured_against() {
-    assert_eq!(change(None, 0, "aa", false), Some((Change::New, 1)));
+    assert_eq!(change(None, 0, "aa", false, false), Some((Change::New, 1)));
     assert_eq!(
-        change(Some((3, "aa")), 3, "aa", false),
+        change(Some((3, "aa")), 3, "aa", false, false),
         Some((Change::Unchanged, 3))
     );
     assert_eq!(
-        change(Some((3, "aa")), 3, "bb", false),
+        change(Some((3, "aa")), 3, "bb", false, false),
         Some((Change::Changed, 4))
     );
     // Measured against an earlier version than the latest, another
     // branch's: unchanged is that version, and a change comes after the
     // latest.
     assert_eq!(
-        change(Some((1, "aa")), 5, "aa", false),
+        change(Some((1, "aa")), 5, "aa", false, false),
         Some((Change::Unchanged, 1))
     );
     assert_eq!(
-        change(Some((1, "aa")), 5, "bb", false),
+        change(Some((1, "aa")), 5, "bb", false, false),
         Some((Change::Changed, 6))
     );
-    assert_eq!(change(Some((1, "aa")), i64::MAX, "bb", false), None);
+    assert_eq!(change(Some((1, "aa")), i64::MAX, "bb", false, false), None);
+}
+
+#[test]
+fn content_that_differs_from_the_one_measured_against_by_no_visible_pixel_is_unchanged() {
+    // Kept as that version: later ones are measured against it again.
+    assert_eq!(
+        change(Some((3, "aa")), 7, "bb", false, true),
+        Some((Change::Unchanged, 3))
+    );
+    assert_eq!(
+        change(Some((3, "aa")), 7, "bb", true, true),
+        Some((Change::Unchanged, 3))
+    );
+    // Nothing to measure a new image against.
+    assert_eq!(change(None, 0, "bb", false, true), Some((Change::New, 1)));
 }
 
 #[test]
@@ -67,15 +82,15 @@ fn a_new_version_of_another_variant_set_is_a_clash_and_only_one_named_by_two_man
     // A picture no manifest named, then or now, behaves as before.
     assert!(!apart(None, Some(a)) && !apart(Some(a), None) && !apart(None, None));
     assert_eq!(
-        change(Some((3, "aa")), 3, "bb", true),
+        change(Some((3, "aa")), 3, "bb", true, false),
         Some((Change::Clash, 4))
     );
     // The same content is the same picture, whatever its manifest says.
     assert_eq!(
-        change(Some((3, "aa")), 3, "aa", true),
+        change(Some((3, "aa")), 3, "aa", true, false),
         Some((Change::Unchanged, 3))
     );
-    assert_eq!(change(None, 0, "aa", true), Some((Change::New, 1)));
+    assert_eq!(change(None, 0, "aa", true, false), Some((Change::New, 1)));
 }
 
 #[test]

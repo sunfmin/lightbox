@@ -295,6 +295,15 @@ fn claimed(claim: PathBuf) -> Option<Claim> {
     }
 }
 
+/// Whether no pixel of the picture `drawn` holds differs visibly from the
+/// blob `kept` in `blobs`, both the same size (ADR 0034); not when either
+/// cannot be read or decoded.
+pub(crate) fn unseen(blobs: &Path, kept: &str, drawn: &[u8]) -> bool {
+    let before = pixels(&blobs.join(kept));
+    let difference = before.zip(decoded(drawn)).map(|(a, b)| measure(&a, &b));
+    difference == Some(Difference::Unseen)
+}
+
 /// The pixels of the picture in `file`, upright; none when it cannot be
 /// read or decoded.
 fn pixels(file: &Path) -> Option<Pixels> {
