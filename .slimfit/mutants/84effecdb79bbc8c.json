@@ -1,0 +1,12 @@
+{
+  "tree": "5488f113eb628e76c2e8f68154b5edb7a71c09e1+d1fba762150c532c",
+  "picker": "codex:01a28a01-f632-7823-80cf-2e2a5105bc44:default",
+  "author": "claude-code:c12bd70c-13c1-50b5-a1c4-3d6be7bed5d8:opus",
+  "none": "The deleted test covers resize-specific results, while the buildable mutants also alter same-size comparisons, share text, or outlines that the surviving tests are likely to check.",
+  "removed_tests": {
+    "rust": [
+      "crates/lightbox-core/tests/decide.rs:1309: a_picture_of_another_size_says_so_and_its_pixels_are_not_compared"
+    ]
+  },
+  "added_lines": 0
+}
