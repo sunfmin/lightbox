@@ -2,8 +2,8 @@
   "suites": {
     "rust": {
       "prod_lines": 11591,
-      "test_lines": 11576,
-      "tests": 195,
+      "test_lines": 11567,
+      "tests": 194,
       "failures": 0,
       "test_seconds": 0.197,
       "covered_lines": 7385,
@@ -397,6 +397,24 @@
       "test": "lightbox-service::refused::a_row_sqlite_refuses_is_told_in_its_words_and_records_nothing",
       "hash": "11ab3d25889ecd67",
       "reason": "It alone asserts a refusal SQLite raises on the last row add writes (a trigger on batch_images) is told in SQLite's words and rolls back every row; the blob-write test fails before any row is written and asserts the partial file's path, its removal and a retry. The setups conflict: with the blob write failing, the row trigger is never reached."
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-core::decide::a_new_version_of_another_variant_set_is_a_clash_and_only_one_named_by_two_manifests",
+      "hash": "076a79f62701b8e2",
+      "reason": "It works apart() and change() by hand over every case of both (each pair of manifests named or not; a clash, the same content and a new image under another variant set); the end-to-end binary test it is run over goes through one of those paths and asserts none of these values, so no assertion maps, and a merge would join a 3ms pure test to a binary-spawning one."
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-core::decide::a_new_version_only_when_the_content_differs_from_the_one_measured_against",
+      "hash": "9516c16635d8577c",
+      "reason": "It asserts change()'s version number in each case by hand: new is 1, unchanged keeps the version measured against, a change after an earlier version follows the latest (5 to 6), and i64::MAX has no next. The refused-store test only reaches the overflow through the service and asserts its refusal, not these numbers; no assertion but the overflow maps, and a merge would join a pure test to a store-building one."
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-core::decide::content_that_differs_from_the_one_measured_against_by_no_visible_pixel_is_unchanged",
+      "hash": "aeb7b47a7cfc25de",
+      "reason": "It asserts change() keeps the version measured against when no pixel differs visibly, with and without another variant set, and that a new image is new regardless; the end-to-end binary test it is run over asserts landed metadata, none of these values, so no assertion maps and a merge would join a pure test to a binary-spawning one."
     }
   ],
   "kept_files": [
@@ -680,7 +698,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 115,
-      "test_seconds": 47.745
+      "test_seconds": 40.408
     }
   }
 }

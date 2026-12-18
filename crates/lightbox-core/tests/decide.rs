@@ -1305,16 +1305,6 @@ fn a_share_is_said_to_a_tenth_of_a_percent_and_most_of_a_picture_is_not_outlined
     assert_eq!(seen(10, whole).outline((100, 100)), None);
 }
 
-#[test]
-fn a_picture_of_another_size_says_so_and_its_pixels_are_not_compared() {
-    let before = Pixels::new((40, 30), plain(40, 30));
-    let after = Pixels::new((30, 40), plain(30, 40));
-    let difference = measure(&before, &after);
-    assert_eq!(difference, Difference::Resized);
-    assert_eq!(difference.said((30, 40)), "Changed size");
-    assert_eq!(difference.outline((30, 40)), None);
-}
-
 /// Each image of the desk's tests, changed since the person looked at it.
 fn changed() -> lightbox_core::desk::Stands {
     use lightbox_core::alignment::aligned;
