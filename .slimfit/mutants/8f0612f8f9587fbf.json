@@ -1,0 +1,7 @@
+{
+  "tree": "490ed685d3c4b437de6b33c32e65790d12657bfd+d1fba762150c532c",
+  "picker": "agy:8cb180f0-8a5a-47a0-8ab6-c7fa4b814bfb:default",
+  "author": "agy:a4528c5a-ddc1-55eb-93e0-79e4aadd7ab2:default",
+  "none": "Both candidates replace an entire install function body with Default::default() on the Answer enum, which likely does not build and is immediately killed by tests/binary.rs asserting install refusals and the written plist's ProgramArguments.",
+  "added_lines": 14
+}

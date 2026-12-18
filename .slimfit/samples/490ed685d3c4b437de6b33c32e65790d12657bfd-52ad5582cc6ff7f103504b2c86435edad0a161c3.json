@@ -1,0 +1,19 @@
+{
+  "tip": "490ed685d3c4b437de6b33c32e65790d12657bfd",
+  "from": "52ad5582cc6ff7f103504b2c86435edad0a161c3",
+  "pool": 2,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox/src/lib.rs:857:5: replace install -> Result<Answer, Answer> with Ok(Default::default())",
+        "outcome": "unviable",
+        "at": "2:5"
+      },
+      {
+        "name": "crates/lightbox-service/src/agent.rs:68:5: replace install -> Answer with Default::default()",
+        "outcome": "unviable",
+        "at": "2:5"
+      }
+    ]
+  }
+}
