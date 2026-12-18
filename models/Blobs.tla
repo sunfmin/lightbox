@@ -9,7 +9,10 @@
    directory, so the power-failure durability guarantee modeled by `Flush`
    applies on Unix), and finally `add` commits the rows that point at it. The
    power can fail between any two steps: a name not yet flushed is lost, as is
-   each add not committed; a committed row stays.
+   each add not committed; a committed row stays. A picture `add` finds
+   unchanged (its bytes the same, or no pixel of them visibly different)
+   writes no blob: its row points at the kept version's, flushed before the
+   add that made it committed, and reading it to compare is no step here.
 
    no-row-without-its-blob: a row never points at a missing blob. *)
 EXTENDS Naturals
