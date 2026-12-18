@@ -599,6 +599,14 @@
       "commits_90d": 10,
       "commits_total": 10,
       "reason": "Deep enough: the LaunchAgent of ADR 0002 as pure data, its plist (escaped), the port read back from its arguments, the page and tunnel open shows, and doctor's findings from its state, behind AgentReport::findings; the effects (launchctl, the file) are lightbox-service's agent.rs. Its churn was features adding a field and its finding (PATH's factorium, the release serve answers), each landing in its one home here; url, page and tunnel are each the one home of a string three callers share."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-core/src/alignment.rs",
+      "prod_lines": 210,
+      "commits_90d": 6,
+      "commits_total": 6,
+      "reason": "Deep enough: ADR 0026's alignment as pure decisions, aligned() folding looks, remarks and done into a level and mark behind one call, with looked(), since(), against(), differs() and Asked::holds() each a rule the service's store and the desk both apply, and the answer types of alignment. Its churn was the alignment feature landing (lightbox#124/#126/#128); no pass-through or shallow wrapper is left to fold."
     }
   ],
   "kept_spans": [
