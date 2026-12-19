@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 11591,
+      "prod_lines": 11584,
       "test_lines": 11567,
       "tests": 194,
       "failures": 0,
       "test_seconds": 0.197,
-      "covered_lines": 7385,
+      "covered_lines": 7378,
       "uncovered_lines": 58
     }
   },
@@ -689,30 +689,12 @@
     },
     {
       "suite": "rust",
-      "file": "crates/lightbox/src/web/http.rs",
-      "start": 153,
-      "end": 154,
-      "function": "begun",
-      "hash": "ad560e032aa68381",
-      "reason": "serve waits for the next request on a keep-alive connection. It retries an interrupted read and closes on other non-timeout errors. The only entry point, converse, takes a TcpStream. A network-free test cannot produce either socket error through it."
-    },
-    {
-      "suite": "rust",
       "file": "crates/lightbox-service/src/agent.rs",
       "start": 98,
       "end": 99,
       "function": "install (closure)",
       "hash": "5a89e7ada3e0d587",
       "reason": "Writing the LaunchAgent plist in install requires launchctl on PATH and a successful id -u child process first. A process-free test cannot reach the write failure through install or check its path and OS error."
-    },
-    {
-      "suite": "rust",
-      "file": "crates/lightbox/src/web/http.rs",
-      "start": 176,
-      "end": 177,
-      "function": "linger_close",
-      "hash": "7eb61e0f050c4a80",
-      "reason": "The Interrupted arm (EINTR) cannot be provoked from a test, and the Err(_) arm is reached only when the 200ms CLOSE_LINGER read deadline passes or the socket errors: a test reaching it must wait out the linger, and what the arm decides (end the linger at once instead of looping to the same deadline) differs from its mutation only in CPU spent, never in a result or effect a fast test can assert."
     },
     {
       "suite": "rust",
@@ -769,8 +751,8 @@
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 115,
-      "test_seconds": 38.867
+      "uncovered_lines": 114,
+      "test_seconds": 42.286
     }
   }
 }

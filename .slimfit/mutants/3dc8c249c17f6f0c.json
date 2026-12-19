@@ -1,0 +1,40 @@
+{
+  "tree": "b70641cbb14b9d6a0a519f86757a02a434a6aa9c+d1fba762150c532c",
+  "picker": "codex:01a28f20-5b4f-7bb2-95eb-dbe816cef94d:default",
+  "author": "claude-code:d09ad0c8-7879-5048-9661-ccedd420bd6d:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox/src/web.rs:60:30: replace && with || in respond",
+        "why": "A POST to an unknown target or a non-POST to a registered target could incorrectly enter JSON validation.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web/http.rs:111:32: replace && with || in converse_with_idle",
+        "why": "A refused request with an unread body could incorrectly keep the connection open even when tests verify its 403 status.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web/http.rs:218:46: replace && with || in read_head",
+        "why": "Duplicate JSON Content-Type headers could pass validation even if tests cover duplicates with conflicting media types.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web/http.rs:222:32: replace && with || in read_head",
+        "why": "Missing or repeated loopback Host headers could evade refusal if tests only exercise individual non-loopback values.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox/src/web/http.rs:247:22: replace &= with |= in read_head",
+        "why": "A single non-JSON Content-Type would be accepted because the accumulator starts true, independently of duplicate-header checks.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 33
+}
