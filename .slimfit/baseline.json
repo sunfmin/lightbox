@@ -631,6 +631,14 @@
       "commits_90d": 6,
       "commits_total": 6,
       "reason": "Already deep and cohesive: one public command handler (look) hides the transactional version lookup, Look upsert and change-log append, while three crate-internal readers (looks, said, remarks) share one private SAID CTE (comments union bare needs_change verdicts) and the pending-unlanded-batch check so browse, alignment and inbox stay consistent; pure alignment math lives in lightbox_core::alignment and tests cross the public interface. Its 6 commits were the alignment feature landing and maturing, not interface leakage."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-service/src/text.rs",
+      "prod_lines": 160,
+      "commits_90d": 6,
+      "commits_total": 6,
+      "reason": "Already deep and cohesive: two public entry points (add for add-text, read for /api/projects/:id/judged) and three crate-internal readers for inbox/desk (judged, shown, waiting) hide immediate transactions, optional image-version lookup, change-log append, the five-table TextShown join, and image title resolution; pure validation lives in lightbox_core::text and review-time verdict writes stay in review.rs's transaction. Its 6 commits were text-item features and the desk consolidation, not interface leakage."
     }
   ],
   "kept_spans": [
