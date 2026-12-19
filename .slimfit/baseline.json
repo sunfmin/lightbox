@@ -623,6 +623,14 @@
       "commits_90d": 5,
       "commits_total": 5,
       "reason": "Deepened: one public function (converse) and a four-field Head (method, target, length, json) now hide HTTP/1.1 keep-alive framing, idle/read timeouts, bounded linger-close draining, Content-Type deduplication, and loopback Host/Origin and Sec-Fetch-Site 403 enforcement behind the web::http seam; the remaining lines are the wire protocol itself."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-service/src/look.rs",
+      "prod_lines": 169,
+      "commits_90d": 6,
+      "commits_total": 6,
+      "reason": "Already deep and cohesive: one public command handler (look) hides the transactional version lookup, Look upsert and change-log append, while three crate-internal readers (looks, said, remarks) share one private SAID CTE (comments union bare needs_change verdicts) and the pending-unlanded-batch check so browse, alignment and inbox stay consistent; pure alignment math lives in lightbox_core::alignment and tests cross the public interface. Its 6 commits were the alignment feature landing and maturing, not interface leakage."
     }
   ],
   "kept_spans": [
