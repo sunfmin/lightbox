@@ -1,26 +1,27 @@
 //! The pages' HTTP/1.1, spoken on the connection's own thread: each
-//! request read, answered, and written back in turn, the connection kept
-//! for the next unless it asks to close, speaks HTTP/1.0, leaves unread
-//! body bytes, is draining, or sits idle past [`IDLE_TIMEOUT`]. No pool
-//! stands between a connection and its answer, so one kept open never
-//! holds back another (tiny_http's pool did: a burst of kept connections
-//! left one queued until another closed). A body is read by its
-//! `Content-Length`; one sent chunked, which no page sends, ends the
-//! connection unanswered.
+//! request read, checked for loopback `Host`/`Origin` and same-site
+//! `Sec-Fetch-Site` (refused 403 before reaching the handler), answered,
+//! and written back in turn, the connection kept for the next unless it
+//! asks to close, speaks HTTP/1.0, leaves unread body bytes, is draining,
+//! or sits idle past [`IDLE_TIMEOUT`]. No pool stands between a connection
+//! and its answer, so one kept open never holds back another (tiny_http's
+//! pool did: a burst of kept connections left one queued until another
+//! closed). A body is read by its `Content-Length`; one sent chunked,
+//! which no page sends, ends the connection unanswered.
 
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{Shutdown, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use super::Answered;
+use super::{Answered, json_error};
 
 /// The most bytes a request's line and headers may be.
 const HEAD_LIMIT: u64 = 64 * 1024;
 
 /// How long an idle keep-alive connection waits for its next request
 /// before closing.
-pub const IDLE_TIMEOUT: Duration = Duration::from_secs(15);
+const IDLE_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// How long reading an active request's headers or body may block.
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
@@ -42,17 +43,17 @@ pub struct Head {
     pub method: String,
     pub target: String,
     pub length: u64,
-    pub keep: bool,
-    /// Exactly one `Host` header was sent and it names loopback.
-    pub host_ok: bool,
-    /// Every `Origin` header sent (if any) names loopback.
-    pub origin_ok: bool,
-    /// Any `Sec-Fetch-Site` header sent named `cross-site`.
-    pub cross_site: bool,
-    /// The first `Content-Type` header sent, if any.
-    pub content_type: Option<String>,
-    /// More than one `Content-Type` header was sent.
-    pub duplicate_content_type: bool,
+    /// Exactly one `Content-Type` header was sent and its media type is
+    /// `application/json`.
+    pub json: bool,
+}
+
+/// A parsed request head together with the connection framing and header
+/// guard outcomes that stay inside `web::http`.
+struct Parsed {
+    head: Head,
+    keep: bool,
+    refused: Option<&'static str>,
 }
 
 /// Answers each request `client` sends with `answer` of its head and its
@@ -98,13 +99,16 @@ fn converse_with_idle<G>(
         {
             return;
         }
-        let Some(head) = read_head(&mut reader) else {
+        let Some(parsed) = read_head(&mut reader) else {
             return;
         };
-        let mut body = (&mut reader).take(head.length);
-        let (status, content_type, mut bytes) = answer(&head, &mut body);
+        let mut body = (&mut reader).take(parsed.head.length);
+        let (status, content_type, mut bytes) = match parsed.refused {
+            Some(message) => json_error(403, message),
+            None => answer(&parsed.head, &mut body),
+        };
         let unread = body.limit() > 0;
-        let keep = head.keep && !unread && !draining.load(Ordering::SeqCst);
+        let keep = parsed.keep && !unread && !draining.load(Ordering::SeqCst);
         let close = if keep { "" } else { "Connection: close\r\n" };
         let mut response = format!(
             "HTTP/1.1 {status} {}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\n{close}\r\n",
@@ -112,7 +116,7 @@ fn converse_with_idle<G>(
             bytes.len()
         )
         .into_bytes();
-        if head.method == "HEAD" {
+        if parsed.head.method == "HEAD" {
             bytes.clear();
         }
         response.extend(bytes);
@@ -182,7 +186,7 @@ fn linger_close(writer: &TcpStream, reader: &mut BufReader<TcpStream>) {
 /// The next request's head; none once the client closed or sent a head
 /// that is not HTTP/1.x, is past `HEAD_LIMIT`, duplicates `Content-Length`,
 /// or has a chunked body.
-fn read_head(reader: &mut BufReader<TcpStream>) -> Option<Head> {
+fn read_head(reader: &mut BufReader<TcpStream>) -> Option<Parsed> {
     let mut limited = (&mut *reader).take(HEAD_LIMIT);
     let mut line = String::new();
     limited.read_line(&mut line).ok()?;
@@ -199,23 +203,26 @@ fn read_head(reader: &mut BufReader<TcpStream>) -> Option<Head> {
     let (mut length, mut has_length) = (0u64, false);
     let (mut hosts, mut host_ok) = (0usize, true);
     let (mut origin_ok, mut cross_site) = (true, false);
-    let (mut content_type, mut duplicate_content_type) = (None, false);
+    let (mut content_types, mut json) = (0usize, true);
     loop {
         line.clear();
         if limited.read_line(&mut line).ok()? == 0 {
             return None;
         }
         let Some((name, value)) = line.split_once(':') else {
-            return line.trim().is_empty().then_some(Head {
-                method,
-                target,
-                length,
+            return line.trim().is_empty().then_some(Parsed {
+                head: Head {
+                    method,
+                    target,
+                    length,
+                    json: content_types == 1 && json,
+                },
                 keep,
-                host_ok: hosts == 1 && host_ok,
-                origin_ok,
-                cross_site,
-                content_type,
-                duplicate_content_type,
+                refused: lightbox_core::view::refused_headers(
+                    hosts == 1 && host_ok,
+                    cross_site,
+                    origin_ok,
+                ),
             });
         };
         let value = value.trim();
@@ -236,11 +243,8 @@ fn read_head(reader: &mut BufReader<TcpStream>) -> Option<Head> {
             "origin" => origin_ok &= lightbox_core::view::is_loopback_origin(value),
             "sec-fetch-site" => cross_site |= lightbox_core::view::is_cross_site(value),
             "content-type" => {
-                if content_type.is_some() {
-                    duplicate_content_type = true;
-                } else {
-                    content_type = Some(value.to_owned());
-                }
+                content_types += 1;
+                json &= lightbox_core::view::is_json(value);
             }
             _ => {}
         }
