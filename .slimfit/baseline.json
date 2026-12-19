@@ -615,6 +615,30 @@
       "commits_90d": 7,
       "commits_total": 7,
       "reason": "Deep: three public functions (is_image, dimensions, media_type) hide every format's header parsing (PNG IHDR, GIF, JPEG segments with EXIF orientation, WebP VP8/VP8L/VP8X) and their byte readers, kept here so Flux checks them. Its churn was header validation and EXIF orientation landing (lightbox#5) and its growth-review cuts."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox/src/web/http.rs",
+      "prod_lines": 210,
+      "commits_90d": 5,
+      "commits_total": 5,
+      "reason": "Deepened: one public function (converse) and a four-field Head (method, target, length, json) now hide HTTP/1.1 keep-alive framing, idle/read timeouts, bounded linger-close draining, Content-Type deduplication, and loopback Host/Origin and Sec-Fetch-Site 403 enforcement behind the web::http seam; the remaining lines are the wire protocol itself."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-service/src/look.rs",
+      "prod_lines": 169,
+      "commits_90d": 6,
+      "commits_total": 6,
+      "reason": "Already deep and cohesive: one public command handler (look) hides the transactional version lookup, Look upsert and change-log append, while three crate-internal readers (looks, said, remarks) share one private SAID CTE (comments union bare needs_change verdicts) and the pending-unlanded-batch check so browse, alignment and inbox stay consistent; pure alignment math lives in lightbox_core::alignment and tests cross the public interface. Its 6 commits were the alignment feature landing and maturing, not interface leakage."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-service/src/text.rs",
+      "prod_lines": 160,
+      "commits_90d": 6,
+      "commits_total": 6,
+      "reason": "Already deep and cohesive: two public entry points (add for add-text, read for /api/projects/:id/judged) and three crate-internal readers for inbox/desk (judged, shown, waiting) hide immediate transactions, optional image-version lookup, change-log append, the five-table TextShown join, and image title resolution; pure validation lives in lightbox_core::text and review-time verdict writes stay in review.rs's transaction. Its 6 commits were text-item features and the desk consolidation, not interface leakage."
     }
   ],
   "kept_spans": [
@@ -686,6 +710,24 @@
       "file": "crates/lightbox/src/web/http.rs",
       "start": 176,
       "end": 177,
+      "function": "linger_close",
+      "hash": "7eb61e0f050c4a80",
+      "reason": "The Interrupted arm (EINTR) cannot be provoked from a test, and the Err(_) arm is reached only when the 200ms CLOSE_LINGER read deadline passes or the socket errors: a test reaching it must wait out the linger, and what the arm decides (end the linger at once instead of looping to the same deadline) differs from its mutation only in CPU spent, never in a result or effect a fast test can assert."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox/src/web/http.rs",
+      "start": 157,
+      "end": 158,
+      "function": "begun",
+      "hash": "ad560e032aa68381",
+      "reason": "serve waits for the next request on a keep-alive connection. It retries an interrupted read and closes on other non-timeout errors. The only entry point, converse, takes a TcpStream. A network-free test cannot produce either socket error through it."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox/src/web/http.rs",
+      "start": 180,
+      "end": 181,
       "function": "linger_close",
       "hash": "7eb61e0f050c4a80",
       "reason": "The Interrupted arm (EINTR) cannot be provoked from a test, and the Err(_) arm is reached only when the 200ms CLOSE_LINGER read deadline passes or the socket errors: a test reaching it must wait out the linger, and what the arm decides (end the linger at once instead of looping to the same deadline) differs from its mutation only in CPU spent, never in a result or effect a fast test can assert."

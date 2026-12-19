@@ -53,22 +53,12 @@ pub fn converse<G>(
     });
 }
 
-/// Validates request headers (`Host`, `Sec-Fetch-Site`, `Origin`, and
-/// `Content-Type` on `POST /api/*`) before dispatching to [`post`] or
-/// [`answered`].
+/// Validates `Content-Type` and body length on `POST /api/*` before
+/// dispatching to [`post`] or [`answered`]; loopback `Host`/`Origin` and
+/// same-site `Sec-Fetch-Site` are already enforced by `web::http`.
 fn respond(process: &Process, head: &http::Head, body: &mut dyn std::io::Read) -> Answered {
-    if let Some(message) =
-        lightbox_core::view::refused_headers(head.host_ok, head.cross_site, head.origin_ok)
-    {
-        return json_error(403, message);
-    }
     if head.method == "POST" && POSTS.contains(&head.target.as_str()) {
-        let is_json = !head.duplicate_content_type
-            && head
-                .content_type
-                .as_deref()
-                .is_some_and(lightbox_core::view::is_json);
-        if !is_json {
+        if !head.json {
             return json_error(415, "Content-Type must be application/json");
         }
         if head.length > REVIEW_LIMIT {
@@ -83,9 +73,10 @@ fn respond(process: &Process, head: &http::Head, body: &mut dyn std::io::Read) -
 /// The most bytes a submitted review's `Request` may be.
 const REVIEW_LIMIT: u64 = 1024 * 1024;
 
-/// What the page posts to one of [`POSTS`]: the body, already bounded to
-/// [`REVIEW_LIMIT`] by `web::http`, answered by the one `handle` with its
-/// `Answer`, as the command's path answers it.
+/// What the page posts to one of [`POSTS`]: the body, already checked
+/// against [`REVIEW_LIMIT`] and bounded to `head.length` by `web::http`,
+/// answered by the one `handle` with its `Answer`, as the command's path
+/// answers it.
 fn post(process: &Process, body: &mut dyn std::io::Read) -> Answered {
     use agent_cli_runtime::Outcome;
     let mut bytes = Vec::new();
