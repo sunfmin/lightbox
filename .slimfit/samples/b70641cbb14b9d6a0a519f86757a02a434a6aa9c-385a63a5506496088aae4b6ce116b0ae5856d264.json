@@ -1,0 +1,39 @@
+{
+  "tip": "b70641cbb14b9d6a0a519f86757a02a434a6aa9c",
+  "from": "385a63a5506496088aae4b6ce116b0ae5856d264",
+  "pool": 17,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox/src/web/http.rs:218:41: replace == with != in read_head",
+        "outcome": "killed",
+        "at": "30:41"
+      },
+      {
+        "name": "crates/lightbox/src/web/http.rs:110:35: replace > with == in converse_with_idle",
+        "outcome": "killed",
+        "at": "36:35"
+      },
+      {
+        "name": "crates/lightbox/src/web/http.rs:190:5: replace read_head -> Option<Parsed> with Some(Default::default())",
+        "outcome": "unviable",
+        "at": "2:5"
+      },
+      {
+        "name": "crates/lightbox/src/web/http.rs:111:35: delete ! in converse_with_idle",
+        "outcome": "killed",
+        "at": "37:35"
+      },
+      {
+        "name": "crates/lightbox/src/web/http.rs:110:35: replace > with >= in converse_with_idle",
+        "outcome": "killed",
+        "at": "36:35"
+      },
+      {
+        "name": "crates/lightbox/src/web/http.rs:190:5: replace read_head -> Option<Parsed> with None",
+        "outcome": "killed",
+        "at": "2:5"
+      }
+    ]
+  }
+}
