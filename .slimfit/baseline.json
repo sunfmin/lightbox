@@ -639,6 +639,14 @@
       "commits_90d": 6,
       "commits_total": 6,
       "reason": "Already deep and cohesive: two public entry points (add for add-text, read for /api/projects/:id/judged) and three crate-internal readers for inbox/desk (judged, shown, waiting) hide immediate transactions, optional image-version lookup, change-log append, the five-table TextShown join, and image title resolution; pure validation lives in lightbox_core::text and review-time verdict writes stay in review.rs's transaction. Its 6 commits were text-item features and the desk consolidation, not interface leakage."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-service/src/landed.rs",
+      "prod_lines": 122,
+      "commits_90d": 7,
+      "commits_total": 7,
+      "reason": "Deep already: two functions, settle (marks what landed) and landing (marks none, so a dry run reads as the write does), answer one set, and hide factorium's checkout list, the match to a project's origin, the proving branch's tip, git's merge-base per commit and the marks' change records. Both share proved, so neither passes through. The churn is ADR 0015's rule settling and the test seam Process::tracker. The one condition its readers repeat, landed or not waiting, is a clause in each one's own SQL, over one project or all: a shared fragment would hide less than it costs to read"
     }
   ],
   "kept_spans": [
