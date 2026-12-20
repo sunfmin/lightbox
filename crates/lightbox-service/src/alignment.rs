@@ -5,12 +5,12 @@
 use std::collections::BTreeMap;
 
 use agent_cli_runtime::Refusal;
-use lightbox_core::alignment::{ALIGNED, Asked, Level, Pictures, Standing, differs};
-use lightbox_core::view::{Compared, Version};
+use lightbox_core::alignment::{ALIGNED, Asked, Level, Pictures, Standing};
+use lightbox_core::view::Version;
 use lightbox_core::{Change, Seen};
 use rusqlite::{Connection, params};
 
-use crate::browse::{open, project_id, versions_of};
+use crate::browse::{open, project_id, versions};
 use crate::inbox::standing;
 use crate::landed::{landing, settle};
 use crate::look::said;
@@ -94,9 +94,9 @@ pub(crate) fn agreed(
         .collect())
 }
 
-/// An aligned picture a batch drew anew: beside the version it was measured
-/// against, and beside the one the person last looked at.
-type Redrawn<'a> = (&'a Read<'a>, Vec<Compared>);
+/// An aligned picture a batch drew anew, with the version it was measured
+/// against and the one the person last looked at.
+type Redrawn<'a> = (&'a Read<'a>, Vec<Version>);
 
 /// Those of `read` that are `agreed` and that the batch changed, as `seen`
 /// says.
@@ -114,29 +114,11 @@ pub(crate) fn redrawn<'a>(
         if seen.outcome != Change::Changed {
             continue;
         }
-        let versions = versions_of(connection, Some(id), None)?.into_iter();
-        let before = versions
-            .map(|(_, version)| version)
-            .filter(|version| Some(version.seq) == seen.against || version.seq == looked);
-        let beside = before.map(|before| beside(before, image, seen.version));
-        all.push((image, beside.collect()));
+        let mut before = versions(connection, id)?;
+        before.retain(|version| Some(version.seq) == seen.against || version.seq == looked);
+        all.push((image, before));
     }
     Ok(all)
-}
-
-/// `image`, drawn as its version `seq`, beside the version `before`.
-pub(crate) fn beside(before: Version, image: &Read<'_>, seq: i64) -> Compared {
-    Compared {
-        version: Version {
-            seq,
-            sha256: image.sha256.clone(),
-            width: image.width,
-            height: image.height,
-            ..before.clone()
-        },
-        baseline: Some(before),
-        difference: None,
-    }
 }
 
 /// The paths of those of `redrawn` the batch changed visibly: to the eye
@@ -147,11 +129,12 @@ pub(crate) fn visibly(
     redrawn: Vec<Redrawn<'_>>,
 ) -> Result<Vec<String>, Refusal> {
     let mut paths = Vec::new();
-    for (image, mut beside) in redrawn {
-        for compared in &mut beside {
-            difference::measure_now(process, compared, Some(image.bytes))?;
+    for (image, before) in redrawn {
+        let mut visible = true;
+        for before in before {
+            visible &= difference::apart(process, before, image)?;
         }
-        if beside.iter().all(differs) {
+        if visible {
             paths.push(image.path.clone());
         }
     }

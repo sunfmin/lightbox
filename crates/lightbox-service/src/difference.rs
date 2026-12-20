@@ -17,10 +17,11 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use agent_cli_runtime::Refusal;
+use lightbox_core::alignment::differs;
 use lightbox_core::difference::{Difference, Pixels, measure};
-use lightbox_core::view::Compared;
+use lightbox_core::view::{Compared, Version};
 
-use crate::{Process, beside, blobs, stored, thumbnail};
+use crate::{Process, Read, beside, blobs, stored, thumbnail};
 
 /// A claim older than this was left by a measure that died: a pair is
 /// measured in well under a second.
@@ -173,6 +174,23 @@ pub(crate) fn fill<'a>(
         worker.enqueue(blobs(process)?, kept, unknown);
     }
     Ok(())
+}
+
+/// Whether an eye finds `image`, whose blob the store may not hold yet,
+/// different from the version `before` of its picture, measured now.
+pub(crate) fn apart(process: &Process, before: Version, image: &Read<'_>) -> Result<bool, Refusal> {
+    let mut compared = Compared {
+        version: Version {
+            sha256: image.sha256.clone(),
+            width: image.width,
+            height: image.height,
+            ..before.clone()
+        },
+        baseline: Some(before),
+        difference: None,
+    };
+    measure_now(process, &mut compared, Some(image.bytes))?;
+    Ok(differs(&compared))
 }
 
 /// Fills in `compared` with its difference now, measured here when it is not
