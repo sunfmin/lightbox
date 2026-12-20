@@ -397,3 +397,113 @@ fn cli_inbox_leaves_no_claims_and_concurrent_desk_requests_measure_cleanly() {
     assert!(done, "all pairs measured by serving worker");
     assert!(claims_in(&diff_dir).is_empty());
 }
+
+#[test]
+fn resized_picture_is_undescribed_without_caching_a_pixel_diff() {
+    let scratch = Scratch::new("resized-apart");
+    let process = scratch.process();
+
+    let Answer::Added(_) = answer(
+        &process,
+        Request::Add {
+            batch: batch(&[
+                ("wide.png", png_drawn(8, 4, |_, _| [100, 100, 100])),
+                ("tall.png", png_drawn(4, 8, |_, _| [100, 100, 100])),
+            ]),
+            dry_run: false,
+        },
+    ) else {
+        panic!("expected Added");
+    };
+
+    // Change only width on one picture and only height on the other.
+    let Answer::Added(added) = answer(
+        &process,
+        Request::Add {
+            batch: batch(&[
+                ("wide.png", png_drawn(12, 4, |_, _| [100, 100, 100])),
+                ("tall.png", png_drawn(4, 12, |_, _| [100, 100, 100])),
+            ]),
+            dry_run: false,
+        },
+    ) else {
+        panic!("expected Added");
+    };
+
+    assert_eq!(added.undescribed, ["tall.png", "wide.png"]);
+    assert!(
+        !scratch.0.join("differences").exists(),
+        "size mismatches must be decided from dimensions without caching a pixel diff"
+    );
+}
+
+#[test]
+fn aligned_redraw_checks_only_its_ancestor_and_the_version_last_looked_at() {
+    let scratch = Scratch::new("aligned-redrawn");
+    let process = scratch.process();
+
+    let at = |commit: &str, ancestors: &[&str], shade: u8| {
+        let mut batch = batch(&[("pic.png", png_drawn(4, 4, |_, _| [shade, shade, shade]))]);
+        batch.commit = Some(commit.into());
+        batch.ancestors = ancestors.iter().map(|one| (*one).into()).collect();
+        batch
+    };
+    let add_at = |commit: &str, ancestors: &[&str], shade: u8, dry_run: bool| {
+        let Answer::Added(added) = answer(
+            &process,
+            Request::Add {
+                batch: at(commit, ancestors, shade),
+                dry_run,
+            },
+        ) else {
+            panic!("expected Added at {commit}");
+        };
+        added
+    };
+
+    let v1 = add_at("c1", &["c1"], 100, false);
+    let _v2 = add_at("c2", &["c2", "c1"], 200, false);
+    let v3 = add_at("c3", &["c3", "c2", "c1"], 100, false);
+    assert_eq!(v3.images[0].version, 3);
+
+    let desk = inbox::desk(
+        &process,
+        inbox::Asked::Batch {
+            id: v1.batch,
+            all: true,
+            image: None,
+        },
+    )
+    .unwrap()
+    .unwrap();
+    let image = pics(desk)[0].image;
+    for at in [1_000, 4_000, 7_000] {
+        assert!(matches!(
+            answer(
+                &process,
+                Request::Look {
+                    image,
+                    version: 3,
+                    at: Some(at),
+                }
+            ),
+            Answer::Looked(_)
+        ));
+    }
+
+    // A branch descending from c2 (v2, shade 200) redraws the picture within
+    // VISIBLE of v3 (shade 100, last looked at): changed against c2, yet back
+    // as the person agreed, so `aligned` stays empty.
+    let reverted = add_at("c4", &["c4", "c2", "c1"], 110, true);
+    assert_eq!(reverted.images[0].outcome, lightbox_core::Change::Changed);
+    assert_eq!(reverted.images[0].against, Some(2));
+    assert!(reverted.aligned.is_empty(), "{:?}", reverted.aligned);
+
+    // A commit descending from c3 (v3, shade 100) redraws the picture back to
+    // v2's shade 200: it differs from both its ancestor and what was looked at
+    // (v3), even though an older version (v2) had those bytes.
+    let changed = add_at("c5", &["c5", "c3", "c2", "c1"], 200, false);
+    assert_eq!(changed.images[0].outcome, lightbox_core::Change::Changed);
+    assert_eq!(changed.images[0].against, Some(3));
+    assert_eq!(changed.aligned, ["pic.png"]);
+}

@@ -1,0 +1,34 @@
+{
+  "tree": "fc5b6c858d30dab71faa8950cf695b021ae50474+6011eb4dec75a238",
+  "picker": "agy:24633722-f9df-4cdc-ac8e-2b872f721ac1:default",
+  "author": "agy:5237b19e-50a6-5243-b1fc-29f43ea266f0:default",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox-service/src/difference.rs:185:13: delete field width from struct Version expression in apart",
+        "why": "Falls back to before.width via struct update syntax and survives unless tests compare different-width images and measure_now/differs reads Version.width instead of decoded bytes.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-service/src/difference.rs:184:13: delete field sha256 from struct Version expression in apart",
+        "why": "Falls back to before.sha256 via struct update syntax and survives if measure_now measures image.bytes on cache miss without short-circuiting on equal sha256.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/alignment.rs:118:51: replace == with != in redrawn",
+        "why": "Survives when seen.against == Some(looked) or when tests only check reverting to looked, only failing if seen.against != Some(looked) and the redraw visually matches seen.against or a third version.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/lightbox-service/src/alignment.rs:135:21: replace &= with |= in visibly",
+        "why": "Since visible starts true, |= makes visibly report every redrawn image regardless of apart, surviving unless alignment tests exercise a byte-changed but visually identical redraw.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 37
+}
