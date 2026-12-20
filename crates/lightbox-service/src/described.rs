@@ -4,13 +4,11 @@
 use std::collections::BTreeSet;
 
 use agent_cli_runtime::Refusal;
-use lightbox_core::alignment::differs;
 use lightbox_core::described::{Said, Told, name, news};
-use lightbox_core::view::Compared;
+use lightbox_core::view::Version;
 use lightbox_core::{Change, Seen};
 use rusqlite::Connection;
 
-use crate::alignment::beside;
 use crate::browse::versions;
 use crate::{Measured, Process, Read, difference};
 
@@ -36,40 +34,38 @@ pub(crate) fn describe(
     Ok(takes.then_some(news))
 }
 
-/// `image`, its version `seen`, of which no commit says what changed, beside
-/// the version it was changed from.
+/// The version a picture was changed from, its version `seen`, of which no
+/// commit says what changed.
 pub(crate) fn unsaid(
     connection: &Connection,
-    image: &Read<'_>,
     seen: &Seen,
     measured: &Measured,
-) -> Result<Option<Compared>, Refusal> {
+) -> Result<Option<Version>, Refusal> {
     let versions = versions(connection, measured.image)?;
     let made = versions.iter().find(|one| one.seq == seen.version);
     // One not made by this batch was changed from what its own measured.
     let from = made.map_or(seen.against, |made| made.previous);
-    let before = versions.into_iter().find(|one| Some(one.seq) == from);
-    Ok(before.map(|before| beside(before, image, seen.version)))
+    Ok(versions.into_iter().find(|one| Some(one.seq) == from))
 }
 
-/// What a trailer calls each of `unsaid` that changed visibly, once each;
+/// What a trailer calls each of `unsaid`, each with the version it was
+/// changed from, that changed visibly, once each;
 /// and each of `misplaced`, the lines git did not read as trailers, that
 /// names one of them, by what it is of.
 pub(crate) fn undescribed(
     process: &Process,
-    unsaid: Vec<(&Read<'_>, Compared)>,
+    unsaid: Vec<(&Read<'_>, Version)>,
     misplaced: &[Told],
 ) -> Result<(Vec<String>, Vec<Told>), Refusal> {
     let mut names = BTreeSet::new();
     let mut named: Vec<Told> = Vec::new();
-    for (image, mut compared) in unsaid {
+    for (image, before) in unsaid {
         let name = name(&image.path, image.shot);
         // One variant that changed is enough to ask for its state's text.
         if names.contains(&name) {
             continue;
         }
-        difference::measure_now(process, &mut compared, Some(image.bytes))?;
-        if differs(&compared) {
+        if difference::apart(process, before, image)? {
             names.insert(name);
             for one in misplaced {
                 if one.names(&image.path, image.shot) && !named.contains(one) {

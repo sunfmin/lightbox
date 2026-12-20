@@ -421,8 +421,8 @@ fn add(process: &Process, batch: Batch, dry_run: bool, awaited: bool) -> Result<
             clash,
         };
         if !awaited && let (Some([]), Some(measured)) = (said.as_deref(), &measured) {
-            let compared = described::unsaid(&transaction, image, &one, measured)?;
-            unsaid.extend(compared.map(|compared| (image, compared)));
+            let before = described::unsaid(&transaction, &one, measured)?;
+            unsaid.extend(before.map(|before| (image, before)));
         }
         seen.push(one);
         texts.push(said);
