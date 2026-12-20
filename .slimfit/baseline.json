@@ -647,6 +647,14 @@
       "commits_90d": 7,
       "commits_total": 7,
       "reason": "Deep already: two functions, settle (marks what landed) and landing (marks none, so a dry run reads as the write does), answer one set, and hide factorium's checkout list, the match to a project's origin, the proving branch's tip, git's merge-base per commit and the marks' change records. Both share proved, so neither passes through. The churn is ADR 0015's rule settling and the test seam Process::tracker. The one condition its readers repeat, landed or not waiting, is a clause in each one's own SQL, over one project or all: a shared fragment would hide less than it costs to read"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/lightbox-service/src/alignment.rs",
+      "prod_lines": 116,
+      "commits_90d": 6,
+      "commits_total": 6,
+      "reason": "Deep enough once difference::apart took the building, measuring and judging of a pair out of it. What is left: alignment answers how pictures stand; agreed, redrawn and visibly are add's three moments, which cannot be one: before its transaction, since agreed runs factorium and git; inside it, since redrawn reads versions the write would add to; after it, since visibly decodes pictures"
     }
   ],
   "kept_spans": [
