@@ -1,0 +1,59 @@
+{
+  "tip": "fc5b6c858d30dab71faa8950cf695b021ae50474",
+  "from": "fcc75350d961212f8762f3166780c0899389c9fc",
+  "pool": 21,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/lightbox-service/src/described.rs:44:5: replace unsaid -> Result<Option<Version>, Refusal> with Ok(Some(Default::default()))",
+        "outcome": "unviable",
+        "at": "6:5"
+      },
+      {
+        "name": "crates/lightbox-service/src/described.rs:60:5: replace undescribed -> Result<(Vec<String>, Vec<Told>), Refusal> with Ok((vec![String::new()], vec![Default::default()]))",
+        "outcome": "unviable",
+        "at": "6:5"
+      },
+      {
+        "name": "crates/lightbox-service/src/alignment.rs:131:5: replace visibly -> Result<Vec<String>, Refusal> with Ok(vec![])",
+        "outcome": "killed",
+        "at": "5:5"
+      },
+      {
+        "name": "crates/lightbox-service/src/alignment.rs:109:5: replace redrawn -> Result<Vec<Redrawn<'a>>, Refusal> with Ok(vec![Default::default()])",
+        "outcome": "unviable",
+        "at": "7:5"
+      },
+      {
+        "name": "crates/lightbox-service/src/lib.rs:334:5: replace add -> Result<Answer, Refusal> with Ok(Default::default())",
+        "outcome": "unviable",
+        "at": "2:5"
+      },
+      {
+        "name": "crates/lightbox-service/src/alignment.rs:118:67: replace || with && in redrawn",
+        "outcome": "survived",
+        "at": "16:67"
+      },
+      {
+        "name": "crates/lightbox-service/src/described.rs:60:5: replace undescribed -> Result<(Vec<String>, Vec<Told>), Refusal> with Ok((vec![], vec![Default::default()]))",
+        "outcome": "unviable",
+        "at": "6:5"
+      },
+      {
+        "name": "crates/lightbox-service/src/lib.rs:423:21: replace && with || in add",
+        "outcome": "unviable",
+        "at": "91:21"
+      },
+      {
+        "name": "crates/lightbox-service/src/alignment.rs:131:5: replace visibly -> Result<Vec<String>, Refusal> with Ok(vec![String::new()])",
+        "outcome": "killed",
+        "at": "5:5"
+      },
+      {
+        "name": "crates/lightbox-service/src/difference.rs:182:5: replace apart -> Result<bool, Refusal> with Ok(false)",
+        "outcome": "killed",
+        "at": "2:5"
+      }
+    ]
+  }
+}
