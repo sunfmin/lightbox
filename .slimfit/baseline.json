@@ -421,6 +421,12 @@
       "test": "lightbox::web::desk::tests::the_switcher_says_each_kind_of_news_there_is_in_order_agents_counted_past_one",
       "hash": "74f996164550f18f",
       "reason": "No assertion maps: it alone asserts the switcher's news line, each kind in order, agents counted past one, in English and Chinese, over three News values; the laid-JSON test draws one default desk and asserts only the #laid script's escaping and round trip. Both only draw a desk, so a merge saves nothing worth hiding which of two unrelated behaviours failed."
+    },
+    {
+      "suite": "rust",
+      "test": "lightbox-service::exif_and_diff::resized_picture_is_undescribed_without_caching_a_pixel_diff",
+      "hash": "36f209bd658a3c23",
+      "reason": "asserts that width-only and height-only resizes are reported in added.undescribed without creating the differences/ pixel-diff cache (killing width/height field deletion mutants in difference::apart); the other test (in lightbox, serve-only) never checks undescribed and adds same-size changed corner.png in the same batch, which creates store/differences/ and conflicts with asserting no pixel diff is cached"
     }
   ],
   "kept_files": [
