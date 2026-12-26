@@ -1,0 +1,34 @@
+{
+  "tree": "978bf993462761d3e9013230f53a99a71dbd36d2+d1fba762150c532c",
+  "picker": "codex:01a2b323-dea2-7fb0-817b-3798dbe46758:default",
+  "author": "claude-code:5c6e1783-93ed-5917-b814-36d7b013ab57:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/lightbox-core/src/view.rs:273:22: replace match guard met.last != at with true in meet",
+        "why": "The merged fixture may miss double-counting a variant that occurs more than once within a single step.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-service/src/browse.rs:266:5: replace used -> Result<BTreeMap<String, u32>, Refusal> with Ok(BTreeMap::new())",
+        "why": "The expected English-first order may arise from fallback ordering even if the project's Chinese majority is lost.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/lightbox-core/src/view.rs:346:5: replace pick -> Option<usize> with Some(0)",
+        "why": "The common variant is already first in the submitted pair, so always picking index zero may satisfy both views.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/lightbox/tests/binary.rs:2014: a_flow_file_lays_each_flow_s_steps_in_order_a_gap_marked_and_a_batch_those_it_drew",
+      "crates/lightbox/tests/binary.rs:2133: each_step_of_a_flow_shows_the_flow_s_common_variant_first_where_it_has_it"
+    ]
+  },
+  "added_lines": 0
+}
