@@ -1,0 +1,13 @@
+{
+  "tree": "978bf993462761d3e9013230f53a99a71dbd36d2+d1fba762150c532c",
+  "picker": "agy:00a21fc6-f675-4623-bbf0-c1a40af97278:default",
+  "author": "codex:b57461ea-7999-5ef5-a090-dbaf88355ed8:default",
+  "none": "No production code changed, and the merged binary test preserves every assertion from both removed flow tests (step ordering, versions, descriptions, gap marker, batch narrowing, and flow-common variant precedence).",
+  "removed_tests": {
+    "rust": [
+      "crates/lightbox/tests/binary.rs:2014: a_flow_file_lays_each_flow_s_steps_in_order_a_gap_marked_and_a_batch_those_it_drew",
+      "crates/lightbox/tests/binary.rs:2133: each_step_of_a_flow_shows_the_flow_s_common_variant_first_where_it_has_it"
+    ]
+  },
+  "added_lines": 0
+}
