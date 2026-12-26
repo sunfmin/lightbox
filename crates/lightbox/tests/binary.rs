@@ -2011,52 +2011,84 @@ fn a_manifest_add_cannot_read_is_refused_naming_it() {
 
 #[cfg(feature = "serve")]
 #[test]
-fn a_flow_file_lays_each_flow_s_steps_in_order_a_gap_marked_and_a_batch_those_it_drew() {
+fn flows_show_steps_in_order_with_gaps_and_common_variants_and_a_batch_only_what_it_drew() {
     let scratch = Scratch::new("flows");
     let name = unique("flows");
     let origin = format!("https://example.test/lightbox-tests/{name}");
     let dir = repo(&scratch, "repo", Some(&origin));
-    let local = |paths: &[&Path]| {
+    let local = |path: &Path| {
         let mut command = binary(&scratch, &["add"]);
-        command.args(paths).env_remove(SERVER);
+        command.arg(path).env_remove(SERVER);
         let (answer, code) = run(command);
-        assert_eq!(code, 0, "{answer}");
+        assert_eq!(code, 0, "add {}: {answer}", path.display());
         answer
     };
-    let out = dir.join("out");
-    let shots = [
-        ("home", "start"),
-        ("home", "signed-in"),
-        ("people", "list"),
-        ("photo", "empty"),
-    ];
-    let named: Vec<(String, &str, &str, &str)> = shots
-        .iter()
-        .map(|(screen, state)| (format!("en/{screen}-{state}.png"), *screen, *state, "en"))
-        .collect();
-    for (path, ..) in &named {
-        write(&out, path, &png(4, 4, &format!("{name}-{path}")));
-    }
-    manifest(&out, &named);
+    let render = |dir: &Path, shots: &[(&str, &str, &str)]| {
+        let mut named = Vec::new();
+        for &(screen, state, language) in shots {
+            let path = format!("{language}/{screen}-{state}.png");
+            write(dir, &path, &png(4, 4, &format!("{name}-{path}")));
+            named.push((path, screen, state, language));
+        }
+        manifest(dir, &named);
+        local(dir)
+    };
     let step = |name: &str, screen: &str, state: &str| serde_json::json!({"name": name, "description": format!("{name}, in one line"), "screen": screen, "state": state});
+    let steps = ["start", "list", "detail", "done"].map(|state| step(state, "app", state));
     let flows = serde_json::json!({"kind": "lightbox.flows", "version": 1, "flows": [
+        {"name": "Use it", "description": "A person goes through the app", "steps": steps},
         {"name": "Sign in", "description": "A person opens the app and signs in",
          "steps": [step("Open", "home", "start"), step("Signed in", "home", "signed-in")]},
         {"name": "Move out", "description": "A tenant gives notice and leaves",
          "steps": [step("Find them", "people", "list"), step("Give notice", "people", "notice")]},
     ]});
     write(&dir, "lightbox.flows.json", flows.to_string().as_bytes());
-    local(&[&out]);
+
+    // The project uses zh most. In “Use it”, three steps have en and
+    // two have zh. No later batch draws any of this flow's steps.
+    let out = dir.join("out");
+    render(
+        &out,
+        &[
+            ("home", "start", "zh"),
+            ("home", "signed-in", "zh"),
+            ("people", "list", "zh"),
+            ("photo", "empty", "zh"),
+        ],
+    );
+    let app = render(
+        &dir.join("app"),
+        &[
+            ("app", "start", "en"),
+            ("app", "start", "zh"),
+            ("app", "list", "en"),
+            ("app", "detail", "en"),
+            ("app", "done", "zh"),
+        ],
+    );
     // On `proving`, one step's picture changes, and so does the state no
     // flow has.
     git(&scratch, &dir, &["checkout", "-q", "-b", "proving"]);
-    for path in ["en/home-signed-in.png", "en/photo-empty.png"] {
+    for path in ["zh/home-signed-in.png", "zh/photo-empty.png"] {
         write(&out, path, &png(4, 4, &format!("{name}-{path}-2")));
     }
-    let second = local(&[&out]);
+    let changed = local(&out);
     // A batch of one picture: the other steps are the project's latest.
-    let third = local(&[&out.join("en/home-start.png")]);
+    let single = local(&out.join("zh/home-start.png"));
     let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
+
+    let project = served.json("/")["open"]["project"].clone();
+    for (view, open) in [
+        ("batch", batch_on(&served, &app["batch"])),
+        ("project", desked(&served, &project)),
+    ] {
+        let flow = &open["cards"][0];
+        assert_eq!(flow["key"], "flow:Use it", "{view} first flow: {open}");
+        let first: Vec<&serde_json::Value> = (flow["steps"].as_array().unwrap().iter())
+            .map(|step| &step["states"][0]["pictures"][0]["variant"])
+            .collect();
+        assert_eq!(first, ["en", "en", "en", "zh"], "{view} first variants");
+    }
 
     // Each flow's steps in its file's order, the one no test draws among
     // them; then the screen no flow has.
@@ -2065,6 +2097,15 @@ fn a_flow_file_lays_each_flow_s_steps_in_order_a_gap_marked_and_a_batch_those_it
     assert_eq!(
         laid(&whole),
         [
+            (
+                String::from("flow:Use it"),
+                vec![
+                    step("start", &[1, 1]),
+                    step("list", &[1]),
+                    step("detail", &[1]),
+                    step("done", &[1])
+                ]
+            ),
             (
                 String::from("flow:Sign in"),
                 vec![step("Open", &[1]), step("Signed in", &[2])]
@@ -2075,31 +2116,36 @@ fn a_flow_file_lays_each_flow_s_steps_in_order_a_gap_marked_and_a_batch_those_it
             ),
             (String::from("screen:photo"), vec![step("Empty", &[2])]),
         ],
-        "{whole}"
+        "project steps and versions: {whole}"
     );
-    let sign_in = &whole["cards"][0];
+    let sign_in = &whole["cards"][1];
     assert_eq!(
         (&sign_in["description"], &sign_in["steps"][1]["description"]),
         (
             &"A person opens the app and signs in".into(),
             &"Signed in, in one line".into()
-        )
+        ),
+        "flow and step descriptions: {sign_in}"
     );
-    assert_eq!(whole["cards"][1]["steps"][1]["gap"], true, "{whole}");
+    assert_eq!(
+        whole["cards"][2]["steps"][1]["gap"], true,
+        "undrawn step: {whole}"
+    );
 
-    // A batch's has the steps it drew alone, the changed first asked for.
-    let narrow = served.json(&format!("/?batch={}", second["batch"]))["open"].clone();
+    // The batch shows only its changes until asked for all it drew.
+    let narrow = served.json(&format!("/?batch={}", changed["batch"]))["open"].clone();
     assert_eq!(
         laid(&narrow),
         [
             (String::from("flow:Sign in"), vec![step("Signed in", &[2])]),
             (String::from("screen:photo"), vec![step("Empty", &[2])]),
         ],
-        "{narrow}"
+        "changed steps: {narrow}"
     );
     assert_eq!(
-        laid(&batch_on(&served, &third["batch"])),
-        [(String::from("flow:Sign in"), vec![step("Open", &[1])])]
+        laid(&batch_on(&served, &single["batch"])),
+        [(String::from("flow:Sign in"), vec![step("Open", &[1])])],
+        "single-picture batch"
     );
 }
 
@@ -2126,81 +2172,6 @@ fn laid(desked: &serde_json::Value) -> Vec<(String, StepsRead)> {
             (said(&card["key"]), steps.collect())
         })
         .collect()
-}
-
-#[cfg(feature = "serve")]
-#[test]
-fn each_step_of_a_flow_shows_the_flow_s_common_variant_first_where_it_has_it() {
-    let scratch = Scratch::new("common");
-    let name = unique("common");
-    let origin = format!("https://example.test/lightbox-tests/{name}");
-    let dir = repo(&scratch, "repo", Some(&origin));
-    let local = |paths: &[&Path]| {
-        let mut command = binary(&scratch, &["add"]);
-        command.args(paths).env_remove(SERVER);
-        let (answer, code) = run(command);
-        assert_eq!(code, 0, "{answer}");
-        answer
-    };
-    // An earlier batch rendered five pictures in `zh`: the variant the
-    // project uses most, not the one the flow below has most.
-    let earlier = dir.join("earlier");
-    let mut named = Vec::new();
-    for state in ["a", "b", "c", "d", "e"] {
-        let path = format!("zh/home-{state}.png");
-        write(&earlier, &path, &png(4, 4, &format!("{name}-{state}")));
-        named.push((path, "home", state, "zh"));
-    }
-    manifest(&earlier, &named);
-    local(&[&earlier]);
-    // The flow's steps: the first in `en` and `zh`, the next two in `en`
-    // alone, the last in `zh` alone; `en` is the flow's common variant.
-    let out = dir.join("out");
-    let shots = [
-        ("start", &["en", "zh"][..]),
-        ("list", &["en"][..]),
-        ("detail", &["en"][..]),
-        ("done", &["zh"][..]),
-    ];
-    let mut named = Vec::new();
-    for (state, languages) in shots {
-        for language in languages {
-            let path = format!("{language}/app-{state}.png");
-            write(&out, &path, &png(4, 4, &format!("{name}-{path}")));
-            named.push((path, "app", state, *language));
-        }
-    }
-    manifest(&out, &named);
-    let steps: Vec<serde_json::Value> = shots
-        .iter()
-        .map(|(state, _)| serde_json::json!({"name": state, "description": "In one line.", "screen": "app", "state": state}))
-        .collect();
-    let flows = serde_json::json!({"kind": "lightbox.flows", "version": 1, "flows": [
-        {"name": "Use it", "description": "A person goes through the app", "steps": steps},
-    ]});
-    write(&dir, "lightbox.flows.json", flows.to_string().as_bytes());
-    let batch = local(&[&out]);
-    // A later batch renders none of the flow's steps: each is the latest.
-    write(
-        &earlier,
-        "zh/home-a.png",
-        &png(4, 4, &format!("{name}-a-2")),
-    );
-    local(&[&earlier.join("zh/home-a.png")]);
-    let served = Served::start(&scratch, &["--port", "0"]).expect("it serves");
-
-    let project = served.json("/")["open"]["project"].clone();
-    for open in [
-        batch_on(&served, &batch["batch"]),
-        desked(&served, &project),
-    ] {
-        let flow = &open["cards"][0];
-        assert_eq!(flow["key"], "flow:Use it", "{open}");
-        let first: Vec<&serde_json::Value> = (flow["steps"].as_array().unwrap().iter())
-            .map(|step| &step["states"][0]["pictures"][0]["variant"])
-            .collect();
-        assert_eq!(first, ["en", "en", "en", "zh"], "{open}");
-    }
 }
 
 #[test]

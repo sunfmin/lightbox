@@ -2,8 +2,8 @@
   "suites": {
     "rust": {
       "prod_lines": 11579,
-      "test_lines": 11660,
-      "tests": 196,
+      "test_lines": 11634,
+      "tests": 195,
       "failures": 0,
       "test_seconds": 0.197,
       "covered_lines": 7376,
@@ -46,12 +46,6 @@
       "test": "lightbox::binary::inbox_lists_each_project_with_pictures_to_look_at_folded_across_batches_and_the_reviews_awaited",
       "hash": "e8173ecb5d1b04a5",
       "reason": "checks one project's inbox entry through its life: the counts by alignment, gone once looked at or asked to change, several batches folded into one entry; the desk's test checks the order of three projects, which this one's adds, looks and awaited review would change"
-    },
-    {
-      "suite": "rust",
-      "test": "lightbox::binary::a_flow_file_lays_each_flow_s_steps_in_order_a_gap_marked_and_a_batch_those_it_drew",
-      "hash": "eb2ef3826e832b24",
-      "reason": "checks the exact versions each step shows, a step no picture draws and a batch's own steps, all in one language; the other needs a project whose most used variant is not its flow's: its pictures would change every step's list here"
     },
     {
       "suite": "rust",
@@ -774,7 +768,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 113,
-      "test_seconds": 62.233
+      "test_seconds": 38.812
     }
   }
 }
